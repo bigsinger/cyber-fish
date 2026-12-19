@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>赛博鱼缸 · 外壳尺寸核对纸样</title>
+<style>
+*{box-sizing:border-box}
+:root{font:15px/1.55 system-ui,"Microsoft YaHei","PingFang SC",sans-serif;color:#153337;background:#e9f0ee;font-variant-numeric:tabular-nums}
+body,h1,h2,p,fieldset{margin:0}
+body{padding:24px}
+main{display:grid;gap:22px;grid-template-columns:315px 210mm;max-width:fit-content;margin:auto;align-items:start}
+form{background:#fff;border-radius:16px;padding:20px;box-shadow:0 3px 16px #1633360d}
+form h2{font-size:21px;margin-bottom:6px}
+form p{font-size:13px;color:#466569}
+fieldset{border:0;border-top:1px solid #cfded9;padding:7px 0 0;margin-top:18px;min-width:0}
+legend{font-weight:700;padding:0 .6em 0 0}
+.fields{display:grid;gap:8px 10px;grid-template-columns:1fr 1fr}
+label{font-size:13px}
+input{border:1px solid #a6beb9;border-radius:7px;padding:7px 8px;font:inherit;font-size:16px;display:block;width:100%;margin-top:3px}
+input:invalid{border-color:#a64019}
+fieldset p{margin-top:7px}
+button{font:inherit;font-weight:650;background:#006c61;color:white;border-radius:8px;border:none;cursor:pointer;padding:10px 15px;min-height:44px}
+button[type=reset]{background:#ebf1f0;color:#1d4d4a}
+button:disabled{background:#607875;cursor:default}
+.actions{display:flex;gap:10px;margin-top:14px}
+.actions button:first-child{flex:1}
+:focus-visible{outline:3px solid #ebac42;outline-offset:2px}
+#notice{color:#056658;margin-top:14px}
+#notice.error{color:#9a3112}
+.sheet{width:210mm;min-height:296mm;padding:11mm 12mm;background:#fff;box-shadow:0 4px 16px #071d2214;font-size:3.18mm;line-height:1.55;color:#12262b}
+header{display:flex;justify-content:space-between;align-items:center;border-bottom:.5mm solid #203a3c;padding-bottom:2mm}
+h1{font-size:6.1mm;line-height:1.3}
+header p{color:#426063;margin-top:1mm}
+.ruler{display:block;width:59mm;height:16mm}
+.instruction{margin:2.5mm 0 1mm}
+.warning{font-weight:700;color:#813108}
+svg{font:3px system-ui,"Microsoft YaHei","PingFang SC",sans-serif;color:#12262b}
+text{fill:currentColor}
+#plan{display:block;width:186mm;height:153mm}
+#invalid{padding:12mm 3mm;color:#8e2a13;border:.3mm solid currentColor}
+.sheet h2{font-size:4.15mm;margin:2mm 0 1mm;display:flex;justify-content:space-between;align-items:baseline}
+.sheet h2 small{font-size:3mm;font-weight:400}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:3.2mm}
+td,th{border:.25mm solid #718081;text-align:center;height:7.6mm;padding:.6mm}
+th{background:#edf3ef;font-weight:650}
+td:nth-child(3n+1){text-align:left;padding-left:2mm}
+.notes{margin-top:2mm}
+[hidden]{display:none!important}
+@media screen and (max-width:1180px){
+ main{display:block;max-width:210mm;width:100%}
+ form{margin-bottom:18px}
+ .groups{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+ .preview{overflow-x:auto}
+}
+@media screen and (max-width:740px){
+ body{padding:12px}
+ .groups{display:block}
+ .preview{border:1px solid #dae5df}
+}
+@page{size:A4 portrait;margin:0}
+@media print{
+ html,body{background:white;padding:0;margin:0}
+ main,.preview{display:block;margin:0;max-width:none}
+ form{display:none}
+ .sheet{min-height:0;box-shadow:none;margin:0;padding:11mm 12mm}
+}
+</style>
+</head>
+<body>
+<main>
+<form id="controls" autocomplete="off">
+<h2>填写实测尺寸</h2>
+<p>单位为毫米。输入后纸样自动更新。所有计算都在本页完成，刷新后请核对数值。手机上可横向滑动查看整张纸样。</p>
+<div class="groups">
+<fieldset><legend>主板与插头</legend>
+<div class="fields">
+<label>主板长<input name="boardL" type="number" step="any" min="1" required value="65"></label>
+<label>主板宽<input name="boardW" type="number" step="any" min="1" required value="29"></label>
+<label>插头伸出长度<input name="usbL" type="number" step="any" min="0" required value="18"></label>
+<label>插头宽度<input name="usbW" type="number" step="any" min="0.1" required value="11"></label>
+<label>中心距下边<input name="usbY" type="number" step="any" min="0" required value="14.5"></label>
+</div>
+<p>主板平放，USB 口朝左。量从板左边到插头尾端的距离、沿板短边方向的插头宽度，以及插头中心到板下边的距离。双接口按实际使用的那一个量。</p>
+</fieldset>
+<fieldset><legend>屏幕电路板</legend>
+<div class="fields">
+<label>板宽<input name="screenW" type="number" step="any" min="1" required value="35"></label>
+<label>板高<input name="screenH" type="number" step="any" min="1" required value="42"></label>
+<label>后排针凸出<input name="pins" type="number" step="any" min="0" required value="8"></label>
+</div>
+<p>屏幕正面朝向自己，按装入时的方向测量。排针从板背面起量到最远端。插上线后还要另量接头和弯线的空间。</p>
+</fieldset>
+<fieldset><legend>可视区与偏移</legend>
+<div class="fields">
+<label>可视宽<input name="viewW" type="number" step="any" min="0.1" required value="27.66"></label>
+<label>可视高<input name="viewH" type="number" step="any" min="0.1" required value="27.66"></label>
+<label>左边距<input name="left" type="number" step="any" min="0" required value="3.67"></label>
+<label>下边距<input name="bottom" type="number" step="any" min="0" required value="7.17"></label>
+</div>
+<p>以屏幕板左下角为原点，量到亮起区域左边和下边。不要把玻璃黑边或电路板边框算入亮区。</p>
+</fieldset>
+</div>
+<p id="notice" role="status" aria-live="polite"></p>
+<div class="actions"><button type="button" id="print" disabled>打印纸样</button><button type="reset">恢复示例</button></div>
+</form>
+<div class="preview">
+<article class="sheet">
+<header>
+<div><h1>赛博鱼缸 · 外壳核对纸样</h1>
+<p>编号 __________　日期 __________　单位 毫米</p></div>
+<svg class="ruler" viewBox="0 0 59 16" aria-label="百分之百打印后，零到五十刻线之间应为五十毫米">
+<text x="29.5" y="3.2" text-anchor="middle" font-weight="700">校准尺 · 两端相距 50 毫米</text>
+<path d="M4.5 9.5H54.5 M4.5 5V10 M9.5 7V10 M14.5 6V10 M19.5 7V10 M24.5 6V10 M29.5 7V10 M34.5 6V10 M39.5 7V10 M44.5 6V10 M49.5 7V10 M54.5 5V10" fill="none" stroke="currentColor" stroke-width=".32"/>
+<g text-anchor="middle"><text x="4.5" y="14">0</text><text x="14.5" y="14">10</text><text x="24.5" y="14">20</text><text x="34.5" y="14">30</text><text x="44.5" y="14">40</text><text x="54.5" y="14">50</text></g>
+</svg>
+</header>
+<p class="instruction"><strong>A4 纵向，按实际大小 100% 打印。</strong>关闭适应纸张、缩放和页眉页脚，页边距选“无”。用直尺量上方 0 到 50 两条刻线的中心距，实测 ______ 毫米。若不足或超过 50 毫米，检查打印设置再重印。</p>
+<p class="warning" id="status">尺寸仅供比对，默认值未经实测，勿按默认尺寸开孔。</p>
+<noscript><p>请启用浏览器的脚本功能以生成纸样。也可以只打印空白记录表。</p></noscript>
+<div id="invalid" hidden></div>
+<svg id="plan" viewBox="0 0 186 153" role="img" aria-label="主板与插头俯视图，屏幕正面，窗口叠合对比和后排针深度" hidden></svg>
+<h2>实测记录 <small>纸样列随输入更新。实测列留作手填。</small></h2>
+<table aria-label="纸样尺寸及手写测量记录">
+<colgroup><col style="width:20%"><col style="width:14%"><col style="width:16%"><col style="width:20%"><col style="width:14%"><col style="width:16%"></colgroup>
+<thead><tr><th>主板与插头</th><th>纸样</th><th>实测</th><th>屏幕与可视区</th><th>纸样</th><th>实测</th></tr></thead>
+<tbody>
+<tr><td>主板长 × 宽</td><td data-pair="boardL boardW"></td><td></td><td>屏幕板宽 × 高</td><td data-pair="screenW screenH"></td><td></td></tr>
+<tr><td>插头伸出长度</td><td data-pair="usbL"></td><td></td><td>可视宽 × 高</td><td data-pair="viewW viewH"></td><td></td></tr>
+<tr><td>插头宽度</td><td data-pair="usbW"></td><td></td><td>可视区左边距</td><td data-pair="left"></td><td></td></tr>
+<tr><td>插头中心距下边</td><td data-pair="usbY"></td><td></td><td>可视区下边距</td><td data-pair="bottom"></td><td></td></tr>
+<tr><td>线缆弯折余量</td><td>另量</td><td></td><td>后排针凸出</td><td data-pair="pins"></td><td></td></tr>
+</tbody>
+</table>
+<p class="notes">默认主板 65 × 29、屏幕板 35 × 42，均为假设。1.54 英寸方屏按对角线估算，边长约 27.66 毫米，默认居中。插头和排针尺寸也仅为示例。纸样未计装配公差、壳壁、焊点与线材，仅供参考。</p>
+</article>
+</div>
+</main>
+<script>
+'use strict';
+const form=document.querySelector('#controls'), plan=document.querySelector('#plan');
+const fieldList=[...form.querySelectorAll('input')];
+const notice=document.querySelector('#notice'), statusLine=document.querySelector('#status');
+const invalid=document.querySelector('#invalid'), printButton=document.querySelector('#print');
+const gray='#526568', ink='#14272c', blue='#00695e', orange='#8d411b';
+const num=v=>String(+v.toFixed(2));
+const unit='http://www.w3.org/2000/svg';
+function node(tag,options,content){
+  const e=document.createElementNS(unit,tag);
+  for(const [key,value] of Object.entries(options))e.setAttribute(key,value);
+  if(content!=null)e.textContent=content;
+  plan.append(e);
+}
+function label(x,y,t,size=3,color=ink,anchor='start',weight=400){
+  node('text',{x,y,'font-size':size,'text-anchor':anchor,fill:color,style:'color:'+color,'font-weight':weight},t);
+}
+function line(x,y,a,b,color=gray,width=.22,dash='none'){
+  node('line',{x1:x,y1:y,x2:a,y2:b,stroke:color,'stroke-width':width,'stroke-dasharray':dash});
+}
+function box(id,x,y,w,h,color=ink,dash='none',width=.3,fill='none'){
+  node('rect',{id,x,y,width:w,height:h,stroke:color,'stroke-width':width,'stroke-dasharray':dash,fill});
+}
+function horizontal(x,y,w){
+  line(x,y,x+w,y);
+  for(const u of [x,x+w])line(u,y-1,u,y+1);
+  label(x+w/2,y-1,num(w),2.9,ink,'middle');
+}
+function vertical(x,y,h){
+  line(x,y,x,y+h);
+  for(const v of [y,y+h])line(x-1,v,x+1,v);
+  label(x+1.6,y+h/2+1,num(h),2.9);
+}
+function reject(message){
+  notice.textContent=message;
+  notice.className='error';
+  printButton.disabled=true;
+  invalid.hidden=false;
+  invalid.textContent='未生成纸样。'+message;
+  plan.setAttribute('hidden','');
+  statusLine.textContent='输入待核对，请勿使用此页确定开孔尺寸。';
+}
+function render(){
+  const values=Object.fromEntries(fieldList.map(f=>[f.name,f.valueAsNumber]));
+  const {boardL:L,boardW:W,usbL:D,usbW:U,usbY:Y,screenW:A,screenH:B,
+         pins:P,viewW:w,viewH:h,left:l,bottom:b}=values;
+  plan.replaceChildren();
+  const cells=[...document.querySelectorAll('[data-pair]')];
+  for(const cell of cells)cell.textContent='';
+  if(!form.checkValidity())return reject('请填完每个尺寸，并检查负数和零值。');
+  if(l+w>A+.00001||b+h>B+.00001)return reject('可视区超出了屏幕板，请核对宽高和左、下边距。');
+  if(Y>W)return reject('插头中心距下边不能大于主板宽度。');
+  // 以可视区中心对齐前窗中心。模型中前窗距左约 3，距下约 6。
+  const ox=17.5-w/2-l, oy=20.5-h/2-b;
+  const minX=Math.min(0,ox),maxX=Math.max(35,ox+A);
+  const minY=Math.min(0,oy),maxY=Math.max(38,oy+B);
+  const lo=Math.min(0,Y-U/2),hi=Math.max(W,Y+U/2);
+  if(L+D>92||hi-lo>44||A>57||B>49||maxX-minX>56||maxY-minY>59||P>53)
+    return reject('尺寸超出单页绘图区。请核对毫米单位、主板长短边和偏移量。本页不会自动缩小图形。');
+  notice.className='';
+  notice.textContent='已更新纸样。纸上量准 50 毫米后，才可按 1∶1 对照。';
+  printButton.disabled=false;
+  plan.removeAttribute('hidden');
+  invalid.hidden=true;
+  const defaults=fieldList.every(f=>f.valueAsNumber===Number(f.defaultValue));
+  statusLine.textContent=defaults?'当前为默认示例，所有板件尺寸均未经实测。勿按默认尺寸开孔。':
+    '纸样采用当前输入值，未修改的项目仍为示例。请逐项复测，勿按默认尺寸开孔。';
+  for(const cell of cells)cell.textContent=cell.dataset.pair.split(' ').map(k=>num(values[k])).join(' × ');
+  line(0,2,186,2);line(107,2,107,152);line(0,72,186,72);line(0,152,186,152);
+  label(0,8,'01   主板与 USB 插头',3.7,ink,'start',700);
+  label(110,8,'02   屏幕正面',3.7,ink,'start',700);
+  label(0,78,'03   小方前盖与屏幕叠合',3.7,ink,'start',700);
+  label(110,78,'04   后排针凸出深度',3.7,ink,'start',700);
+  // 俯视图。USB 距离均取自同一块板，不把插头长度计入板长。
+  const x=49+(D-L)/2,y=39+(hi+lo)/2-W;
+  box('board',x,y,L,W);
+  box('plug',x-D,y+W-Y-U/2,D,U,orange,'1.4 .75',.35,'#fff6ea');
+  horizontal(x,y-3,L);vertical(x+3+L,y,W);
+  if(L>=20&&W>=7)label(x+L/2,y+W/2+1,'主板',3.2,ink,'middle');
+  if(D>=10&&U>=6)label(x-D/2,y+W-Y+1,'插头',2.85,orange,'middle');
+  label(1,68,'实线为主板边缘。虚线为插头占位，不含线缆弯折余量。',3,gray);
+  // 屏幕板原点为左下角。SVG 坐标的纵轴向下。
+  const sx=142-A/2,sy=39-B/2;
+  box('screen',sx,sy,A,B);
+  box('active',sx+l,sy+B-b-h,w,h,blue,'1.3 .65',.34,'#edf8f4');
+  horizontal(sx,sy-2.5,A);vertical(sx+A+3,sy,B);
+  if(w>=14&&h>=6)label(sx+l+w/2,sy+B-b-h/2+1,'可视区',3,blue,'middle');
+  node('circle',{cx:sx,cy:sy+B,r:.85,fill:ink});
+  label(110,68,'黑点为板左下角，向右量左边距，向上量下边距。',2.9,gray);
+  // 前盖和屏幕的几何位置按毫米直接叠加，不缩放任何一块板。
+  const tx=30-(maxX+minX)/2,ty=115+(minY+maxY)/2;
+  box('face',tx,ty-38,35,38,ink,'none',.55);
+  box('opening',tx+3,ty-35,29,29,orange,'none',.46);
+  box('overlay-board',tx+ox,ty-oy-B,A,B,blue,'1.8 .9',.3);
+  box('overlay-active',tx+17.5-w/2,ty-20.5-h/2,w,h,blue,'.45 .55',.29);
+  line(tx+15.5,ty-20.5,tx+19.5,ty-20.5);
+  line(tx+17.5,ty-22.5,tx+17.5,ty-18.5);
+  const keys=[['前盖 35 × 38',ink,'none',.55],['前窗 29 × 29',orange,'none',.46],
+    ['屏幕板轮廓',blue,'1.8 .9',.3],['可视区',blue,'.45 .55',.29]];
+  keys.forEach(([name,c,d,v],i)=>{
+    line(60,88+6*i,68,88+6*i,c,v,d);label(70,89+6*i,name,3);
+  });
+  label(60,115,'前窗距左约 3，距下约 6。');
+  label(60,121,'按可视区与前窗中心对齐。');
+  const gap=(v,axis)=>axis+'每侧'+(v>=0?'余 ':'遮 ')+num(Math.abs(v)/2);
+  label(60,130,gap(29-w,'左右'),3,29<w?orange:blue);
+  label(60,136,gap(29-h,'上下'),3,29<h?orange:blue);
+  label(60,145,'仅对比正面，未验证装配。',3,gray);
+  // 只标深度基准，不虚构排针的排布、屏幕厚度或安装孔位。
+  const start=119;
+  label(110,87,'从板背面量至排针最远端，向右为后方。',3,gray);
+  line(start,97,start,120,ink,.48);
+  line(start+P,100,start+P,120,orange,.4,'1.4 .7');
+  line(start,111,start+P,111,blue,.55);
+  horizontal(start,99,P);
+  label(110,127,'实线为板背面，虚线为排针末端。');
+  label(110,134,'此图只标深度，不代表针脚位置。');
+  label(110,143,'接头与弯线额外需要 ______ 毫米。',3,gray);
+}
+form.addEventListener('input',render);
+form.addEventListener('reset',()=>setTimeout(render,0));
+form.addEventListener('submit',e=>e.preventDefault());
+printButton.addEventListener('click',()=>window.print());
+window.addEventListener('beforeprint',render);
+window.addEventListener('pageshow',render);
+render();
+</script>
+</body>
+</html>

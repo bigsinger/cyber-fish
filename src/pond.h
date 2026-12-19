@@ -1,25 +1,5 @@
 #pragma once
-#include <stdint.h>
-#include <math.h>
-#include <string.h>
-
-constexpr int W=240,H=240;
-constexpr uint16_t rgb(int r,int g,int b) {
-    return (uint16_t)(((r&248)<<8)|((g&252)<<3)|(b>>3));
-}
-static uint16_t *canvas;
-inline uint16_t mix565(uint16_t a,uint16_t b,int w) {
-    // Round in separate channels so small highlights don't change the hue.
-    uint32_t ia=256-w;
-    return (((ia*(a&0xf800)+w*(b&0xf800)+0x40000)>>8)&0xf800) |
-           (((ia*(a&0x07e0)+w*(b&0x07e0)+0x1000)>>8)&0x07e0) |
-           ((ia*(a&31)+w*(b&31)+128)>>8);
-}
-inline void blend(int x,int y,uint16_t c,int alpha) {
-    if ((unsigned)x>=W || (unsigned)y>=H || alpha<=0) return;
-    uint16_t &d=canvas[y*W+x];
-    d=alpha>=255?c:mix565(d,c,alpha);
-}
+#include "pixels.h"
 #include "water.h"
 #include "natural.h"
 #include "cyber.h"
@@ -31,6 +11,9 @@ inline void blend(int x,int y,uint16_t c,int alpha) {
 #include "freepets.h"
 #endif
 #include "ascii.h"
+#include "meadowpets.h"
+#include "meadowdata.h"
+#include "meadow.h"
 #include "themes.h"
 
 namespace pond {
@@ -79,14 +62,30 @@ static unsigned feeds,casts,visits,meals,caught,escaped;
 static int lastResult,lastKind;
 static bool autoPlay=true,mirror=false;
 static int style=0,brightness=100;
-constexpr int sceneCount=24;
+constexpr int valley=24,sceneCount=25,styleCount=6;
+static float showcase=0;
+inline bool isAscii(int index){return index>=19&&index<valley;}
+inline bool inValley(){return scene==valley;}
+// Keep physics in tank coordinates, map the water surface down beneath the sky.
+inline float surfaceY(float y){return inValley()?56.f+y*.75f:y;}
+inline void drawResident(int k,int color,int look,float x,float y,float len,float facing,
+                         float pitch,float phase,int alpha,float bite,int hunger,bool asleep){
+    if(look==4){
+        ascii::fish(k,color,x,y,len,facing,pitch,phase,alpha,bite,hunger,asleep);
+        return;
+    }
+    if(look==5 || k>=14)paintMeadowPet(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
+    else paintPet(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
+    if(asleep)ascii::row(x+6,y-21,"zZ",0xffff);
+}
 static float feedX=-1, nextSurprise=17;
-inline bool classic(){return scene>=19;}
+inline bool classic(){return isAscii(scene);}
 inline int themeId(int i){return i<3?i:i<=12?i-4:i-10;}
 inline int themeType(int i){return i>=4&&i<=12?0:1;}
 static uint16_t *neon;
 inline const uint16_t *background(int index){
-    return index==3 || index>=19 || !themes::assets ? neon : themes::frame(themeType(index),themeId(index));
+    if(index==valley)return meadow::backdrop;
+    return index==3 || isAscii(index) || !themes::assets ? neon : themes::frame(themeType(index),themeId(index));
 }
 static int currentBurst;
 static float reelT;
@@ -103,7 +102,7 @@ constexpr float swimBackAt=2.88f, returnSpan=1.54f;
 
 inline int visibleKind(int i){return care::data.tank[i].species;}
 inline bool bottom(int k){return k==6||k==9||k==10||k==13;}
-inline bool fishable(int k){return k<=4;}
+inline bool fishable(int k){return k<=4 || k==18;}
 inline bool canCast(){
     for(int i=0;i<care::data.count;i++)if(fishable(visibleKind(i)))return true;
     return false;
@@ -134,8 +133,9 @@ void setScene(int id){
     fade=classic()?1.f:0.f;
 }
 void cycleTheme(){
-    if(classic())setScene(19+(scene-19+1)%5);
-    else if(themeType(scene)==0)setScene(4+(scene-4+1)%9);
+    if(inValley())setScene(4);
+    else if(classic())setScene(19+(scene-19+1)%5);
+    else if(themeType(scene)==0)setScene(scene==12?valley:scene+1);
     else if(scene==3)setScene(19);
     else {int i=(themeId(scene)+1)%9;setScene(i<3?i:i+10);}
 }
@@ -190,7 +190,8 @@ void visit(){
     visits++;
 }
 inline float petSize(const care::Pet& p){
-    const uint8_t sizes[]={54,44,30,54,43,41,46,51,38,36,34,45,53,34};
+    const uint8_t sizes[]={54,44,30,54,43,41,46,51,38,36,34,45,53,34,31,60,72,77,42,61};
+    static_assert(sizeof(sizes)==care::speciesCount,"missing pet length");
     return sizes[p.species]*(1+.018f*(p.level-1));
 }
 void syncPets(){
@@ -204,8 +205,10 @@ void syncPets(){
         for(auto &b:prior)if(p.id==b.id)f=b;
         if(f.id)continue;
         f.id=p.id;f.kind=p.species;f.length=petSize(p);
-        bool low=f.kind==5||f.kind==7||f.kind==12;
+        bool low=f.kind==5||f.kind==7||f.kind==12||f.kind==14;
         f.home=bottom(f.kind)?202+i%3*6:low?159+i%3*8:levels[i];
+        if(f.kind==17)f.home=47+9*(i%3);
+        if(f.kind==15)f.home=111+12*(i%3);
         f.x=initial[i];f.y=f.home;f.bite=-1;
         f.dir=i%2?-1:1; f.yaw=f.dir==1?0:pi;
         f.pace=range(13,19); f.vx=f.dir*f.pace; f.vy=range(-4,4);
@@ -215,7 +218,7 @@ void syncPets(){
     for(int i=care::data.count;i<6;i++)group[i]=Body{};
 }
 void init(uint16_t *bg,uint32_t seed,uint16_t *neonBackground){
-    neon=neonBackground;
+    showcase=0;neon=neonBackground;
     cyber::backdrop(neon);
     state=seed?seed:1234567;
     feeds=casts=visits=meals=caught=escaped=0;

@@ -5,7 +5,51 @@
 #include <type_traits>
 #include <string>
 
+// Synthesize a version-1 ESP32 save independently from the current struct.
+// Offsets are deliberately fixed so a field reorder cannot also change the test.
+static void restoreLegacy() {
+    static_assert(sizeof(care::Save)==1104 && sizeof(care::Pet)==60,"legacy layout");
+    uint8_t bytes[1104]={};
+    auto word=[&](int offset,uint32_t value) {
+        for(int i=0;i<4;++i) bytes[offset+i]=uint8_t(value>>(8*i));
+    };
+    word(0,0x43415201U);
+    word(4,23); // nextId
+    // Six old species in the tank, eight in storage, with non-default state.
+    for(int k=0;k<14;++k) {
+        const int base=8+60*k;
+        word(base,k+7); word(base+4,k); word(base+8,k%10);
+        word(base+12,4); word(base+16,13); word(base+20,60+k);
+        memcpy(bytes+base+24,"🐠",5);
+        bytes[base+57]=3;
+    }
+    word(1088,6); word(1092,8); word(1096,68); bytes[1100]=1;
+    care::init();
+    auto& s=care::data;
+    memcpy(&s,bytes,sizeof(s));
+    assert(care::valid(s) && s.count==6 && s.stored==8 && s.nextId==23);
+    assert(s.oxygen==68 && s.aerator);
+    for(int k=0;k<14;++k) {
+        const auto& p=k<6?s.tank[k]:s.box[k-6];
+        assert(p.id==uint32_t(k+7) && p.species==k && p.color==k%10);
+        assert(p.level==4 && p.xp==13 && p.hunger==60+k && p.rewardWait==3);
+        assert(!strcmp(p.name,"🐠"));
+    }
+    // Bad input must not move a resident or change the next ID.
+    assert(!care::admit(7,20,0,"") && !care::admit(7,14,10,""));
+    assert(!care::admit(13,14,1,"") && !care::admit(7,14,1,"123456789"));
+    assert(!memcmp(bytes,&s,sizeof(s)));
+    assert(care::admit(7,18,9,"小丑鱼"));
+    assert(s.count==6 && s.stored==9 && s.nextId==24 && care::valid(s));
+    assert(care::boxSlot(7)==8 && !memcmp(&s.box[8],bytes+8,60));
+    assert(care::slot(23)==5 && s.tank[5].species==18 && !strcmp(s.tank[5].name,"小丑鱼"));
+    assert(care::release(23) && care::retrieve(7) && !memcmp(&s.tank[5],bytes+8,60));
+    puts("OK legacy 1104-byte save, 14 original species, atomic admission and retrieval");
+}
+
 int main() {
+ static_assert(care::speciesCount==20 && care::colorCount==10,"update variant coverage");
+ restoreLegacy();
  static_assert(std::is_trivially_copyable<care::Save>::value,"NVS");
  static_assert(std::is_standard_layout<care::Save>::value,"NVS-layout");
  care::Save& s=care::data;
@@ -54,13 +98,20 @@ int main() {
  for(int i=0;i<500;i++)care::meal(0);
  assert(s.tank[0].hunger==0 && s.tank[0].level==10 && s.tank[0].xp==0);
  while(s.count)assert(care::release(s.tank[0].id));
- assert(!care::add(14,1,"")&&!care::add(0,10,"")&&!care::add(0,-1,"")&&!care::add(-1,0,""));
- for(int i=0;i<14;i++)for(int j=0;j<10;j++){
+ assert(!care::add(20,1,"")&&!care::add(0,10,"")&&!care::add(0,-1,"")&&!care::add(-1,0,""));
+ for(int i=0;i<care::speciesCount;i++)for(int j=0;j<care::colorCount;j++){
    assert(care::add(i,j,"测试"));
-   assert(care::valid(s)&&care::release(s.tank[0].id));
+   const auto p=s.tank[0];
+   assert(p.species==i && p.color==j && care::store(p.id) && care::valid(s));
+   assert(care::retrieve(p.id) && !memcmp(&p,&s.tank[0],sizeof(p)));
+   assert(care::valid(s)&&care::release(p.id));
  }
  for(int i=0;i<12;i++){assert(care::add(i,2,""));assert(care::store(s.tank[0].id));}
- assert(care::add(13,0,nullptr)&&!care::store(s.tank[0].id));
+ for(int i=14;i<20;i++) assert(care::add(i,0,nullptr));
+ const auto full=s;
+ assert(!care::admit(s.tank[0].id,19,5,"") && !memcmp(&full,&s,sizeof(s)));
+ while(s.count>1) assert(care::release(s.tank[1].id));
+ assert(!care::store(s.tank[0].id));
  assert(care::release(s.box[4].id)&&care::store(s.tank[0].id)&&s.count==0);
  for(int i=0;i<6;i++)assert(care::retrieve(s.box[0].id));
  assert(!care::retrieve(s.box[0].id)&&care::valid(s));
@@ -75,7 +126,9 @@ int main() {
  t=s;t.tank[0].xp=100;assert(!care::valid(t));
  t=s;t.tank[0].level=0;assert(!care::valid(t));
  t=s;t.tank[0].color=-1;assert(!care::valid(t));
- t=s;t.tank[0].species=14;assert(!care::valid(t));
+ t=s;t.tank[0].species=20;assert(!care::valid(t));
+ t=s;t.box[0].species=20;assert(!care::valid(t));
+ t=s;t.box[0].species=-1;assert(!care::valid(t));
  t=s;t.tank[0].rewardWait=11;assert(!care::valid(t));
  t=s;t.tank[0].hunger=-1;assert(!care::valid(t));
  t=s;t.oxygen=101;assert(!care::valid(t));
@@ -84,11 +137,11 @@ int main() {
  assert(s.nextId==3 && care::valid(s));
  std::mt19937 r(236);
  for(int i=0;i<1000000;i++){
-   int index=int(r()%14);
+   int index=int(r()%care::speciesCount);
    uint32_t id=0;
    if(s.count && (r()%2 || !s.stored))id=s.tank[r()%s.count].id;
    else if(s.stored)id=s.box[r()%s.stored].id;
-   switch(r()%11){
+   switch(r()%12){
     case 0:care::store(id);break;
     case 1:care::retrieve(id);break;
     case 2:care::release(id);break;
@@ -99,8 +152,9 @@ int main() {
     case 8:care::react(id);break;
     case 9:s.aerator=!s.aerator;break;
     case 10:care::step(.016f);break;
+    case 11:care::admit(id,index,int(r()%10),"新伙伴");break;
    }
    assert(care::valid(s));
  }
- printf("OK size %zu all 140 variants + 1,000,000 random operations\n",sizeof(s));
+ printf("OK size %zu all 200 variants + 1,000,000 random operations\n",sizeof(s));
 }

@@ -17,6 +17,9 @@ __pycache__/
 /web/pets*.png
 /web/*.png
 !/web/pcyber.png
+!/web/meadow.png
+!/web/pond-atlas.png
+/src/meadowdata.h
 /firmware/
 /preview/*.png
 /preview/*.mp4

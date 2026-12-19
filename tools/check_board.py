@@ -37,7 +37,7 @@ def main():
             return gzip.decompress(body) if r.getheader("Content-Encoding") == "gzip" else body
 
     state = json.loads(get("state"))
-    if not (0 <= state["scene"] < 24 and 0 <= state["style"] < 5 and 0 <= state["design"] <= 256):
+    if not (0 <= state["scene"] < 25 and 0 <= state["style"] < 6 and 0 <= state["design"] <= 256):
         raise SystemExit("主题编号、画风或造型无效")
     if not state["saved"] or not state["assets"]:
         raise SystemExit("请检查设备存储状态及背景包")
@@ -48,7 +48,7 @@ def main():
             raise SystemExit(f"{route} 画面长度异常")
         print(f"{route} · {width} × {width} · {len(data):,} 字节")
     if args.work:
-        files = ["index.html", "pcyber.png"] + [f"pets{i}.png" for i in range(4)]
+        files = ["index.html", "pcyber.png", "meadow.png", "pond-atlas.png"] + [f"pets{i}.png" for i in range(4)]
         files += [f"themes/{p}{i}.{ext}" for p, ext in [("p", "png"), ("r", "webp")] for i in range(9)]
         for i, name in enumerate(files):
             if get(name if i else "") != (args.work / "web" / name).read_bytes():

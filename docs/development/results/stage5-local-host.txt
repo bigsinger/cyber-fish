@@ -1,0 +1,48 @@
+[first-light]
+preview.cpp
+[care]
+care.cpp
+OK legacy 1104-byte save, 14 original species, atomic admission and retrieval
+OK size 1104 all 200 variants + 1,000,000 random operations
+[events]
+events.cpp
+OK 22 tank configurations, nap eligibility, 5000 steps each
+OK 210 pairs, greeting/cleaning/orbit/touch/pass 54 37 37 62 20
+OK 1500 clownfish casts, caught=687 escaped=813
+OK 9000 casts, caught=4122 escaped=4878 longest=8.95s
+OK 6 mixed newcomer tanks, only the clownfish naps or bites
+[ascii]
+ascii.cpp
+OK 5 character themes, 45 s cycle, clock overlay, 256 designs, nap, scare, whale, feed
+[meadow]
+meadow.cpp
+OK valley scene 24, animated backdrop, transitions, pixel theme cycle
+OK six newcomers in all six valley styles, visitors, feeding and clownfish cast
+OK 30 s read-only exhibit, full tank and storage, pending feed resumes
+[poses]
+poses.cpp
+OK 96000 pet poses, 6 styles, 20 species, 10 colors, edge guards intact, original atlas indices checked
+[themes]
+themes.cpp
+kind=0 index=0 dynamicFrames=720/720
+kind=0 index=1 dynamicFrames=720/720
+kind=0 index=2 dynamicFrames=720/720
+kind=0 index=3 dynamicFrames=720/720
+kind=0 index=4 dynamicFrames=720/720
+kind=0 index=5 dynamicFrames=720/720
+kind=0 index=6 dynamicFrames=0/720
+kind=0 index=7 dynamicFrames=720/720
+kind=0 index=8 dynamicFrames=720/720
+kind=1 index=0 dynamicFrames=720/720
+kind=1 index=1 dynamicFrames=720/720
+kind=1 index=2 dynamicFrames=720/720
+kind=1 index=3 dynamicFrames=720/720
+kind=1 index=4 dynamicFrames=720/720
+kind=1 index=5 dynamicFrames=720/720
+kind=1 index=6 dynamicFrames=0/720
+kind=1 index=7 dynamicFrames=720/720
+kind=1 index=8 dynamicFrames=720/720
+[preview]
+preview.cpp
+test frames=60000 caught=13 escaped=12 bites=703 visits=129 encounters=39/24/34/19/10
+PASS

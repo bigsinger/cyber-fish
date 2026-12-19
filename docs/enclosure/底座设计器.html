@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>星露溪谷 · 开放式底座设计器</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff3ef;color:#153638;font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1120px;padding:26px 18px;margin:auto}h1,h2,p{margin:0}h1{font-size:clamp(22px,4vw,34px);letter-spacing:.03em}
+p{color:#516567}h2{font-size:18px}.eyebrow{font:600 12px/2.5 monospace;color:#077765;letter-spacing:.1em}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;margin:20px 0}
+.panel{background:white;padding:19px;border-radius:17px;border:1px solid #dae5de;min-width:0}
+.drawing{background:#0f3036;color:#edf9f1;display:flex;flex-direction:column}.drawing p{color:#b0d3d1;font-size:13px}
+#view{display:block;width:100%;aspect-ratio:1.56;flex:1;min-height:200px;margin:8px 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+label{display:flex;gap:6px;justify-content:space-between;align-items:center;margin:12px 0}
+input,button{font:inherit}input{accent-color:#43e6be;min-width:0}
+input[type=number]{padding:6px 8px;text-align:right;width:80px;border:1px solid #acbfbd;border-radius:8px;color:inherit}
+input[type=range]{width:100%;flex:1}
+button{border:none;border-radius:9px;cursor:pointer;color:white;background:#076754;font-weight:600;padding:11px 14px}
+button:disabled{opacity:.5}#export{width:100%}#reset{font-size:13px;background:#e4f5f0;color:#086454;padding:5px 9px}
+#size{color:#95ffe1;font:600 16px/1.4 monospace}small{display:block;margin:9px 0;color:#86613e}
+.details{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}.details p{margin-top:5px;font-size:14px}
+#status{margin:10px 0 0;font-size:13px}strong{color:#b75b1d}.tag{color:#ffd290}
+@media(max-width:800px){.layout,.details{grid-template-columns:1fr}.drawing .row{flex-wrap:wrap}main{padding:15px 10px}.panel{padding:14px}.layout{gap:12px}}
+</style></head><body>
+<main>
+<div class="eyebrow">CYBER-FISH / 01</div>
+<h1>双层开放式底座</h1>
+<p>前方竖放方屏，后方横放开发板。示例模型为原创试排，<strong>未打印，未试装</strong>。所有尺寸以毫米计。</p>
+<div class="layout"><div class="panel drawing"><div class="row"><h2>底座预览</h2><span id="size"></span></div>
+<svg id="view" role="img" aria-label="可旋转的底座三维模型" viewBox="0 0 640 410"></svg>
+<div class="row"><p><span class="tag">橙色</span> 为屏幕下沿卡槽与背托</p><p>浅绿为主板中部托台</p></div>
+<label>旋转<input id="angle" type="range" min="-180" max="180" value="26"><output id="angleText"></output></label>
+<label>俯视<input id="tilt" type="range" min="6" max="90" value="36"><output id="tiltText"></output></label>
+<p>拖动滑块看背面和穿带孔。设旋转为 0°、俯视为 90°，下方为屏幕正面，右侧为 USB 出线方向。</p></div>
+<div class="panel"><div class="row"><h2>按实测改尺寸</h2><button id="reset">恢复示例</button></div>
+<form id="dimensions" onsubmit="return false">
+<label>屏幕 PCB 宽度 <input type="number" min="26" max="65" value="35" step=".1" id="screen" required></label>
+<label>屏幕下沿总厚度 <input type="number" min="1" max="7" value="1.6" step=".1" id="thick" required></label>
+<label>卡槽单边余量 <input type="number" min=".1" max="1.2" value=".3" step=".05" id="gap" required></label>
+<label>开发板全长 <input type="number" min="48" max="98" value="65" step=".1" id="length" required></label>
+<label>开发板宽度 <input type="number" min="20" max="48" value="29" step=".1" id="width" required></label>
+<label>主板托台高度 <input type="number" min="3" max="15" value="8" step=".5" id="rise" required></label>
+</form>
+<small>槽口只支承板边。若前唇会压到玻璃、排线或显示区，暂停使用。主板支撑点需避开焊点、排针和元件。</small>
+<button id="export">导出当前底座 STL</button><p id="status" role="status"></p>
+</div></div>
+<div class="panel details">
+<div><h2>01　屏幕</h2><p id="slot"></p><p>两根背托高 18 mm，中间留空。先用纸样核对背部插头、排针方向及弯线空间。</p></div>
+<div><h2>02　主板</h2><p>底板厚 3.6 mm，两个穿带位置各有前后两个通孔。用窄的绝缘软带轻固定，避开按键和天线。没有固定螺柱或 USB 限位孔。</p></div>
+<div><h2>03　打印前</h2><p>模型仅含塑料底座。导入切片器后检查毫米尺寸、底部两条穿带浅槽和短桥。确认公差和重心后再决定是否打印。</p></div>
+</div></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const num=id=>+$(id).value;
+let model;
+function createModel(screen,thick,gap,length,width,rise){
+ const W=Math.max(length+24,screen+22),D=width+41,mid=W/2,sy=8+thick+2*gap;
+ const bx=(W-length)/2,by=29,base=3.6,side=screen/2+gap;
+ const boxes=[],axes=[new Set(),new Set(),new Set()];
+ function box(x0,x1,y0,y1,z0,z1,group){
+  const ranges=[[x0,x1],[y0,y1],[z0,z1]].map((pair,i)=>pair.map(a=>{
+   const v=Math.round(a*100);axes[i].add(v);return v;
+  }));
+  boxes.push({ranges,group});
+ }
+ box(0,W,0,D,0,base,1);
+ box(mid-side-2.4,mid+side+2.4,5.6,8,base,base+1.6,2);
+ for(const dir of [-1,1]){
+  const q=mid+dir*(side+1.2),p=mid+dir*screen*.31;
+  box(q-1.2,q+1.2,8,sy+3.6,base,base+2.4,2);
+  box(p-3.4,p+3.4,sy,sy+3.6,base,base+18,2);
+ }
+ box(bx+length*.33,bx+length*.84,by+width/2-4,by+width/2+4,base,base+rise,3);
+ for(const x of [bx+length*.44,bx+length*.71]){
+  for(const y of [by-4,by+width+4])box(x-2.4,x+2.4,y-1.6,y+1.6,0,base,0);
+  box(x-2.4,x+2.4,by-4,by+width+4,0,1.5,0);
+ }
+ // The same orthogonal grid drives the drawing and the watertight STL.
+ const A=axes.map(s=>[...s].sort((a,b)=>a-b)),cells=new Map(),faces=[];
+ for(const {ranges,group} of boxes){
+  const [[a,b],[c,d],[e,f]]=ranges.map((r,i)=>r.map(k=>A[i].indexOf(k)));
+  for(let i=a;i<b;i++)for(let j=c;j<d;j++)for(let k=e;k<f;k++){
+   const key=[i,j,k].join(',');
+   if(group)cells.set(key,{ijk:[i,j,k],group});else cells.delete(key);
+  }
+ }
+ for(const {ijk,group} of cells.values())for(let h=0;h<3;h++)for(const sign of [-1,1]){
+  const near=ijk.slice();near[h]+=sign;
+  if(cells.has(near.join(',')))continue;
+  const normal=[0,0,0];normal[h]=sign;
+  const verts=[[0,0],[1,0],[1,1],[0,1]].map(([u,v])=>{
+   const p=ijk.slice();if(sign===1)p[h]++;
+   p[(h+1)%3]+=u;p[(h+2)%3]+=v;
+   return p.map((q,i)=>A[i][q]/100);
+  });
+  if(sign<0)verts.reverse();
+  faces.push({normal,verts,group,h,sign,ijk});
+ }
+ return {faces,W,D,slot:sy-8,span:side*2};
+}
+function binary({faces}){
+ const data=new ArrayBuffer(84+100*faces.length),v=new DataView(data);
+ v.setUint32(80,faces.length*2,true);
+ let n=84;
+ for(const {normal,verts} of faces){
+  for(const ix of [[0,1,2],[0,2,3]]){
+   for(const vector of [normal,...ix.map(i=>verts[i])])
+    for(const a of vector){v.setFloat32(n,a,true);n+=4}
+   n+=2;
+  }
+ }
+ return data;
+}
+function render(){
+ const form=$('dimensions');
+ $('export').disabled=!form.checkValidity();
+ if(!form.checkValidity()){$('status').textContent='请在允许的范围内填写所有尺寸。';return}
+ model=createModel(...['screen','thick','gap','length','width','rise'].map(num));
+ const {W,D,faces,slot,span}=model;
+ const deg=num('angle'),tilt=num('tilt'),a=deg*Math.PI/180,b=tilt*Math.PI/180;
+ const s=Math.sin(a),c=Math.cos(a),u=Math.sin(b),v=Math.cos(b);
+ const scale=Math.min(590/(Math.abs(W*c)+Math.abs(D*s)),365/(u*(Math.abs(W*s)+Math.abs(D*c))+v*22));
+ const dir=[s*v,-c*v,u];
+ function proj(p){
+  const x=p[0]-W/2,y=p[1]-D/2,z=p[2]-11;
+  return [(320+scale*(x*c+y*s)).toFixed(2),(205+scale*((x*s-y*c)*u-z*v)).toFixed(2)].join(',');
+ }
+ const colors=[null,['#427a81','#558f95','#a1cccc'],['#bc643b','#de8b4e','#ffd195'],['#177664','#23a48c','#a4ebc6']];
+ const depth=q=>q.ijk.reduce((d,i,j)=>d+i*Math.sign(dir[j]),0);
+ $('view').innerHTML=faces.filter(q=>dir[q.h]*q.sign>1e-8).sort((q,r)=>depth(q)-depth(r)).map(q=>{
+  const color=colors[q.group][q.h];
+  return '<polygon fill="'+color+'" stroke="'+color+'" stroke-width=".65" points="'+q.verts.map(proj).join(' ')+'"/>';
+ }).join('');
+ $('angleText').value=deg+'°';$('tiltText').value=tilt+'°';
+ $('size').textContent=+W.toFixed(2)+' × '+ +D.toFixed(2)+' × 21.6 mm';
+ $('slot').textContent='当前净宽 '+span.toFixed(2)+' mm，槽厚 '+slot.toFixed(2)+' mm，前唇高 1.6 mm。';
+ $('status').textContent='本地生成 · '+(faces.length*2).toLocaleString('zh-CN')+' 个三角面';
+}
+$('export').onclick=()=>{
+ const a=document.createElement('a'),url=URL.createObjectURL(new Blob([binary(model)],{type:'model/stl'}));
+ a.href=url;a.download='cyber-fish-stand.stl';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
+};
+$('reset').onclick=()=>{$('dimensions').reset();$('angle').value=26;$('tilt').value=36;render()};
+document.addEventListener('input',render);render();
+</script></body></html>

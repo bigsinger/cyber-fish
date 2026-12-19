@@ -64,6 +64,16 @@ void swim(int i,float dt) {
     float dx=f.dir*speed;
     float dy=limit((f.seekY-f.y)*.8f+osc*5,-13,13);
     if(f.kind==8){dx*=.38f;dy+=13*sinf(seconds*2.4f+f.drift);}
+    // Free swimming: short shrimp darts, a ray's long glides and a whale's slow heave.
+    const float beat=f.phase+f.drift;
+    switch(f.kind){
+    case 14:dx*=.48f+1.7f*ease((sinf(beat)-.73f)*4);dy+=3*sinf(2*beat);break;
+    case 15:dx*=.81f;dy+=7*sinf(beat*.46f);break;
+    case 16:dx*=1.38f;dy*=.66f;break;
+    case 17:dx*=.68f;dy+=4.5f*sinf(beat*.39f);break;
+    case 18:dx*=1.09f+.33f*cosf(beat);dy+=6*sinf(beat*.87f);break;
+    case 19:dx*=.79f;dy+=8*sinf(beat*.59f);break;
+    }
     if(ground){dx*=f.kind==6?.8f:f.kind==13?.28f:.10f;dy=0;}
     int leader=-1;
     if(small)for(int j=0;j<i;j++)if(group[j].kind==2){leader=j;break;}
@@ -145,7 +155,8 @@ void swim(int i,float dt) {
         f.yaw=approach(f.yaw,f.vx>=0?0:pi,dt*(tracking?6.1f:small?6:3.95f));
     float inclination=limit(f.vy/(18+fabsf(f.vx)),-.46f,.46f);
     f.pitch+=(inclination-f.pitch)*dt*4.5f;
-    f.phase+=dt*((small?6.7f:3.25f)+.104f*(fabsf(f.vx)+fabsf(f.vy)))+fabsf(old-f.yaw)*.45f;
+    float rate=f.kind==17?.52f:f.kind==15?.66f:f.kind==14?1.44f:f.kind==18?1.27f:1.f;
+    f.phase+=dt*rate*((small?6.7f:3.25f)+.104f*(fabsf(f.vx)+fabsf(f.vy)))+fabsf(old-f.yaw)*.45f;
     // Pectoral fins make 18 strokes for 25 tail beats. Wrap both together
     // so the near fin never jumps back at the end of a tail beat.
     if(f.phase>50.f*pi) f.phase-=50.f*pi;
@@ -176,7 +187,9 @@ void step(float dt){
     for(Burst &b:wake)b.age=limit(b.age+dt,0,1.5f);
 }
 inline void drawFish(int k,float x,float y,float length,float dir,float pitch,float phase,int alpha){
-    if(style==4)ascii::fish(k,k,x,y,length,dir,pitch,phase,alpha,-1,50,false);
+    y=surfaceY(y);
+    if(style==5)paintMeadowPet(k,0,style,x,y,length,dir,pitch,phase,alpha,-1);
+    else if(style==4)ascii::fish(k,k,x,y,length,dir,pitch,phase,alpha,-1,50,false);
     else if(style==1)paintCyberFish(k,x,y,length,dir,pitch,phase,alpha);
     else if(!style)paintFish(k,x,y,length,dir,pitch,phase,alpha);
     else paintPet(k,k,style,x,y,length,dir,pitch,phase,alpha);
@@ -200,7 +213,7 @@ void prizeSplash(float age){
         float k=age/.92f;
         for(int j=0;j<13;j++){
             float v=(j-6)/6.f;
-            float y=15-k*(38+8*(j%3))+k*k*76;
+            float y=surfaceY(15)-k*(38+8*(j%3))+k*k*76;
             water::bead(rnd((fight.resultX+v*(4+36*k))*16),rnd(y*16),
                         j%3==0?25:16,rnd(224*(1-k)),0xdfff);
         }
@@ -214,7 +227,7 @@ void prizeSplash(float age){
         if(k<0 || k>=1)continue;
         int alpha=rnd(255*ease(k*6.f)*ease((1-k)*3.4f));
         int x=rnd(fight.resultX+n*(9+19*ease(k*2)));
-        int y=rnd(8+(n?35:22)*ease(k*3)-11*k);
+        int y=rnd(surfaceY(8)+(n?35:22)*ease(k*3)-11*k);
         for(int j=0;j<11;j++)for(int i=0;i<11;i++)if(star[j]&(1u<<i)){
             bool edge=i==0 || i==10 || j==0 || j==10 ||
                 !(star[j]&(1u<<(i-1))) || !(star[j]&(1u<<(i+1))) ||
@@ -235,13 +248,13 @@ void effects() {
             float r=2+16*k;
             for(int n=0;n<42;n++){
                 float q=n*(6.2831853f/42);
-                suspended(b.x+r*cosf(q),b.y+r*.21f*sinf(q),0xdfff,alpha);
+                suspended(b.x+r*cosf(q),surfaceY(b.y)+r*.21f*sinf(q),0xdfff,alpha);
             }
         } else {
             for(int j=0;j<5;j++){
                 float phi=j*2.39996f;
                 float u=b.x+cosf(phi)*k*11;
-                float v=b.y-11*k+sinf(phi)*k*8;
+                float v=surfaceY(b.y)-11*k+sinf(phi)*k*8;
                 water::bead(rnd(u*16),rnd(v*16),j%2?16:10,alpha,0xbfff);
             }
         }
@@ -250,7 +263,7 @@ void effects() {
         for(const Drop &p:food){
             if(!p.active||actionTime<p.delay) continue;
             int alpha=int(255*ease((210.f-p.y)/10.f)*ease((12.f-actionTime)*1.25f));
-            float x=p.x,y=p.y;
+            float x=p.x,y=surfaceY(p.y);
             if(style==4){ascii::letter(x,y,'*',ascii::pal->accent,alpha,1);continue;}
             int u=rnd(x),v=rnd(y);
             for(int j=-1;j<=2;j++)for(int i=-1;i<=2;i++)
@@ -271,7 +284,8 @@ void line(float x0,float y0,float x1,float y1,uint16_t ink,int alpha){
 }
 void tackle(){
     if(action!=FISHING)return;
-    float x=hookX-3*sinf(2.2f*actionTime), y=topY;
+    float x=hookX-3*sinf(2.2f*actionTime), y=surfaceY(topY);
+    const float hookY=surfaceY(pond::hookY);
     line(castX+8,-2,x,y-3,0xcfff,196);
     line(x,y+3,hookX,hookY-5,0xdbff,196);
     for(int j=-7;j<=7;j++) {
@@ -294,8 +308,32 @@ void tackle(){
         blend(rnd(hookX)+2+i,rnd(hookY)+j,j<0?0xff08:0xfb23,255);
     suspended(hookX+1,hookY-1,0xffff,226);
 }
+// A short, read-only exhibit can run even when the tank and storage are full.
+// The actual tank and its event clock are paused, never replaced or serialized.
+constexpr float demoDuration=30.f;
+inline void exhibit(float t){
+    memcpy(canvas,meadow::backdrop,W*H*2);
+    meadow::animate(t);
+    const int species[]={17,16,15,19,18,14};
+    const float xs[]={76,171,75,169,100,183}, ys[]={87,118,148,169,192,207};
+    const float span[]={32,26,27,23,29,25};
+    const float rates[]={.31f,.63f,.39f,.43f,.76f,.67f};
+    const float offset[]={-.9f,2.9f,1.9f,-.7f,-1.8f,1.2f};
+    for(int i=0;i<6;i++){
+        float a=t*rates[i]+offset[i],x=xs[i]+span[i]*sinf(a);
+        float y=ys[i]+(i==5?3:6)*sinf(1.7f*a+i);
+        float facing=limit(5*cosf(a),-1,1),pitch=.085f*cosf(a*1.7f+i);
+        care::Pet model={};model.species=species[i];model.level=1;
+        drawResident(species[i],0,5,x,y,petSize(model),facing,pitch,
+                     t*(2.7f+.82f*i)+i,255,-1,40,false);
+    }
+}
 void frame(uint16_t *target,float elapsed) {
     canvas=target;
+    if(showcase>0){
+        showcase=limit(showcase-elapsed,0,demoDuration);
+        exhibit(demoDuration-showcase);
+    }else{
     float dt=limit(elapsed,0,.16f);
     fade=limit(fade+dt*1.45f,0,1);
     while(dt>.017f){step(.01667f);dt-=.01667f;}
@@ -313,15 +351,16 @@ void frame(uint16_t *target,float elapsed) {
         else {
             int a=rnd(ease(fade)*256.f);
             const auto from=background(previous), to=background(scene);
-            for(int i=0;i<W*H;i++)back[i]=mix565(previous>=19?ascii::palettes[previous-19].back:from[i],to[i],a);
+            for(int i=0;i<W*H;i++)back[i]=mix565(isAscii(previous)?ascii::palettes[previous-19].back:from[i],to[i],a);
         }
     }
     memcpy(target,back,W*H*2);
-    if(scene==3)cyber::light(seconds);
+    if(inValley())meadow::animate(seconds);
+    else if(scene==3)cyber::light(seconds);
     else if(scene<3)water::light(seconds,scene);
     else themes::light(seconds,themeId(scene),themeType(scene));
     }
-    ascii::drawWhale();
+    ascii::drawWhale(inValley()?46.f:0.f);
     if(school.count && !school.near)visitors();
     tackle();
     const int order[]={3,4,5,2,1,0};
@@ -333,16 +372,14 @@ void frame(uint16_t *target,float elapsed) {
         const auto &p=care::data.tank[i];
         float x=carried?fight.drawX:f.x,y=carried?fight.drawY:f.y-4*wiggle;
         bool asleep=ascii::sleep>0&&ascii::sleepy==i;
-        if(style==4)ascii::fish(f.kind,p.color,x,y,f.length,f.face(),f.pitch+.19f*wiggle,f.phase,255,f.bite,p.hunger,asleep);
-        else {
-            paintPet(f.kind,p.color,style,x,y,f.length,f.face(),f.pitch+.19f*wiggle,f.phase,255,f.bite);
-            if(asleep)ascii::row(x+6,y-21,"zZ",0xffff);
-        }
+        drawResident(f.kind,p.color,style,x,surfaceY(y),f.length,f.face(),f.pitch+.19f*wiggle,
+                     f.phase,255,f.bite,p.hunger,asleep);
     }
     effects();
     if(school.count && school.near)visitors();
-    if(!classic()&&(scene==3||themeId(scene)!=6))water::bubbles(seconds,scene<3?scene:2);
+    if(!classic()&&!inValley()&&(scene==3||themeId(scene)!=6))water::bubbles(seconds,scene<3?scene:2);
     signals();
+    }
     if(mirror)for(int y=0;y<H;y++)for(int x=0;x<W/2;x++){
         uint16_t &a=target[y*W+x],&b=target[y*W+W-x-1],c=a;a=b;b=c;
     }

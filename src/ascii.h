@@ -104,9 +104,9 @@ inline void seabed(int theme,float t){
     row(x,224,"/(@)\\",0xfbab);
     row(x,217,(int(t*2)%5)?"v   v":"*   *",0xfbab);
 }
-inline void drawWhale(){
+inline void drawWhale(float offset=0){
     if(whale<0)return;
-    float x=282-27*whale,y=37+7*sinf(whale*1.1f);
+    float x=282-27*whale,y=37+offset+7*sinf(whale*1.1f);
     row(x,y-7," ____  /",pal->light);
     row(x,y,"(o   )><",pal->main);
     row(x,y+7," \\___/  ",pal->light);
@@ -126,7 +126,32 @@ inline void fish(int k,int color,float x,float y,float len,float facing,float pi
                  int alpha,float bite,int hunger,bool asleep){
     const uint16_t colors[]={0xfd85,0xfaf2,0x565f,0x47f5,0xb49f,0xfb68,0xff69,0xf7ff,0x7bff,0x264b};
     uint16_t ink=k<5?pal->main:colors[color];
-    if(k>=5){
+    if(k>=14 && k!=18){
+        const float bob=sinf(phase);
+        int sign=facing<0?-1:1;
+        // Draw left-facing and right-facing glyphs separately for asymmetric fins.
+        auto stripe=[&](float dy,const char* str,int zoom){
+            float mid=(strlen(str)-1)*2.5f*zoom;
+            for(int i=0;str[i];i++){
+                float dx=5.f*i*zoom-mid;
+                letter(x+sign*dx,y+dy+pitch*dx,sign>0?str[i]:reverse(str[i]),ink,alpha,zoom);
+            }
+        };
+        if(k==14){
+            stripe(0,"~{o>",1);stripe(6,bob>0?" // ":" \\\\ ",1);
+        }else if(k==15){
+            stripe(-6+bob*4," /\\ ",1);stripe(0,"~<oo>",2);stripe(6-bob*4," \\/ ",1);
+        }else if(k==16){
+            stripe(-10,"   /\\  ",1);stripe(0,"><==o>",2);stripe(9,"   vvv",1);
+        }else if(k==17){
+            stripe(-9,"  ____ ",1);stripe(0,"}(__o>",2);stripe(9," \\___/ ",1);
+        }else{
+            stripe(-11,"{oo}",1);stripe(-3," /|\\",1);stripe(5,"  ( ",1);stripe(11,bob>0?"~<  ":"~>  ",1);
+        }
+        if(bite>=0)letter(x+sign*13,y-13,'*',pal->accent,200,1);
+        return;
+    }
+    if(k>=5 && k!=18){
         const char* swimmers[]={"--{o>","/(@)\\","=(oo)>","(oo)","<=>","*","(oo)","=-[o>","(@)_"};
         float top=y+1.3f*sinf(phase);
         int zoom=len<31?1:2;
@@ -153,6 +178,7 @@ inline void fish(int k,int color,float x,float y,float len,float facing,float pi
         if(k==2){rib='-';count=2;}
         if(k==3)rib='{';
         if(k==4)eye='O';
+        if(k==18){rib='|';count=3;ink=0xfc00;}
     }
     for(int j=0;j<count;j++)body[n++]=rib;
     body[n++]=asleep?'-':eye;body[n++]=bite>=0&&int(bite*7)%2?'<':'>';
@@ -163,7 +189,7 @@ inline void fish(int k,int color,float x,float y,float len,float facing,float pi
         float dx=(.41f-back)*span;
         float dy=sinf(phase*1.45f-i*.82f)*(.55f+2.2f*back);
         float cx=x+dir*dx*(.54f+.46f*fabsf(facing)),cy=y+dy+pitch*dx;
-        letter(cx,cy,dir==1?body[i]:reverse(body[i]),ink,alpha,z);
+        letter(cx,cy,dir==1?body[i]:reverse(body[i]),k==18&&!design&&i==3?0xffff:ink,alpha,z);
     }
     if(asleep){row(x+9,y-14,"zz",0xffdf);letter(x+20,y-23,'Z',0xffff,212,1);}
     if(shake>0)letter(x,y-16,'!',pal->accent,232,1);

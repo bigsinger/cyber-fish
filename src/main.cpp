@@ -79,7 +79,17 @@ static void handleRemote() {
     remote::Reply reply=remote::ACCEPT;
     bool edit=false,ok=true;
     auto &d=care::data;
+    if(q.op!=remote::SYNC && q.op!=remote::DEMO)pond::showcase=0;
     switch(q.op){
+        case remote::DEMO:pond::showcase=q.a?pond::demoDuration:0;break;
+        case remote::VALLEY:
+            changeScene(pond::valley);pond::style=5;ascii::cycleAge=0;
+            break;
+        case remote::ADMIT:
+            if(pond::action!=pond::CRUISE){reply=remote::BUSY;break;}
+            if(d.stored>=care::boxLimit){reply=remote::FULL;break;}
+            edit=ok=care::admit(q.c,q.a,q.b,q.name);
+            break;
         case remote::FEED:case remote::CAST:case remote::TAP:
             if(pond::action!=pond::CRUISE)reply=remote::BUSY;
             else if(!d.count)reply=remote::EMPTY;
@@ -156,7 +166,7 @@ static void input(){
     if(key!=last){last=key;stableSince=now;}
     if(key!=pressed && now-stableSince>=20) {
         pressed=key;
-        if(pressed) {pressMs=now;held=shown=false;}
+        if(pressed) {pond::showcase=0;pressMs=now;held=shown=false;}
         else if(held){if(!shown)changeScene((pond::scene+1)%pond::sceneCount);}
         else {
             if(pending && now-pendingAt<430) {
@@ -178,7 +188,7 @@ static void input(){
         case 'h':pond::start(pond::FISHING);break;
         case 'v':pond::visit();break;
         case '1':case '2':case '3':case '4':changeScene(c-'1');break;
-        case 'e':pond::style=(pond::style+1)%5;changed();break;
+        case 'e':pond::style=(pond::style+1)%pond::styleCount;changed();break;
         case 'r':rotation=(rotation+1)%4;changed();break;
         case 's':requestedMHz=10;break;
         case 'm':requestedMHz=20;break;
@@ -221,7 +231,7 @@ void setup() {
     // On first use of layout3 keep earlier orientation, PIN, pets and network.
     uint32_t next=hasNvs?prefs.getUInt("layout3",0):0;
     int level=(next>>13)&127;
-    if((next&31)<pond::sceneCount && ((next>>5)&7)<5 && ((next>>20)&511)<=256 && level>=20 && level<=100){
+    if((next&31)<pond::sceneCount && ((next>>5)&7)<pond::styleCount && ((next>>20)&511)<=256 && level>=20 && level<=100){
         scene=next&31;pond::style=(next>>5)&7;rotation=(next>>8)&3;
         pond::autoPlay=!(next&1024);pond::mirror=next&2048;lan::locked=next&4096;
         pond::brightness=level;ascii::design=(next>>20)&511;

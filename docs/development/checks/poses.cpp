@@ -1,49 +1,66 @@
-// Sweep the pet renderers with the same range of poses and clipping
-// cases used in development. Keep only guard values and counters.
+// Exercise the same dispatch used by the device for both artwork variants.
+// Keep only pixel guards and counters, never export the rendered artwork.
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include "pond.h"
 
 int main() {
-    static uint16_t buffer[W*H+2];
-    canvas=buffer+1;
-    buffer[0]=0xa55a;
-    buffer[W*H+1]=0x5aa5;
+    static_assert(care::speciesCount==20 && care::colorCount==10 && pond::styleCount==6,
+                  "update pose coverage");
+    constexpr int guard=96*W;
+    constexpr uint16_t sentinel=0xa55a;
+    static uint16_t buffer[W*H+2*guard];
+    canvas=buffer+guard;
+    std::fill_n(buffer,W*H+2*guard,sentinel);
+    auto intact=[=](uint16_t p){return p==sentinel;};
     unsigned total=0;
-#ifdef CHECK_ASCII
-    constexpr int styleCount=5;
-#else
-    constexpr int styleCount=4;
-#endif
-    for(int style=0;style<styleCount;++style) for(int species=0;species<14;++species)
-    for(int color=0;color<10;++color) {
+    for(int style=0;style<pond::styleCount;++style)
+    for(int species=0;species<care::speciesCount;++species)
+    for(int color=0;color<care::colorCount;++color) {
         care::Pet pet={};
-        pet.species=species;pet.level=10;
+        pet.species=species; pet.level=10;
         const float length=pond::petSize(pet);
+        assert(length>0 && length<96);
         for(int i=0;i<80;++i) {
             const float phase=i*.31f;
             const float meal=i<40?-1.f:(i-40)*.025f;
 #ifdef CHECK_POSE_INDEX
-            const auto pose=petatlas::selectPose(species,phase,meal);
-            assert((unsigned)pose.pixel<99 && (unsigned)pose.hd<124);
-            assert((unsigned)pose.next<124 && (unsigned)pose.fraction<256);
+            // Only the first 14 species in the original four styles use the atlas.
+            if(species<14 && style<4) {
+                const auto pose=petatlas::selectPose(species,phase,meal);
+                assert((unsigned)pose.pixel<99 && (unsigned)pose.hd<124);
+                assert((unsigned)pose.next<124 && (unsigned)pose.fraction<256);
+            }
 #endif
-#ifdef CHECK_ASCII
-            if(style==4) {
-                ascii::pal=&ascii::palettes[i%5];
-                ascii::fish(species,color,130+sinf(float(i))*120,120+cosf(float(i))*150,
-                            length,cosf(i*.33f),sinf(float(i))*.4f,phase,230,meal,i,i%5==0);
-            } else
-#endif
-            paintPet(species,color,style,130+sinf(float(i))*120,120+cosf(float(i))*150,
-                     length,cosf(i*.33f),sinf(float(i))*.4f,phase,230,meal);
-            assert(buffer[0]==0xa55a && buffer[W*H+1]==0x5aa5);
+            ascii::pal=&ascii::palettes[i%5];
+            float x=120+sinf(float(i))*147, y=120+cosf(float(i))*150;
+            if(i<=2) {
+                // Fully visible first, then just outside the left and right edges.
+                x=i==0?120.f:(i==1?-1.f:240.f);
+                y=120.f;
+                std::fill_n(canvas,W*H,sentinel);
+            }
+            pond::drawResident(species,color,style,x,y,length,cosf(i*.33f),
+                               sinf(float(i))*.4f,phase,230,meal,i,i>2 && i%5==0);
+            if(i==0) assert(!std::all_of(canvas,canvas+W*H,intact));
+            if(i==1 || i==2) {
+                // A missing x clip can wrap onto the opposite side on the next row.
+                for(int row=0;row<H;++row) {
+                    const auto opposite=canvas+row*W+(i==1?W-48:0);
+                    assert(std::all_of(opposite,opposite+48,intact));
+                }
+            }
+            assert(canvas[-1]==sentinel && canvas[W*H]==sentinel);
             ++total;
         }
+        assert(std::all_of(buffer,canvas,intact));
+        assert(std::all_of(canvas+W*H,canvas+W*H+guard,intact));
     }
-    printf("OK %u pet poses, edge guards intact",total);
+    assert(total==96000);
+    printf("OK %u pet poses, 6 styles, 20 species, 10 colors, edge guards intact",total);
 #ifdef CHECK_POSE_INDEX
-    printf(", atlas indices checked");
+    printf(", original atlas indices checked");
 #endif
     puts("");
 }

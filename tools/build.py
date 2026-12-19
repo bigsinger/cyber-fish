@@ -13,7 +13,7 @@ import zlib
 ROOT = Path(__file__).resolve().parents[1]
 APP_SIZE = 0x1F0000
 THEME_SIZE = 18 * 240 * 240 * 2
-GENERATED = {"petdata.h", "webdata.h", "scenes.h"}
+GENERATED = {"petdata.h", "webdata.h", "meadowdata.h", "scenes.h"}
 
 
 def python(*args, cwd):
@@ -46,7 +46,7 @@ def workspace(path, mode):
 
 def prepare(work, local):
     paths = [Path(name) for name in ("platformio.ini", "partitions.csv", "src/main.cpp",
-             "web/index.html", "web/pack.py", "web/pcyber.png", "preview/preview.cpp")]
+             "web/index.html", "web/pack.py", "web/pcyber.png", "web/meadow.png", "web/pond-atlas.png", "preview/preview.cpp")]
     paths += [f.relative_to(ROOT) for f in (ROOT / "src").glob("*.h")
               if f.name not in GENERATED]
     if local:
@@ -57,7 +57,7 @@ def prepare(work, local):
     missing = [str(p) for p in paths if not (ROOT / p).is_file()]
     if missing:
         raise ValueError("缺少构建输入 " + ", ".join(missing))
-    for rel in paths + [Path("src/webdata.h")]:
+    for rel in paths + [Path("src/webdata.h"), Path("src/meadowdata.h")]:
         target = work / rel
         if target.is_symlink() or work not in target.resolve().parents:
             raise ValueError(f"输出位置超出构建目录 {target}")

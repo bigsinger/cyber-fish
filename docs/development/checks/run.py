@@ -45,15 +45,15 @@ def run():
         check("care", HERE / "care.cpp")
         if args.basic:
             return
+        if not (root / "src/meadowdata.h").is_file():
+            parser.error("Prepare the project with src/meadowdata.h before running the full suite")
         check("events", HERE / "events.cpp")
         art = root / "src/petart.h"
         atlas = (root / "src/petdata.h").is_file() and art.is_file()
         flags = ["CHECK_POSE_INDEX"] if atlas else []
-        if (root / "src/ascii.h").is_file():
-            flags.append("CHECK_ASCII")
-            check("ascii", HERE / "ascii.cpp")
-        check("poses", HERE / "poses.cpp",
-              defines=flags)
+        check("ascii", HERE / "ascii.cpp")
+        check("meadow", HERE / "meadow.cpp")
+        check("poses", HERE / "poses.cpp", defines=flags)
         pack = root / "art/themes.bin"
         if not pack.is_file():
             parser.error("Generate art/themes.bin before running the full suite")

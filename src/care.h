@@ -6,7 +6,7 @@
 // so a second phone cannot accidentally act on a newly occupied tank slot.
 namespace care {
 constexpr int tankLimit=6, boxLimit=12, maxLevel=10;
-constexpr int speciesCount=14, colorCount=10;
+constexpr int speciesCount=20, colorCount=10;
 constexpr uint32_t format=0x43415201U;
 
 struct Pet {
@@ -124,6 +124,13 @@ inline bool store(uint32_t id) {
     data.box[data.stored++]=data.tank[i];
     removeAt(data.tank,data.count,i);
     return true;
+}
+// A full tank can admit a newcomer without releasing an existing pet.
+// Check everything before either move. Only the animation owner calls this.
+inline bool admit(uint32_t id,int species,int color,const char *name) {
+    if(data.count!=tankLimit || slot(id)<0 || data.stored>=boxLimit ||
+        (unsigned)species>=speciesCount || (unsigned)color>=colorCount || !validName(name))return false;
+    return store(id) && add(species,color,name);
 }
 inline bool retrieve(uint32_t id) {
     const int i=boxSlot(id);

@@ -2,7 +2,7 @@
 //   preview.exe movie.raw art/themes.bin
 //   preview.exe --test art/themes.bin
 // Raw output is RGB565LE, 240x240, 24 fps. Each take uses the device's actual
-// simulation, feeding logic, renderer and five fish styles with a fixed seed.
+// simulation, feeding logic, renderer and six fish styles with a fixed seed.
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -116,16 +116,16 @@ static int film(FILE *out){
 
 static int test(){
     unsigned total=0, landed=0, lost=0, bites=0, visits=0, meetings[6]={};
-    for(int run=0;run<14;run++){
+    for(int run=0;run<care::speciesCount;run++){
         care::init();
         care::data.count=0;
-        for(int i=0;i<6;i++)care::add((run+i)%14,(run+i)%10,"");
+        for(int i=0;i<6;i++)care::add((run+i)%care::speciesCount,(run+i)%10,"");
         pond::init(backing,0x536ab311+run*241,neon);
         pond::autoPlay=true;
         bool active=false;
         for(int i=0;i<3000;i++){
             if(i%120==0)pond::setScene((run+i/120)%pond::sceneCount);
-            if(i%200==0)pond::style=(run+i/200)%5;
+            if(i%200==0)pond::style=(run+i/200)%pond::styleCount;
             if(i%367==0)tap(i%6);
             if(i%533==0)care::data.aerator=!care::data.aerator;
             pond::mirror=(i%1100)<80;

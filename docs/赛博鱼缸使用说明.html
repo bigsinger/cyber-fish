@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#031519">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>赛博鱼缸使用说明 · cyber-fish</title>
+<style>
+:root {
+  --bg:#f3f8f7;--ink:#102e32;--quiet:#416166;--green:#00675f;--night:#031519;
+  --aqua:#5ff5e9;--rule:#d1e1dd;--paper:#fff;--mono:"Cascadia Mono","SFMono-Regular",Consolas,monospace;
+  font:16px/1.78 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  color:var(--ink);background:var(--bg);
+}
+*{box-sizing:border-box}
+body,h1,h2,h3,ol,ul,p,dl,dd,pre{margin:0}
+body{overflow-wrap:anywhere}
+.wrap{width:min(960px,calc(100% - 52px));margin:auto}
+a{color:var(--green);font-weight:630;text-underline-offset:.22em;touch-action:manipulation}
+a:focus-visible{outline:3px solid #1192ad;outline-offset:3px;border-radius:4px}
+a:hover{text-decoration-thickness:2px}
+header{background:var(--night);color:#f2fdfd}
+.mast,nav,.intro,.steps,.scan,.spectrum,.links,.key,.prob,footer{display:flex;align-items:center}
+.mast,footer{justify-content:space-between;gap:10px}
+.mast{border-bottom:1px solid #244045;padding:14px 0 12px}
+.brand{font:700 18px var(--mono);white-space:nowrap;letter-spacing:-.035em}
+.brand span{color:var(--aqua);margin-right:9px}
+nav{gap:clamp(14px,3vw,32px)}
+nav a,footer a{text-decoration:none;font-size:14px;line-height:42px}
+nav a{color:#d3ecec}
+nav a:hover,footer a:hover{text-decoration:underline}
+.intro{min-height:222px;justify-content:space-between;gap:24px;padding:27px 0 32px}
+.intro>div:first-child{max-width:535px}
+h1,h2,h3{line-height:1.34;letter-spacing:.01em;font-weight:720}
+h1{font-size:clamp(29px,4.1vw,40px);margin-bottom:10px}
+h2{font-size:clamp(22px,3vw,28px);margin-bottom:16px}
+h3{font-size:18px;margin-bottom:8px}
+h2 span{font:650 15px var(--mono);color:var(--green);margin-right:14px;vertical-align:.17em}
+.intro p{color:#cae4e3}
+.intro a{color:var(--aqua)}
+.tank{flex-shrink:0;min-width:300px;position:relative;overflow:hidden;background:radial-gradient(ellipse at center,#05292c 10%,#001014 90%);border-radius:14px;padding:14px 24px;border:1px solid #215155;color:var(--aqua);font:600 15px/1.48 var(--mono);text-shadow:0 0 9px #00c9bf88;white-space:pre;letter-spacing:.025em;user-select:none}
+.tank em{font-style:normal;color:#238581}
+.tank::after{content:"";inset:0;position:absolute;pointer-events:none;background:repeating-linear-gradient(#0000 0 2px,#0002 2px 3px)}
+section{padding:32px 0 34px;border-bottom:1px solid var(--rule);scroll-margin-top:6px}
+section:last-child{border:0}
+.steps{align-items:stretch;gap:16px}
+.scan{flex:1;min-width:0;justify-content:space-between;gap:10px;background:var(--paper);border:1px solid var(--rule);border-radius:18px;padding:17px 14px 17px 20px}
+.scan h3{margin-bottom:9px}
+.scan p{font-size:14px;color:var(--quiet);line-height:1.58}
+.scan .key{font-size:16px;color:var(--ink);gap:8px;margin-bottom:7px}
+.scan .hotspot{font:700 19px/1.5 var(--mono);color:var(--green);margin-bottom:4px}
+.scan .address{white-space:nowrap}
+code{font:600 1.07em/1.5 var(--mono);color:var(--ink);user-select:all}
+.qr{display:block;flex:none;width:164px;height:auto;image-rendering:pixelated}
+#address-qr{width:165px}
+.go{display:inline-block;padding:8px 17px;background:var(--green);color:white;text-decoration:none;font-size:15px;line-height:1.7;border-radius:10px;margin:7px 0}
+.go:hover{background:#004b46}
+.hint{color:var(--quiet);font-size:.94em;margin-top:12px}
+.banner{font-size:15px;background:#e2f2ef;padding:14px 18px;border-radius:12px;margin-top:15px}
+.banner strong{color:#00534c}
+ol{padding-left:1.55em}
+li{padding-left:4px}
+li+li{margin-top:7px}
+li::marker{color:var(--green);font-weight:750}
+.links{list-style:none;padding:0;margin:0 0 20px;gap:9px}
+.links li{flex:1;text-align:center;padding:0;margin:0}
+.links a{display:block;background:#dceeea;padding:8px 2px;text-decoration:none;border-radius:10px}
+.links a:hover{background:#c9e9e1}
+dl{display:grid;grid-template-columns:115px minmax(0,1fr);gap:10px 17px}
+dt{font-weight:670}
+dd{color:var(--quiet)}
+dt,dd{scroll-margin-top:22px}
+.catch{border-radius:15px;background:var(--paper);border:1px solid var(--rule);padding:18px 20px;margin-top:22px}
+.prob{align-items:start;gap:24px;margin:12px 0}
+.prob p{flex:1}
+.prob strong{display:block;font-size:18px;color:#00635d}
+.prob p+p{border-left:1px solid var(--rule);padding-left:24px}
+.roster{margin:14px 0 18px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;list-style:none;padding:0}
+.roster li{background:#fff;border:1px solid var(--rule);border-radius:9px;margin:0;padding:7px 2px;text-align:center;line-height:1.6;font-size:15px}
+.roster .fish{background:#ddf2ee;color:#075550;font-weight:620}
+.pet-info{margin-top:18px}
+.caution{color:#844513}
+.atelier{background:#001015;border:1px solid #1b4244;border-radius:16px;padding:18px;margin:15px 0 18px;color:var(--aqua)}
+.spectrum{gap:12px;justify-content:space-around;flex-wrap:wrap}
+.spectrum div{text-align:center;font-weight:630;font-size:14px}
+.spectrum b{font:700 19px/1.64 var(--mono);display:block;white-space:nowrap}
+.spectrum div:nth-child(2){color:#ffbf5b}
+.spectrum div:nth-child(3){color:#74f18a}
+.spectrum div:nth-child(4){color:#87baff}
+.spectrum div:nth-child(5){color:#ff98c3}
+.options{margin:19px 0}
+.tablebox{margin-top:14px;border:1px solid var(--rule);border-radius:14px;overflow:hidden;background:#fff}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 15px;vertical-align:top}
+th{font-weight:650}
+thead th{background:#deefec;color:#005a52}
+th:first-child{width:33%}
+tbody tr+tr{border-top:1px solid var(--rule)}
+kbd{font:600 .95em var(--mono);border:1px solid #b5d3cb;padding:.1em .35em;border-radius:5px;white-space:nowrap;color:var(--ink);background:#f5faf8}
+#help dl{grid-template-columns:158px minmax(0,1fr)}
+footer{padding:14px 0 max(20px,env(safe-area-inset-bottom));color:var(--quiet);font-size:14px;border-top:1px solid var(--rule)}
+@media(max-width:900px){
+ .wrap{width:calc(100% - 36px)}
+ .scan{padding:15px 12px;gap:4px}
+ .qr{width:123px}#address-qr{width:132px}
+ .tank{font-size:13px;min-width:260px;padding:12px 16px}
+}
+@media(max-width:735px){
+ :root{font-size:15px}
+ .wrap{width:calc(100% - 32px)}
+ .mast{padding:7px 0;gap:8px}
+ .brand{font-size:16px}.brand span{margin-right:5px}
+ nav{gap:12px}nav a{font-size:13px}
+ .intro{flex-direction:column-reverse;align-items:stretch;gap:15px;padding:18px 0 22px}
+ .intro>div:first-child{max-width:none}
+ .tank{font-size:14px;line-height:1.25;min-width:0;text-align:center;padding:10px 0}
+ .tank span{display:inline-block;text-align:left}
+ h1{margin-bottom:6px}
+ h2{margin-bottom:13px}h2 span{margin-right:9px;font-size:14px}
+ h3{font-size:17px}
+ section{padding:22px 0 24px}
+ .steps{flex-direction:column;gap:11px}
+ .scan{padding:15px 11px 15px 15px;gap:6px}
+ .scan h3{margin-bottom:6px}
+ .scan .key,.scan p{font-size:14px}
+ .scan .hotspot{font-size:18px}
+ .go{padding:8px 15px}
+ .banner{padding:13px 15px;font-size:14px}
+ .links{gap:7px;margin-bottom:15px}
+ dl{grid-template-columns:75px minmax(0,1fr);gap:10px}
+ #help dl{display:block}#help dt{margin:11px 0 2px}
+ .catch{padding:14px;margin-top:18px}
+ .prob{gap:13px}.prob p+p{padding-left:13px}
+ .roster{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+ .roster li{font-size:14px}
+ .atelier{padding:12px}
+ .spectrum{justify-content:center;gap:12px 20px}
+ .spectrum b{font-size:16px}
+ table{font-size:14px}th,td{padding:9px}
+ footer{font-size:13px}footer a{white-space:nowrap}
+}
+@media(max-width:375px){
+ .brand span{display:none}
+ .scan{padding:14px 9px 14px 12px}
+ #address-qr{width:116px}
+ .scan .address{font-size:13px}
+ .scan h3{font-size:16px}
+}
+@media(max-width:345px){
+ .tank{font-size:13px}
+ .scan{flex-direction:column;align-items:center;gap:6px;text-align:center;padding:16px}
+ .scan .key{justify-content:center}
+ #address-qr{width:132px}
+ nav{gap:8px}
+ dl{display:block}dt{margin:10px 0 2px}
+}
+@media print{
+ @page{size:A4;margin:15mm}
+ :root{font-size:10.5pt;background:#fff;color:#132429}
+ .wrap{width:100%}
+ .mast{padding:0 0 8px;border-bottom:1px solid #bad7d6}
+ header,.intro p,.intro a,.brand,.brand span{background:#fff;color:#092327}
+ .tank,.atelier,.roster,.banner{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ .tank{min-width:218px;font-size:11px;line-height:1.25}
+ .intro{padding:12px 0 18px;min-height:0}
+ h1{font-size:20pt}h2{font-size:15pt}h3{font-size:12pt}
+ nav,.links,.go,footer{display:none}
+ .steps{gap:9px}.scan{padding:10px;gap:3px}
+ .qr{width:123px}#address-qr{width:132px}
+ .scan p,.scan .key,.scan .address,.banner,table,.roster li,.hint{font-size:10pt}
+ .scan .hotspot{font-size:12pt}
+ section{padding:12px 0 15px}
+ #control,#decorate{break-before:page;border:0}
+ .scan,.catch,.tablebox,.roster,.atelier,li,dd{break-inside:avoid}
+ .roster li{padding:3px}.atelier{padding:10px}
+ .spectrum b{font-size:13px}
+ .spectrum div{font-size:10pt}
+ dl{gap:5px 10px}
+}
+</style>
+</head>
+<body id="top">
+<header>
+<div class="wrap">
+<div class="mast"><div class="brand"><span aria-hidden="true">&gt;&lt;o&gt;</span>cyber-fish</div>
+<nav aria-label="说明目录"><a href="#connect">连接</a><a href="#control">玩法</a><a href="#decorate">布置</a><a href="#help">排查</a></nav></div>
+<div class="intro">
+<div><h1>赛博鱼缸使用说明</h1>
+<p>给 ESP32-S3 接上 USB 电源，手机就能遥控。控制网页运行在鱼缸里，电脑可以关机，也不用装应用。</p>
+<p>想看黑底青色的字符鱼？连好后去<a href="#decorate">布置页的字符工坊</a>试试。</p></div>
+<pre class="tank" aria-label="黑底青色字符鱼示意"><span><em>~  ~ ~         o    ~  ~ ~
+     .        o           </em>
+    &gt;&lt;(((o&gt;           <em>·</em>
+                 &lt;o)))&gt;&lt;
+ <em>·    o</em>    &gt;&lt;=o&gt;          <em>
+  \|/   .         .    \|/
+___V__________·________V__</em></span></pre>
+</div></div>
+</header>
+<main class="wrap">
+<section id="connect">
+<h2><span>01</span>第一次连接</h2>
+<div class="steps">
+<article class="scan"><div>
+<h3>连接鱼缸 Wi-Fi</h3>
+<p class="hotspot">cyber-fish</p>
+<p class="key">密码 <code>12345678</code></p>
+<p>先扫这个码，或在手机的 Wi-Fi 设置中手动连接。提示无互联网时，选<strong>“保持连接”</strong>。</p>
+</div><img class="qr" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAewAAAHsAQAAAAA4UaPNAAADvklEQVR4nO2dUXKrMAxFZU3/YQfd/7K6A1iB30iyhZPm65o3bep7JpMhlDMkjqMnhOCVKhOcOmOLUIdRXDWowyiuGtRhFFcN6jCKqwZ1GMVVgzqM4qpBHUZx1aAuJdml7DYopRQ5S3veRc7ytJnDoYNRXDWoTw/dVgMRqYdP+60tx0L5rLEyN3M48jCKqwb1G4auXNHbo7oHdlu/28yvX+XFZsKRh1FcNajDfLxYd/qc3g6b4VvNyf8KxfdsUIdRXF1d//i+yua5iE30rZY27fcaa27eu1JHUdiU1fWPXBpPThWR6uE9nuNXEBvUv/PZlfrSQ3e2ekx7udXyWduz0+o5T5vJ73jzIIqKAfX3jvN1WFXPEo9Yb49+SPutUUHn9q7UURQ2ZXVdWvHxGNb4stVqYiFrmLGZlyslipbHW392pb5ynC9+uBqR3Ja3I3P4Mib5vrIVdt7+syv1xYeuOnnKNYJ8Ow919CAf+fxn/rvwW948hGJah/p7x/l6lgjpFse3o1g+v0dUb6Wb/7J3pY6isOlQv0J6KaV+lSvIe9dBi/OexkcrQodDB6O4alCfzufF8BLN7vm8Pyy3P1qG34Wo5HQ48jCKqwb12aGr0VETLZTSltsmp0d+z+dbGn91I3DkYRRXDerTtcra65C9UJnPD0ShMvswWavE0QlXqM9QhwlvryNjj6PXHtuzx3hcMDjncXTCFeq31OclE3Wv4URfZf/r0f+0W8J/6fziYBRXDeo3Dd3Ze2m82cB6bD5by83VM9/zH4cjD6O4alDHqUmmMb274Go8iHnuOU+b8BtzG50YdeGk/fneA+ldB/kyMpzoNBj6zVpngtyyd6WOorApq+syRvKI9i2eZ1/ZWKX0NcN6/dE3r9RRdGFdcs7nI6f9leQMvZSjVTnnF502+keukzotmcmLodqyt1COeY6nN8dNe1fqKAqbsrouV24TC71EnznMGN6bwvr8DSOv1H/4mpGBTNqNfpebh6tF+jJzmwl0Rhbq0yNfxhuU+f09HkqUnXZJLPvn7xt5FIVNh7p8u0GZE5fBRv+8n5l6+gkIhw5HJ1yhPkONqT4227xqPBt/Drwe1uGkffu6zYifk4oSTbu/UzbYR/uNNPi9wyiuGtRvHbqtRfu8oc1VsXeGU1SK79mgDqO4uroumdtcSc5w6NrSm9iyV29y48pzUotOG31nXZ4PXa/5nAXJhyDP+vyf+N51Yb3w/1Bb8ntX6igKmw51GMVVgzqM4qpBHUZx1aAOo7hqUIdRXJXF9X+8wYI4IHa+WwAAAABJRU5ErkJggg==" width="164" height="164" alt="连接 cyber-fish 热点的二维码"></article>
+<article class="scan"><div>
+<h3>打开遥控器</h3>
+<a class="address" href="http://192.168.4.1/">http://192.168.4.1/</a><br>
+<a class="go" href="http://192.168.4.1/">打开遥控器&nbsp; ↗</a>
+<p>连好热点后再扫这个码。也可以点击上方按钮或手动输入网址。</p>
+</div><img class="qr" id="address-qr" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAYwAAAGMAQAAAADhQqjnAAACbElEQVR4nO2cYY7jIAyF7af+JzfY+x9rbhBO4BUYEtodaeZV2pRSP0UpDXwaMFYwLho1IZXBEiKBsAJNSCCsQBMSCCvQhATCCjQhgbACTUggrEATsiCihzbRrT7ZRHL9OlS9xVgYgWpdFcizFkvmKuWs7RKx/b6qKIzMCjQhayJ6vqmKBqd6qMLFHfu18PumgbzYYql4V3GqWvhff+UH4acGgbyLxW7fPlURq2ulpP1FHUMg6/mYDQXLmyYrnnZfNfdYEMjUFstt7+irpP6pbpWs7S57VVVMJSt8NnLzj8fAa9xavqZjCGQVi0lLTNQchQf5Z7lmLc7I35MY+7RjQSAzv8e0B/mWa5Iia4nKvK6WvU1VTCUrfDYiY37V31oPX0up34viPbbO7ONSJA0L5ehdnsGoz71K5h8LITCNXYE8bzH7KkH++JNlcTB3vK+236wKI7PCZyM3/7CslkyTSd6OAKw4WH+PlTzGpR0LZLl4LPWrL4vHctm2mRGPNU07lZg/d2F+xMLjMXezHoMdXlcUMf86s49LcxfJhiTG5iujXy1rcf4+jks6hkBWsZjYP3pIwJ6HfCJ3cd28YD1E7w+7+kbSA34/5NMTFzL/WBiBal0VyLPnLtI+Jvzr0Yu2uyx333W2pmFkVvhs5HaUtHuaR18lGEum35wiwyUdQyALW8z2tkr6iunxmG6R53+/qZz2HKzW+92RnrpuanubTTsWBPIu52Al7b5WDjGYSN56A1zSMQSymsXyedj1WCtdqnosl+8xFkJgGrsCYaXxP1VIgQUkEFoIhBRYQAKhhUBIgQUkEFoIhNS0FvsLDpkf0F9ZL6YAAAAASUVORK5CYII=" width="165" height="165" alt="打开控制页的二维码"></article>
+</div>
+<p class="hint">连接到鱼缸热点就能直接玩。手机切回其他网络后，鱼缸仍会继续播放。想让同一局域网里的手机和电脑一起使用，再做下一步。</p>
+</section>
+<section id="lan">
+<h2><span>02</span>接入家庭网络</h2>
+<ol>
+<li>手机保持连接 <strong>cyber-fish</strong>，在遥控器的“设置”页找到“家庭网络”。</li>
+<li>点“重新扫描”，选择家里的 <strong>2.4 GHz Wi-Fi</strong>，也可以手动输入名称。填入家庭 Wi-Fi 密码，点“连接路由器”。</li>
+<li>等页面显示局域网网址，<strong>先复制网址，再把手机切回家中 Wi-Fi</strong>。用浏览器打开刚才复制的网址。电脑接入同一局域网后也可以使用。</li>
+</ol>
+<p class="hint">鱼缸每次通电会自动重连。路由器可能分配新的地址，以鱼缸屏幕或配网页面显示的为准。支持 mDNS 的设备还可以尝试 <a href="http://lagoon-ab4c.local/">http://lagoon-ab4c.local/</a>。</p>
+<p class="hint">若要更换路由器或切回“只用热点”，请先连回鱼缸热点。选择“只用热点”会清除鱼缸保存的家庭 Wi-Fi 信息。</p>
+<aside class="banner"><strong>热点密码和访问码分别用在哪里？</strong><br>八位热点密码用于连接 Wi-Fi，随公开说明提供。六位访问码用来限制谁能操作遥控器。默认关闭验证，能访问网页的人都能操作鱼缸。若附近还有其他用户，可在“设置”页开启验证，按提示输入鱼缸屏幕上的六位数。访问码会在重启后更换。</aside>
+</section>
+<section id="control">
+<h2><span>03</span>在鱼缸里互动</h2>
+<ul class="links" aria-label="按遥控器页面查找说明">
+<li><a href="#fish">鱼缸</a></li><li><a href="#pets">宠物</a></li>
+<li><a href="#decorate">布置</a></li><li><a href="#screen">设置</a></li>
+</ul>
+<dl id="fish">
+<dt>预览与截图</dt><dd>在“鱼缸”页选择“流畅”“标准”或“清晰”。想看宠物反应就选“流畅”，想保存画面可选“清晰”，等预览更新后点“截图”。网页画面会受 Wi-Fi 影响，游动速度以实物屏幕为准。</dd>
+<dt>投喂</dt><dd>点预览画面，饲料会从点击位置上方的水面落下。也可以点“投喂”撒下饲料。缸内至少要有一只宠物。</dd>
+<dt>打氧</dt><dd>开启后气泡升起，溶氧每秒增加 4 个百分点，上限 100%。关闭后，六只宠物每 6 秒合计消耗 1 个百分点。低于 35% 时宠物会游得慢一些。</dd>
+<dt>鱼群与鲸鱼</dt><dd>点“鱼群”召来过路鱼。点“鲸鱼”，留意水面附近游过的鲸鱼和喷出的水花。它们会自行离开，不占常驻名额。</dd>
+<dt>惊鱼与小憩</dt><dd>试着切到字符鱼，再点“惊鱼”，观察鱼旁的感叹号。点“小憩”后，一条小鱼会闭眼约 8 秒，头顶冒出 <code>zz</code>。想叫醒它，可以点“惊鱼”。</dd>
+<dt>相遇</dt><dd>缸里至少要有两只宠物。它们可能打招呼、绕圈或轻碰对方。缸里有虾时还可能看到清洁动作，有螃蟹时可能看到横向穿行。</dd>
+<dt>自动事件</dt><dd>开启后鱼缸会自行发起互动。关闭后仍可手动操作。如果按钮暂时不可用，等当前活动结束再试。</dd>
+</dl>
+<article class="catch">
+<h3>钓鱼会成功吗？</h3>
+<p>缸里保留至少一条金鱼、孔雀鱼、灯鱼、斗鱼或神仙鱼。点“钓鱼”后会自动抛竿、收线，手动和自动抛竿都按同一规则独立判定。</p>
+<div class="prob">
+<p><strong>45% 钓起</strong>鱼被拉出水面，稍后会从侧面游回缸里。</p>
+<p><strong>55% 脱钩</strong>鱼挣扎后甩开鱼钩，加速游走。</p>
+</div>
+<p class="hint">“钓鱼记录”显示最近的结果和本次开机以来的次数。重启后计数清零。</p>
+</article>
+</section>
+<section id="pets">
+<h2><span>04</span>宠物图鉴与成长</h2>
+<p>共有 <strong>14 种宠物、10 种颜色</strong>。鱼缸可住 6 只，仓库另可存放 12 只。下表前五种鱼可以上钩，也可在字符工坊改变外形。</p>
+<ul class="roster" aria-label="十四种宠物">
+<li class="fish">金鱼</li><li class="fish">孔雀鱼</li><li class="fish">灯鱼</li><li class="fish">斗鱼</li><li class="fish">神仙鱼</li>
+<li>虾</li><li>螃蟹</li><li>龟</li><li>水母</li><li>河蚌</li><li>海星</li><li>章鱼</li><li>蝾螈</li><li>螺</li>
+</ul>
+<ol>
+<li>在“宠物”页选品种、颜色和名字，再放入鱼缸。最多 8 个字符，留空默认显示品种名，选中宠物后也能改名。缸里满了，先把一只放进仓库。</li>
+<li>点“互动”，宠物会用爱心回应。同一只宠物每 10 秒最多获得 1 点互动经验。每吃一粒饲料也会获得 1 点经验。</li>
+<li>把宠物放入仓库可以保留名字、等级、经验和饥饿度，暂时停止成长。鱼缸有空位时可以取回。</li>
+</ol>
+<dl class="pet-info">
+<dt>饥饿度</dt><dd>数值越高越饿。在缸中每 6 秒增加 1 个百分点，吃一粒饲料减少 6 个百分点。断电期间不会继续变饿。</dd>
+<dt>成长等级</dt><dd>从 1 级起，首次升级需 6 点经验，此后每级多需 4 点。每次升级，宠物都会稍微长大，最高 10 级。</dd>
+<dt class="caution">放生</dt><dd class="caution">确认后永久移除这只宠物和它的成长记录。想暂时换个伙伴，请选“放入仓库”。</dd>
+</dl>
+</section>
+<section id="decorate">
+<h2><span>05</span>布置鱼缸与字符工坊</h2>
+<p>第一次玩，打开“布置”页，在“字符工坊”点<strong>“经典模式”</strong>。默认搭配是荧光海与字符鱼，黑底、青色鱼身，水面有波纹，底部还有一只沿沙地爬行的小螃蟹。</p>
+<div class="atelier" aria-label="五套字符主题的色彩示意">
+<div class="spectrum">
+<div><b aria-hidden="true">&gt;&lt;(((o&gt;</b>荧光海</div><div><b aria-hidden="true">&gt;&lt;[[[o&gt;</b>琥珀屏</div><div><b aria-hidden="true">&gt;&lt;--o&gt;</b>绿磷屏</div><div><b aria-hidden="true">&gt;&lt;{{{o&gt;</b>星夜蓝</div><div><b aria-hidden="true">&gt;&lt;(((O&gt;</b>樱花粉</div>
+</div>
+</div>
+<dl class="options">
+<dt>自定义字符鱼</dt><dd>在工坊里调整尾巴、身体、眼睛和长度。应用设计后会切到字符画风。点“经典模式”可恢复默认鱼形。想看出变化，缸里要有上表前五种鱼中的至少一种。水母、章鱼、螃蟹等伙伴保留各自的字符造型。</dd>
+<dt>时钟</dt><dd>开启时钟后，用手机浏览器打开遥控器同步时间。屏幕右上角显示时、分。每次重新通电后，在浏览器首次同步之前，鱼缸会暂时隐藏时间。</dd>
+<dt>自动换景</dt><dd>开启后每 45 秒换一次背景。字符、像素、仿真背景各自在本分类中轮换。“赛博之夜”会转到“荧光海”，随后轮换字符主题。想停留在某幅背景，先关闭自动换景。这个开关与“自动事件”分别控制背景和互动。</dd>
+</dl>
+<h3>24 个背景，5 种画风</h3>
+<p>背景和宠物画风可以分开选。除了以上 5 套字符主题，还有“赛博之夜”，以及以下 9 个场景的像素和仿真两种背景。</p>
+<p class="banner">水草溪流、珊瑚礁、月光深海、沉船遗迹、冰晶洞穴、海底火山、棱镜黑、白沙环礁、失落神殿。</p>
+<p class="hint">宠物画风可选字符、仿真、电子鱼、像素、Q 版。试试“沉船遗迹”配像素鱼、“赛博之夜”配电子鱼。棱镜黑可搭配亚克力棱镜，普通屏幕上也能使用。</p>
+<p class="hint">公开版和使用自备素材构建的版本，部分背景和宠物外观可能不同。以当前设备的画面为准。</p>
+</section>
+<section id="screen">
+<h2><span>06</span>显示设置与机身按键</h2>
+<p>屏幕方向不合适时，在“设置”页旋转画面或开启左右镜像。可以把画面亮度调到 20% 至 100%。背光线直接接在 3V3 时，调低亮度只会压暗画面，背光仍然亮着。</p>
+<div class="tablebox">
+<table aria-label="鱼缸运行时的 BOOT 按键操作">
+<thead><tr><th scope="col">运行时按 <kbd>BOOT</kbd></th><th scope="col">鱼缸反应</th></tr></thead>
+<tbody>
+<tr><th scope="row">短按一次</th><td>投喂饲料</td></tr>
+<tr><th scope="row">快速按两次</th><td>钓鱼</td></tr>
+<tr><th scope="row">按约 1 秒后松开</th><td>切换到下一个背景</td></tr>
+<tr><th scope="row">持续按约 3 秒</th><td>开启验证时显示访问码，已连接家庭网络时显示局域网地址</td></tr>
+</tbody>
+</table>
+</div>
+<p class="hint">更改设置或调整宠物后，等约 3 秒再断电。成长进度约每 5 分钟保存一次，突然断电可能丢失最近几分钟的进度。上电时请松开 BOOT 键，以免进入下载模式。</p>
+</section>
+<section id="help">
+<h2><span>07</span>遇到问题</h2>
+<dl>
+<dt>热点提示无互联网</dt><dd>直连时遇到这个提示，选“保持连接”，确认手机仍连着 <strong>cyber-fish</strong>。在浏览器地址栏打开 <a href="http://192.168.4.1/">http://192.168.4.1/</a>，保留开头的 http://。</dd>
+<dt>家庭网络打不开</dt><dd>确认设备接入同一局域网，避开会隔离设备的访客网络。如果 .local 地址无响应，按住 BOOT 约 3 秒或连回热点查看当前数字地址，再切回家里网络。家庭网络和热点网段重叠时，可先直连热点。</dd>
+<dt>忘了访问码</dt><dd>鱼缸运行时按住 BOOT 约 3 秒，在屏幕上查看六位数。连续输错 5 次，请等 30 秒再试。</dd>
+<dt>看不到时钟</dt><dd>确认“字符工坊”的时钟已开启，检查手机时间和时区，再用手机浏览器打开鱼缸遥控器，让板子同步时间。</dd>
+<dt>预览不流畅</dt><dd>把手机移近热点或路由器，切到“流畅”档。关闭多余的遥控器标签页，再观察预览。</dd>
+<dt>找不到新功能</dt><dd>重新打开鱼缸当前的网址并刷新，确认页面有“鱼缸、宠物、布置、设置”四个入口。如果仍然没有“字符工坊”，请确认设备已升级到带字符鱼的固件。</dd>
+<dt>钓鱼或投放不可用</dt><dd>等投喂或钓鱼结束。钓鱼和小憩都需要缸内有能上钩的鱼，投放和取回需要有空位。</dd>
+<dt>黑屏或只有背光</dt><dd>先断电，检查 GND、VCC、BL 和屏幕信号线。接线照片与测试方法见同目录的<a href="点屏与排障.md">点屏与排障</a>。</dd>
+</dl>
+</section>
+</main>
+<footer class="wrap"><span>cyber-fish · 本地使用说明</span><a href="#top">回到顶部 ↑</a></footer>
+</body>
+</html>

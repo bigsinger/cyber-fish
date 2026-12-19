@@ -1,0 +1,60 @@
+"""只读检查同一局域网或鱼缸热点里的真实设备。无需在电脑上运行 Web 服务。"""
+import argparse
+import getpass
+import gzip
+import json
+from pathlib import Path
+from urllib import request, parse
+
+
+class LocalOnly(request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        raise SystemExit("设备返回重定向，请确认输入的地址。")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("url", help="鱼缸地址，如 http://192.168.4.1/")
+    parser.add_argument("--work", type=Path, help="对照同一版本的临时构建目录，核对网页资源")
+    parser.add_argument("--pin", action="store_true", help="运行时从键盘输入屏幕上的六位码")
+    args = parser.parse_args()
+    uri = parse.urlsplit(args.url)
+    if (uri.scheme != "http" or not uri.hostname or uri.username or uri.password or
+            uri.port not in (None, 80) or uri.path not in ("", "/") or uri.query or uri.fragment):
+        parser.error("请输入鱼缸的完整 HTTP 根地址")
+    opener = request.build_opener(request.ProxyHandler({}), LocalOnly)
+    headers = {}
+    if args.pin:
+        pin = getpass.getpass("六位访问码 ")
+        if len(pin) != 6 or not pin.isdigit() or not pin.isascii():
+            parser.error("需要六位数字")
+        headers["X-Pin"] = pin
+
+    def get(name):
+        req = request.Request(args.url.rstrip("/") + "/" + name, headers=headers)
+        with opener.open(req, timeout=8) as r:
+            body = r.read()
+            return gzip.decompress(body) if r.getheader("Content-Encoding") == "gzip" else body
+
+    state = json.loads(get("state"))
+    if not (0 <= state["scene"] < 24 and 0 <= state["style"] < 5 and 0 <= state["design"] <= 256):
+        raise SystemExit("主题编号、画风或造型无效")
+    if not state["saved"] or not state["assets"]:
+        raise SystemExit("请检查设备存储状态及背景包")
+    print(f"存储与背景包正常，缸内 {len(state['tank'])} 只，仓库 {len(state['box'])} 只。")
+    for route, width in [("screen", 240), ("medium", 120), ("fast", 80)]:
+        data = get(route)
+        if len(data) != 2 * width * width:
+            raise SystemExit(f"{route} 画面长度异常")
+        print(f"{route} · {width} × {width} · {len(data):,} 字节")
+    if args.work:
+        files = ["index.html", "pcyber.png"] + [f"pets{i}.png" for i in range(4)]
+        files += [f"themes/{p}{i}.{ext}" for p, ext in [("p", "png"), ("r", "webp")] for i in range(9)]
+        for i, name in enumerate(files):
+            if get(name if i else "") != (args.work / "web" / name).read_bytes():
+                raise SystemExit("与本次构建不一致的资源为 " + name)
+        print(f"板上 {len(files)} 份网页资源与构建结果一致。")
+
+
+if __name__ == "__main__":
+    main()

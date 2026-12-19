@@ -1,0 +1,37 @@
+[first-light]
+preview.cpp
+[care]
+care.cpp
+OK size 1104 all 140 variants + 1,000,000 random operations
+[events]
+events.cpp
+OK 16 tank configurations, 5000 steps each
+OK 105 pairs, greeting/cleaning/orbit/touch/pass 21 13 15 42 14
+OK 7500 casts, caught=3334 escaped=4166 longest=8.65s
+[poses]
+poses.cpp
+OK 44800 pet poses, edge guards intact, atlas indices checked
+[themes]
+themes.cpp
+kind=0 index=0 dynamicFrames=720/720
+kind=0 index=1 dynamicFrames=720/720
+kind=0 index=2 dynamicFrames=720/720
+kind=0 index=3 dynamicFrames=720/720
+kind=0 index=4 dynamicFrames=720/720
+kind=0 index=5 dynamicFrames=720/720
+kind=0 index=6 dynamicFrames=0/720
+kind=0 index=7 dynamicFrames=720/720
+kind=0 index=8 dynamicFrames=720/720
+kind=1 index=0 dynamicFrames=720/720
+kind=1 index=1 dynamicFrames=720/720
+kind=1 index=2 dynamicFrames=720/720
+kind=1 index=3 dynamicFrames=720/720
+kind=1 index=4 dynamicFrames=720/720
+kind=1 index=5 dynamicFrames=720/720
+kind=1 index=6 dynamicFrames=0/720
+kind=1 index=7 dynamicFrames=720/720
+kind=1 index=8 dynamicFrames=720/720
+[preview]
+preview.cpp
+test frames=42000 caught=11 escaped=10 bites=447 visits=93 encounters=25/12/12/31/9
+PASS

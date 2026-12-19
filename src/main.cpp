@@ -1,0 +1,297 @@
+#include <Arduino.h>
+#include <SPI.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_ST7789.h>
+#include <Preferences.h>
+#include "swim.h"
+#include <esp_flash.h>
+#include <esp_rom_crc.h>
+
+static Adafruit_ST7789 tft(&SPI,15,7,6);
+static Preferences prefs;
+static QueueHandle_t availableFrames, finishedFrames;
+static uint32_t lastUs, lastReport, lastCount, drawn;
+static uint32_t renderTotal, renderHigh;
+static volatile uint32_t sent=0, displayUs=0;
+static volatile int requestedMHz=40, rotation=2;
+#include "remote.h"
+static bool hasNvs=false;
+static uint32_t saveAt,careSaveAt;
+static bool dirty;
+static void changed(){dirty=true;saveAt=millis()+2300;}
+static bool saveTank(){
+    static care::Save previous;
+    careSaveAt=millis()+300000;
+    if(!hasNvs)return false;
+    if(!memcmp(&care::data,&previous,sizeof(previous)))return true;
+    if(prefs.putBytes("pets",&care::data,sizeof(previous))!=sizeof(previous))return false;
+    previous=care::data;return true;
+}
+static void loadArt(){
+    // Unpartitioned high flash of this 16 MiB module. The MicroPython VFS
+    // ends at 8 MiB. Keep the partition table and boot sector untouched.
+    constexpr uint32_t base=0x800000;
+    auto *data=(uint8_t*)ps_malloc(themes::byteCount);
+    static uint8_t chunk[2048];
+    if(!data)return;
+    for(size_t i=0;i<themes::byteCount;i+=sizeof(chunk)){
+        size_t n=min(sizeof(chunk),themes::byteCount-i);
+        if(esp_flash_read(esp_flash_default_chip,chunk,base+i,n)!=ESP_OK){free(data);return;}
+        memcpy(data+i,chunk,n);
+    }
+    if(esp_rom_crc32_le(0,data,themes::byteCount)!=webdata::artCrc){free(data);return;}
+    themes::assets=(const uint16_t*)data;
+}
+
+struct Packet {
+    uint16_t *pixels;
+};
+
+// Only this task touches the display after startup. The renderer has exclusive
+// ownership of an available buffer until it publishes the finished frame.
+static void displayTask(void *) {
+    int speed=10,rot=2;
+    Packet msg;
+    for(;;) {
+        xQueueReceive(finishedFrames,&msg,portMAX_DELAY);
+        if(rotation!=rot) {rot=rotation; tft.setRotation(rot);}
+        if(requestedMHz!=speed) {speed=requestedMHz;tft.setSPISpeed(speed*1000000UL);}
+        uint32_t start=micros();
+        tft.startWrite();
+        tft.setAddrWindow(0,0,240,240);
+        tft.writePixels(msg.pixels,57600);
+        tft.endWrite();
+        displayUs=micros()-start; ++sent;
+        xQueueSend(availableFrames,&msg.pixels,portMAX_DELAY);
+        vTaskDelay(1);
+    }
+}
+static void note(const char *s) {
+    if(Serial)Serial.printf("pond %s\n",s);
+}
+static void changeScene(int id) {
+    pond::setScene(id);changed();
+}
+static void handleRemote() {
+    if(!remote::online)return;
+    remote::Request q;
+    if(xQueueReceive(remote::requests,&q,0)!=pdTRUE)return;
+    remote::Reply reply=remote::ACCEPT;
+    bool edit=false,ok=true;
+    auto &d=care::data;
+    switch(q.op){
+        case remote::FEED:case remote::CAST:case remote::TAP:
+            if(pond::action!=pond::CRUISE)reply=remote::BUSY;
+            else if(!d.count)reply=remote::EMPTY;
+            else if(q.op==remote::CAST&&!pond::canCast())reply=remote::NEED_FISH;
+            else {
+                if(q.op==remote::TAP)pond::feedX=pond::mirror?239-q.a:q.a;
+                pond::start(q.op==remote::CAST?pond::FISHING:pond::FEED);
+            }
+            break;
+        case remote::CLASSIC:
+            changeScene(19);pond::style=4;ascii::design=0;ascii::cycleAge=0;
+            break;
+        case remote::WHALE:ascii::whale=0;break;
+        case remote::SCARE:
+            if(pond::action!=pond::CRUISE)reply=remote::BUSY;
+            else if(!d.count)reply=remote::EMPTY;
+            else pond::scare();
+            break;
+        case remote::NAP:
+            if(!pond::nap())reply=pond::canCast()?remote::BUSY:remote::NEED_FISH;
+            break;
+        case remote::DESIGN:
+            ascii::design=q.a;pond::style=4;
+            if(!pond::classic())pond::setScene(19);
+            changed();break;
+        case remote::CLOCK:ascii::clockOn=q.a;changed();break;
+        case remote::CYCLE:ascii::cycle=q.a;ascii::cycleAge=0;changed();break;
+        case remote::SYNC:
+            ascii::timeOfDay=q.a;
+            break;
+        case remote::VISIT:
+            if(pond::school.count)reply=remote::VISITING;
+            else pond::visit();
+            break;
+        case remote::MEET:
+            if(!pond::encounter())reply=d.count<2?remote::NEED_PAIR:remote::BUSY;
+            break;
+        case remote::SCENE:changeScene(q.a);break;
+        case remote::STYLE:pond::style=q.a;changed();break;
+        case remote::AUTO:pond::autoPlay=q.a;changed();break;
+        case remote::AIR:d.aerator=q.a;changed();break;
+        case remote::ROTATE:rotation=(q.a+2)%4;changed();break;
+        case remote::MIRROR:pond::mirror=q.a;changed();break;
+        case remote::BRIGHT:pond::brightness=q.a;changed();break;
+        case remote::LOCK:
+            lan::locked=q.a;lan::reveal();changed();break;
+        case remote::NAME:ok=care::rename(q.a,q.name);if(ok)changed();break;
+        case remote::REACT:
+            ok=care::react(q.a);
+            if(ok){auto &f=pond::group[care::slot(q.a)];f.reaction=.96f;f.boost=.62f;changed();}
+            break;
+        case remote::ADD:case remote::TAKE:case remote::STORE:case remote::RELEASE:
+            if(pond::action!=pond::CRUISE){reply=remote::BUSY;break;}
+            if(((q.op==remote::ADD||q.op==remote::TAKE)&&d.count>=care::tankLimit)||
+                (q.op==remote::STORE&&d.stored>=care::boxLimit)){reply=remote::FULL;break;}
+            ok=q.op==remote::ADD?care::add(q.a,q.b,q.name):q.op==remote::TAKE?care::retrieve(q.a):
+               q.op==remote::STORE?care::store(q.a):care::release(q.a);
+            edit=ok;break;
+    }
+    if(!ok)reply=remote::INVALID;
+    if(edit){pond::syncPets();changed();}
+    static remote::Response answer;
+    answer.id=q.id;answer.reply=reply;
+    remote::live(answer.state);
+    remote::publish();
+    xQueueOverwrite(remote::answers,&answer);
+}
+static bool snapshot;
+static void input(){
+    static uint32_t pressMs, pendingAt, stableSince;
+    static bool pressed=false, last=false, pending=false, held=false, shown=false;
+    uint32_t now=millis();
+    bool key=digitalRead(0)==LOW;
+    if(key!=last){last=key;stableSince=now;}
+    if(key!=pressed && now-stableSince>=20) {
+        pressed=key;
+        if(pressed) {pressMs=now;held=shown=false;}
+        else if(held){if(!shown)changeScene((pond::scene+1)%pond::sceneCount);}
+        else {
+            if(pending && now-pendingAt<430) {
+                pond::start(pond::FISHING);pending=false;
+            } else {pendingAt=now;pending=true;}
+        }
+    }
+    if(pressed && !held && now-pressMs>=850){
+        pending=false;held=true;
+    }
+    if(pressed && held && !shown && now-pressMs>=3000){shown=true;lan::reveal();}
+    if(pending && !pressed && now-pendingAt>=350) {
+        pending=false; pond::start(pond::FEED);
+    }
+    for(int j=0;j<24 && Serial.available();j++){
+        int c=Serial.read();
+        switch(c) {
+        case 'a':pond::start(pond::FEED); break;
+        case 'h':pond::start(pond::FISHING);break;
+        case 'v':pond::visit();break;
+        case '1':case '2':case '3':case '4':changeScene(c-'1');break;
+        case 'e':pond::style=(pond::style+1)%5;changed();break;
+        case 'r':rotation=(rotation+1)%4;changed();break;
+        case 's':requestedMHz=10;break;
+        case 'm':requestedMHz=20;break;
+        case 'f':requestedMHz=40;break;
+        case 'p':snapshot=true;break;
+        case 'w':remote::status(); break;
+        case 't':lan::reveal();break;
+        case '?':note("a=feed h=cast v=visitors 1/2/3/4=scene e=style r=rotate s/m/f=10/20/40MHz w=network t=show-addr");break;
+        }
+    }
+    if(dirty && int32_t(now-saveAt)>=0){
+        uint32_t opt=pond::scene|(pond::style<<5)|(rotation<<8)|(!pond::autoPlay<<10)|
+           (pond::mirror<<11)|(lan::locked<<12)|(pond::brightness<<13)|(ascii::design<<20)|
+           (ascii::clockOn<<29)|(ascii::cycle<<30);
+        bool settings=hasNvs && (prefs.getUInt("layout3",0)==opt || prefs.putUInt("layout3",opt)==sizeof(opt));
+        remote::saved=saveTank()&&settings;dirty=false;
+    }else if(!dirty && int32_t(now-careSaveAt)>=0)remote::saved=saveTank();
+}
+
+void setup() {
+    Serial.begin(115200);
+    pinMode(0,INPUT_PULLUP);
+    delay(450);
+    SPI.begin(4,-1,5,15);
+    tft.init(240,240,SPI_MODE0);
+    tft.setSPISpeed(10000000);
+    tft.setRotation(2);
+    hasNvs=prefs.begin("lagoon",false);
+    uint8_t view=hasNvs?prefs.getUChar("view",8):8;
+    rotation=(view>>2)&3;
+    pond::autoPlay=(view&16)==0;
+    int scene=view&3;
+    pond::style=(view&32)?1:0;
+    uint32_t opt=hasNvs?prefs.getUInt("layout2",0):0;
+    if((opt&31)<pond::sceneCount&&(opt>>12)>=20&&(opt>>12)<=100){
+        scene=opt&31;pond::style=(opt>>5)&3;rotation=(opt>>7)&3;
+        pond::autoPlay=!(opt&512);pond::mirror=(opt&1024)!=0;lan::locked=(opt&2048)!=0;
+        pond::brightness=opt>>12;
+    }
+    // On first use of layout3 keep earlier orientation, PIN, pets and network.
+    uint32_t next=hasNvs?prefs.getUInt("layout3",0):0;
+    int level=(next>>13)&127;
+    if((next&31)<pond::sceneCount && ((next>>5)&7)<5 && ((next>>20)&511)<=256 && level>=20 && level<=100){
+        scene=next&31;pond::style=(next>>5)&7;rotation=(next>>8)&3;
+        pond::autoPlay=!(next&1024);pond::mirror=next&2048;lan::locked=next&4096;
+        pond::brightness=level;ascii::design=(next>>20)&511;
+        ascii::clockOn=next&(1u<<29);ascii::cycle=next&(1u<<30);
+    }else{
+        scene=19;pond::style=4;changed();
+    }
+    care::init();
+    static care::Save tmp;
+    if(hasNvs && prefs.getBytesLength("pets")==sizeof(tmp) &&
+       prefs.getBytes("pets",&tmp,sizeof(tmp))==sizeof(tmp) && care::valid(tmp))care::data=tmp;
+    remote::saved=hasNvs;careSaveAt=millis()+300000;
+    loadArt();
+    constexpr int bytes=W*H*2;
+    availableFrames=xQueueCreate(2,sizeof(uint16_t*));
+    finishedFrames=xQueueCreate(2,sizeof(Packet));
+    auto background=(uint16_t*)ps_malloc(bytes);
+    auto city=(uint16_t*)ps_malloc(bytes);
+    if(!background || !city || !availableFrames || !finishedFrames){note("memory error");delay(2500);ESP.restart();}
+    for(int i=0;i<2;++i) {
+        auto frame=i?nullptr:(uint16_t*)heap_caps_malloc(bytes,MALLOC_CAP_8BIT|MALLOC_CAP_INTERNAL);
+        if(!frame)frame=(uint16_t*)ps_malloc(bytes);
+        if(!frame){note("frame memory error");delay(2500);ESP.restart();}
+        xQueueSend(availableFrames,&frame,0);
+    }
+    pond::init(background,esp_random()^micros(),city);
+    pond::setScene(scene);
+    pond::fade=1;
+    if(!remote::begin())note("Hotspot startup failed");
+    if(xTaskCreatePinnedToCore(displayTask,"panel",4096,nullptr,2,nullptr,0)!=pdPASS){
+        note("display task error");delay(2500);ESP.restart();
+    }
+    lastUs=micros();lastReport=millis();
+}
+void loop() {
+    uint16_t *pixels=nullptr;
+    if(xQueueReceive(availableFrames,&pixels,pdMS_TO_TICKS(400))!=pdTRUE){note("panel timeout");return;}
+    input();
+    lan::tick();
+    handleRemote();
+    uint32_t now=micros();
+    float elapsed=(now-lastUs)*.000001f; lastUs=now;
+    if(ascii::timeOfDay>=0){
+        ascii::timeOfDay+=elapsed;
+        if(ascii::timeOfDay>=86400)ascii::timeOfDay-=86400;
+    }
+    pond::frame(pixels,elapsed);
+    remote::capture(pixels);
+    lan::overlay();
+    remote::publish();
+    uint32_t usec=micros()-now;
+    renderTotal+=usec; if(usec>renderHigh)renderHigh=usec;
+    ++drawn;
+    if(snapshot){
+        snapshot=false;
+        Serial.println("RGB565LE 240 240");
+        for(int i=0;i<240;i++)if(Serial.write((uint8_t*)(pixels+240*i),480)!=480)break;
+        Serial.println();
+    }
+    Packet frame={pixels};
+    xQueueSend(finishedFrames,&frame,portMAX_DELAY);
+    uint32_t span=millis()-lastReport;
+    if(span>=2600) {
+        uint32_t n=sent;
+        if(Serial)Serial.printf("Lagoon S3 | fps=%.1f frame=%u render=%u/%uus SPI=%u us %dMHz heap=%u "
+            "scene=%d event=%d visits=%u feed=%u bites=%u cast=%u caught=%u escaped=%u last=%d kind=%d auto=%d style=%d clients=%d\n",
+            (n-lastCount)*1000.f/span,n,renderTotal/drawn,renderHigh,displayUs,(int)requestedMHz,ESP.getFreeHeap(),
+            pond::scene+1,(int)pond::action,pond::visits,pond::feeds,pond::meals,pond::casts,
+            pond::caught,pond::escaped,pond::lastResult,pond::lastKind,(int)pond::autoPlay,pond::style,WiFi.softAPgetStationNum());
+        renderHigh=renderTotal=drawn=0; lastCount=n;lastReport=millis();
+    }
+    delay(1);
+}

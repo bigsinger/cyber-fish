@@ -1,0 +1,71 @@
+"""Compile host-only checks without hardware, network access, or generated media."""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+
+
+def run():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=HERE.parents[2],
+                        help="Project directory containing src/, preview/, art/")
+    parser.add_argument("--basic", action="store_true",
+                        help="Run the original offline renderer and pet storage checks only")
+    args = parser.parse_args()
+    root = args.root.resolve()
+    compiler = os.environ.get("CXX") or next(
+        (path for name in ("cl", "g++", "clang++") if (path := shutil.which(name))), None)
+    if not compiler:
+        parser.error("Use a C++ developer shell or set CXX to a compiler executable")
+    msvc = Path(compiler).stem.lower() in ("cl", "clang-cl")
+    ext = ".exe" if os.name == "nt" else ""
+
+    with tempfile.TemporaryDirectory(prefix="fish-check-") as scratch:
+        def check(name, source, *argv, defines=()):
+            binary = Path(scratch) / (name + ext)
+            if msvc:
+                flags = ["/nologo", "/std:c++14", "/O2", "/EHsc", "/utf-8", "/UNDEBUG",
+                         "/I" + str(root / "src"), "/Fe" + str(binary)]
+                flags.extend("/D" + item for item in defines)
+            else:
+                flags = ["-std=c++14", "-O2", "-UNDEBUG", "-I", str(root / "src"),
+                         "-o", str(binary)]
+                flags.extend("-D" + item for item in defines)
+            print(f"[{name}]", flush=True)
+            subprocess.run([compiler, *flags, str(source)], cwd=scratch, check=True)
+            subprocess.run([str(binary), *argv], cwd=root, check=True)
+
+        check("first-light", HERE.parent / "first-light/preview/preview.cpp",
+              os.devnull, "240", defines=("_CRT_SECURE_NO_WARNINGS",))
+        check("care", HERE / "care.cpp")
+        if args.basic:
+            return
+        check("events", HERE / "events.cpp")
+        art = root / "src/petart.h"
+        atlas = (root / "src/petdata.h").is_file() and art.is_file()
+        flags = ["CHECK_POSE_INDEX"] if atlas else []
+        if (root / "src/ascii.h").is_file():
+            flags.append("CHECK_ASCII")
+            check("ascii", HERE / "ascii.cpp")
+        check("poses", HERE / "poses.cpp",
+              defines=flags)
+        pack = root / "art/themes.bin"
+        if not pack.is_file():
+            parser.error("Generate art/themes.bin before running the full suite")
+        check("themes", HERE / "themes.cpp", "art/themes.bin")
+        check("preview", root / "preview/preview.cpp", "--test", "art/themes.bin",
+              defines=("_CRT_SECURE_NO_WARNINGS",))
+
+
+if __name__ == "__main__":
+    try:
+        run()
+    except subprocess.CalledProcessError as exc:
+        print(f"Check failed: {Path(exc.cmd[0]).name}, exit {exc.returncode}", file=sys.stderr)
+        sys.exit(1)
+    print("PASS")

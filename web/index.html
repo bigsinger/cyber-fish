@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#071928">
+<meta name="referrer" content="same-origin">
+<link rel="icon" href="data:,">
+<title>浅湾 · 赛博鱼缸</title>
+<style>
+:root{color-scheme:dark;--glow:#62f4da;--ink:#eaf7ff;--quiet:#9fbaca;--card:#112c40;--rim:#214056;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:#071928}
+*{box-sizing:border-box}body,p,h1,h2,h3{margin:0}body{min-height:100vh;background:radial-gradient(ellipse 620px 450px at 50% 0,#12425a8c,transparent)}
+main,nav,header{max-width:540px;margin:auto}main{padding:0 15px calc(102px + env(safe-area-inset-bottom))}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px}header{padding:max(15px,env(safe-area-inset-top)) 18px 14px}
+h1{display:flex;gap:9px;align-items:center;font-size:22px;letter-spacing:1px}h1 svg{width:36px;height:28px;fill:var(--glow)}
+#status{font-size:13px;color:var(--quiet)}#status:before{content:"";background:#ffc565;border-radius:50%;width:8px;height:8px;display:inline-block;margin-right:7px}
+#status.on:before{background:var(--glow);box-shadow:0 0 10px #62f4da70}
+h2{font-size:18px}h3{font-size:16px}small,.note{display:block;color:var(--quiet);font-size:13px;line-height:1.6}.note{margin-top:8px}
+button,input,select{color:inherit;font:inherit;border-radius:12px;border:1px solid var(--rim);padding:9px 13px;min-height:44px;background:#19384e}
+button{cursor:pointer;font-weight:600;-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:background .15s}
+button:active{transform:scale(.98)}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #8bfbea;outline-offset:2px}
+button:disabled{opacity:.46;cursor:default}.primary{color:#062433;background:var(--glow);border-color:transparent}
+input,select{width:100%;font-size:16px;background:#081f31}label{display:block;color:#bbcfdb;font-size:14px;margin:12px 0 5px}
+[hidden]{display:none!important}.panel{margin-top:13px;border:1px solid var(--rim);padding:15px;border-radius:18px;background:var(--card)}
+section>.panel:first-child{margin-top:0}.camera{overflow:hidden;border:1px solid var(--rim);border-radius:20px;background:#061423;position:relative;isolation:isolate}
+#halo{inset:0;position:absolute;background-size:cover;background-position:center;filter:blur(16px);opacity:.45;z-index:-1}
+canvas{display:block;width:min(100%,31vh,320px);height:auto;margin:auto;background-color:#071528;image-rendering:pixelated}
+.caption{padding:11px 15px;background:#0c2438}#activity{font-size:13px;color:var(--glow);text-align:right}#caption{font-size:16px}
+.grid{display:grid;gap:9px;grid-template-columns:repeat(2,minmax(0,1fr))}.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.actions{margin-top:13px}.actions button{min-height:81px;padding:8px 0;border-radius:16px}button svg{display:block;width:30px;height:30px;margin:0 auto 5px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.actions button:not(.primary){background:#13344a}.actions button:not(.primary) svg{color:var(--glow)}
+.toggle{color:var(--glow);padding:6px 11px;font-size:14px;border-radius:11px}.toggle[aria-pressed=true]{background:var(--glow);color:#062433}
+#o2{color:var(--glow);margin-left:7px}.bar{height:6px;background:#264a60;border-radius:6px;overflow:hidden;margin:12px 0}
+.bar span{display:block;height:100%;background:var(--glow);transition:width .25s}.bar span.low{background:#ffb961}
+.div{border-top:1px solid var(--rim);padding-top:13px;margin-top:13px}.stats b{font-size:24px;color:var(--glow);margin:0 5px;font-variant-numeric:tabular-nums}.stats{text-align:center;margin-top:5px}
+nav{position:fixed;bottom:0;left:0;right:0;background:#092033fa;border-top:1px solid #24445a;display:flex;z-index:3;padding:6px 9px max(6px,env(safe-area-inset-bottom));box-shadow:0 -10px 18px #06192555}
+nav button{flex:1;color:#8faec2;background:transparent;border:none;padding:6px;font-size:13px}nav button svg{height:23px;width:23px;margin-bottom:2px}nav .sel{color:var(--glow)}
+.pets{display:grid;gap:9px;grid-template-columns:repeat(3,minmax(0,1fr));margin:12px 0 22px}
+.pet{display:flex;align-items:center;flex-direction:column;gap:2px;border-radius:16px;background:#112c40;padding:9px 5px}
+.pet b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pet small{font-size:12px;font-weight:400}
+.icon{display:block;flex-shrink:0;width:62px;height:62px;background-size:1400% 100%;background-position:var(--x) center;background-image:var(--atlas);image-rendering:pixelated}
+.choice{font-size:14px;padding:9px 2px}.choice.sel,.pet.sel,.scene.sel{background:#0b464e;border-color:var(--glow);color:var(--glow);box-shadow:inset 0 0 0 1px var(--glow)}
+.scene{padding:4px 4px 6px;font-size:13px;border-radius:14px;background:#102d42}
+.scene img{display:block;width:100%;border-radius:10px;margin-bottom:4px;aspect-ratio:1;object-fit:cover}.scene[data-pixel] img{image-rendering:pixelated}
+#themes{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px}
+#sheet{max-height:90dvh;overflow:auto;border-radius:20px;width:min(94vw,475px);padding:18px;border:1px solid #38647a;background:#0e293d;color:var(--ink)}
+#sheet::backdrop{background:#010f1dc9;backdrop-filter:blur(3px)}
+#sheet .icon{width:72px;height:72px}#sheet .row{justify-content:flex-start}#close{margin-left:auto;border:none;background:#1b3a50;font-size:20px;padding:3px 12px}
+.warn{color:#ffb09c}.full{width:100%;margin-top:14px}p.address{color:var(--glow);font-size:19px;user-select:all;word-break:break-all}
+#toast{position:fixed;bottom:calc(92px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);border-radius:12px;background:#e9fffc;color:#092735;padding:10px 17px;width:max-content;max-width:88%;box-shadow:0 4px 18px #0005;z-index:4;text-align:center}
+#bright{accent-color:var(--glow);padding:0;min-height:32px}
+#issues{margin-bottom:10px}#brand{color:#7497ae;font-size:12px;text-align:center;margin-top:20px}#pin{text-align:center;letter-spacing:6px}
+@media(max-width:365px){.grid,.pets{gap:6px}main{padding-left:10px;padding-right:10px}.panel{padding:12px}.choice{font-size:13px}.pet b{font-size:14px}.caption{padding:10px}#caption{font-size:14px}}
+@media(min-width:840px){header,main,nav{max-width:880px}#home,#layout,#settings{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}#layout .panel,#settings .panel{margin-top:0}#home .panel:first-child{margin-top:0}#layout .right .panel+.panel,#settings .right .panel+.panel{margin-top:13px}canvas{width:100%}.pets{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#frame{cursor:crosshair;touch-action:manipulation}
+.tools{background:#0c2438;padding:0 12px 12px;display:flex;gap:8px}
+.tools select,.tools button,.extra button{padding:7px 3px;min-height:42px;font-size:14px}
+.tools select{flex:1 1 100px;width:0;padding-left:6px}.tools button{padding-inline:10px}
+.extra,.trio{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:9px}
+#specimen,.sample,.charIcon{display:grid;place-items:center;color:var(--glow);background:#020b11;font:700 19px/1.2 Consolas,monospace;border-radius:10px;text-shadow:0 0 8px currentColor}
+#specimen{height:80px;margin-top:12px;font-size:26px;background:radial-gradient(ellipse,#063541,#020b11)}
+.sample{aspect-ratio:1;font-size:clamp(13px,3vw,20px);margin-bottom:4px;position:relative;overflow:hidden}
+.sample:before,.sample:after{position:absolute;content:"~ ~ ~ ~ ~";top:10%;font-size:12px;opacity:.6}
+.sample:after{content:" ) (   /(@)\\   ( ";top:auto;bottom:9%}
+#styles button:last-child{grid-column:span 2}
+.charIcon{width:100%;height:44px;margin:0 auto 4px}
+#workshop .grid select{font-family:Consolas,monospace}#workshop button{font-size:14px}
+#themes:empty{display:none}
+</style>
+<header><h1><svg viewBox="0 0 48 28" aria-hidden="true"><path d="M1 4 12 10Q21 0 30 1Q42 2 47 14Q41 26 30 27Q19 27 12 18L1 24 5 14Z"/><circle cx="38" cy="13" r="2.3" fill="#0b2233"/></svg>浅湾</h1><span id="status" role="status">连接中</span></header>
+<main>
+<div id="issues" class="warn" hidden></div>
+<section id="login" class="panel" hidden>
+<h2>输入鱼缸访问码</h2><p class="note">请在鱼缸屏幕上查看六位 PIN。按住 BOOT 3 秒可再次显示。</p>
+<form id="auth"><label for="pin">六位访问码</label><input type="text" inputmode="numeric" id="pin" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"><button class="primary full">进入鱼缸</button></form><p class="note warn" id="badpin"></p>
+</section>
+<section id="home" hidden>
+<div class="camera"><div id="halo"></div><canvas id="frame" width="240" height="240" aria-label="实屏快照"></canvas>
+<div class="row caption"><div><h2 id="caption">浅湾</h2><small id="shot">正在读取画面</small></div><span id="activity"></span></div>
+<div class="tools"><select id="quality" aria-label="预览画质"><option value="3">流畅</option><option value="2">标准</option><option value="1" selected>清晰</option></select><button id="capture">截图</button><button class="toggle" data-op="classic">经典模式</button></div></div>
+<div>
+<div class="grid four actions">
+<button data-op="feed" id="feed" class="primary"><svg viewBox="0 0 32 32"><path d="M3 16Q16 20 29 16Q27 28 16 28Q5 28 3 16Z"/><g fill="currentColor" stroke="none"><circle cx="15" cy="6" r="1.7"/><circle cx="22" cy="10" r="1.7"/><circle cx="10" cy="11" r="1.7"/><circle cx="16" cy="13" r="1.7"/></g></svg>投喂</button>
+<button data-op="cast" id="cast"><svg viewBox="0 0 32 32"><circle cx="23" cy="5" r="3"/><path d="M22 8Q21 20 17 25C12 31 3 26 7 17L9 14 12 20"/></svg>钓鱼</button>
+<button data-op="visit" id="visit"><svg viewBox="0 0 32 32"><path d="M4 9Q10 2 21 8L27 5 26 10 27 14 21 11Q10 18 4 9ZM2 22Q9 15 19 21L25 18 24 22 25 27 19 24Q9 31 2 22Z"/></svg>鱼群</button>
+<button data-op="meet" id="meet"><svg viewBox="0 0 32 32"><path d="M16 15C-1 6 14 0 16 7 18 0 33 6 16 15ZM2 18Q10 15 14 23Q8 29 2 26M30 18Q22 15 18 23Q24 29 30 26"/><path stroke-width="3" d="M8 22h.1M24 22h.1"/></svg>相遇</button>
+</div>
+<div class="grid extra"><button data-op="whale" id="whale">鲸鱼</button><button data-op="scare" id="scare">惊鱼</button><button data-op="nap" id="nap">小憩</button></div>
+<div class="panel">
+<div class="row"><h3>溶氧<span id="o2"></span></h3><button id="air" class="toggle" data-flip="air">开启打氧</button></div>
+<div class="bar"><span id="level"></span></div><small id="care"></small>
+<div class="row div"><div><h3>自动事件</h3><small>投喂、钓鱼、鱼群、相遇等</small></div><button class="toggle" data-flip="automatic" id="auto"></button></div></div>
+<div class="panel"><div class="row"><h3>钓鱼记录</h3><small>本次开机</small></div><div class="grid stats"><span>钓起 <b id="caught">0</b></span><span>脱钩 <b id="escaped">0</b></span></div><p class="note" id="last"></p></div>
+</div></section>
+<section id="pets" hidden><div class="row"><h2 id="tcount">缸中宠物</h2><button class="primary" id="add">＋ 投放生物</button></div>
+<p class="note" id="tip"></p><div id="tank" class="pets"></div>
+<h2 id="bcount">仓库</h2><p class="note">入库后保留成长进度。点卡片可放回鱼缸。</p><div id="box" class="pets"></div></section>
+<section id="layout" hidden><div class="panel">
+<h2>鱼缸背景</h2><p id="where" class="note"></p>
+<div class="grid trio"><button class="choice" id="letters">字符背景</button><button class="choice" id="classic">像素背景</button><button class="choice" id="photo">仿真背景</button></div>
+<div class="grid" id="themes"></div>
+<div id="workshop" class="div"><div class="row"><h2>字符工坊</h2><button class="toggle" data-op="classic">经典模式</button></div>
+<output id="specimen" aria-label="造型预览"></output>
+<div class="grid"><div><label for="tail">尾巴</label><select id="tail"></select></div><div><label for="spine">身体</label><select id="spine"></select></div>
+<div><label for="eye">眼睛</label><select id="eye"></select></div><div><label for="size">长度</label><select id="size"></select></div></div>
+<div class="grid" style="margin-top:14px"><button id="random">随机造型</button><button id="apply" class="primary">应用造型</button></div>
+<p class="note">造型应用于五种鱼，沿用各自的颜色。点“经典模式”可恢复荧光海和按品种变化的字符鱼。</p>
+<div class="row div"><div><h3>自动换景</h3><small>每 45 秒在同组内切换</small></div><button class="toggle" id="cycle" data-flip="cycle"></button></div>
+<div class="row div"><div><h3>屏幕时钟</h3><small>打开网页时同步本机时间</small></div><button class="toggle" id="clock" data-flip="clock"></button></div></div></div>
+<div class="right"><div class="panel"><h2>宠物画风</h2>
+<div class="grid" id="styles" style="margin-top:11px"></div><p class="note">宠物画风与背景可以自由搭配，宠物和成长进度都会保留。</p></div>
+<div class="panel"><div class="row"><h3>画面亮度</h3><span id="percent"></span></div><input aria-label="画面亮度" type="range" min="20" max="100" step="5" id="bright">
+<small>调节画面明暗，背光保持常亮。</small>
+<h3 class="div">屏幕旋转</h3><div class="grid four" id="angles" style="margin-top:10px"></div>
+<div class="row div"><h3>左右镜像</h3><button class="toggle" id="mirror" data-flip="mirror"></button></div><p class="note">设置会自动保存，请等 3 秒再断电。</p></div></div>
+</section>
+<section id="settings" hidden>
+<div class="panel"><div class="row"><h2>家庭网络</h2><small id="mode"></small></div><p class="note" id="net"></p>
+<p class="address" id="address"></p><p class="note" id="guide"></p>
+<form hidden id="join" autocomplete="off" method="post" action="/network">
+<button type="button" id="scan" class="full">重新扫描 Wi-Fi</button>
+<select hidden aria-label="附近的无线网络" id="nearby" style="margin-top:9px"></select>
+<label for="ssid">家中 2.4 GHz Wi-Fi 名称</label><input id="ssid" autocapitalize="off" spellcheck="false" required maxlength="32">
+<label for="key">Wi-Fi 密码</label><input type="password" autocomplete="new-password" id="key" required maxlength="64">
+<button id="connect" type="submit" class="primary full">连接路由器</button><button id="disconnect" type="button" class="full">只用热点</button>
+<p id="hint" role="alert" class="warn"></p>
+</form></div>
+<div class="right"><div class="panel"><h2>直连鱼缸</h2><p class="note">热点名称为 cyber-fish。连上后在浏览器中打开</p><p class="address">http://192.168.4.1/</p><small>手机提示无法上网时，选择保持连接。</small></div>
+<div class="panel"><div class="row"><h3>六位访问码</h3><button class="toggle" id="lock"></button></div>
+<p class="note">开启后，请输入鱼缸屏幕上的 PIN。每次重启都会更换，按住 BOOT 3 秒可以再次显示。</p>
+<p class="note">关闭后，同网设备都可以控制鱼缸。请仅在可信网络中使用。</p></div></div>
+</section>
+<div id="brand">cyber-fish · ESP32-S3</div></main>
+<nav hidden id="nav" aria-label="主菜单">
+<button data-tab="home"><svg viewBox="0 0 26 26"><rect x="2" y="4" width="22" height="17" rx="4"/><path d="M3 10q5-4 10 0t10 0M7 21v2m12-2v2"/><circle cx="15" cy="15" r="1.6"/></svg>鱼缸</button>
+<button data-tab="pets"><svg viewBox="0 0 26 26"><path d="M2 13Q9 2 18 11L24 7 23 13 24 19 18 15Q9 24 2 13Z"/><path d="M8 12h.2" stroke-width="3"/></svg>宠物</button>
+<button data-tab="layout"><svg viewBox="0 0 26 26"><rect x="3" y="3" width="20" height="20" rx="4"/><circle cx="9" cy="9" r="2"/><path d="M3 19 9 14 13 17 18 11 23 16"/></svg>布置</button>
+<button data-tab="settings"><svg viewBox="0 0 26 26"><path d="M3 8h5m6 0h9M3 18h9m6 0h5"/><circle cx="11" cy="8" r="3"/><circle cx="15" cy="18" r="3"/></svg>设置</button>
+</nav>
+<dialog id="sheet"><div class="row"><i class="icon" id="avatar"></i><h2 id="title"></h2><button id="close" aria-label="关闭">×</button></div>
+<div id="details"><p class="note" id="meter"></p><div class="bar"><span id="xp"></span></div></div>
+<div id="speciesFields"><label for="species">品种</label><select id="species"></select><label for="color">颜色</label><select id="color"></select></div>
+<label for="name">名称（最多 8 个字，可留空）</label><input id="name" maxlength="16" autocomplete="off">
+<button class="primary full" id="save"></button>
+<div id="manage"><div class="grid div"><button id="react">互动</button><button id="move"></button></div>
+<button class="full warn" id="release">放生</button></div>
+<p id="error" class="note warn" role="alert"></p>
+</dialog><div id="toast" role="status" hidden></div>
+<script>
+const $=id=>document.getElementById(id),all=q=>document.querySelectorAll(q);
+const kinds=['金鱼','孔雀鱼','灯鱼','斗鱼','神仙鱼','虾','螃蟹','龟','水母','河蚌','海星','章鱼','蝾螈','螺'];
+const colors=['金橙','玫红','海蓝','薄荷绿','淡紫','珊瑚橙','柠檬黄','冰白','靛蓝','墨绿'];
+const names=['水草溪流','珊瑚礁','月光深海','沉船遗迹','冰晶洞穴','海底火山','棱镜黑','白沙环礁','失落神殿'];
+const looks=['仿真','电子鱼','像素','Q 版','字符'],meets=['','打招呼','清洁','环游','碰触','螃蟹横移'];
+const reason=['','请等当前互动结束','鱼群已经在路上了','先放入金鱼、孔雀鱼、灯鱼、斗鱼或神仙鱼','宠物信息有变化，请刷新后重试','空间已满，请先腾出位置','请先投放宠物','至少需要两只宠物','保存失败'];
+const tabs=['home','pets','layout','settings'];
+const ctx=$('frame').getContext('2d'),pixels=ctx.createImageData(240,240);
+let S,tab='home',category=null,online=false,busy=false,secret='',timer,tick=0,editing=0,storage=false,toastTimer,awaiting=false,photoBusy=false,lastPhoto=0,dragging=false;
+const locationIndex=n=>n<3?n:n===3?9:n<13?n-4:n-10;
+const isPixel=n=>n>=4&&n<=12;
+const spectra=['荧光海','琥珀屏','绿磷屏','星夜蓝','樱花粉'],inks=['#68ebff','#ffd16c','#9dff98','#90c8ff','#ffaacf'];
+const family=n=>n>=19?2:isPixel(n)?0:1;
+const titleOf=n=>n>=19?spectra[n-19]:n===3?'赛博之夜':names[locationIndex(n)];
+const urlOf=n=>n>=19?'':n===3?'/pcyber.png':'/themes/'+(isPixel(n)?'p'+locationIndex(n)+'.png':'r'+locationIndex(n)+'.webp');
+const showName=p=>p[7]||kinds[p[1]];
+function message(s){
+ if($('sheet').open){$('error').textContent=s;return}
+ $('toast').textContent=s;$('toast').hidden=!s;clearTimeout(toastTimer);
+ toastTimer=setTimeout(()=>$('toast').hidden=true,3000);
+}
+function choose(el,yes){el.classList.toggle('sel',yes);el.setAttribute('aria-pressed',String(yes))}
+function icon(el,i){el.style.setProperty('--x',(i*100/13)+'%')}
+function locks(){
+ all('section:not(#login) button,dialog button:not(#close)').forEach(el=>el.disabled=!online||busy);
+ $('bright').disabled=!online||busy;
+ if(!S||busy||!online)return;
+ $('feed').disabled=$('cast').disabled=!!S.activity;
+ $('meet').disabled=!!(S.meeting||S.activity);
+ $('visit').disabled=S.visiting;
+ $('nap').disabled=!!(S.activity||S.sleep);$('scare').disabled=!!(S.activity||S.shake);
+ $('whale').disabled=!!S.whale;$('capture').disabled=!lastPhoto;
+ $('connect').disabled=$('scan').disabled=S.net===1||S.scan===1||!S.setup;
+ $('disconnect').disabled=S.scan===1;
+}
+function page(target){
+ tab=target;tabs.forEach(id=>$(id).hidden=id!==tab);$('nav').hidden=false;
+ all('[data-tab]').forEach(b=>choose(b,b.dataset.tab===target));
+ if(tab==='home')screenShot();window.scrollTo(0,0);
+}
+function makeButton(id,label,fn){
+ const b=document.createElement('button');b.type='button';b.className='choice';b.textContent=label;b.onclick=fn;$(id).appendChild(b);return b;
+}
+function gallery(kind){
+ category=kind;choose($('letters'),kind===2);choose($('classic'),kind===0);choose($('photo'),kind===1);
+ $('themes').replaceChildren();
+ for(let i=0;i<(kind===2?5:10);i++){
+  const scene=kind===2?i+19:i===9?3:kind===0?i+4:i<3?i:i+10;
+  const b=makeButton('themes',titleOf(scene),()=>command('scene',scene));
+  b.className='scene';b.dataset.scene=scene;
+  if(isPixel(scene))b.dataset.pixel='';
+  if(kind===2){
+   const pic=document.createElement('span');pic.className='sample';pic.style.color=inks[i];pic.textContent='><(((o>';b.prepend(pic);
+  }else{
+   const pic=document.createElement('img');pic.alt='';pic.src=urlOf(scene);b.prepend(pic);
+  }
+  choose(b,scene===S.scene);
+ }
+}
+function list(id,arr){
+ const el=$(id),signature=JSON.stringify(arr.map(p=>[p[0],p[1],p[3],p[7]]));
+ if(el.dataset.version===signature)return;
+ el.dataset.version=signature;el.replaceChildren();
+ for(const p of arr){
+  const b=makeButton(id,'',()=>dialog(p[0],id==='box'));b.className='pet';
+  const i=document.createElement('i');i.className='icon';icon(i,p[1]);
+  const title=document.createElement('b');title.textContent=showName(p);
+  const sub=document.createElement('small');sub.textContent='Lv. '+p[3]+' · '+kinds[p[1]];b.append(i,title,sub);
+ }
+}
+function dialog(id,stored=false){
+ editing=id;storage=stored;
+ const p=(stored?S.box:S.tank).find(a=>a[0]===id);
+ if(id&&!p)return;
+ $('speciesFields').hidden=!!id;$('details').hidden=$('manage').hidden=!id;
+ $('name').value=p?p[7]:'';$('title').textContent=p?showName(p):'投放生物';
+ $('title').style.overflowWrap='anywhere';$('name').placeholder=p?kinds[p[1]]:'使用默认品种名';
+ $('species').value=p?p[1]:0;$('color').value=p?p[2]:0;
+ icon($('avatar'),p?p[1]:0);
+ $('save').textContent=id?'保存名称':'放入鱼缸';$('error').textContent='';
+ $('move').textContent=stored?'放回鱼缸':'放入仓库';$('react').hidden=stored;
+ if(p)petInfo(p);
+ $('sheet').showModal();
+}
+function petInfo(p){
+ const shade=!S.style&&!p[2]?'自然色':colors[p[2]];
+ $('meter').textContent=kinds[p[1]]+' · '+shade+' · Lv. '+p[3]+' · 饥饿度 '+p[6]+'% · '+(p[5]?'经验 '+p[4]+'/'+p[5]:'满级');
+ $('xp').style.width=(p[5]?100*p[4]/p[5]:100)+'%';
+}
+function paint(s){
+ const first=!S||awaiting,changed=!S||S.scene!==s.scene||S.style!==s.style;
+ if(!S||s.design!==S.design)setDesign(s.design||129);
+ S=s;online=true;awaiting=false;$('login').hidden=true;
+ $('status').className='on';$('status').textContent=s.setup?'已连接 · 热点':'已连接 · 局域网';
+ $('issues').textContent=!s.assets&&s.scene<19&&s.scene!==3?'背景素材不可用，正在显示赛博之夜。':!s.saved?'存档不可用，请保持供电并检查设备。':'';
+ $('issues').hidden=!$('issues').textContent;
+ if(first)page(tab);
+ document.documentElement.style.setProperty('--atlas','url(/pets'+(s.style===4?2:s.style)+'.png)');
+ $('caption').textContent=titleOf(s.scene)+' · '+looks[s.style];
+ $('activity').textContent=s.activity===2?'正在钓鱼':s.activity===1?'正在投喂':s.shake?'受惊游开':s.sleep?'小憩中':s.whale?'鲸鱼来访':s.meeting?meets[s.meeting]:s.visiting?'鱼群游过':s.tank.length?'自在巡游':'等待投放';
+ if(changed)$('halo').style.backgroundImage=s.scene>=19?'radial-gradient(ellipse,'+inks[s.scene-19]+'66,transparent 85%)':'url('+urlOf(s.scene)+')';
+ $('o2').textContent=s.oxygen+'%';$('level').style.width=s.oxygen+'%';$('level').classList.toggle('low',s.oxygen<35);
+ $('care').textContent=s.oxygen<35?'溶氧偏低，宠物游速变慢。试试开启打氧。':'缸中 '+s.tank.length+' 只 · 仓库 '+s.box.length+' 只';
+ for(const [id,on] of [['air',s.air],['auto',s.automatic],['mirror',s.mirror],['lock',s.locked],['clock',s.clock],['cycle',s.cycle]]){
+  $(id).setAttribute('aria-pressed',String(!!on));$(id).textContent=id==='air'?(on?'停止打氧':'开启打氧'):on?'已开启':'已关闭';
+ }
+ $('caught').textContent=s.caught;$('escaped').textContent=s.escaped;
+ $('last').textContent=s.result?'最近一次 · '+(s.result===1?'钓起了'+kinds[s.kind]:kinds[s.kind]+'挣扎后脱钩游走'):'抛竿后自动收线，钓起的鱼会游回来。';
+ $('tcount').textContent='缸中宠物 '+s.tank.length+' / 6';$('bcount').textContent='仓库 '+s.box.length+' / 12';
+ $('tip').textContent=s.tank.length===6?'鱼缸已满。点一只宠物放入仓库，就能投放新伙伴。':'点宠物可互动、改名或放入仓库。';
+ list('tank',s.tank);list('box',s.box);
+ if($('sheet').open&&editing){
+  const p=(storage?s.box:s.tank).find(a=>a[0]===editing);
+  if(p)petInfo(p);else $('sheet').close();
+ }
+ if(category===null||changed&&(s.scene!==3||category===2)&&category!==family(s.scene))gallery(family(s.scene));
+ all('[data-scene]').forEach(b=>choose(b,+b.dataset.scene===s.scene));
+ all('#styles button').forEach((b,i)=>choose(b,i===s.style));
+ all('#angles button').forEach((b,i)=>choose(b,i===s.angle));
+ $('where').textContent='当前 · '+(s.scene>=19?'字符 · ':s.scene===3?'':isPixel(s.scene)?'像素 · ':'仿真 · ')+titleOf(s.scene);
+ $('color').options[0].textContent=s.style?'金橙':'自然色';
+ if(!dragging){$('bright').value=s.brightness;$('percent').textContent=s.brightness+'%'}
+ $('mode').textContent=s.setup?'直连热点':'局域网';$('join').hidden=!s.setup;
+ $('net').textContent=['连接路由器后，手机和电脑都能访问鱼缸。','鱼缸正在连接路由器，热点可能短暂中断…','已连接路由器，当前访问地址为','连接失败，请检查 Wi-Fi 名称、密码和 2.4 GHz 信号。','网段冲突，请避开 192.168.4.x 网段。','已连接，但未能保存家庭网络。'][s.net];
+ $('address').textContent=s.ip?'http://'+s.ip+'/':'';
+ $('guide').textContent=s.setup?(s.ip?'先复制地址，再切回家庭网络，用浏览器打开。':'连接成功后会自动保存网络，下次通电自动重连。'):'也可尝试 http://lagoon-ab4c.local/ 。如需更换网络，请先连接鱼缸热点。';
+ $('disconnect').hidden=!s.net;
+ $('scan').textContent=s.scan===1?'正在扫描…':s.scan===3?'扫描失败，点此重试':s.scan===2&&!s.nearby.length?'附近无网络，再次扫描':'重新扫描 Wi-Fi';
+ const key=JSON.stringify(s.nearby);
+ if($('nearby').dataset.version!==key){
+  $('nearby').dataset.version=key;$('nearby').replaceChildren(new Option('选择附近的 Wi-Fi',''));
+  s.nearby.forEach(n=>$('nearby').add(new Option(n,n)));$('nearby').hidden=!s.nearby.length;
+ }
+ if(!s.locked)secret='';
+ if(tab==='home'&&changed)screenShot();
+}
+function authFail(){
+ $('nav').hidden=true;tabs.forEach(id=>$(id).hidden=true);$('login').hidden=false;
+ $('sheet').close();$('status').className='';$('status').textContent='等待验证';
+ $('badpin').textContent=secret?'访问码有误，连续输错 5 次需等 30 秒。':'';
+ $('pin').value='';secret='';online=false;awaiting=true;
+}
+async function get(url,body){
+ const c=new AbortController(),timeout=setTimeout(()=>c.abort(),5500);
+ try{
+  const headers=body?{'X-Lagoon':'1','Content-Type':'text/plain'}:{};
+  if(secret)headers['X-Pin']=secret;
+  const r=await fetch(url,{method:body?'POST':'GET',headers,body,cache:'no-store',signal:c.signal,redirect:'error'});
+  if(!r.ok)throw r.status;
+  return ['/screen','/fast','/medium'].includes(url)?await r.arrayBuffer():await r.json();
+ }finally{clearTimeout(timeout)}
+}
+let lastSync=0;
+const delay=[0,1100,530,290];
+setInterval(()=>{if(!busy&&!awaiting&&Date.now()-lastPhoto>=delay[$('quality').value])screenShot()},100);
+async function screenShot(){
+ if(!online||photoBusy||tab!=='home'||document.hidden)return;
+ photoBusy=true;
+ try{
+  const step=+$('quality').value,w=240/step;
+  const rgb=new Uint16Array(await get(['','/screen','/medium','/fast'][step]));
+  if(rgb.length!==w*w)throw Error();
+  const p=pixels.data;
+  for(let y=0,j=0;y<240;y++)for(let x=0;x<240;x++){
+   const c=rgb[Math.floor(y/step)*w+Math.floor(x/step)];p[j++]=(c>>11)*255/31;p[j++]=((c>>5)&63)*255/63;p[j++]=(c&31)*255/31;p[j++]=255;
+  }
+  ctx.putImageData(pixels,0,0);lastPhoto=Date.now();$('shot').textContent=w+' × '+w+' · 点画面投喂';$('capture').disabled=busy||!online;
+ }catch(e){lastPhoto=Date.now();$('shot').textContent='快照暂不可用'}
+ finally{photoBusy=false}
+}
+async function refresh(body,net=false){
+ if(busy||(!body&&document.hidden))return;
+ clearTimeout(timer);const t=++tick;if(body){busy=true;locks()}
+ try{
+  const r=await get(net?'/network':body?'/control':'/state',body);
+  if(t!==tick)return;
+  paint(r);
+  if(r.reply){message(reason[r.reply]||'请稍后重试');return}
+  if(tab==='home'&&body)screenShot();
+  if(r.clock&&(!r.synced||Date.now()-lastSync>300000)){
+   const t=new Date();lastSync=t.getTime();
+   setTimeout(()=>command('sync',3600*t.getHours()+60*t.getMinutes()+t.getSeconds()),30);
+  }
+  return true;
+ }catch(e){
+  if(t!==tick)return;
+  if(e===401){authFail();return}
+  if(e===400||e===403){message('请检查输入和连接方式。');return}
+  online=false;$('status').textContent='连接中断 · 正在重试';$('status').className='';
+  if(body)message('未收到确认，请先查看设备状态。');
+  if(S&&S.setup)$('net').textContent='请确认手机仍连接鱼缸热点，页面会自动刷新。';
+ }finally{
+  if(t===tick){busy=false;locks();if(!awaiting)timer=setTimeout(()=>refresh(),S&&S.activity?760:1650)}
+ }
+}
+const command=(...parts)=>refresh(parts.join('\n'));
+all('[data-tab]').forEach(b=>b.onclick=()=>page(b.dataset.tab));
+all('[data-op]').forEach(b=>b.onclick=()=>command(b.dataset.op));
+all('[data-flip]').forEach(b=>b.onclick=()=>command(b.id,+!S[b.dataset.flip]));
+$('letters').onclick=()=>gallery(2);
+$('quality').onchange=()=>{lastPhoto=0;screenShot()};
+$('frame').onclick=e=>{
+ if(!online||busy||!S||!lastPhoto)return;
+ const rect=$('frame').getBoundingClientRect();
+ command('tap',Math.min(239,Math.max(0,Math.floor(240*(e.clientX-rect.left)/rect.width))));
+};
+$('capture').onclick=()=>{
+ const a=document.createElement('a');a.href=$('frame').toDataURL('image/png');
+ a.download='cyber-fish-'+Date.now()+'.png';a.click();
+};
+const ids=['tail','spine','eye','size'],shapes=[['><','}>','~<','}<'],['(','[','=','~'],['o','O','@','*'],['1','2','3','4']];
+function model(){
+ const [a,b,c,d]=ids.map(k=>+$(k).value);
+ $('specimen').textContent=shapes[0][a]+shapes[1][b].repeat(d+1)+shapes[2][c]+'>';
+ return 1+a+4*b+16*c+64*d;
+}
+function setDesign(n){ids.forEach((k,i)=>$(k).value=((n-1)>>(2*i))&3);model()}
+ids.forEach((k,i)=>{shapes[i].forEach((g,j)=>$(k).add(new Option(g,j)));$(k).onchange=model});
+$('random').onclick=()=>setDesign(1+Math.floor(Math.random()*256));
+$('apply').onclick=async()=>{if(await command('design',model())){page('home');message('已应用字符造型')}};
+$('classic').onclick=()=>gallery(0);$('photo').onclick=()=>gallery(1);
+looks.forEach((name,i)=>{
+ const b=makeButton('styles',name,()=>command('style',i));const pic=document.createElement('i');
+ if(i===4){pic.className='charIcon';pic.textContent='><(((o>';b.prepend(pic);return}
+ pic.className='icon';pic.style.cssText='margin:auto;background-image:url(/pets'+i+'.png)';icon(pic,0);b.prepend(pic);
+});
+for(let i=0;i<4;i++)makeButton('angles',i*90+'°',()=>command('rotate',i));
+$('bright').oninput=()=>{dragging=true;$('percent').textContent=$('bright').value+'%'};
+$('bright').onchange=()=>{dragging=false;command('bright',$('bright').value)};
+kinds.forEach((n,i)=>$('species').add(new Option(n,i)));
+colors.forEach((n,i)=>$('color').add(new Option(n,i)));
+$('species').onchange=()=>icon($('avatar'),+$('species').value);
+$('add').onclick=()=>S.tank.length===6?message('请先点一只宠物，放入仓库。'):dialog(0);
+$('close').onclick=()=>$('sheet').close();
+async function done(text,...args){
+ if(await command(...args)){$('sheet').close();message(text)}
+}
+$('save').onclick=()=>{
+ const n=$('name').value.trim();if([...n].length>8){message('名称最多 8 个字');return}
+ if(editing)done('名称已更新','name',editing,n);else done('已放入鱼缸','add',$('species').value,$('color').value,n);
+};
+$('move').onclick=()=>done(storage?'已放回鱼缸':'已放入仓库',storage?'take':'store',editing);
+$('react').onclick=()=>done('宠物回应了，看看鱼缸屏幕。','react',editing);
+$('release').onclick=()=>{if(confirm('确定放生“'+$('title').textContent+'”？放生后无法找回。'))done('已放生','release',editing)};
+$('join').onsubmit=e=>{
+ e.preventDefault();const ssid=$('ssid').value,key=$('key').value;
+ const len=s=>new Blob([s]).size;
+ if(!ssid||len(ssid)>32||ssid==='cyber-fish'){$('hint').textContent='请填写家庭网络名称，最多 32 个字节。';return}
+ if(len(key)<8||len(key)>63&&!/^[0-9a-fA-F]{64}$/.test(key)){$('hint').textContent='请核对密码长度，通常为 8 到 63 个字节。';return}
+ $('hint').textContent='';$('key').value='';refresh(ssid+'\n'+key,true);
+};
+$('scan').onclick=()=>refresh('scan',true);
+$('nearby').onchange=()=>{$('ssid').value=$('nearby').value};
+$('disconnect').onclick=()=>{if(confirm('清除鱼缸保存的家庭网络并改用热点？'))refresh('offline',true)};
+$('lock').onclick=()=>{if(confirm(S.locked?'关闭后，同一网络里的设备都能控制鱼缸。确定关闭？':'请确认能看见鱼缸的实物屏幕，开启后需要输入屏幕上的六位访问码。'))command('lock',+!S.locked)};
+$('auth').onsubmit=e=>{e.preventDefault();secret=$('pin').value;refresh()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!awaiting)refresh()});
+window.addEventListener('online',()=>{if(!awaiting)refresh()});
+refresh();
+</script>
+</html>

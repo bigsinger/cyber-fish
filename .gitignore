@@ -1,0 +1,24 @@
+# 本机生成结果和本机单独使用的素材
+.local/
+.pio/
+.vscode/
+__pycache__/
+*.pyc
+*.obj
+*.exe
+*.raw
+*.bin
+*.log
+.env*
+/src/petdata.h
+/src/webdata.h
+/src/scenes.h
+/web/themes/
+/web/pets*.png
+/web/*.png
+!/web/pcyber.png
+/firmware/
+/preview/*.png
+/preview/*.mp4
+/docs/*个人版*.html
+赛博鱼缸资料/

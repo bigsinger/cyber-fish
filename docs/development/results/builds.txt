@@ -1,0 +1,20 @@
+[Stage 1 - first light]
+RAM:   [=         ]   5.8% (used 19048 bytes from 327680 bytes)
+Flash: [=         ]  14.4% (used 293345 bytes from 2031616 bytes)
+========================= [SUCCESS] Took 30.32 seconds =========================
+
+[Stage 2 - four scenes, on-board web controls]
+RAM:   [=         ]  14.7% (used 48112 bytes from 327680 bytes)
+Flash: [========= ]  92.6% (used 1880733 bytes from 2031616 bytes)
+========================= [SUCCESS] Took 14.07 seconds =========================
+
+[Stage 3 - pets and separate themes]
+RAM:   [==        ]  18.6% (used 60920 bytes from 327680 bytes)
+Flash: [=======   ]  70.1% (used 1424625 bytes from 2031616 bytes)
+========================= [SUCCESS] Took 15.75 seconds =========================
+
+[Stage 3 - flash writes]
+Wrote 1424992 bytes (857018 compressed) at 0x00010000 in 12.0 seconds (effective 949.2 kbit/s)...
+Hash of data verified.
+Wrote 2073600 bytes (400790 compressed) at 0x00800000 in 10.6 seconds (effective 1568.1 kbit/s)...
+Hash of data verified.

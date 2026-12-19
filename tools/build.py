@@ -1,0 +1,150 @@
+"""在仓库外准备资源并编译 ESP32-S3 应用。不会打开串口或烧录。"""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import zlib
+
+ROOT = Path(__file__).resolve().parents[1]
+APP_SIZE = 0x1F0000
+THEME_SIZE = 18 * 240 * 240 * 2
+GENERATED = {"petdata.h", "webdata.h", "scenes.h"}
+
+
+def python(*args, cwd):
+    env = dict(os.environ, PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
+    env.setdefault("PLATFORMIO_SETTING_ENABLE_TELEMETRY", "no")
+    subprocess.run([sys.executable, *map(str, args)], cwd=cwd, env=env, check=True)
+
+
+def workspace(path, mode):
+    base = Path(os.getenv("TEMP") or tempfile.gettempdir())
+    work = (path or base / "cyber-fish-s3" / mode).expanduser().resolve()
+    if work == ROOT or ROOT in work.parents or work in ROOT.parents:
+        raise ValueError("请用 --work 指定独立于仓库的构建目录。")
+    work.mkdir(parents=True, exist_ok=True)
+    marker = work / ".cyber-fish-work"
+    if marker.is_file():
+        if marker.read_text(encoding="utf-8").strip() != mode:
+            raise ValueError("请为公开版和本地版指定不同的 --work 目录。")
+    elif any(work.iterdir()):
+        raise ValueError("为保护已有文件，首次使用 --work 请指定空目录或新目录。")
+    else:
+        marker.write_text(mode, encoding="utf-8")
+    for folder in ("art", "web", "web/themes", "src", "preview", ".pio"):
+        if work not in (work / folder).resolve().parents:
+            raise ValueError("构建目录下的链接指向了外部位置。")
+    if mode == "public" and (work / "src/petdata.h").exists():
+        raise ValueError("公开构建目录中发现本地 petdata.h，请另选空目录。")
+    return work
+
+
+def prepare(work, local):
+    paths = [Path(name) for name in ("platformio.ini", "partitions.csv", "src/main.cpp",
+             "web/index.html", "web/pack.py", "web/pcyber.png", "preview/preview.cpp")]
+    paths += [f.relative_to(ROOT) for f in (ROOT / "src").glob("*.h")
+              if f.name not in GENERATED]
+    if local:
+        paths += [Path("src/petdata.h"), Path("art/themes.bin")]
+        paths += [Path("web") / f"pets{i}.png" for i in range(4)]
+        paths += [Path("web/themes") / f"{kind}{i}.{ext}"
+                  for kind, ext in (("p", "png"), ("r", "webp")) for i in range(9)]
+    missing = [str(p) for p in paths if not (ROOT / p).is_file()]
+    if missing:
+        raise ValueError("缺少构建输入 " + ", ".join(missing))
+    for rel in paths + [Path("src/webdata.h")]:
+        target = work / rel
+        if target.is_symlink() or work not in target.resolve().parents:
+            raise ValueError(f"输出位置超出构建目录 {target}")
+    for rel in paths:
+        dest = work / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / rel, dest)
+    if not local:
+        python(ROOT / "art/free-art.py", "--out", work, cwd=work)
+    themes = (work / "art/themes.bin").read_bytes()
+    if len(themes) != THEME_SIZE:
+        raise ValueError("主题包大小异常，应为 18 张 240 × 240 RGB565 图像。")
+    python(work / "web/pack.py", cwd=work)
+    header = (work / "src/webdata.h").read_text(encoding="ascii")
+    if f"artCrc=0x{zlib.crc32(themes):08x}" not in header:
+        raise ValueError("网页头文件与主题包的 CRC 不一致。")
+    return themes
+
+
+def validate_app(image):
+    # ESP image header, segment headers, 16-byte aligned checksum and SHA-256.
+    if not 56 <= len(image) <= APP_SIZE:
+        raise ValueError("应用长度异常或超出 0x1F0000 字节的应用分区。")
+    if image[0] != 0xE9 or image[12:14] != b"\x09\x00" or not 1 <= image[1] <= 16:
+        raise ValueError("镜像头或芯片类型不符，期望 ESP32-S3。")
+    offset, checksum = 24, 0xEF
+    for _ in range(image[1]):
+        if offset + 8 > len(image):
+            raise ValueError("镜像段头不完整。")
+        length = struct.unpack_from("<I", image, offset + 4)[0]
+        offset += 8
+        if length % 4 or offset + length > len(image):
+            raise ValueError("镜像段长度异常。")
+        for byte in image[offset:offset + length]:
+            checksum ^= byte
+        offset += length
+    end = (offset | 15) + 1
+    if end + 32 != len(image) or image[end - 1] != checksum:
+        raise ValueError("镜像段校验失败。")
+    if image[23] != 1 or hashlib.sha256(image[:end]).digest() != image[end:]:
+        raise ValueError("镜像 SHA-256 校验失败。")
+
+
+def publish(work, mode, themes):
+    out = work / ".pio/build/aquarium"
+    app = (out / "firmware.bin").read_bytes()
+    validate_app(app)
+    partitions = (out / "partitions.bin").read_bytes()
+    expected = struct.pack("<HBBII", 0x50AA, 0, 0, 0x10000, APP_SIZE)
+    if not any(partitions[i:].startswith(expected) for i in range(0, len(partitions), 32)):
+        raise ValueError("分区表与预期的应用地址和容量不符。")
+    release = ROOT / "firmware" / mode
+    if release.resolve() != release:
+        raise ValueError("输出目录不能指向仓库以外的位置。")
+    release.mkdir(parents=True, exist_ok=True)
+    files = {"app-0x10000.bin": app, "themes-0x800000.bin": themes,
+             "partitions.bin": partitions}
+    sums = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n"
+                   for name, data in files.items())
+    files["SHA256SUMS"] = sums.encode("ascii")
+    for name, data in files.items():
+        target = release / name
+        if target.is_symlink():
+            raise ValueError(f"输出文件不能是链接 {target}")
+        target.write_bytes(data)
+        print(f"{target}  ({len(data)} B)")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--work", type=Path, help="独立构建目录，默认使用系统临时目录")
+    parser.add_argument("--local-art", action="store_true", help="使用本机已生成的个人素材")
+    parser.add_argument("--prepare-only", action="store_true", help="仅准备素材和预览源码")
+    args = parser.parse_args()
+    mode = "local" if args.local_art else "public"
+    work = workspace(args.work, mode)
+    print(f"构建目录 ({mode})  {work}", flush=True)
+    themes = prepare(work, args.local_art)
+    print(f"预览源码  {work / 'preview/preview.cpp'}\n主题包  {work / 'art/themes.bin'}", flush=True)
+    if args.prepare_only:
+        return
+    python("-m", "platformio", "run", "-d", work, "-j", "6", cwd=work)
+    publish(work, mode, themes)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as err:
+        sys.exit(f"构建失败。{err}")

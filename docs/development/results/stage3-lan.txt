@@ -1,0 +1,6 @@
+24 assets verified over LAN
+input & AP-only guards passed
+warehouse, add, rename, interact passed
+encounter # 1
+cast result 2
+saved 1 pets 6 storage 0 scene 7 style 2 auto True air 1

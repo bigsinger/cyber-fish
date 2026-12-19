@@ -1,0 +1,257 @@
+#pragma once
+#include <WiFi.h>
+#include <esp_http_server.h>
+#include <esp_wifi.h>
+#include "network.h"
+#include "webdata.h"
+
+namespace remote {
+// The renderer owns the tank, and the HTTP task receives coherent snapshots.
+// Commands refer to permanent pet IDs, never the current grid position.
+enum Op {FEED,CAST,VISIT,MEET,SCENE,STYLE,AUTO,AIR,ROTATE,MIRROR,BRIGHT,LOCK,ADD,NAME,REACT,STORE,TAKE,RELEASE,CLASSIC,WHALE,SCARE,NAP,TAP,DESIGN,CLOCK,CYCLE,SYNC};
+enum Reply {ACCEPT,BUSY,VISITING,NEED_FISH,INVALID,FULL,EMPTY,NEED_PAIR,NO_SAVE};
+struct Request {uint32_t id;Op op;uint32_t a,b;char name[33];};
+struct State {
+    care::Save pets;
+    lan::Network network;
+    unsigned caught,escaped;
+    int scene,style,activity,result,kind,meeting,angle,brightness;
+    bool automatic,visiting,mirror,locked,saved,assets;
+    int design,clock,cycle,whale,sleep,shake,synced;
+    int scan,names;char nearby[12][33];
+};
+struct Response {uint32_t id; Reply reply; State state;};
+static QueueHandle_t requests,answers,snapshots;
+static httpd_handle_t server=nullptr;
+static bool online=false,saved=true;
+static uint32_t sequence,reads,updates;
+static SemaphoreHandle_t needFrame,ready;
+static uint16_t *photo;
+static void capture(const uint16_t* p){
+    if(online && xSemaphoreTake(needFrame,0)){
+        memcpy(photo,p,W*H*2);xSemaphoreGive(ready);
+    }
+}
+static void live(State& s){
+    s.pets=care::data;s.network=lan::current;s.caught=pond::caught;s.escaped=pond::escaped;
+    s.scene=pond::scene;s.style=pond::style;s.activity=int(pond::action);
+    s.result=pond::lastResult;s.kind=pond::lastKind;s.meeting=pond::pair.type;
+    s.angle=(rotation+2)%4;s.brightness=pond::brightness;s.automatic=pond::autoPlay;
+    s.visiting=pond::school.count!=0;s.mirror=pond::mirror;s.locked=lan::locked;s.saved=saved;
+    s.design=ascii::design;s.clock=ascii::clockOn;s.cycle=ascii::cycle;
+    s.whale=ascii::whale>=0;s.sleep=ascii::sleep>0;s.shake=ascii::shake>0;s.synced=ascii::timeOfDay>=0;
+    s.assets=themes::assets!=nullptr;s.scan=lan::scanStatus;s.names=lan::nearbyCount;
+    memcpy(s.nearby,lan::nearby,sizeof(s.nearby));
+}
+void publish(){
+    if(snapshots){static State s;live(s);xQueueOverwrite(snapshots,&s);}
+}
+static esp_err_t fail(httpd_req_t *req,const char* status,const char* msg){
+    httpd_resp_set_status(req,status);
+    httpd_resp_set_type(req,"text/plain; charset=utf-8");
+    httpd_resp_set_hdr(req,"Cache-Control","no-store");
+    return httpd_resp_sendstr(req,msg);
+}
+static bool permitted(httpd_req_t *req){
+    State s;
+    if(xQueuePeek(snapshots,&s,0)!=pdTRUE)return false;
+    if(!s.locked)return true;
+    static int attempts=0;static uint32_t until=0;
+    if(until && int32_t(millis()-until)<0)return false;
+    until=0;char supplied[8]={};
+    if(!httpd_req_get_hdr_value_len(req,"X-Pin"))return false;
+    if(httpd_req_get_hdr_value_str(req,"X-Pin",supplied,sizeof(supplied))==ESP_OK &&
+       !strcmp(supplied,lan::pin)){attempts=0;return true;}
+    if(++attempts>=5){attempts=0;until=millis()+30000;}
+    return false;
+}
+static char payload[5056];
+struct Json {
+    size_t n=0;
+    void append(const char *fmt,...){
+        if(n>=sizeof(payload))return;
+        va_list args;va_start(args,fmt);
+        int length=vsnprintf(payload+n,sizeof(payload)-n,fmt,args);va_end(args);
+        n+=length<0?sizeof(payload):size_t(length);
+    }
+    void string(const char *v){
+        append("\"");
+        for(;*v;v++){
+            if(*v=='"'||*v=='\\')append("\\");
+            append("%c",(uint8_t)*v<32?' ':*v);
+        }
+        append("\"");
+    }
+    void pets(const care::Pet *p,int count){
+        append("[");
+        for(int i=0;i<count;i++,p++){
+            append("%s[%u,%d,%d,%d,%d,%d,%d,",i?",":"",p->id,p->species,p->color,p->level,p->xp,care::goal(p->level),p->hunger);
+            string(p->name);append("]");
+        }
+        append("]");
+    }
+};
+static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
+    bool setup=lan::setupLink(req);
+    Json j;
+    j.append("{\"scene\":%d,\"style\":%d,\"activity\":%d,\"automatic\":%s,\"visiting\":%s,\"caught\":%u,\"escaped\":%u,\"result\":%d,\"kind\":%d,\"reply\":%d,",
+        s.scene,s.style,s.activity,s.automatic?"true":"false",s.visiting?"true":"false",s.caught,s.escaped,s.result,s.kind,int(result));
+    j.append("\"design\":%d,\"clock\":%d,\"cycle\":%d,\"whale\":%d,\"sleep\":%d,\"shake\":%d,\"synced\":%d,",
+        s.design,s.clock,s.cycle,s.whale,s.sleep,s.shake,s.synced);
+    j.append("\"setup\":%s,\"net\":%d,\"ip\":\"%s\",\"oxygen\":%d,\"air\":%d,\"meeting\":%d,\"angle\":%d,\"mirror\":%d,\"brightness\":%d,\"locked\":%d,\"saved\":%d,\"assets\":%d,\"scan\":%d,\"nearby\":[",
+        setup?"true":"false",s.network.phase,s.network.ip?IPAddress(s.network.ip).toString().c_str():"",
+        s.pets.oxygen,s.pets.aerator,s.meeting,s.angle,s.mirror,s.brightness,s.locked,s.saved,s.assets,s.scan);
+    if(setup)for(int i=0;i<s.names;i++){if(i)j.append(",");j.string(s.nearby[i]);}
+    j.append("],\"tank\":");j.pets(s.pets.tank,s.pets.count);
+    j.append(",\"box\":");j.pets(s.pets.box,s.pets.stored);j.append("}");
+    if(j.n>=sizeof(payload))return ESP_FAIL;
+    httpd_resp_set_type(req,"application/json; charset=utf-8");
+    httpd_resp_set_hdr(req,"Cache-Control","no-store");
+    httpd_resp_set_hdr(req,"X-Content-Type-Options","nosniff");
+    return httpd_resp_send(req,payload,j.n);
+}
+static esp_err_t getState(httpd_req_t *r){
+    if(!permitted(r))return fail(r,"401 Unauthorized","pin");
+    State s;
+    if(xQueuePeek(snapshots,&s,0)!=pdTRUE)return fail(r,"503 Service Unavailable","starting");
+    reads++;return json(r,s,ACCEPT);
+}
+static esp_err_t screen(httpd_req_t *r){
+    if(!permitted(r))return fail(r,"401 Unauthorized","pin");
+    xSemaphoreTake(ready,0);xSemaphoreGive(needFrame);
+    if(!xSemaphoreTake(ready,pdMS_TO_TICKS(900)))return fail(r,"503 Service Unavailable","busy");
+    httpd_resp_set_type(r,"application/octet-stream");
+    httpd_resp_set_hdr(r,"Cache-Control","no-store");
+    // Only the HTTP worker consumes photo. The next request arms the next capture.
+    const int step=!strcmp(r->uri,"/fast")?3:!strcmp(r->uri,"/medium")?2:1;
+    if(step>1){
+        int n=0;
+        for(int y=step/2;y<H;y+=step)
+            for(int x=step/2;x<W;x+=step)photo[n++]=photo[y*W+x];
+    }
+    return httpd_resp_send(r,(const char*)photo,W*H*2/(step*step));
+}
+static bool readBody(httpd_req_t *r,char *p,size_t size){
+    size_t n=0;
+    if(!r->content_len||r->content_len>=size)return false;
+    while(n<r->content_len){
+        int k=httpd_req_recv(r,p+n,r->content_len-n);
+        if(k<=0)return false;
+        n+=k;
+    }
+    p[n]=0;return !memchr(p,0,n)&& !strchr(p,'\r');
+}
+static esp_err_t configure(httpd_req_t *r){
+    if(!lan::setupLink(r)||!lan::localRequest(r))return fail(r,"403 Forbidden","hotspot only");
+    if(!permitted(r))return fail(r,"401 Unauthorized","pin");
+    char data[98];lan::Profile p={};State s;
+    if(!readBody(r,data,sizeof(data)))return fail(r,"400 Bad Request","invalid network");
+    if(xQueuePeek(snapshots,&s,0)!=pdTRUE)return fail(r,"503 Service Unavailable","starting");
+    if(!strcmp(data,"scan")){
+        p.key[0]='s';s.scan=1;
+    }else if(!strcmp(data,"offline")){
+        s.network={0,lan::IDLE};
+    }else{
+        char *split=strchr(data,'\n');
+        if(!split||split-data>32||strlen(split+1)>64||strchr(split+1,'\n'))return fail(r,"400 Bad Request","invalid fields");
+        *split=0;strcpy(p.ssid,data);strcpy(p.key,split+1);
+        if(!lan::valid(p))return fail(r,"400 Bad Request","invalid network");
+        s.network={0,lan::JOINING};
+    }
+    if(xQueueSend(lan::changes,&p,0)!=pdTRUE)return fail(r,"503 Service Unavailable","busy");
+    return json(r,s,ACCEPT);
+}
+static bool parse(char *body,Request &q){
+    const char *names[]={"feed","cast","visit","meet","scene","style","auto","air","rotate","mirror","bright","lock","add","name","react","store","take","release","classic","whale","scare","nap","tap","design","clock","cycle","sync"};
+    static_assert(sizeof(names)/sizeof(names[0])==SYNC+1,"incomplete control table");
+    char *next=strchr(body,'\n');if(next)*next++=0;
+    int i=0;
+    while(i<=int(SYNC)&&strcmp(body,names[i]))i++;
+    if(i>int(SYNC))return false;
+    q.op=Op(i);
+    if(q.op<=MEET||(q.op>=CLASSIC&&q.op<=NAP))return !next;
+    for(int field=0;field<(q.op==ADD?2:1);field++){
+        if(!next||!*next||!isdigit((unsigned char)*next))return false;
+        char *end=nullptr;
+        uint32_t val=strtoul(next,&end,10);
+        if(*end && *end!='\n')return false;
+        next=*end?end+1:nullptr;
+        (field==0?q.a:q.b)=val;
+    }
+    if(q.op==ADD||q.op==NAME){
+        if(next){
+            if(strlen(next)>32 || !care::validName(next))return false;
+            strcpy(q.name,next);
+        }
+    }else if(next)return false;
+    if(q.op==SCENE)return q.a<pond::sceneCount;
+    if(q.op==ROTATE)return q.a<=3;
+    if(q.op==STYLE)return q.a<=4;
+    if(q.op==TAP)return q.a<W;
+    if(q.op==DESIGN)return q.a<=256;
+    if(q.op==CLOCK||q.op==CYCLE)return q.a<=1;
+    if(q.op==SYNC)return q.a<86400;
+    if(q.op==AUTO||q.op==AIR||q.op==MIRROR||q.op==LOCK)return q.a<=1;
+    if(q.op==BRIGHT)return q.a>=20&&q.a<=100;
+    if(q.op==ADD)return q.a<14&&q.b<10;
+    return q.a>0 && q.a!=UINT32_MAX;
+}
+static esp_err_t post(httpd_req_t *r){
+    if(!lan::localRequest(r))return fail(r,"403 Forbidden","local controls only");
+    if(!permitted(r))return fail(r,"401 Unauthorized","pin");
+    char body[72];Request item={};
+    if(!readBody(r,body,sizeof(body))||!parse(body,item))return fail(r,"400 Bad Request","invalid command");
+    item.id=++sequence;
+    if(xQueueSend(requests,&item,0)!=pdTRUE)return fail(r,"503 Service Unavailable","busy");
+    Response ack;
+    while(xQueueReceive(answers,&ack,pdMS_TO_TICKS(1200))==pdTRUE){
+        if(ack.id==item.id){
+            if(ack.reply==ACCEPT)updates++;
+            return json(r,ack.state,ack.reply);
+        }
+    }
+    return fail(r,"503 Service Unavailable","timeout");
+}
+static esp_err_t serve(httpd_req_t *r){
+    auto *file=(const webdata::File*)r->user_ctx;
+    httpd_resp_set_type(r,file->mime);
+    if(file==webdata::files){
+        httpd_resp_set_hdr(r,"Cache-Control","no-store");
+        httpd_resp_set_hdr(r,"Content-Encoding","gzip");
+        httpd_resp_set_hdr(r,"X-Frame-Options","DENY");
+        httpd_resp_set_hdr(r,"Content-Security-Policy","default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    }else httpd_resp_set_hdr(r,"Cache-Control","private, max-age=86400");
+    return httpd_resp_send(r,(const char*)file->data,file->size);
+}
+static bool route(const char *url,httpd_method_t method,esp_err_t (*handler)(httpd_req_t *),void *ctx=nullptr){
+    httpd_uri_t r={};r.uri=url;r.method=method;r.handler=handler;r.user_ctx=ctx;
+    return httpd_register_uri_handler(server,&r)==ESP_OK;
+}
+bool begin(){
+    requests=xQueueCreate(1,sizeof(Request));answers=xQueueCreate(1,sizeof(Response));
+    snapshots=xQueueCreate(1,sizeof(State));
+    needFrame=xSemaphoreCreateBinary();ready=xSemaphoreCreateBinary();photo=(uint16_t*)ps_malloc(W*H*2);
+    if(!requests||!answers||!snapshots||!photo||!needFrame||!ready||!lan::begin())return false;
+    publish();
+    httpd_config_t cfg=HTTPD_DEFAULT_CONFIG();
+    cfg.stack_size=12288;cfg.core_id=0;cfg.lru_purge_enable=true;
+    cfg.max_uri_handlers=32;cfg.max_open_sockets=9;
+    cfg.recv_wait_timeout=3;cfg.send_wait_timeout=4;
+    if(httpd_start(&server,&cfg)!=ESP_OK)return false;
+    for(const auto &f:webdata::files)if(!route(f.url,HTTP_GET,serve,(void*)&f))return false;
+    online=route("/state",HTTP_GET,getState)&&route("/screen",HTTP_GET,screen)
+        &&route("/medium",HTTP_GET,screen)&&route("/fast",HTTP_GET,screen)
+        &&route("/control",HTTP_POST,post)&&route("/network",HTTP_POST,configure);
+    return online;
+}
+void status(){
+    wifi_config_t cfg={};
+    bool ok=esp_wifi_get_config(WIFI_IF_AP,&cfg)==ESP_OK;
+    Serial.printf("Hotspot %s AP=%s URL=http://%s/ wpa2=%d matches=%d clients=%u reads=%u updates=%u internal=%u\n",
+        online?"READY":"FAIL",ok?(char*)cfg.ap.ssid:"?",WiFi.softAPIP().toString().c_str(),
+        (int)(ok&&cfg.ap.authmode==WIFI_AUTH_WPA2_PSK),ok&&!strcmp((char*)cfg.ap.password,lagoon_ap::password),
+        WiFi.softAPgetStationNum(),reads,updates,(unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT));
+    Serial.printf("Network phase=%d LAN=%s mdns=%d assets=%d saved=%d pets=%d stack=%u\n",lan::current.phase,
+        IPAddress(lan::current.ip).toString().c_str(),lan::mdns,themes::assets!=nullptr,saved,care::data.count,uxTaskGetStackHighWaterMark(nullptr));
+}
+} // namespace remote

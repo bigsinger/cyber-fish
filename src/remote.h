@@ -8,7 +8,7 @@
 namespace remote {
 // The renderer owns the tank, and the HTTP task receives coherent snapshots.
 // Commands refer to permanent pet IDs, never the current grid position.
-enum Op {FEED,CAST,VISIT,MEET,SCENE,STYLE,AUTO,AIR,ROTATE,MIRROR,BRIGHT,LOCK,ADD,NAME,REACT,STORE,TAKE,RELEASE,CLASSIC,WHALE,SCARE,NAP,TAP,DESIGN,CLOCK,CYCLE,DEMO,ADMIT,SYNC};
+enum Op {FEED,CAST,VISIT,MEET,SCENE,STYLE,AUTO,AIR,ROTATE,MIRROR,BRIGHT,LOCK,ADD,NAME,REACT,STORE,TAKE,RELEASE,CLASSIC,WHALE,SCARE,NAP,TAP,DESIGN,CLOCK,CYCLE,DEMO,ADMIT,WIDGET,PLACE,FORGET_PLACE,SETTIME,SYNC};
 enum Reply {ACCEPT,BUSY,VISITING,NEED_FISH,INVALID,FULL,EMPTY,NEED_PAIR,NO_SAVE};
 struct Request {uint32_t id;Op op;uint32_t a,b,c;char name[33];};
 struct State {
@@ -18,6 +18,8 @@ struct State {
     int scene,style,activity,result,kind,meeting,angle,brightness;
     bool automatic,visiting,mirror,locked,saved,assets;
     int design,clock,cycle,whale,sleep,shake,synced,showcase;
+    widgets::Config settings;
+    widgets::Reading weather;
     int scan,names;char nearby[12][33];
 };
 struct Response {uint32_t id; Reply reply; State state;};
@@ -39,9 +41,10 @@ static void live(State& s){
     s.angle=(rotation+2)%4;s.brightness=pond::brightness;s.automatic=pond::autoPlay;
     s.visiting=pond::school.count!=0;s.mirror=pond::mirror;s.locked=lan::locked;s.saved=saved;
     s.showcase=int(ceilf(pond::showcase));
-    s.design=ascii::design;s.clock=ascii::clockOn;s.cycle=ascii::cycle;
+    s.design=ascii::design;s.clock=widgets::on(widgets::Clock);s.cycle=ascii::cycle;
     s.whale=ascii::whale>=0;s.sleep=ascii::sleep>0;s.shake=ascii::shake>0;s.synced=ascii::timeOfDay>=0;
-    s.assets=themes::assets!=nullptr;s.scan=lan::scanStatus;s.names=lan::nearbyCount;
+    s.settings=widgets::config;s.weather=widgets::reading;
+    s.assets=themes::assets!=nullptr&&pond::extrasReady;s.scan=lan::scanStatus;s.names=lan::nearbyCount;
     memcpy(s.nearby,lan::nearby,sizeof(s.nearby));
 }
 void publish(){
@@ -99,6 +102,10 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
     j.append("{\"scene\":%d,\"style\":%d,\"activity\":%d,\"automatic\":%s,\"visiting\":%s,\"caught\":%u,\"escaped\":%u,\"result\":%d,\"kind\":%d,\"reply\":%d,",
         s.scene,s.style,s.activity,s.automatic?"true":"false",s.visiting?"true":"false",s.caught,s.escaped,s.result,s.kind,int(result));
     j.append("\"demo\":%d,\"tankLimit\":%d,\"boxLimit\":%d,",s.showcase,care::tankLimit,care::boxLimit);
+    const auto &c=s.settings;const auto &w=s.weather;
+    j.append("\"widgetMask\":%d,\"positions\":[%d,%d,%d],\"weather\":{\"status\":%d,\"code\":%d,\"temp\":%d,\"age\":%d,\"place\":",
+        c.mask,c.pos[0],c.pos[1],c.pos[2],w.status,w.code,w.temp,w.age);
+    j.string(c.place);j.append("},");
     j.append("\"design\":%d,\"clock\":%d,\"cycle\":%d,\"whale\":%d,\"sleep\":%d,\"shake\":%d,\"synced\":%d,",
         s.design,s.clock,s.cycle,s.whale,s.sleep,s.shake,s.synced);
     j.append("\"setup\":%s,\"net\":%d,\"ip\":\"%s\",\"oxygen\":%d,\"air\":%d,\"meeting\":%d,\"angle\":%d,\"mirror\":%d,\"brightness\":%d,\"locked\":%d,\"saved\":%d,\"assets\":%d,\"scan\":%d,\"nearby\":[",
@@ -165,15 +172,15 @@ static esp_err_t configure(httpd_req_t *r){
     return json(r,s,ACCEPT);
 }
 static bool parse(char *body,Request &q){
-    const char *names[]={"feed","cast","visit","meet","scene","style","auto","air","rotate","mirror","bright","lock","add","name","react","store","take","release","classic","whale","scare","nap","tap","design","clock","cycle","demo","admit","sync"};
+    const char *names[]={"feed","cast","visit","meet","scene","style","auto","air","rotate","mirror","bright","lock","add","name","react","store","take","release","classic","whale","scare","nap","tap","design","clock","cycle","demo","admit","widget","place","forgetPlace","settime","sync"};
     static_assert(sizeof(names)/sizeof(names[0])==SYNC+1,"incomplete control table");
     char *next=strchr(body,'\n');if(next)*next++=0;
     int i=0;
     while(i<=int(SYNC)&&strcmp(body,names[i]))i++;
     if(i>int(SYNC))return false;
     q.op=Op(i);
-    if(q.op<=MEET||(q.op>=CLASSIC&&q.op<=NAP))return !next;
-    for(int field=0;field<(q.op==ADMIT?3:q.op==ADD?2:1);field++){
+    if(q.op==FORGET_PLACE||q.op<=MEET||(q.op>=CLASSIC&&q.op<=NAP))return !next;
+    for(int field=0;field<(q.op==ADMIT?3:(q.op==ADD||q.op==WIDGET||q.op==PLACE||q.op==SETTIME)?2:1);field++){
         if(!next||!*next||!isdigit((unsigned char)*next))return false;
         char *end=nullptr;
         uint32_t val=strtoul(next,&end,10);
@@ -181,12 +188,15 @@ static bool parse(char *body,Request &q){
         next=*end?end+1:nullptr;
         (field==0?q.a:field==1?q.b:q.c)=val;
     }
-    if(q.op==ADD||q.op==NAME||q.op==ADMIT){
+    if(q.op==ADD||q.op==NAME||q.op==ADMIT||q.op==PLACE){
         if(next){
             if(strlen(next)>32 || !care::validName(next))return false;
             strcpy(q.name,next);
         }
     }else if(next)return false;
+    if(q.op==WIDGET)return q.a<widgets::Count&&q.b<=7;
+    if(q.op==PLACE)return q.a<=18000&&q.b<=36000&&q.name[0];
+    if(q.op==SETTIME)return q.a>=1577836800&&q.a<2147397247U&&q.b<=1560;
     if(q.op==SCENE)return q.a<pond::sceneCount;
     if(q.op==ROTATE)return q.a<=3;
     if(q.op==STYLE)return q.a<pond::styleCount;
@@ -223,7 +233,7 @@ static esp_err_t serve(httpd_req_t *r){
         httpd_resp_set_hdr(r,"Cache-Control","no-store");
         httpd_resp_set_hdr(r,"Content-Encoding","gzip");
         httpd_resp_set_hdr(r,"X-Frame-Options","DENY");
-        httpd_resp_set_hdr(r,"Content-Security-Policy","default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+        httpd_resp_set_hdr(r,"Content-Security-Policy","default-src 'self'; connect-src 'self' https://geocoding-api.open-meteo.com; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
     }else httpd_resp_set_hdr(r,"Cache-Control","private, max-age=3600");
     return httpd_resp_send(r,(const char*)file->data,file->size);
 }

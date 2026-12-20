@@ -5,6 +5,7 @@
 #include "cyber.h"
 #include "cyberscene.h"
 #include "care.h"
+#include "widgets.h"
 #if __has_include("petdata.h")
 #include "petart.h"
 #else
@@ -62,14 +63,14 @@ static float seconds,actionTime,nextAction,nextSwim,castX,depth,hookX,hookY,topY
 static Action action;
 static unsigned feeds,casts,visits,meals,caught,escaped;
 static int lastResult,lastKind;
-static bool autoPlay=true,mirror=false;
+static bool extrasReady=true,autoPlay=true,mirror=false;
 static int style=0,brightness=100;
 constexpr int valley=24,sceneCount=28,styleCount=9;
 static float showcase=0;
 inline bool isAscii(int index){return index>=19&&index<valley;}
 inline bool inValley(){return scene==valley;}
 // Keep physics in tank coordinates, map the water surface down beneath the sky.
-inline float surfaceY(float y){return inValley()?56.f+y*.75f:scene==27?43.f+y*.81f:y;}
+inline float surfaceY(float y){return inValley()?56.f+y*.75f:scene==27&&widgets::config.mask?26.f+y*.88f:y;}
 inline void drawResident(int k,int color,int look,float x,float y,float len,float facing,
                          float pitch,float phase,int alpha,float bite,int hunger,bool asleep){
     if(look==4){
@@ -134,6 +135,7 @@ void ripple(float x,float y){
     currentBurst=(currentBurst+1)%10;
 }
 void setScene(int id){
+    if(!extrasReady&&id>=valley&&id<sceneCount)id=3;
     if(scene==id||id<0||id>=sceneCount) return;
     previous=scene;
     scene=id;

@@ -1,0 +1,142 @@
+#pragma once
+#include "widgets.h"
+#include <esp_http_client.h>
+// Arduino exports another esp_crt_bundle.h with an application-supplied bundle.
+// Use the ESP-IDF implementation and its bundled roots from libmbedtls.
+extern "C" esp_err_t esp_crt_bundle_attach(void *conf);
+#include <cJSON.h>
+#include <sys/time.h>
+
+// 只有后台任务执行 DNS、TLS 和 JSON 解析。渲染任务每帧只检查队列和计时器。
+namespace weather {
+struct Query {uint32_t ticket;int lat,lon;};
+struct Result {uint32_t ticket;int code,temp;};
+struct Body {char text[1536];size_t used;bool overflow;};
+static QueueHandle_t requests,results;
+static uint32_t ticket=0,nextTry=0,measured=0;
+static bool running=false,connected=false,ntp=false;
+static widgets::Config savedConfig=widgets::defaults;
+
+inline esp_err_t receive(esp_http_client_event_t *event){
+    if(event->event_id==HTTP_EVENT_ON_DATA&&event->data_len>0){
+        Body &body=*(Body*)event->user_data;
+        size_t n=event->data_len;
+        if(n>=sizeof(body.text)-body.used){body.overflow=true;return ESP_FAIL;}
+        memcpy(body.text+body.used,event->data,n);body.used+=n;
+    }
+    return ESP_OK;
+}
+inline Result retrieve(Query q){
+    Result value={q.ticket,-1,0};
+    char url[168];
+    snprintf(url,sizeof(url),"https://api.open-meteo.com/v1/forecast?latitude=%s%d.%02d&longitude=%s%d.%02d&current=temperature_2m,weather_code",
+        q.lat<0?"-":"",abs(q.lat)/100,abs(q.lat)%100,q.lon<0?"-":"",abs(q.lon)/100,abs(q.lon)%100);
+    Body body={};
+    esp_http_client_config_t cfg={};
+    cfg.url=url;cfg.crt_bundle_attach=esp_crt_bundle_attach;
+    cfg.timeout_ms=8500;cfg.disable_auto_redirect=true;
+    cfg.event_handler=receive;cfg.user_data=&body;
+    auto http=esp_http_client_init(&cfg);
+    if(!http)return value;
+    esp_http_client_set_header(http,"Accept-Encoding","identity");
+    auto err=esp_http_client_perform(http);
+    int status=esp_http_client_get_status_code(http);
+    bool ok=err==ESP_OK&&status==200;
+    if(!ok&&Serial)Serial.printf("forecast request failed: %s HTTP %d\n",esp_err_to_name(err),status);
+    esp_http_client_cleanup(http);
+    if(!ok||body.overflow||!body.used)return value;
+    cJSON *root=cJSON_Parse(body.text);
+    if(root){
+        auto current=cJSON_GetObjectItemCaseSensitive(root,"current");
+        auto temp=cJSON_GetObjectItemCaseSensitive(current,"temperature_2m");
+        auto code=cJSON_GetObjectItemCaseSensitive(current,"weather_code");
+        if(cJSON_IsNumber(temp)&&temp->valuedouble>=-99&&temp->valuedouble<=99&&
+           cJSON_IsNumber(code)&&code->valuedouble>=0&&code->valuedouble<=99&&code->valuedouble==code->valueint){
+            value.temp=lround(temp->valuedouble);value.code=code->valueint;
+        }
+        cJSON_Delete(root);
+    }
+    return value;
+}
+inline void worker(void*){
+    Query q;
+    for(;;)if(xQueueReceive(requests,&q,portMAX_DELAY)==pdTRUE){
+        Result r=retrieve(q);xQueueOverwrite(results,&r);
+    }
+}
+inline bool launch(){
+    if(!requests)requests=xQueueCreate(1,sizeof(Query));
+    if(!results)results=xQueueCreate(1,sizeof(Result));
+    if(!requests||!results)return false;
+    static bool started=false;
+    // SPI occupies most of core 0. Share the renderer's spare time on core 1
+    // with its idle task so a long TLS handshake cannot starve either watchdog.
+    if(!started)started=xTaskCreatePinnedToCore(worker,"forecast",12288,nullptr,tskIDLE_PRIORITY,nullptr,1)==pdPASS;
+    return started;
+}
+inline void reset(){
+    ++ticket;running=false;nextTry=millis();widgets::reading=widgets::Reading{};
+    if(requests)xQueueReset(requests);
+}
+inline void place(int lat,int lon,const char *name){
+    auto &c=widgets::config;c.lat=lat;c.lon=lon;
+    memset(c.place,0,sizeof(c.place));memcpy(c.place,name,strlen(name));reset();
+}
+inline bool clock(uint32_t utc,int offset){
+    timeval tv={(time_t)utc,0};
+    if(settimeofday(&tv,nullptr)!=0)return false;
+    widgets::config.offset=offset;
+    ascii::timeOfDay=widgets::localSeconds(utc);
+    return true;
+}
+inline void tick(bool online){
+    using namespace widgets;
+    if(config.mask && online && !ntp){
+        configTime(0,0,"ntp.aliyun.com","time.cloudflare.com","pool.ntp.org");
+        ntp=true;
+    }
+    time_t utc=time(nullptr);
+    static time_t previous=0;
+    if(utc>=1577836800 && utc!=previous){
+        previous=utc;ascii::timeOfDay=localSeconds(utc);
+    }
+    uint32_t now=millis();
+    if(online&&!connected)nextTry=now;
+    connected=online;
+    Result value;
+    if(results&&xQueueReceive(results,&value,0)==pdTRUE&&value.ticket==ticket){
+        running=false;
+        if(value.code>=0){
+            reading.temp=value.temp;reading.code=value.code;
+            reading.status=FRESH;measured=now;nextTry=now+1800000u;
+        }else{
+            reading.status=FAILED;nextTry=now+300000u;
+        }
+    }
+    if(!on(Weather)){reading.status=OFF;return;}
+    if(!config.place[0]){reading.status=NO_PLACE;return;}
+    if(reading.code>=0){
+        reading.age=(now-measured)/60000u;
+        if(reading.age>=90){reading.code=-1;reading.age=-1;}
+    }
+    if(!online){reading.status=NO_NETWORK;return;}
+    if(utc<1577836800){reading.status=WAIT_CLOCK;return;}
+    if(running){reading.status=FETCHING;return;}
+    if(int32_t(now-nextTry)<0)return;
+    Query q={++ticket,config.lat,config.lon};
+    if(launch()&&xQueueOverwrite(requests,&q)==pdTRUE){running=true;reading.status=FETCHING;}
+    else {reading.status=FAILED;nextTry=now+300000u;}
+}
+inline void load(Preferences &prefs){
+    widgets::Config c;
+    if(prefs.getBytesLength("widgets1")==sizeof(c)&&prefs.getBytes("widgets1",&c,sizeof(c))==sizeof(c)&&widgets::valid(c))
+        savedConfig=widgets::config=c;
+    reset();
+}
+inline bool save(Preferences &prefs){
+    const auto &c=widgets::config;
+    if(!memcmp(&c,&savedConfig,sizeof(c)))return true;
+    if(!widgets::valid(c)||prefs.putBytes("widgets1",&c,sizeof(c))!=sizeof(c))return false;
+    savedConfig=c;return true;
+}
+} // namespace weather

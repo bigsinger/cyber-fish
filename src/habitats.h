@@ -147,31 +147,6 @@ inline void probe(unsigned ticks) {
     }
 }
 
-// 数字笔画用小折线和圆笔尖合成。坐标相对 13 × 21 的字面。
-struct Path {uint8_t count; int8_t xy[36];};
-inline void number(int digit,int x,int y,uint16_t ink) {
-    static const Path glyphs[]={
-        {13,{ 6,0, 9,0, 12,3, 12,17, 9,20, 3,20, 0,17, 0,3, 2,1, 4,0, 6,0, 7,0, 8,0 }},
-        {5, { 2,4, 7,0, 7,20, 2,20, 12,20 }},
-        {10,{ 0,3, 3,0, 9,0, 12,3, 12,6, 10,9, 2,15, 0,18, 0,20, 12,20 }},
-        {14,{ 0,2, 3,0, 9,0, 12,3, 12,7, 9,10, 5,10, 9,10, 12,13, 12,17, 9,20, 4,20, 1,19, 0,18 }},
-        {5, { 10,20, 10,0, 0,12, 0,14, 13,14 }},
-        {10,{ 12,0, 1,0, 0,9, 4,8, 9,8, 12,11, 12,17, 9,20, 3,20, 0,18 }},
-        {13,{ 11,1, 8,0, 5,0, 2,2, 0,6, 0,17, 3,20, 9,20, 12,17, 12,12, 9,9, 4,9, 0,12 }},
-        {4, { 0,0, 12,0, 12,2, 3,20 }},
-        {17,{ 3,10, 0,7, 0,3, 3,0, 9,0, 12,3, 12,7, 9,10, 3,10, 0,13, 0,17, 3,20, 9,20, 12,17, 12,13, 9,10, 6,10 }},
-        {13,{ 1,19, 4,20, 7,20, 10,18, 12,14, 12,3, 9,0, 3,0, 0,3, 0,8, 3,11, 8,11, 12,8 }},
-        {2, { 2,10, 10,10 }}
-    };
-    const auto &p=glyphs[digit];
-    for(int j=1;j<p.count;++j){
-        int x0=p.xy[2*j-2],y0=p.xy[2*j-1];
-        int dx=p.xy[2*j]-x0,dy=p.xy[2*j+1]-y0;
-        int nx=dx<0?-dx:dx,ny=dy<0?-dy:dy,n=nx>ny?nx:ny;
-        for(int i=0;i<=n && n;i++)
-            disk(x+x0+(dx*i+(dx>=0?n:-n)/2)/n,y+y0+(dy*i+(dy>=0?n:-n)/2)/n,2,ink);
-    }
-}
 } // namespace detail
 
 inline void animate(int scene,float seconds,int timeOfDay) {
@@ -190,40 +165,4 @@ inline void animate(int scene,float seconds,int timeOfDay) {
     }
 }
 
-inline void clockFace(float seconds,int timeOfDay) {
-    // 最后绘制，开启鱼缸镜像时数字仍可正向阅读。
-    const int minutes=timeOfDay<0?0:timeOfDay/60%1440;
-    int digits[]={minutes/600,minutes/60%10,minutes/10%6,minutes%10};
-    if(timeOfDay<0)for(int &d:digits)d=10;
-    int xs[]={93,115,151,173};
-    unsigned ticks=unsigned(seconds*256);
-    bool night=minutes<360 || minutes>=1080;
-    if(timeOfDay<0)night=false;
-    const uint16_t deep=rgb(4,35,79);
-    for(int i=0;i<4;i++)detail::number(digits[i],xs[i],18,deep);
-    for(int i=0;i<4;i++)detail::number(digits[i],xs[i],16,0xffff);
-    for(int d=21;d<=31;d+=10){
-        detail::disk(139,d+2,2,deep);
-        detail::disk(139,d,2,0xffff,198+detail::wave(ticks*4)/5);
-    }
-    if(night){
-        for(int j=-12;j<=12;j++)for(int i=-12;i<=12;i++){
-            if(i*i+j*j>139||(i-5)*(i-5)+(j+4)*(j+4)<109)continue;
-            blend(65+i,26+j,rgb(255,239,184),255);
-        }
-        detail::sparkle(70,24,250,0xffb0);
-        detail::sparkle(77,15,168+detail::wave(ticks)/3,0xffef);
-    }else{
-        for(int i=0;i<10;i++){
-            unsigned p=ticks/13+i*1024/10;
-            for(int d=11;d<=14;d++){
-                int dx=detail::wave(p+256),dy=detail::wave(p);
-                detail::disk(65+(dx*d+128)/256,26+(dy*d+128)/256,1,rgb(255,213,93));
-            }
-        }
-        detail::disk(65,26,9,rgb(255,173,61));
-        detail::disk(65,25,8,rgb(255,219,99));
-        detail::disk(63,22,3,rgb(255,241,161),172);
-    }
-}
 } // namespace habitat

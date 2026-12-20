@@ -41,6 +41,17 @@ def main():
         raise SystemExit("主题编号、画风或造型无效")
     if (state.get("tankLimit"),state.get("boxLimit")) != (9,20) or len(state["tank"])>9 or len(state["box"])>20:
         raise SystemExit("鱼缸或仓库容量不匹配")
+    mask, positions = state.get("widgetMask"), state.get("positions")
+    if (not isinstance(mask, int) or mask not in range(8) or
+            not isinstance(positions, list) or len(positions) != 3 or
+            any(i not in range(6) for i in positions)):
+        raise SystemExit("组件状态格式错误")
+    enabled = [pos for i, pos in enumerate(positions) if mask & (1 << i)]
+    if len(set(enabled)) != len(enabled):
+        raise SystemExit("已启用的组件位置重叠")
+    if state.get("weather", {}).get("status") not in range(7):
+        raise SystemExit("天气状态错误")
+    print(f"组件状态正常，已开启 {len(enabled)} 项。")
     if not state["saved"] or not state["assets"]:
         raise SystemExit("请检查设备存储状态及背景包")
     print(f"存储与背景包正常，缸内 {len(state['tank'])} 只，仓库 {len(state['box'])} 只。")

@@ -16,6 +16,7 @@ static uint32_t renderTotal, renderHigh;
 static volatile uint32_t sent=0, displayUs=0;
 static volatile int requestedMHz=40, rotation=2;
 #include "remote.h"
+#include "weather.h"
 static bool hasNvs=false;
 static uint32_t saveAt,careSaveAt;
 static bool dirty;
@@ -110,7 +111,7 @@ static void handleRemote() {
     remote::Reply reply=remote::ACCEPT;
     bool edit=false,ok=true;
     auto &d=care::data;
-    if(q.op!=remote::SYNC && q.op!=remote::DEMO)pond::showcase=0;
+    if(q.op!=remote::SYNC && q.op!=remote::SETTIME && q.op!=remote::DEMO)pond::showcase=0;
     switch(q.op){
         case remote::DEMO:pond::showcase=q.a?pond::demoDuration:0;break;
         case remote::ADMIT:
@@ -142,7 +143,22 @@ static void handleRemote() {
         case remote::DESIGN:
             ascii::design=q.a;pond::style=4;
             changed();break;
-        case remote::CLOCK:ascii::clockOn=q.a;changed();break;
+        case remote::CLOCK:widgets::select(widgets::Clock,q.a?7:6);changed();break;
+        case remote::WIDGET:
+            if(!widgets::select(q.a,q.b)){reply=remote::INVALID;break;}
+            if(q.a==widgets::Weather&&q.b>=6)weather::reset();
+            changed();break;
+        case remote::PLACE:
+            if(!widgets::on(widgets::Weather)){reply=remote::INVALID;break;}
+            weather::place(int(q.a)-9000,int(q.b)-18000,q.name);changed();break;
+        case remote::FORGET_PLACE:weather::place(0,0,"");changed();break;
+        case remote::SETTIME:{
+            const int offset=int(q.b)-720;
+            const bool different=offset!=widgets::config.offset;
+            if(!weather::clock(q.a,offset)){reply=remote::INVALID;break;}
+            if(different)changed();
+            break;
+        }
         case remote::CYCLE:ascii::cycle=q.a;ascii::cycleAge=0;changed();break;
         case remote::SYNC:
             ascii::timeOfDay=q.a;
@@ -230,9 +246,10 @@ static void input(){
         // Keep the old three style bits and use the spare top bit for styles 8..15.
         uint32_t opt=pond::scene|((pond::style&7)<<5)|(uint32_t(pond::style&8)<<28)|(rotation<<8)|(!pond::autoPlay<<10)|
            (pond::mirror<<11)|(lan::locked<<12)|(pond::brightness<<13)|(ascii::design<<20)|
-           (ascii::clockOn<<29)|(ascii::cycle<<30);
+           (ascii::cycle<<30);
         bool settings=hasNvs && (prefs.getUInt("layout3",0)==opt || prefs.putUInt("layout3",opt)==sizeof(opt));
-        remote::saved=saveTank()&&settings;dirty=false;
+        bool components=hasNvs&&weather::save(prefs);
+        remote::saved=saveTank()&&settings&&components;dirty=false;
     }else if(!dirty && int32_t(now-careSaveAt)>=0)remote::saved=saveTank();
 }
 
@@ -264,12 +281,15 @@ void setup() {
         scene=next&31;pond::style=savedStyle;rotation=(next>>8)&3;
         pond::autoPlay=!(next&1024);pond::mirror=next&2048;lan::locked=next&4096;
         pond::brightness=level;ascii::design=(next>>20)&511;
-        ascii::clockOn=next&(1u<<29);ascii::cycle=next&(1u<<30);
+        ascii::cycle=next&(1u<<30);
     }else{
         scene=19;pond::style=4;changed();
     }
+    if(hasNvs)weather::load(prefs);
     remote::saved=loadTank();
     if(!remote::saved)note("pet storage unavailable");
+    pond::extrasReady=sceneStorage::begin();
+    if(!pond::extrasReady)note("scene decode failed");
     loadArt();
     constexpr int bytes=W*H*2;
     availableFrames=xQueueCreate(2,sizeof(uint16_t*));
@@ -300,9 +320,9 @@ void loop() {
     handleRemote();
     uint32_t now=micros();
     float elapsed=(now-lastUs)*.000001f; lastUs=now;
-    if(ascii::timeOfDay>=0){
-        ascii::timeOfDay+=elapsed;
-        if(ascii::timeOfDay>=86400)ascii::timeOfDay-=86400;
+    weather::tick(lan::current.ip!=0);
+    if(ascii::timeOfDay>=0&&time(nullptr)<1577836800){
+        ascii::timeOfDay=fmod(ascii::timeOfDay+elapsed,86400.);
     }
     pond::frame(pixels,elapsed);
     remote::capture(pixels);

@@ -55,6 +55,7 @@ def run():
         mock = (HERE / "storage.cpp").read_text(encoding="utf-8")
         storage.write_bytes(mock.replace("// INSERT_BOARD_STORAGE", main[start:end]).encode("utf-8"))
         check("storage", storage, defines=("_CRT_SECURE_NO_WARNINGS",))
+        check("widgets", HERE / "widgets.cpp")
         check("events", HERE / "events.cpp")
         art = root / "src/petart.h"
         atlas = (root / "src/petdata.h").is_file() and art.is_file()

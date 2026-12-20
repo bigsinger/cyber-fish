@@ -34,6 +34,14 @@ int main(int argc,char**argv){
         care::data.count=6;
         ascii::timeOfDay=10*3600+8*60;
         for(int i=0;i<3;i++){
+            if(i==2){
+                // 固定日期和天气仅供桌面文档示意。
+                widgets::select(widgets::Weather,0);
+                widgets::select(widgets::Clock,1);
+                widgets::select(widgets::Calendar,2);
+                widgets::date=620;widgets::weekday=6;
+                widgets::reading.temp=24;widgets::reading.code=2;
+            }
             pond::setScene(25+i);
             pond::style=6+i;pond::fade=1;
             for(int j=0;j<6;j++){

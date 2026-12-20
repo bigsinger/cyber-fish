@@ -393,8 +393,7 @@ void frame(uint16_t *target,float elapsed) {
     if(mirror)for(int y=0;y<H;y++)for(int x=0;x<W/2;x++){
         uint16_t &a=target[y*W+x],&b=target[y*W+W-x-1],c=a;a=b;b=c;
     }
-    if(scene==27)habitat::clockFace(seconds,int(ascii::timeOfDay));
-    else ascii::showTime();
+    widgets::draw(int(ascii::timeOfDay));
     if(brightness<100){
         int a=brightness*256/100;
         for(int i=0;i<W*H;i++)target[i]=mix565(0,target[i],a);

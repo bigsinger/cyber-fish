@@ -1,0 +1,57 @@
+[first-light]
+preview.cpp
+[care]
+care.cpp
+OK V1 6/12 -> V2 9/20, corrupt records rejected, old IDs/names/progress intact
+OK size 1764 all 200 variants + 1,000,000 random operations
+[storage]
+storage.cpp
+OK NVS missing, migration, full, retry, corrupt, unknown version, short, read error, no duplicate writes.
+[widgets]
+widgets.cpp
+OK widget settings, swaps, calendar, missing data and six 72x22 cells
+[events]
+events.cpp
+OK 22 tank configurations, nap eligibility, 5000 steps each
+OK 210 pairs, greeting/cleaning/orbit/touch/pass 54 37 37 62 20
+OK 1500 clownfish casts, caught=687 escaped=813
+OK 9000 casts, caught=4122 escaped=4878 longest=8.95s
+OK 9 full tanks, only clownfish naps or bites, ID-based position preserved
+[ascii]
+ascii.cpp
+OK 5 character themes, 45 s cycle, clock overlay, 256 designs, nap, scare, whale, feed
+[meadow]
+meadow.cpp
+OK valley scene 24, animated backdrop, transitions, pixel theme cycle
+OK six newcomers in all nine styles, visitors, feeding and clownfish cast
+OK 30 s read-only exhibit, full tank and storage, pending feed resumes
+[poses]
+poses.cpp
+OK 144000 pet poses, 9 styles, 20 species, 10 colors, edge guards intact
+[themes]
+themes.cpp
+kind=0 index=0 dynamicFrames=720/720
+kind=0 index=1 dynamicFrames=720/720
+kind=0 index=2 dynamicFrames=720/720
+kind=0 index=3 dynamicFrames=720/720
+kind=0 index=4 dynamicFrames=720/720
+kind=0 index=5 dynamicFrames=720/720
+kind=0 index=6 dynamicFrames=0/720
+kind=0 index=7 dynamicFrames=720/720
+kind=0 index=8 dynamicFrames=720/720
+kind=1 index=0 dynamicFrames=720/720
+kind=1 index=1 dynamicFrames=720/720
+kind=1 index=2 dynamicFrames=720/720
+kind=1 index=3 dynamicFrames=720/720
+kind=1 index=4 dynamicFrames=720/720
+kind=1 index=5 dynamicFrames=720/720
+kind=1 index=6 dynamicFrames=0/720
+kind=1 index=7 dynamicFrames=720/720
+kind=1 index=8 dynamicFrames=720/720
+[habitats]
+habitats.cpp
+OK 28 scenes x 9 styles with nine residents
+[preview]
+preview.cpp
+test frames=60000 caught=17 escaped=14 bites=687 visits=132 encounters=40/24/31/25/9
+PASS

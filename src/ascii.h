@@ -14,7 +14,7 @@ static const Palette *pal=palettes;
 static int design=0;
 static float whale=-1,shake=0,sleep=0;
 static int sleepy=-1;
-static bool clockOn=false,cycle=false;
+static bool cycle=false;
 static double timeOfDay=-1;
 static float cycleAge=0;
 static uint32_t glyph(char c){
@@ -114,13 +114,6 @@ inline void drawWhale(float offset=0){
         float u=fmodf(whale*1.1f+i*.12f,1.f);
         letter(x-6+u*i*5,y-10-u*55+u*u*40,i%2?'.':'o',pal->light,210,1);
     }
-}
-inline void showTime(){
-    if(!clockOn||timeOfDay<0)return;
-    int minutes=int(timeOfDay)/60;
-    char buf[]={char('0'+minutes/600),char('0'+minutes/60%10),':',char('0'+minutes%60/10),char('0'+minutes%10),0};
-    for(int y=2;y<16;y++)for(int x=204;x<238;x++)blend(x,y,0,198);
-    row(221,8,buf,0xffff);
 }
 inline void fish(int k,int color,float x,float y,float len,float facing,float pitch,float phase,
                  int alpha,float bite,int hunger,bool asleep){

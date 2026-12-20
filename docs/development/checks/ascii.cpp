@@ -12,7 +12,7 @@ int main() {
     pond::autoPlay=false;
     pond::style=4;
     ascii::cycle=true;
-    ascii::clockOn=true;
+    widgets::select(widgets::Clock,2);
     ascii::timeOfDay=86399.f;
     pond::setScene(19);
     for(int i=0;i<5;i++) {
@@ -32,14 +32,14 @@ int main() {
     memset(other,0,sizeof(other));
     canvas=front;
     ascii::timeOfDay=-1;
-    ascii::showTime();
-    assert(memcmp(front,other,sizeof(front))==0);
+    widgets::draw(int(ascii::timeOfDay));
+    assert(memcmp(front,other,sizeof(front))!=0); // --:-- placeholder
     ascii::timeOfDay=86399;
-    ascii::showTime();
+    widgets::draw(int(ascii::timeOfDay));
     assert(memcmp(front,other,sizeof(front))!=0);
     canvas=other;
     ascii::timeOfDay=0;
-    ascii::showTime();
+    widgets::draw(int(ascii::timeOfDay));
     assert(memcmp(front,other,sizeof(front))!=0);
     ascii::cycle=false;
     for(int design=1;design<=256;design++) {

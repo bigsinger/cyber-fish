@@ -17,6 +17,7 @@ static volatile uint32_t sent=0, displayUs=0;
 static volatile int requestedMHz=40, rotation=2;
 #include "remote.h"
 #include "weather.h"
+#include "notemanager.h"
 static bool hasNvs=false;
 static uint32_t saveAt,careSaveAt;
 static bool dirty;
@@ -111,8 +112,14 @@ static void handleRemote() {
     remote::Reply reply=remote::ACCEPT;
     bool edit=false,ok=true;
     auto &d=care::data;
-    if(q.op!=remote::SYNC && q.op!=remote::SETTIME && q.op!=remote::DEMO)pond::showcase=0;
+    if(q.op<remote::NOTE_AUTO && q.op!=remote::SETTIME && q.op!=remote::DEMO)pond::showcase=0;
     switch(q.op){
+        case remote::NOTE_AUTO:case remote::NOTE_FOLDER:case remote::NOTE_DIR:case remote::NOTE_PLAY:
+        case remote::NOTE_STOP:case remote::NOTE_DELETE:case remote::NOTE_MOVE:case remote::NOTE_TEXT:
+            reply=notes::handle(q);free(q.body);
+            notes::persist(prefs,hasNvs);
+            if(!notes::settingsOK&&reply==remote::ACCEPT)reply=remote::NO_SAVE;
+            break;
         case remote::DEMO:pond::showcase=q.a?pond::demoDuration:0;break;
         case remote::ADMIT:
             if(pond::action!=pond::CRUISE){reply=remote::BUSY;break;}
@@ -286,6 +293,7 @@ void setup() {
         scene=19;pond::style=4;changed();
     }
     if(hasNvs)weather::load(prefs);
+    notes::begin(prefs,hasNvs);
     remote::saved=loadTank();
     if(!remote::saved)note("pet storage unavailable");
     pond::extrasReady=sceneStorage::begin();
@@ -324,6 +332,8 @@ void loop() {
     if(ascii::timeOfDay>=0&&time(nullptr)<1577836800){
         ascii::timeOfDay=fmod(ascii::timeOfDay+elapsed,86400.);
     }
+    notes::tick(millis(),pond::autoPlay);
+    notes::persist(prefs,hasNvs);
     pond::frame(pixels,elapsed);
     remote::capture(pixels);
     lan::overlay();

@@ -8,9 +8,9 @@
 namespace remote {
 // The renderer owns the tank, and the HTTP task receives coherent snapshots.
 // Commands refer to permanent pet IDs, never the current grid position.
-enum Op {FEED,CAST,VISIT,MEET,SCENE,STYLE,AUTO,AIR,ROTATE,MIRROR,BRIGHT,LOCK,ADD,NAME,REACT,STORE,TAKE,RELEASE,CLASSIC,WHALE,SCARE,NAP,TAP,DESIGN,CLOCK,CYCLE,DEMO,ADMIT,WIDGET,PLACE,FORGET_PLACE,SETTIME,SYNC};
-enum Reply {ACCEPT,BUSY,VISITING,NEED_FISH,INVALID,FULL,EMPTY,NEED_PAIR,NO_SAVE};
-struct Request {uint32_t id;Op op;uint32_t a,b,c;char name[33];};
+enum Op {FEED,CAST,VISIT,MEET,SCENE,STYLE,AUTO,AIR,ROTATE,MIRROR,BRIGHT,LOCK,ADD,NAME,REACT,STORE,TAKE,RELEASE,CLASSIC,WHALE,SCARE,NAP,TAP,DESIGN,CLOCK,CYCLE,DEMO,ADMIT,WIDGET,PLACE,FORGET_PLACE,SETTIME,NOTE_AUTO,NOTE_FOLDER,NOTE_DIR,NOTE_PLAY,NOTE_STOP,NOTE_MOVE,NOTE_DELETE,SYNC,NOTE_TEXT};
+enum Reply {ACCEPT,BUSY,VISITING,NEED_FISH,INVALID,FULL,EMPTY,NEED_PAIR,NO_SAVE,NOTE_STALE,NOTE_EMPTY,NOTE_READONLY};
+struct Request {uint32_t id;Op op;uint32_t a,b,c;char name[33];uint8_t *body;};
 struct State {
     care::Save pets;
     lan::Network network;
@@ -20,6 +20,7 @@ struct State {
     int design,clock,cycle,whale,sleep,shake,synced,showcase;
     widgets::Config settings;
     widgets::Reading weather;
+    notes::Status tips;
     int scan,names;char nearby[12][33];
 };
 struct Response {uint32_t id; Reply reply; State state;};
@@ -27,7 +28,7 @@ static QueueHandle_t requests,answers,snapshots;
 static httpd_handle_t server=nullptr;
 static bool online=false,saved=true;
 static uint32_t sequence,reads,updates;
-static SemaphoreHandle_t needFrame,ready;
+static SemaphoreHandle_t needFrame,ready,libraryLock;
 static uint16_t *photo;
 static void capture(const uint16_t* p){
     if(online && xSemaphoreTake(needFrame,0)){
@@ -43,6 +44,7 @@ static void live(State& s){
     s.showcase=int(ceilf(pond::showcase));
     s.design=ascii::design;s.clock=widgets::on(widgets::Clock);s.cycle=ascii::cycle;
     s.whale=ascii::whale>=0;s.sleep=ascii::sleep>0;s.shake=ascii::shake>0;s.synced=ascii::timeOfDay>=0;
+    s.tips=notes::status();
     s.settings=widgets::config;s.weather=widgets::reading;
     s.assets=themes::assets!=nullptr&&pond::extrasReady;s.scan=lan::scanStatus;s.names=lan::nearbyCount;
     memcpy(s.nearby,lan::nearby,sizeof(s.nearby));
@@ -70,14 +72,16 @@ static bool permitted(httpd_req_t *req){
     return false;
 }
 // Maximum 29 pets (at most 8 UTF-8 code points each), plus 12 escaped SSIDs.
-static char payload[5632];
+static char payload[6144];
 struct Json {
     size_t n=0;
+    char *buffer=payload;
+    size_t limit=sizeof(payload);
     void append(const char *fmt,...){
-        if(n>=sizeof(payload))return;
+        if(n>=limit)return;
         va_list args;va_start(args,fmt);
-        int length=vsnprintf(payload+n,sizeof(payload)-n,fmt,args);va_end(args);
-        n+=length<0?sizeof(payload):size_t(length);
+        int length=vsnprintf(buffer+n,limit-n,fmt,args);va_end(args);
+        n+=length<0?limit:size_t(length);
     }
     void string(const char *v){
         append("\"");
@@ -102,6 +106,9 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
     j.append("{\"scene\":%d,\"style\":%d,\"activity\":%d,\"automatic\":%s,\"visiting\":%s,\"caught\":%u,\"escaped\":%u,\"result\":%d,\"kind\":%d,\"reply\":%d,",
         s.scene,s.style,s.activity,s.automatic?"true":"false",s.visiting?"true":"false",s.caught,s.escaped,s.result,s.kind,int(result));
     j.append("\"demo\":%d,\"tankLimit\":%d,\"boxLimit\":%d,",s.showcase,care::tankLimit,care::boxLimit);
+    const auto &a=s.tips;
+    j.append("\"notes\":{\"rev\":%u,\"wait\":%u,\"enabled\":%d,\"folder\":%d,\"direction\":%d,\"count\":%d,\"next\":%d,\"playing\":%d,\"index\":%d,\"heading\":%d,\"writable\":%d},",
+        unsigned(a.revision),unsigned(a.wait),a.enabled,a.folder,a.direction,a.count,a.next,a.playing,a.index,a.heading,a.writable);
     const auto &c=s.settings;const auto &w=s.weather;
     j.append("\"widgetMask\":%d,\"positions\":[%d,%d,%d],\"weather\":{\"status\":%d,\"code\":%d,\"temp\":%d,\"age\":%d,\"place\":",
         c.mask,c.pos[0],c.pos[1],c.pos[2],w.status,w.code,w.temp,w.age);
@@ -172,15 +179,17 @@ static esp_err_t configure(httpd_req_t *r){
     return json(r,s,ACCEPT);
 }
 static bool parse(char *body,Request &q){
-    const char *names[]={"feed","cast","visit","meet","scene","style","auto","air","rotate","mirror","bright","lock","add","name","react","store","take","release","classic","whale","scare","nap","tap","design","clock","cycle","demo","admit","widget","place","forgetPlace","settime","sync"};
+    const char *names[]={"feed","cast","visit","meet","scene","style","auto","air","rotate","mirror","bright","lock","add","name","react","store","take","release","classic","whale","scare","nap","tap","design","clock","cycle","demo","admit","widget","place","forgetPlace","settime","noteauto","notefolder","notedir","noteplay","notestop","notemove","notedelete","sync"};
     static_assert(sizeof(names)/sizeof(names[0])==SYNC+1,"incomplete control table");
     char *next=strchr(body,'\n');if(next)*next++=0;
     int i=0;
     while(i<=int(SYNC)&&strcmp(body,names[i]))i++;
     if(i>int(SYNC))return false;
     q.op=Op(i);
-    if(q.op==FORGET_PLACE||q.op<=MEET||(q.op>=CLASSIC&&q.op<=NAP))return !next;
-    for(int field=0;field<(q.op==ADMIT?3:(q.op==ADD||q.op==WIDGET||q.op==PLACE||q.op==SETTIME)?2:1);field++){
+    if(q.op==NOTE_STOP||q.op==FORGET_PLACE||q.op<=MEET||(q.op>=CLASSIC&&q.op<=NAP))return !next;
+    const bool triple=q.op==ADMIT||q.op==NOTE_PLAY||q.op==NOTE_MOVE;
+    const bool two=q.op==ADD||q.op==WIDGET||q.op==PLACE||q.op==SETTIME||q.op==NOTE_DELETE;
+    for(int field=0;field<(triple?3:two?2:1);field++){
         if(!next||!*next||!isdigit((unsigned char)*next))return false;
         char *end=nullptr;
         uint32_t val=strtoul(next,&end,10);
@@ -194,6 +203,12 @@ static bool parse(char *body,Request &q){
             strcpy(q.name,next);
         }
     }else if(next)return false;
+    if(q.op==NOTE_AUTO)return q.a<=1;
+    if(q.op==NOTE_FOLDER)return q.a<notes::groups;
+    if(q.op==NOTE_DIR)return q.a<=4;
+    if(q.op==NOTE_PLAY)return q.a<notes::groups&&q.b<notes::capacity;
+    if(q.op==NOTE_MOVE)return q.a<notes::capacity&&q.b<notes::capacity;
+    if(q.op==NOTE_DELETE)return q.a<notes::capacity;
     if(q.op==WIDGET)return q.a<widgets::Count&&q.b<=7;
     if(q.op==PLACE)return q.a<=18000&&q.b<=36000&&q.name[0];
     if(q.op==SETTIME)return q.a>=1577836800&&q.a<2147397247U&&q.b<=1560;
@@ -210,13 +225,57 @@ static bool parse(char *body,Request &q){
                                     (q.op==ADD || (q.c>0 && q.c!=UINT32_MAX));
     return q.a>0 && q.a!=UINT32_MAX;
 }
+// Fetch the text only when needed. The snapshot and regular polling contain
+// only positions, counts and a revision. Never send glyph bitmaps back to clients.
+static esp_err_t listNotes(httpd_req_t *r){
+    if(!permitted(r))return fail(r,"401 Unauthorized","pin");
+    if(!notes::book||!libraryLock)return fail(r,"503 Service Unavailable","storage");
+    Json j;
+    j.limit=16384;
+    j.buffer=(char*)ps_malloc(j.limit);
+    if(!j.buffer)return fail(r,"503 Service Unavailable","memory");
+    if(xSemaphoreTake(libraryLock,pdMS_TO_TICKS(600))!=pdTRUE){
+        free(j.buffer);return fail(r,"503 Service Unavailable","busy");
+    }
+    j.append("{\"rev\":%u,\"lists\":[",unsigned(notes::revision));
+    for(unsigned f=0;f<notes::groups;f++){
+        j.append(f?",[":"[");
+        for(unsigned i=0;i<notes::count(f);i++){
+            if(i)j.append(",");
+            j.string(notes::text(f,i));
+        }
+        j.append("]");
+    }
+    xSemaphoreGive(libraryLock);
+    j.append("]}");
+    httpd_resp_set_type(r,"application/json; charset=utf-8");
+    httpd_resp_set_hdr(r,"Cache-Control","no-store");
+    esp_err_t rc=j.n<j.limit?httpd_resp_send(r,j.buffer,j.n):ESP_FAIL;
+    free(j.buffer);return rc;
+}
 static esp_err_t post(httpd_req_t *r){
     if(!lan::localRequest(r))return fail(r,"403 Forbidden","local controls only");
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");
     char body[72];Request item={};
-    if(!readBody(r,body,sizeof(body))||!parse(body,item))return fail(r,"400 Bad Request","invalid command");
+    if(!strcmp(r->uri,"/notes")){
+        if(r->content_len<59||r->content_len>5+notes::maxBytes)return fail(r,"400 Bad Request","invalid size");
+        item.body=(uint8_t*)ps_malloc(r->content_len);
+        if(!item.body)return fail(r,"503 Service Unavailable","memory");
+        size_t done=0;
+        while(done<r->content_len){
+            int chunk=httpd_req_recv(r,(char*)item.body+done,r->content_len-done);
+            if(chunk<=0){free(item.body);return fail(r,"400 Bad Request","short note");}
+            done+=chunk;
+        }
+        item.op=NOTE_TEXT;item.a=item.body[0];
+        memcpy(&item.b,item.body+1,4);item.c=done-5;
+        if(item.a>notes::capacity||!notes::check(item.body+5,item.c)){
+            free(item.body);return fail(r,"400 Bad Request","invalid note");
+        }
+    }else if(!readBody(r,body,sizeof(body))||!parse(body,item))return fail(r,"400 Bad Request","invalid command");
     item.id=++sequence;
-    if(xQueueSend(requests,&item,0)!=pdTRUE)return fail(r,"503 Service Unavailable","busy");
+    // The main loop owns the binary upload once it enters the queue, even on timeout.
+    if(xQueueSend(requests,&item,0)!=pdTRUE){free(item.body);return fail(r,"503 Service Unavailable","busy");}
     static Response ack; // Single HTTP worker. Avoid placing a 29-pet snapshot on its stack.
     while(xQueueReceive(answers,&ack,pdMS_TO_TICKS(1200))==pdTRUE){
         if(ack.id==item.id){
@@ -243,9 +302,10 @@ static bool route(const char *url,httpd_method_t method,esp_err_t (*handler)(htt
 }
 bool begin(){
     requests=xQueueCreate(1,sizeof(Request));answers=xQueueCreate(1,sizeof(Response));
+    libraryLock=xSemaphoreCreateMutex();
     snapshots=xQueueCreate(1,sizeof(State));
     needFrame=xSemaphoreCreateBinary();ready=xSemaphoreCreateBinary();photo=(uint16_t*)ps_malloc(W*H*2);
-    if(!requests||!answers||!snapshots||!photo||!needFrame||!ready||!lan::begin())return false;
+    if(!libraryLock||!requests||!answers||!snapshots||!photo||!needFrame||!ready||!lan::begin())return false;
     publish();
     httpd_config_t cfg=HTTPD_DEFAULT_CONFIG();
     cfg.stack_size=12288;cfg.core_id=0;cfg.lru_purge_enable=true;
@@ -255,6 +315,7 @@ bool begin(){
     for(const auto &f:webdata::files)if(!route(f.url,HTTP_GET,serve,(void*)&f))return false;
     online=route("/state",HTTP_GET,getState)&&route("/screen",HTTP_GET,screen)
         &&route("/medium",HTTP_GET,screen)&&route("/fast",HTTP_GET,screen)
+        &&route("/notes",HTTP_GET,listNotes)&&route("/notes",HTTP_POST,post)
         &&route("/control",HTTP_POST,post)&&route("/network",HTTP_POST,configure);
     return online;
 }

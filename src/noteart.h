@@ -1,0 +1,205 @@
+#pragma once
+#include "pixels.h"
+
+// 动画运行时仅借用字形数组。卡片不保留 UTF-8 文本，也不申请堆内存。
+namespace noteart {
+struct Glyph { uint8_t width; uint8_t bits[50]; };
+struct Line { uint8_t first,limit,width; }; // [first,limit)，宽度单位为像素
+struct Card {
+    const Glyph *glyphs;
+    Line lines[7];
+    uint8_t rows,width,height,category,direction;
+    uint32_t durationMs;
+};
+constexpr uint32_t slideMs=600;
+
+namespace detail {
+constexpr int top=29,bottom=210,column=204;
+enum Flag { Text=0, Latin=1, Space=2, Opening=4, Closing=8, Break=16 };
+
+inline unsigned codepoint(const char *&s) {
+    unsigned p=uint8_t(*s++);
+    if(p<128)return p;
+    int n=p<224?1:p<240?2:3;
+    p&=63u>>n;
+    while(n--)p=(p<<6)|(uint8_t(*s++)&63u);
+    return p;
+}
+
+inline uint8_t flags(unsigned p) {
+    if(p=='\n'||p=='\r')return Space|Break;
+    if(p==' '||p=='\t'||p==0xa0||p==0x3000)return Space;
+    if((p>='A'&&p<='Z')||(p>='a'&&p<='z')||(p>='0'&&p<='9')||
+       (p>=0xc0&&p<=0x24f)||p=='\'')return Latin;
+    switch(p){
+        case '(':case '[':case '{':case '<':case U'（':case U'【':case U'《':
+        case U'“':case U'‘':case U'「':case U'『':case U'〈':return Opening;
+        case ')':case ']':case '}':case '>':case '.':case ',':case '!':case '?':
+        case ';':case ':':case '%':case U'）':case U'】':case U'》':case U'”':case U'’':
+        case U'」':case U'』':case U'〉':case U'…':case U'，':case U'。':case U'！':
+        case U'、':case U'？':case U'；':case U'：':case U'～':return Closing;
+    }
+    return Text;
+}
+
+// 按剩余行数计算每个断点的代价。优先不断词、避开行首句末标点，再平衡各行。
+// 最坏情况下每行也能放 10 个全宽字，7 行必能容纳 64 字。
+inline void layout(Card &c,const char *s,int count) {
+    uint8_t attr[64],cut[7][64];
+    int cost[65];
+    constexpr int inf=100000000;
+    c.durationMs=2*slideMs+2400;
+    for(int i=0;i<count;++i){
+        unsigned u=codepoint(s);
+        attr[i]=flags(u);
+        if(u==0x2019&&i&&(attr[i-1]&Latin))attr[i]=Latin;
+        cost[i]=inf;
+        c.durationMs+=u<0x3000?65:175;
+    }
+    cost[count]=0;
+    // 从左到右更新，下标更大的后缀仍保留上一轮的代价。
+    for(int rows=0;rows<7;++rows)for(int i=0;i<count;++i){
+        int best=inf,width=0,penalty=0;
+        for(int j=i;j<count;++j){
+            width+=c.glyphs[j].width;
+            if(width>column)break;
+            int gap=column-width;
+            int score=cost[j+1]+penalty+8000+gap*gap/8;
+            if(j+1<count){
+                if((attr[j]&Latin)&&(attr[j+1]&Latin))score+=64000;
+                if((attr[j]&Opening)||(attr[j+1]&Closing))score+=24000;
+                if(attr[j+1]&Space)score+=2000;
+                if(attr[j]&Closing)score-=650; // 优先在语义停顿处换行
+            }
+            if(score<best){best=score;cut[rows][i]=uint8_t(j+1);}
+            if(attr[j]&Break)penalty+=80000;
+        }
+        cost[i]=best;
+    }
+    c.width=100;
+    for(int i=0;i<count;){
+        int end=cut[6-c.rows][i],width=0;
+        for(int j=i;j<end;++j)width+=c.glyphs[j].width;
+        c.lines[c.rows++]={uint8_t(i),uint8_t(end),uint8_t(width)};
+        if(width+24>c.width)c.width=uint8_t(width+24);
+        i=end;
+    }
+    c.height=uint8_t(42+22*(c.rows-1));
+}
+
+inline void dot(int x,int y,uint16_t ink,int a=255) {
+    if(y>=top&&y<=bottom)blend(x,y,ink,a);
+}
+
+inline void surface(int x,int y,int w,int h,uint16_t accent) {
+    static constexpr uint8_t rim[]={8,5,4,3,2,1,1,1,0};
+    int first=y<top?top-y:0,last=y+h+2>bottom?bottom-y:h+2;
+    for(int j=first;j<=last;++j){
+        int d=j<h/2?j:h-1-j;
+        int pad=rim[d<0?0:d>8?8:d];
+        int l=x+pad,r=x+w-pad;
+        // 只画卡片轮廓以外的阴影，不重复压暗透明背景。
+        if(j>=3){
+            int offset=j-3<h/2?j-3:h+2-j;
+            int edge=rim[offset>8?8:offset];
+            int from=j<h?r:x+edge+1;
+            for(int i=from;i<x+w-edge+1;++i)blend(i,y+j,0,j==h+2?54:96);
+        }
+        if(j>=h)continue;
+        int a=d==0?105:84;
+        uint16_t edge=mix565(rgb(8,46,66),accent,j<h/2?136:76);
+        uint16_t fill=mix565(rgb(4,19,42),rgb(17,52,74),150-136*j/h);
+        if(l<0)l=0;
+        if(r>W)r=W;
+        for(int i=l;i<r;++i){
+            bool border=d==0||i==x+pad||i==x+w-pad-1;
+            blend(i,y+j,border?edge:fill,border?a+85:210);
+        }
+    }
+}
+
+inline void ornament(int x,int y,int category,uint16_t accent,uint32_t ms) {
+    static const uint16_t icons[6][11]={
+        {0x000,0x1fc,0x3fe,0x603,0x707,0x78f,0x7df,0x6fb,0x7ff,0x3fe,0x000}, // 信笺
+        {0x000,0x38e,0x7df,0x7ff,0x7ff,0x7ff,0x3fe,0x1fc,0x0f8,0x070,0x020}, // 爱心
+        {0x020,0x020,0x070,0x070,0x7ff,0x3fe,0x1fc,0x1fc,0x1dc,0x38e,0x202}, // 星星
+        {0x000,0x38e,0x7df,0x7df,0x7df,0x7df,0x7df,0x7df,0x050,0x7df,0x070}, // 书本
+        {0x090,0x120,0x090,0x000,0x7fe,0x7f9,0x7f9,0x7fe,0x3f0,0x000,0x7fe}, // 热茶
+        {0x070,0x1e2,0x3c7,0x382,0x780,0x780,0x7c1,0x3e3,0x3fe,0x1fc,0x070}, // 月亮
+    };
+    for(int j=0;j<11;++j){
+        uint16_t ink=j<3?mix565(accent,0xffff,75):accent;
+        for(int i=0;i<11;++i)
+            if(icons[category][j]&(0x400>>i))dot(x+i-5,y+j-5,ink);
+    }
+    // 短光带和呼吸星点，不改变正文的亮度。
+    for(int side=-1;side<=1;side+=2){
+        int t=(ms/6+(side>0?45:0))%256;
+        int pulse=110+(t>127?255-t:t);
+        for(int k=11;k<27;++k)dot(x+k*side,y,accent,22+(27-k)*7);
+        int a=x+33*side;
+        dot(a,y,0xffff,pulse);
+        dot(a+1,y,accent,pulse);dot(a-1,y,accent,pulse);
+        dot(a,y+1,accent,pulse);dot(a,y-1,accent,pulse);
+        dot(a+7*side,y-2,accent,290-pulse);
+    }
+}
+
+inline void textLine(const Card &c,const Line &line,int x,int y) {
+    if(y>bottom||y+20<top)return;
+    for(int k=line.first;k<line.limit;++k){
+        const Glyph &g=c.glyphs[k];
+        if(x<W&&x+g.width>0){
+            for(int j=0;j<20;++j){
+                if(y+j<top||y+j>bottom)continue;
+                for(int i=0;i<g.width;++i){
+                    int p=20*j+i;
+                    if(!(g.bits[p>>3]&(128>>(p&7))))continue;
+                    dot(x+i,y+j+1,rgb(0,9,23),195);
+                    dot(x+i,y+j,rgb(255,249,226));
+                }
+            }
+        }
+        x+=g.width;
+    }
+}
+} // namespace detail
+
+inline void prepare(Card &c,const char *utf8,const Glyph *glyphs,int count,int category,int direction) {
+    c={};
+    if(!utf8||!glyphs||count<1||count>64)return;
+    c.glyphs=glyphs;
+    c.category=uint8_t(unsigned(category)<6?category:0);
+    c.direction=uint8_t(unsigned(direction)<4?direction:0);
+    detail::layout(c,utf8,count);
+}
+
+// 方向 0～3 分别向右、向左、向下、向上。卡片整体移动，字形始终正向。
+inline bool draw(const Card &c,uint32_t elapsedMs) {
+    if(elapsedMs>=c.durationMs)return false;
+    static constexpr uint16_t colors[]={
+        rgb(255,193,121),rgb(255,115,150),rgb(255,218,81),
+        rgb(114,219,255),rgb(115,240,191),rgb(195,168,255)
+    };
+    int x=(W-c.width)/2,y=(H-c.height)/2;
+    uint32_t left=c.durationMs-elapsedMs;
+    if(elapsedMs<slideMs||left<slideMs){
+        bool entering=elapsedMs<slideMs;
+        float u=1.f-float(entering?elapsedMs:left)/slideMs;
+        int distance=c.direction<2?x+c.width+3:y+c.height-detail::top+4;
+        int shift=int(distance*u*u*(3.f-2.f*u)+.5f);
+        if(entering!=bool(c.direction&1))shift=-shift;
+        if(c.direction<2)x+=shift;
+        else y+=shift;
+    }
+    if(x>=W||x+c.width+1<=0||y>detail::bottom||y+c.height+2<detail::top)return true;
+    uint16_t accent=colors[c.category];
+    detail::surface(x,y,c.width,c.height,accent);
+    detail::ornament(x+c.width/2,y+9,c.category,accent,elapsedMs);
+    for(int k=0;k<c.rows;++k){
+        const Line &line=c.lines[k];
+        detail::textLine(c,line,x+(c.width-line.width)/2,y+17+22*k);
+    }
+    return true;
+}
+} // namespace noteart

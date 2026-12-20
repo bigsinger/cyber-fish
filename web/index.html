@@ -42,8 +42,8 @@ nav button{flex:1;color:#8faec2;background:transparent;border:none;padding:6px;f
 .scene{padding:4px 4px 6px;font-size:13px;border-radius:14px;background:#102d42}
 .scene img{display:block;width:100%;border-radius:10px;margin-bottom:4px;aspect-ratio:1;object-fit:cover}.scene[data-pixel] img{image-rendering:pixelated}
 #themes{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px}
-#sheet{max-height:90dvh;overflow:auto;border-radius:20px;width:min(94vw,475px);padding:18px;border:1px solid #38647a;background:#0e293d;color:var(--ink)}
-#sheet::backdrop{background:#010f1dc9;backdrop-filter:blur(3px)}
+#sheet,#noteEditor{max-height:90dvh;overflow:auto;border-radius:20px;width:min(94vw,475px);padding:18px;border:1px solid #38647a;background:#0e293d;color:var(--ink)}
+#sheet::backdrop,#noteEditor::backdrop{background:#010f1dc9;backdrop-filter:blur(3px)}
 #sheet .icon{width:72px;height:72px}#sheet .row{justify-content:flex-start}#close{margin-left:auto;border:none;background:#1b3a50;font-size:20px;padding:3px 12px}
 .warn{color:#ffb09c}.full{width:100%;margin-top:14px}p.address{color:var(--glow);font-size:19px;user-select:all;word-break:break-all}
 #toast{position:fixed;bottom:calc(92px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);border-radius:12px;background:#e9fffc;color:#092735;padding:10px 17px;width:max-content;max-width:88%;box-shadow:0 4px 18px #0005;z-index:4;text-align:center}
@@ -121,6 +121,33 @@ nav button{flex:1;color:#8faec2;background:transparent;border:none;padding:6px;f
 #cityResults button{width:100%;text-align:left;background:none;border:none;border-bottom:1px solid var(--rim);border-radius:0;color:var(--glow);overflow-wrap:anywhere}
 #weatherMessage{color:#ffdb91}#widgets .note{font-size:12px}
 @media(max-width:359px){.widgetRow{gap:5px;grid-template-columns:minmax(0,1fr) 72px 51px}.widgetRow h3{gap:6px;font-size:14px}.widgetRow select{padding-left:5px}}
+#notes h3{display:flex;align-items:center;gap:8px}
+#notes h3 svg{width:23px;height:23px;stroke:#ffbcab;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#notes select,#noteEditor select{padding:7px 9px;font-size:15px;min-width:0}
+#noteState{font-variant-numeric:tabular-nums}
+#noteSample{margin:11px 0;padding:11px 13px;border-radius:12px;background:#0a2032;border-left:3px solid var(--accent,#ffc370)}
+#noteLine,.noteItem p{overflow-wrap:anywhere;white-space:pre-wrap}
+#noteLine{font-size:16px;line-height:1.6;min-height:26px}#noteIndex{color:var(--accent);margin-bottom:4px}
+#noteEditor{padding:0;overscroll-behavior:contain;width:min(95vw,505px)}
+#noteEditor .head{position:sticky;top:0;z-index:1;background:#0e293d;padding:11px 15px;border-bottom:1px solid var(--rim)}
+#noteEditor .pad{padding:0 15px 17px}
+#noteEditor button{font-size:14px;min-height:40px;padding:7px 12px}
+#noteEditor #noteClose{font-size:22px;line-height:1;padding:4px 12px}
+#noteEditor .head h2{flex:1}#noteEditor #useNotes{flex:none;color:var(--glow)}
+#noteText{display:block;resize:vertical;min-height:77px;max-height:180px;width:100%;background:#071d2b;border:1px solid #2d5065;color:var(--ink);font:inherit;font-size:16px;border-radius:12px;padding:10px;margin:6px 0 9px}
+#noteReadout,.noteItem small{font-variant-numeric:tabular-nums}
+#noteEditor label{margin:0}
+#noteEditor .editorTools{margin:12px 0 8px}
+#noteFeedback{color:#ffd1a3;margin:7px 0;overflow-wrap:anywhere}
+.noteItem{padding:11px 0;border-top:1px solid var(--rim)}
+.noteItem .row{gap:9px;align-items:baseline}
+.noteItem p{flex:1;font-size:16px}
+.noteTools{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin-top:8px}
+#noteEditor .noteTools button{min-width:36px;padding:6px 10px;border-radius:9px}
+.noteTools button:first-child{color:var(--glow);margin-right:auto}
+#noteEditor #noteList{margin-top:10px}
+#noteEditor .noteTools .warn{border-color:transparent;background:none}
+@media(max-width:365px){#noteEditor .pad{padding:0 11px 12px}#noteEditor .noteTools button{padding:5px 8px}#notes select{font-size:14px;padding-left:6px}}
 </style>
 <header><h1><svg viewBox="0 0 48 28" aria-hidden="true"><path d="M1 4 12 10Q21 0 30 1Q42 2 47 14Q41 26 30 27Q19 27 12 18L1 24 5 14Z"/><circle cx="38" cy="13" r="2.3" fill="#0b2233"/></svg>浅湾</h1><span id="status" role="status">连接中</span></header>
 <main>
@@ -145,7 +172,15 @@ nav button{flex:1;color:#8faec2;background:transparent;border:none;padding:6px;f
 <div class="panel">
 <div class="row"><h3>溶氧<span id="o2"></span></h3><button id="air" class="toggle" data-flip="air">开启打氧</button></div>
 <div class="bar"><span id="level"></span></div><small id="care"></small>
-<div class="row div"><div><h3>自动事件</h3><small>投喂、钓鱼、鱼群、相遇等</small></div><button class="toggle" data-flip="automatic" id="auto"></button></div></div>
+<div class="row div"><div><h3>自动事件</h3><small>投喂、钓鱼、鱼群、相遇、温馨提示</small></div><button class="toggle" data-flip="automatic" id="auto"></button></div></div>
+<div class="panel" id="notes">
+<div class="row"><div><h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="15" rx="3"/><path d="m3 7 9 7 9-7m-18 11 6-6m12 6-6-6"/></svg>自动温馨提示</h3><small id="noteState">每 5 分钟顺序播放一条</small></div>
+<button class="wSwitch" id="noteAuto" role="switch" aria-label="自动温馨提示" aria-checked="false"></button></div>
+<div class="grid"><div><label for="noteFolder">播放内容</label><select id="noteFolder"></select></div>
+<div><label for="noteDir">移动方向</label><select id="noteDir"></select></div></div>
+<div id="noteSample"><small id="noteIndex">下一条</small><p id="noteLine"></p></div>
+<div class="grid"><button id="noteManage">管理文案</button><button id="notePlay" class="primary">立即播放</button></div>
+<small id="noteHelp" class="note"></small></div>
 <div class="panel"><div class="row"><h3>钓鱼记录</h3><small>本次开机</small></div><div class="grid stats"><span>钓起 <b id="caught">0</b></span><span>脱钩 <b id="escaped">0</b></span></div><p class="note" id="last"></p></div>
 </div></section>
 <section id="pets" hidden><div class="row"><h2 id="tcount">缸中宠物</h2><button class="primary" id="add">＋ 投放生物</button></div>
@@ -219,6 +254,17 @@ nav button{flex:1;color:#8faec2;background:transparent;border:none;padding:6px;f
 <button data-tab="layout"><svg viewBox="0 0 26 26"><rect x="3" y="3" width="20" height="20" rx="4"/><circle cx="9" cy="9" r="2"/><path d="M3 19 9 14 13 17 18 11 23 16"/></svg>布置</button>
 <button data-tab="settings"><svg viewBox="0 0 26 26"><path d="M3 8h5m6 0h9M3 18h9m6 0h5"/><circle cx="11" cy="8" r="3"/><circle cx="15" cy="18" r="3"/></svg>设置</button>
 </nav>
+<dialog id="noteEditor" aria-labelledby="noteTitle">
+<div class="row head"><h2 id="noteTitle">管理文案</h2><button id="noteClose" aria-label="关闭文案管理">×</button></div>
+<div class="pad"><div class="row editorTools"><select id="libraryFolder" aria-label="浏览文案类别"></select><button id="useNotes">设为轮播</button></div>
+<div id="noteForm">
+<div class="row"><label for="noteText" id="noteLabel">写一条留言</label><small id="noteReadout">0 / 64</small></div>
+<textarea id="noteText" rows="2" placeholder="比如，今晚去散步吧，我想牵你的手。" autocomplete="off"></textarea>
+<div class="grid"><button id="clearNote">清空输入</button><button class="primary" id="saveNote">保存留言</button></div>
+<small class="note">留言只保存在鱼缸。能进入控制台的人均可查看和编辑，建议在设置中开启六位访问码。</small></div>
+<div id="noteFeedback" role="status"></div><small id="libraryCount"></small>
+<div id="noteList"></div></div>
+</dialog>
 <dialog id="sheet"><div class="row"><i class="icon" id="avatar"></i><h2 id="title"></h2><button id="close" aria-label="关闭">×</button></div>
 <div id="details"><p class="note" id="meter"></p><div class="bar"><span id="xp"></span></div></div>
 <div id="speciesFields"><label for="species">品种</label><select id="species"></select><small id="trait" class="note"></small><label for="color">颜色</label><select id="color"></select></div>
@@ -236,7 +282,7 @@ const traits=['水草丛里的小不点，偶尔快速蹿出。','双翼起伏�
 const colors=['金橙','玫红','海蓝','薄荷绿','淡紫','珊瑚橙','柠檬黄','冰白','靛蓝','墨绿'];
 const names=['水草溪流','珊瑚礁','月光深海','沉船遗迹','冰晶洞穴','海底火山','棱镜黑','白沙环礁','失落神殿'];
 const looks=['仿真','电子鱼','像素','Q 版','字符','星露谷','生态草缸','深海探照','珊瑚表盘'],meets=['','打招呼','清洁','环游','碰触','螃蟹横移'];
-const reason=['','请等当前互动结束','鱼群已经在路上了','先放入金鱼、孔雀鱼、灯鱼、斗鱼、神仙鱼或小丑鱼','宠物信息有变化，请刷新后重试','空间已满，请先腾出位置','请先投放宠物','至少需要两只宠物','保存失败'];
+const reason=['','请等当前互动结束','鱼群已经在路上了','先放入金鱼、孔雀鱼、灯鱼、斗鱼、神仙鱼或小丑鱼','宠物信息有变化，请刷新后重试','空间已满，请先腾出位置','请先投放宠物','至少需要两只宠物','保存失败','留言列表已改变，请核对后重试','还没有这条留言','留言存储区不可用'];
 const tabs=['home','pets','layout','settings'];
 const ctx=$('frame').getContext('2d'),pixels=ctx.createImageData(240,240);
 let S,tab='home',category=null,online=false,busy=false,secret='',timer,tick=0,editing=0,storage=false,toastTimer,awaiting=false,photoBusy=false,lastPhoto=0,dragging=false;
@@ -251,6 +297,7 @@ const titleOf=n=>n>=24?extras[n-24]:n>=19?spectra[n-19]:n===3?'赛博之夜':nam
 const urlOf=n=>n>=24?'/'+files[n-24]+'.png':n>=19?'':n===3?'/pcyber.png':'/themes/'+(isPixel(n)?'p'+locationIndex(n)+'.png':'r'+locationIndex(n)+'.webp');
 const showName=p=>p[7]||kinds[p[1]];
 function message(s){
+ if($('noteEditor').open){noteFeedback(s);return}
  if($('sheet').open){$('error').textContent=s;return}
  $('toast').textContent=s;$('toast').hidden=!s;clearTimeout(toastTimer);
  toastTimer=setTimeout(()=>$('toast').hidden=true,3000);
@@ -267,6 +314,7 @@ function locks(){
  all('section:not(#login) button,dialog button:not(#close)').forEach(el=>el.disabled=!online||busy);
  $('bright').disabled=!online||busy;
  widgetRows.forEach((row,i)=>row.querySelector('select').disabled=!online||busy||!S||!widgetOn(i));
+ noteLocks();
  if(!S||busy||!online)return;
  $('feed').disabled=$('cast').disabled=!!S.activity;
  $('save').disabled=!editing&&S.tank.length>=S.tankLimit&&(S.box.length>=S.boxLimit||!$('replace').value);
@@ -354,7 +402,7 @@ function paint(s){
  $('status').className='on';$('status').textContent=s.setup?'已连接 · 热点':'已连接 · 局域网';
  $('issues').textContent=!s.assets&&s.scene<19&&s.scene!==3?'背景素材不可用，正在显示赛博之夜。':!s.saved?'存档不可用，请保持供电并检查设备。':'';
  $('issues').hidden=!$('issues').textContent;
- paintWidgets();
+ paintWidgets();paintNotes(s);
  if(first)page(tab);
  document.documentElement.style.setProperty('--atlas','url(/pets'+(s.style>=4?2:s.style)+'.png)');
  $('caption').textContent=titleOf(s.scene)+' · '+looks[s.style];
@@ -401,6 +449,7 @@ function paint(s){
 }
 function authFail(){
  $('nav').hidden=true;tabs.forEach(id=>$(id).hidden=true);$('login').hidden=false;
+ $('noteEditor').close();library=null;noteView='';noteDraft();$('noteLine').textContent='';$('noteList').replaceChildren();
  $('sheet').close();$('status').className='';$('status').textContent='等待验证';
  $('badpin').textContent=secret?'访问码有误，连续输错 5 次需等 30 秒。':'';
  $('pin').value='';secret='';online=false;awaiting=true;
@@ -408,7 +457,7 @@ function authFail(){
 async function get(url,body){
  const c=new AbortController(),timeout=setTimeout(()=>c.abort(),5500);
  try{
-  const headers=body?{'X-Lagoon':'1','Content-Type':'text/plain'}:{};
+  const headers=body?{'X-Lagoon':'1','Content-Type':body instanceof Uint8Array?'application/octet-stream':'text/plain'}:{};
   if(secret)headers['X-Pin']=secret;
   const r=await fetch(url,{method:body?'POST':'GET',headers,body,cache:'no-store',signal:c.signal,redirect:'error'});
   if(!r.ok)throw r.status;
@@ -437,7 +486,7 @@ async function refresh(body,net=false){
  if(busy||(!body&&document.hidden))return;
  clearTimeout(timer);const t=++tick;if(body){busy=true;locks()}
  try{
-  const r=await get(net?'/network':body?'/control':'/state',body);
+  const r=await get(net?'/network':body instanceof Uint8Array?'/notes':body?'/control':'/state',body);
   if(t!==tick)return;
   paint(r);
   if(r.reply){message(reason[r.reply]||'请稍后重试');return}
@@ -459,6 +508,184 @@ async function refresh(body,net=false){
  }
 }
 const command=(...parts)=>refresh(parts.join('\n'));
+// NOTE_INK_START
+function noteRaster(text){
+ const letters=Array.from(text);
+ if(!letters.length||letters.length>64||!text.trim()||/[\x00-\x1f\x7f-\x9f\ud800-\udfff]/u.test(text))
+  throw Error('请输入 1 到 64 个可显示字符。');
+ const pixels=new Uint8Array(letters.length*51);
+ const tile=document.createElement('canvas');tile.width=tile.height=20;
+ const c=tile.getContext('2d',{willReadFrequently:true});
+ c.font='500 18px "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif';
+ c.textBaseline='alphabetic';c.fillStyle='#fff';
+ letters.forEach((ch,i)=>{
+  const m=c.measureText(ch),offset=i*51;
+  let width=Math.min(20,Math.max(5,Math.ceil(m.width)+1));
+  if(ch===' '||ch==='　'){pixels[offset]=ch===' '?6:18;return}
+  c.clearRect(0,0,20,20);
+  const h=m.actualBoundingBoxAscent+m.actualBoundingBoxDescent;
+  const left=m.actualBoundingBoxLeft,right=m.actualBoundingBoxRight;
+  width=Math.min(20,Math.max(width,Math.ceil(left+right)+1));
+  const scale=Math.min(1,19/Math.max(1,h),19/Math.max(1,left+right));
+  const y=Math.max(Math.ceil(m.actualBoundingBoxAscent*scale),Math.min(16,20-Math.ceil(m.actualBoundingBoxDescent*scale)));
+  c.save();c.translate(Math.max(0,Math.round((width-(right+left)*scale)/2+left*scale)),y);
+  c.scale(scale,scale);c.fillText(ch,0,0);c.restore();
+  pixels[offset]=width;
+  const raw=c.getImageData(0,0,20,20).data;
+  let visible=false;
+  for(let p=0;p<400;p++)if(p%20<width&&raw[p*4+3]>=90){
+   pixels[offset+1+(p>>3)]|=128>>(p&7);visible=true;
+  }
+  if(!visible)throw Error('第 '+(i+1)+' 个字符无法显示，请换一个字或符号。');
+ });
+ return pixels;
+}
+// NOTE_INK_END
+const noteFolders=['我的留言','爱人表白','为自己加油','英语单词','生活关怀','晚安好梦'];
+const noteDirections=['从左到右','从右到左','从上到下','从下到上','随机'];
+const noteColors=['#ffc179','#ff91b1','#ffdc68','#70deff','#72efbd','#c7afff'];
+for(const id of ['noteFolder','libraryFolder'])noteFolders.forEach((name,i)=>$(id).add(new Option(name,i)));
+noteDirections.forEach((name,i)=>$('noteDir').add(new Option(name,i)));
+let library=null,loadingNotes=false,noteEdit=-1,draftRev=0,noteView='';
+const draft=()=>$('noteText').value.replace(/[\r\n\t]+/g,' ').normalize('NFC').trim();
+const editorOpen=()=>$('noteEditor').open;
+function noteLocks(){
+ const n=S&&S.notes;if(!n)return;
+ const off=!online||busy,ready=library&&library.rev===n.rev;
+ for(const id of ['noteDir','noteFolder','libraryFolder'])$(id).disabled=off;
+ $('noteManage').disabled=off||!ready;
+ $('notePlay').disabled=off||!ready||(!n.count&&n.playing<0);
+ $('useNotes').disabled=off||n.folder===+$('libraryFolder').value;
+ const length=Array.from(draft()).length;
+ $('saveNote').disabled=off||!ready||!n.writable||!length||length>64||
+  (noteEdit<0&&library.lists[0].length>=32)||(noteEdit>=0&&draftRev!==n.rev);
+ $('noteText').disabled=!n.writable||busy;
+ all('#noteList button').forEach(b=>b.disabled=off||!ready||b.dataset.blocked==='1');
+}
+function noteFeedback(text){$('noteFeedback').textContent=text}
+function noteDraft(i=-1,text=''){
+ noteEdit=i;draftRev=library?library.rev:0;
+ $('noteText').value=text;
+ $('noteLabel').textContent=i<0?'写一条留言':'编辑第 '+(i+1)+' 条';
+ $('saveNote').textContent=i<0?'保存留言':'保存修改';
+ $('clearNote').textContent=i<0?'清空输入':'取消编辑';$('noteText').oninput();
+}
+$('noteText').oninput=()=>{
+ const len=Array.from(draft()).length;
+ $('noteReadout').textContent=len+' / 64';$('noteReadout').classList.toggle('warn',len>64);
+ noteLocks();
+};
+function editNote(i,text){
+ if(draft()&&draft()!==text&&!confirm('替换还没保存的输入内容？'))return;
+ $('libraryFolder').value='0';noteDraft(i,text);noteFeedback('');renderLibrary();
+ $('noteEditor').scrollTop=0;$('noteText').focus();
+}
+function renderLibrary(){
+ if(!editorOpen()||!library)return;
+ const f=+$('libraryFolder').value,n=S.notes,list=library.lists[f];
+ $('noteForm').hidden=f!==0;
+ $('useNotes').textContent=f===n.folder?'当前轮播':'设为轮播';
+ const key=[f,library.rev,n.writable].join('-');
+ if(noteView===key){noteLocks();return}
+ noteView=key;
+ $('libraryCount').textContent=(f?'内置 '+list.length+' 条 · 可复制后改写':'我的留言 '+list.length+' / 32 · 按列表顺序播放');
+ if(!f&&!n.writable)noteFeedback('自定义存储区不可用，仍可播放内置文案。');
+ const target=$('noteList');target.replaceChildren();
+ list.forEach((text,i)=>{
+  const el=document.createElement('div'),row=document.createElement('div'),tools=document.createElement('div');
+  el.className='noteItem';row.className='row';tools.className='noteTools';
+  const no=document.createElement('small'),line=document.createElement('p');
+  no.textContent=String(i+1).padStart(2,'0');line.textContent=text;
+  row.append(no,line);el.append(row,tools);target.append(el);
+  const button=(label,fn,blocked=false)=>{
+   const b=document.createElement('button');b.textContent=label;b.onclick=fn;
+   b.dataset.blocked=blocked?'1':'0';b.setAttribute('aria-label',label+'第 '+(i+1)+' 条');tools.append(b);return b;
+  };
+  button('试播',async()=>{if(await command('noteplay',f,i,library.rev))showPlaying()});
+  if(f)button('复制到我的留言',()=>editNote(-1,text),!n.writable);
+  else{
+   button('编辑',()=>editNote(i,text),!n.writable);
+   [-1,1].forEach(d=>button(d<0?'上移':'下移',async()=>{
+    if(await command('notemove',i,i+d,library.rev)){if(noteEdit>=0)noteDraft();noteFeedback('顺序已更新，将从第一条开始。')}
+   },!n.writable||i+d<0||i+d>=list.length));
+   button('删除',async()=>{
+    if(confirm('删除这条留言？\n'+text)&&await command('notedelete',i,library.rev)){
+      if(noteEdit>=0)noteDraft();noteFeedback('已删除留言。')
+    }
+   },!n.writable).className='warn';
+  }
+ });
+ noteLocks();
+}
+async function loadLibrary(){
+ if(loadingNotes||!S||!S.notes||!online)return;
+ loadingNotes=true;
+ try{
+  const data=await get('/notes');
+  if(online&&!awaiting&&data.rev===S.notes.rev){
+   library=data;paintNotes(S);renderLibrary();noteLocks();
+  }
+ }catch(e){
+  if(e===401)authFail();
+  else $('noteLine').textContent='读取文案失败，稍后重试。';
+ }finally{loadingNotes=false}
+}
+function paintNotes(s){
+ const n=s.notes;$('notes').hidden=!n;if(!n)return;
+ const active=n.playing>=0,f=active?n.playing:n.folder,i=active?n.index:n.next;
+ const ready=library&&library.rev===n.rev;
+ $('noteAuto').setAttribute('aria-checked',String(!!n.enabled));
+ $('noteFolder').value=n.folder;$('noteDir').value=n.direction;
+ const wait=Math.floor(n.wait/60)+' 分 '+String(n.wait%60).padStart(2,'0')+' 秒';
+ $('noteState').textContent=!n.enabled?'每 5 分钟顺序播放一条':!s.automatic?'已暂停 · 自动事件未开启':!n.count?'等待添加留言':wait+' 后播放';
+ $('noteHelp').textContent=n.enabled&&!s.automatic?'打开上方的“自动事件”即可继续轮播。':
+  !n.count?'在“管理文案”中写下第一条留言。':'随机只改变移动方向。手动播放不影响轮播顺序。';
+ $('notePlay').textContent=active?'停止播放':'立即播放';
+ $('noteSample').style.setProperty('--accent',noteColors[f]);
+ $('noteIndex').textContent=(active?'正在播放 · '+noteDirections[n.heading]:'下一条')+' · '+noteFolders[f]+
+  (ready&&library.lists[f].length?' '+(i+1)+' / '+library.lists[f].length:'');
+ $('noteLine').textContent=ready?(library.lists[f][i]||'还没有留言'):'正在读取文案…';
+ if(!ready){
+  if(noteEdit>=0&&draftRev!==n.rev)noteFeedback('列表已变化，请先复制草稿，再重新选择要编辑的留言。');
+  loadLibrary();
+ }
+ if(editorOpen()&&ready)renderLibrary();
+}
+function showPlaying(){
+ $('noteEditor').close();
+ $('frame').scrollIntoView({block:'center',behavior:'smooth'});screenShot();
+}
+$('noteAuto').onclick=()=>command('noteauto',+!S.notes.enabled);
+$('noteFolder').onchange=async e=>{if(!await command('notefolder',e.target.value))paintNotes(S)};
+$('noteDir').onchange=async e=>{if(!await command('notedir',e.target.value))paintNotes(S)};
+$('notePlay').onclick=async()=>{
+ const n=S.notes;
+ if(n.playing>=0)await command('notestop');
+ else if(await command('noteplay',n.folder,n.next,n.rev))showPlaying();
+};
+$('noteManage').onclick=()=>{
+ $('libraryFolder').value=draft()?'0':S.notes.folder;noteView='';noteFeedback('');
+ $('noteEditor').showModal();renderLibrary();$('noteEditor').scrollTop=0;
+};
+$('noteClose').onclick=()=>$('noteEditor').close();
+$('libraryFolder').onchange=()=>{noteFeedback('');renderLibrary()};
+$('useNotes').onclick=async()=>{
+ if(await command('notefolder',$('libraryFolder').value))noteFeedback('已选择“'+noteFolders[S.notes.folder]+'”。');
+};
+$('clearNote').onclick=()=>{noteDraft();noteFeedback('')};
+$('saveNote').onclick=async()=>{
+ const text=draft(),edit=noteEdit;
+ let ink;
+ try{ink=noteRaster(text)}catch(e){noteFeedback(e.message);return}
+ const utf=new TextEncoder().encode(text),packet=new Uint8Array(7+utf.length+ink.length);
+ packet[0]=edit<0?32:edit;
+ new DataView(packet.buffer).setUint32(1,edit<0?library.rev:draftRev,true);
+ packet[5]=ink.length/51;packet.set(utf,6);packet.set(ink,7+utf.length);
+ if(await refresh(packet)){
+  noteDraft();noteFeedback(S.notes.folder===0?'已保存到我的留言。':'已保存。点“设为轮播”即可选用我的留言。');
+ }
+};
+
 const widgetRows=all('.widgetRow'),positions=['左上','上中','右上','左下','下中','右下'];
 let placeTask=0;
 function widgetOn(i){return !!(S.widgetMask&(1<<i))}

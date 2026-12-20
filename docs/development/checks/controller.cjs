@@ -122,6 +122,7 @@ async function check(browser,width,setup,secure=false){
  const tank=[0,1,2,3,4,7,14,15,18].map((k,i)=>[i+1,k,i,2,1,10,55,i===8?'九号小丑鱼':'']);
  const box=Array.from({length:19},(_,i)=>[i+10,i,0,1,0,6,50,'']);
  const state={scene:16,style:0,activity:0,automatic:true,visiting:false,caught:0,escaped:0,result:0,kind:0,reply:0,demo:0,design:0,clock:0,cycle:0,whale:0,sleep:0,shake:0,synced:0,
+  notes:{rev:1,enabled:0,folder:2,direction:4,count:8,wait:300,next:0,playing:-1,index:-1,heading:-1,writable:1},
   widgetMask:0,positions:[2,0,1],weather:{place:'',status:0,code:-1,temp:0,age:-1},
   setup,net:setup?0:2,ip:setup?'':'192.168.100.101',oxygen:100,air:1,meeting:0,angle:0,mirror:0,brightness:100,locked:0,saved:1,assets:1,scan:0,nearby:[],tankLimit:9,boxLimit:20,tank,box};
  await p.route('**/*',async route=>{
@@ -161,6 +162,7 @@ async function check(browser,width,setup,secure=false){
     else problems.push('意外指令 '+op);
     return route.fulfill({json:state});
    }
+   if(path==='/notes')return route.fulfill({json:{rev:1,lists:[[],...Array.from({length:5},()=>Array(8).fill("每天游远一点。"))]}});
    if(path==='/state')return route.fulfill({json:state});
    if(path==='/screen')return route.fulfill({body:Buffer.alloc(115200)});
    return route.fulfill({path:resolve(web,path==='/'?'index.html':path.slice(1))});

@@ -52,6 +52,17 @@ def main():
     if state.get("weather", {}).get("status") not in range(7):
         raise SystemExit("天气状态错误")
     print(f"组件状态正常，已开启 {len(enabled)} 项。")
+    notes = state.get("notes", {})
+    if (notes.get("folder") not in range(6) or notes.get("direction") not in range(5) or
+            notes.get("wait") not in range(301) or notes.get("enabled") not in (0, 1)):
+        raise SystemExit("温馨提示设置无效")
+    menu = json.loads(get("notes"))
+    lists = menu.get("lists", [])
+    if (len(lists) != 6 or len(lists[0]) > 32 or any(len(x) != 8 for x in lists[1:]) or
+            any(not isinstance(t,str) or not 0 < len(t) <= 64 for group in lists for t in group)):
+        raise SystemExit("温馨提示列表无效")
+    print(f"温馨提示有 40 条预设、{len(lists[0])} 条自定义留言，存储区" +
+          ("可用。" if notes.get("writable") else "只读。"))
     if not state["saved"] or not state["assets"]:
         raise SystemExit("请检查设备存储状态及背景包")
     print(f"存储与背景包正常，缸内 {len(state['tank'])} 只，仓库 {len(state['box'])} 只。")

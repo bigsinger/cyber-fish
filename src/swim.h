@@ -1,6 +1,7 @@
 #pragma once
 #include "pond.h"
 #include "encounters.h"
+#include "notes.h"
 
 namespace pond {
 void onLine(Body &f,float dt) {
@@ -393,6 +394,7 @@ void frame(uint16_t *target,float elapsed) {
     if(mirror)for(int y=0;y<H;y++)for(int x=0;x<W/2;x++){
         uint16_t &a=target[y*W+x],&b=target[y*W+W-x-1],c=a;a=b;b=c;
     }
+    notes::draw();
     widgets::draw(int(ascii::timeOfDay));
     if(brightness<100){
         int a=brightness*256/100;

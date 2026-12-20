@@ -47,6 +47,14 @@ def run():
             return
         if not (root / "src/meadowdata.h").is_file():
             parser.error("Prepare the project with src/meadowdata.h before running the full suite")
+        # Reuse the actual startup and save functions with an in-memory NVS.
+        main = (root / "src/main.cpp").read_text(encoding="utf-8")
+        start = main.index("static bool hasNvs=")
+        end = main.index("static void loadArt()", start)
+        storage = Path(scratch) / "storage.cpp"
+        mock = (HERE / "storage.cpp").read_text(encoding="utf-8")
+        storage.write_bytes(mock.replace("// INSERT_BOARD_STORAGE", main[start:end]).encode("utf-8"))
+        check("storage", storage, defines=("_CRT_SECURE_NO_WARNINGS",))
         check("events", HERE / "events.cpp")
         art = root / "src/petart.h"
         atlas = (root / "src/petdata.h").is_file() and art.is_file()
@@ -58,6 +66,7 @@ def run():
         if not pack.is_file():
             parser.error("Generate art/themes.bin before running the full suite")
         check("themes", HERE / "themes.cpp", "art/themes.bin")
+        check("habitats", HERE / "habitats.cpp", "art/themes.bin", defines=("_CRT_SECURE_NO_WARNINGS",))
         check("preview", root / "preview/preview.cpp", "--test", "art/themes.bin",
               defines=("_CRT_SECURE_NO_WARNINGS",))
 

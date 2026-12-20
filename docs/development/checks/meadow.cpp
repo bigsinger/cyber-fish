@@ -5,7 +5,7 @@
 #include "swim.h"
 
 namespace {
-static_assert(pond::sceneCount==25 && pond::valley==24 && pond::styleCount==6,
+static_assert(pond::sceneCount==28 && pond::valley==24 && pond::styleCount==9,
               "update scene and style coverage");
 uint16_t front[W*H+2], back[W*H], neon[W*H], previousFrame[W*H];
 void frame(float dt) {
@@ -29,7 +29,7 @@ void valley() {
     assert(!pond::classic() && pond::inValley());
     assert(pond::surfaceY(0)>0 && pond::surfaceY(218)<H);
     pond::setScene(-1);
-    pond::setScene(25);
+    pond::setScene(28);
     assert(pond::scene==24 && pond::style==5);
     for(int i=0;i<10;++i) frame(.1f);
     assert(pond::background(24)==meadow::backdrop);
@@ -48,9 +48,22 @@ void valley() {
     assert(!memcmp(back,neon,sizeof(back)));
     pond::setScene(12);
     pond::cycleTheme();
-    assert(pond::scene==24);
-    pond::cycleTheme();
     assert(pond::scene==4);
+    pond::setScene(24);
+    for(int id=25;id<=27;++id){
+        pond::cycleTheme();
+        assert(pond::scene==id && pond::style==5);
+        for(int i=0;i<10;++i) frame(.1f);
+        const auto &im=habitat::plates[id-25];
+        for(int j=0;j<W*H;++j)assert(back[j]==im.rgb[im.ink[j]]);
+        memcpy(previousFrame,front+1,sizeof(previousFrame));
+        ascii::timeOfDay=id==25?72000:28800;
+        for(int i=0;i<25;++i) frame(.04f);
+        assert(memcmp(previousFrame,front+1,sizeof(previousFrame)));
+        ascii::timeOfDay=-1;
+    }
+    pond::cycleTheme();
+    assert(pond::scene==24);
     puts("OK valley scene 24, animated backdrop, transitions, pixel theme cycle");
 }
 
@@ -61,7 +74,7 @@ void residents() {
     pond::init(back,8128u,neon);
     pond::autoPlay=false;
     pond::setScene(24);
-    for(int style=0;style<6;++style) {
+    for(int style=0;style<pond::styleCount;++style) {
         pond::style=style;
         for(int i=0;i<24;++i) frame(1.f/24);
         for(int i=0;i<6;++i) {
@@ -78,13 +91,14 @@ void residents() {
     for(int i=0;i<480 && pond::action;++i) frame(1.f/24);
     assert(pond::action==pond::CRUISE && pond::lastKind==18);
     assert(pond::caught+pond::escaped==1);
-    puts("OK six newcomers in all six valley styles, visitors, feeding and clownfish cast");
+    puts("OK six newcomers in all nine styles, visitors, feeding and clownfish cast");
 }
 
 void exhibit() {
     care::init();
-    for(int i=0;i<12;++i) assert(care::admit(care::data.tank[0].id,i,i%10,"保留"));
-    assert(care::data.count==6 && care::data.stored==12);
+    while(care::data.count<care::tankLimit) assert(care::add(14,0,"新伙伴"));
+    for(int i=0;i<care::boxLimit;++i) assert(care::admit(care::data.tank[0].id,i,i%10,"保留"));
+    assert(care::data.count==9 && care::data.stored==20);
     pond::init(back,1729u,neon);
     pond::style=1;
     pond::setScene(3);

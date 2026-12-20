@@ -15,7 +15,23 @@ with (src/'meadowdata.h').open('w', encoding='ascii',newline='\n') as out:
     for start in range(0,len(vals),32):
         out.write(','.join(map(str,vals[start:start+32]))+',\n')
     out.write('}; }\n')
-assets=['index.html','pcyber.png','meadow.png','pond-atlas.png']+['pets%d.png'%i for i in range(4)]+['themes/%s%d.%s'%(key,i,ext) for key,ext in [('p','png'),('r','webp')] for i in range(9)]
+    # Store three indexed frames in the app. The external 18-scene block stays intact.
+    out.write('namespace habitat { struct Plate {uint16_t rgb[256];uint8_t ink[57600];};\n')
+    out.write('static const Plate plates[3]={\n')
+    for file in ('garden','abyss','lagoon'):
+        with Image.open(here/(file+'.png')) as img:
+            assert img.size==(240,240)
+            if img.mode!='P':img=img.convert('RGB').quantize(256)
+            pal=img.getpalette()
+            tones=[(r>>3)<<11|(g>>2)<<5|(b>>3) for r,g,b in zip(pal[0::3],pal[1::3],pal[2::3])]
+            data=img.tobytes()
+            assert max(data)<len(tones)<=256
+            out.write('{{'+','.join(map(str,tones))+'},{\n')
+            for i in range(0,len(data),64):
+                out.write(','.join(map(str,data[i:i+64]))+',\n')
+            out.write('}},\n')
+    out.write('}; }\n')
+assets=['index.html','garden.png','abyss.png','lagoon.png','pcyber.png','meadow.png','pond-atlas.png']+['pets%d.png'%i for i in range(4)]+['themes/%s%d.%s'%(key,i,ext) for key,ext in [('p','png'),('r','webp')] for i in range(9)]
 with (src/'webdata.h').open('w',encoding='ascii') as f:
     f.write('#pragma once\nnamespace webdata {\nconstexpr uint32_t artCrc=0x%08x;\n'%zlib.crc32(themes))
     pages=[]

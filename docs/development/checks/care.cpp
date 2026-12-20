@@ -8,43 +8,64 @@
 // Synthesize a version-1 ESP32 save independently from the current struct.
 // Offsets are deliberately fixed so a field reorder cannot also change the test.
 static void restoreLegacy() {
-    static_assert(sizeof(care::Save)==1104 && sizeof(care::Pet)==60,"legacy layout");
+    static_assert(sizeof(care::SaveV1)==1104 && sizeof(care::Pet)==60,"legacy layout");
     uint8_t bytes[1104]={};
     auto word=[&](int offset,uint32_t value) {
         for(int i=0;i<4;++i) bytes[offset+i]=uint8_t(value>>(8*i));
     };
     word(0,0x43415201U);
-    word(4,23); // nextId
-    // Six old species in the tank, eight in storage, with non-default state.
-    for(int k=0;k<14;++k) {
+    word(4,33); // nextId
+    // A full old record, including species 14–17 and non-default progression.
+    for(int k=0;k<18;++k) {
         const int base=8+60*k;
         word(base,k+7); word(base+4,k); word(base+8,k%10);
         word(base+12,4); word(base+16,13); word(base+20,60+k);
         memcpy(bytes+base+24,"🐠",5);
         bytes[base+57]=3;
     }
-    word(1088,6); word(1092,8); word(1096,68); bytes[1100]=1;
+    word(1088,6); word(1092,12); word(1096,68); bytes[1100]=1;
     care::init();
     auto& s=care::data;
-    memcpy(&s,bytes,sizeof(s));
-    assert(care::valid(s) && s.count==6 && s.stored==8 && s.nextId==23);
+    care::SaveV1 legacy;
+    memcpy(&legacy,bytes,sizeof(legacy));
+    const auto initial=s;
+    auto bad=legacy;
+    bad.version=care::format;
+    assert(!care::migrate(bad,s));
+    bad=legacy; bad.count=7;
+    assert(!care::migrate(bad,s));
+    bad=legacy; bad.stored=13;
+    assert(!care::migrate(bad,s));
+    bad=legacy; bad.box[11].id=legacy.tank[0].id;
+    assert(!care::migrate(bad,s));
+    bad=legacy; bad.box[11].name[32]='x';
+    assert(!care::migrate(bad,s));
+    assert(!memcmp(&s,&initial,sizeof(s)));
+    assert(care::migrate(legacy,s));
+    assert(!memcmp(bytes,&legacy,sizeof(legacy)));
+    assert(care::valid(s) && s.count==6 && s.stored==12 && s.nextId==33);
+    assert(!s.tank[6].id && !s.tank[8].id && !s.box[12].id && !s.box[19].id);
     assert(s.oxygen==68 && s.aerator);
-    for(int k=0;k<14;++k) {
+    for(int k=0;k<18;++k) {
         const auto& p=k<6?s.tank[k]:s.box[k-6];
         assert(p.id==uint32_t(k+7) && p.species==k && p.color==k%10);
         assert(p.level==4 && p.xp==13 && p.hunger==60+k && p.rewardWait==3);
         assert(!strcmp(p.name,"🐠"));
     }
+    assert(!care::admit(7,18,0,"") && s.count==6);
+    for(int i=0;i<3;i++)assert(care::add(19-i,i,"新伙伴"));
+    assert(s.count==9 && s.nextId==36);
+    const auto full=s;
     // Bad input must not move a resident or change the next ID.
     assert(!care::admit(7,20,0,"") && !care::admit(7,14,10,""));
     assert(!care::admit(13,14,1,"") && !care::admit(7,14,1,"123456789"));
-    assert(!memcmp(bytes,&s,sizeof(s)));
+    assert(!memcmp(&full,&s,sizeof(s)));
     assert(care::admit(7,18,9,"小丑鱼"));
-    assert(s.count==6 && s.stored==9 && s.nextId==24 && care::valid(s));
-    assert(care::boxSlot(7)==8 && !memcmp(&s.box[8],bytes+8,60));
-    assert(care::slot(23)==5 && s.tank[5].species==18 && !strcmp(s.tank[5].name,"小丑鱼"));
-    assert(care::release(23) && care::retrieve(7) && !memcmp(&s.tank[5],bytes+8,60));
-    puts("OK legacy 1104-byte save, 14 original species, atomic admission and retrieval");
+    assert(s.count==9 && s.stored==13 && s.nextId==37 && care::valid(s));
+    assert(care::boxSlot(7)==12 && !memcmp(&s.box[12],bytes+8,60));
+    assert(care::slot(36)==8 && s.tank[8].species==18 && !strcmp(s.tank[8].name,"小丑鱼"));
+    assert(care::release(36) && care::retrieve(7) && !memcmp(&s.tank[8],bytes+8,60));
+    puts("OK V1 6/12 -> V2 9/20, corrupt records rejected, old IDs/names/progress intact");
 }
 
 int main() {
@@ -55,10 +76,13 @@ int main() {
  care::Save& s=care::data;
  care::init();
  assert(care::valid(s));
- assert(s.count==6 && s.stored==0 && s.oxygen==92 && !s.aerator && sizeof s==1104);
+ assert(s.count==6 && s.stored==0 && s.oxygen==92 && !s.aerator && sizeof s==1764);
  const int init[]={0,4,3,2,8,7};
  for(int i=0;i<s.count;i++)assert(s.tank[i].species==init[i]);
+ static_assert(care::tankLimit==9 && care::boxLimit==20,"update capacity tests");
+ assert(care::add(1,1,"") && care::add(1,1,"") && care::add(1,1,""));
  assert(!care::add(1,1,""));
+ assert(care::release(7) && care::release(8) && care::release(9));
  assert(!care::release(0));
  assert(!care::retrieve(0));
  assert(!care::store(0));
@@ -106,18 +130,23 @@ int main() {
    assert(care::retrieve(p.id) && !memcmp(&p,&s.tank[0],sizeof(p)));
    assert(care::valid(s)&&care::release(p.id));
  }
- for(int i=0;i<12;i++){assert(care::add(i,2,""));assert(care::store(s.tank[0].id));}
- for(int i=14;i<20;i++) assert(care::add(i,0,nullptr));
+ for(int i=0;i<20;i++){assert(care::add(i,2,"仓库"));assert(care::store(s.tank[0].id));}
+ for(int i=11;i<20;i++) assert(care::add(i,0,nullptr));
+ assert(care::valid(s) && s.count==9 && s.stored==20);
+ assert(care::rename(s.box[19].id,"🐠🐠🐠🐠🐠🐠🐠🐠"));
+ assert(care::rename(s.tank[8].id,"最后一位"));
+ assert(!care::add(19,0,""));
  const auto full=s;
  assert(!care::admit(s.tank[0].id,19,5,"") && !memcmp(&full,&s,sizeof(s)));
  while(s.count>1) assert(care::release(s.tank[1].id));
  assert(!care::store(s.tank[0].id));
  assert(care::release(s.box[4].id)&&care::store(s.tank[0].id)&&s.count==0);
- for(int i=0;i<6;i++)assert(care::retrieve(s.box[0].id));
+ for(int i=0;i<9;i++)assert(care::retrieve(s.box[s.stored-1].id));
  assert(!care::retrieve(s.box[0].id)&&care::valid(s));
  care::Save t=s;
  t.version=0;assert(!care::valid(t));
- t=s;t.count=7;assert(!care::valid(t));
+ t=s;t.count=10;assert(!care::valid(t));
+ t=s;t.stored=21;assert(!care::valid(t));
  t=s;t.stored=-1;assert(!care::valid(t));
  t=s;t.tank[0].name[32]='X';assert(!care::valid(t));
  t=s;t.tank[0].id=t.box[0].id;assert(!care::valid(t));
@@ -148,7 +177,7 @@ int main() {
     case 3:care::rename(id,"🐠🌊");break;
     case 4:case 5:care::add(index,int(r()%10),"");break;
     case 6:care::step(float(r()%500));break;
-    case 7:care::meal(int(r()%9)-1);break;
+    case 7:care::meal(int(r()%(care::tankLimit+2))-1);break;
     case 8:care::react(id);break;
     case 9:s.aerator=!s.aerator;break;
     case 10:care::step(.016f);break;

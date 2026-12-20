@@ -101,27 +101,37 @@ void fishing() {
     printf("OK 9000 casts, caught=%u escaped=%u longest=%.2fs\n",landed,lost,longest*dt);
 }
 
-// Among the six newcomers the clownfish is the only eligible swimmer.
+// Nine slots with one eligible swimmer, including all six newcomers.
 // Rotate its slot to test filtering independently of the selection order.
 void mixed() {
-    for(int offset=0;offset<6;++offset) {
+    const int mixedKinds[]={14,15,16,17,18,19,5,8,11};
+    for(int offset=0;offset<care::tankLimit;++offset) {
         care::init();
         care::data.count=0;
-        for(int i=0;i<6;++i) assert(care::add(14+(i+offset)%6,i,""));
+        for(int i=0;i<care::tankLimit;++i) assert(care::add(mixedKinds[(i+offset)%care::tankLimit],i,""));
         pond::init(back,912+offset,city);
         pond::autoPlay=false;
-        assert(pond::nap() && (unsigned)ascii::sleepy<6);
+        assert(pond::nap() && (unsigned)ascii::sleepy<care::tankLimit);
         assert(pond::visibleKind(ascii::sleepy)==18);
         pond::start(pond::FISHING);
         assert(pond::action==pond::FISHING && ascii::sleep<=0);
         for(int i=0;i<1200 && pond::action;++i) {
             pond::step(dt);
-            if(pond::biting>=0) assert(pond::biting<6 && pond::visibleKind(pond::biting)==18);
+            if(pond::biting>=0) assert(pond::biting<care::tankLimit && pond::visibleKind(pond::biting)==18);
         }
         assert(pond::action==pond::CRUISE && pond::lastKind==18);
         assert(pond::caught+pond::escaped==1 && care::valid(care::data));
+        const auto old=care::data.tank[8];
+        const auto oldBody=pond::group[8];
+        assert(care::store(care::data.tank[0].id));
+        pond::syncPets();
+        assert(pond::group[7].id==old.id && pond::group[8].id==0);
+        assert(pond::group[7].x==oldBody.x && pond::group[7].y==oldBody.y);
+        assert(care::retrieve(care::data.box[0].id));
+        pond::syncPets();
+        assert(pond::group[8].id==care::data.tank[8].id);
     }
-    puts("OK 6 mixed newcomer tanks, only the clownfish naps or bites");
+    puts("OK 9 full tanks, only clownfish naps or bites, ID-based position preserved");
 }
 }
 

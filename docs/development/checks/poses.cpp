@@ -6,7 +6,7 @@
 #include "pond.h"
 
 int main() {
-    static_assert(care::speciesCount==20 && care::colorCount==10 && pond::styleCount==6,
+    static_assert(care::speciesCount==20 && care::colorCount==10 && pond::styleCount==9,
                   "update pose coverage");
     constexpr int guard=96*W;
     constexpr uint16_t sentinel=0xa55a;
@@ -57,8 +57,8 @@ int main() {
         assert(std::all_of(buffer,canvas,intact));
         assert(std::all_of(canvas+W*H,canvas+W*H+guard,intact));
     }
-    assert(total==96000);
-    printf("OK %u pet poses, 6 styles, 20 species, 10 colors, edge guards intact",total);
+    assert(total==144000);
+    printf("OK %u pet poses, 9 styles, 20 species, 10 colors, edge guards intact",total);
 #ifdef CHECK_POSE_INDEX
     printf(", original atlas indices checked");
 #endif

@@ -5,9 +5,9 @@
 // Only the animation task owns this state. IDs remain stable across moves,
 // so a second phone cannot accidentally act on a newly occupied tank slot.
 namespace care {
-constexpr int tankLimit=6, boxLimit=12, maxLevel=10;
+constexpr int tankLimit=9, boxLimit=20, maxLevel=10;
 constexpr int speciesCount=20, colorCount=10;
-constexpr uint32_t format=0x43415201U;
+constexpr uint32_t formatV1=0x43415201U, format=0x43415202U;
 
 struct Pet {
     uint32_t id;
@@ -16,14 +16,18 @@ struct Pet {
     uint8_t rewardWait;               // seconds until the next tap earns XP
     uint8_t reserved[2];
 };
-struct Save {
+template<int Residents,int Stored>
+struct SaveImage {
     uint32_t version, nextId;
-    Pet tank[tankLimit], box[boxLimit];
+    Pet tank[Residents], box[Stored];
     int count, stored, oxygen;
     bool aerator;
     uint8_t reserved[3];
 };
-static_assert(sizeof(Pet)==60 && sizeof(Save)==1104, "Check the NVS save layout");
+using SaveV1=SaveImage<6,12>;
+using Save=SaveImage<tankLimit,boxLimit>;
+static_assert(sizeof(Pet)==60 && sizeof(SaveV1)==1104 && sizeof(Save)==1764,
+              "Check the NVS save layouts");
 static Save data={};
 static float elapsed=0;
 static int hungerSeconds=0, oxygenDebt=0;
@@ -63,13 +67,14 @@ inline bool validName(const char* s) {
     }
     return true;
 }
-inline bool valid(const Save& s) {
-    if(s.version!=format || !s.nextId || (unsigned)s.count>tankLimit ||
-       (unsigned)s.stored>boxLimit || (unsigned)s.oxygen>100) return false;
+template<int Residents,int Stored>
+inline bool validImage(const SaveImage<Residents,Stored>& s, uint32_t expected) {
+    if(s.version!=expected || !s.nextId || (unsigned)s.count>Residents ||
+       (unsigned)s.stored>Stored || (unsigned)s.oxygen>100) return false;
     uint8_t enabled;
     memcpy(&enabled,&s.aerator,1);
     if(enabled>1) return false;
-    uint32_t ids[tankLimit+boxLimit];
+    uint32_t ids[Residents+Stored];
     for(int i=0;i<s.count+s.stored;i++) {
         const Pet& p=i<s.count?s.tank[i]:s.box[i-s.count];
         if(!p.id || p.id==s.nextId || (unsigned)p.species>=speciesCount ||
@@ -80,6 +85,21 @@ inline bool valid(const Save& s) {
         for(int j=0;j<i;j++) if(ids[j]==p.id) return false;
         ids[i]=p.id;
     }
+    return true;
+}
+
+inline bool valid(const Save& s) { return validImage(s,format); }
+
+// V1 and V2 have different array offsets. Validate the old record in its own
+// layout before copying live entries, leaving all spare positions empty.
+inline bool migrate(const SaveV1& prior,Save& dest) {
+    if(!validImage(prior,formatV1))return false;
+    memset(&dest,0,sizeof(dest));
+    dest.version=format;dest.nextId=prior.nextId;
+    dest.count=prior.count;dest.stored=prior.stored;
+    dest.oxygen=prior.oxygen;dest.aerator=prior.aerator;
+    memcpy(dest.tank,prior.tank,prior.count*sizeof(Pet));
+    memcpy(dest.box,prior.box,prior.stored*sizeof(Pet));
     return true;
 }
 
@@ -101,7 +121,10 @@ inline void init() {
     data.version=format; data.nextId=1; data.oxygen=92;
     elapsed=0; hungerSeconds=0; oxygenDebt=0;
     const int kinds[]={0,4,3,2,8,7}, colors[]={0,6,1,2,4,3};
-    for(int i=0;i<tankLimit;i++) add(kinds[i],colors[i],"");
+    // Keep the original six starter pets, with three free positions.
+    constexpr int starters=sizeof(kinds)/sizeof(kinds[0]);
+    static_assert(starters<=tankLimit && sizeof(kinds)==sizeof(colors),"starter list");
+    for(int i=0;i<starters;i++) add(kinds[i],colors[i],"");
 }
 
 inline bool rename(uint32_t id,const char *name) {

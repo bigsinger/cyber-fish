@@ -188,7 +188,8 @@ void step(float dt){
 }
 inline void drawFish(int k,float x,float y,float length,float dir,float pitch,float phase,int alpha){
     y=surfaceY(y);
-    if(style==5)paintMeadowPet(k,0,style,x,y,length,dir,pitch,phase,alpha,-1);
+    if(style>=6)life::paint(k,0,style,x,y,length,dir,pitch,phase,alpha,-1);
+    else if(style==5)paintMeadowPet(k,0,style,x,y,length,dir,pitch,phase,alpha,-1);
     else if(style==4)ascii::fish(k,k,x,y,length,dir,pitch,phase,alpha,-1,50,false);
     else if(style==1)paintCyberFish(k,x,y,length,dir,pitch,phase,alpha);
     else if(!style)paintFish(k,x,y,length,dir,pitch,phase,alpha);
@@ -312,8 +313,6 @@ void tackle(){
 // The actual tank and its event clock are paused, never replaced or serialized.
 constexpr float demoDuration=30.f;
 inline void exhibit(float t){
-    memcpy(canvas,meadow::backdrop,W*H*2);
-    meadow::animate(t);
     const int species[]={17,16,15,19,18,14};
     const float xs[]={76,171,75,169,100,183}, ys[]={87,118,148,169,192,207};
     const float span[]={32,26,27,23,29,25};
@@ -324,46 +323,57 @@ inline void exhibit(float t){
         float y=ys[i]+(i==5?3:6)*sinf(1.7f*a+i);
         float facing=limit(5*cosf(a),-1,1),pitch=.085f*cosf(a*1.7f+i);
         care::Pet model={};model.species=species[i];model.level=1;
-        drawResident(species[i],0,5,x,y,petSize(model),facing,pitch,
+        drawResident(species[i],0,style,x,y,petSize(model),facing,pitch,
                      t*(2.7f+.82f*i)+i,255,-1,40,false);
     }
 }
-void frame(uint16_t *target,float elapsed) {
-    canvas=target;
-    if(showcase>0){
-        showcase=limit(showcase-elapsed,0,demoDuration);
-        exhibit(demoDuration-showcase);
-    }else{
-    float dt=limit(elapsed,0,.16f);
-    fade=limit(fade+dt*1.45f,0,1);
-    while(dt>.017f){step(.01667f);dt-=.01667f;}
-    if(dt>0) step(dt);
+inline void paintWater(uint16_t *target,float t){
     if(classic()){
         ascii::pal=&ascii::palettes[scene-19];
         const uint16_t c=ascii::pal->back;
         for(int i=0;i<W*H;i++)target[i]=c;
-        ascii::seabed(scene-19,seconds);
+        ascii::seabed(scene-19,t);
         previous=scene;
     }else{
     ascii::pal=ascii::palettes;
     if(previous!=scene){
-        if(fade>=1){memcpy(back,background(scene),W*H*2);previous=scene;}
+        if(fade>=1){
+            if(scene<25)memcpy(back,background(scene),W*H*2);
+            else for(int i=0;i<W*H;i++)back[i]=backdropAt(scene,nullptr,i);
+            previous=scene;
+        }
         else {
             int a=rnd(ease(fade)*256.f);
             const auto from=background(previous), to=background(scene);
-            for(int i=0;i<W*H;i++)back[i]=mix565(isAscii(previous)?ascii::palettes[previous-19].back:from[i],to[i],a);
+            for(int i=0;i<W*H;i++)back[i]=mix565(backdropAt(previous,from,i),backdropAt(scene,to,i),a);
         }
     }
     memcpy(target,back,W*H*2);
-    if(inValley())meadow::animate(seconds);
-    else if(scene==3)cyber::light(seconds);
-    else if(scene<3)water::light(seconds,scene);
-    else themes::light(seconds,themeId(scene),themeType(scene));
+    if(scene>=25)habitat::animate(scene,t,int(ascii::timeOfDay));
+    else if(inValley())meadow::animate(t);
+    else if(scene==3)cyber::light(t);
+    else if(scene<3)water::light(t,scene);
+    else themes::light(t,themeId(scene),themeType(scene));
     }
+}
+
+void frame(uint16_t *target,float elapsed) {
+    canvas=target;
+    float dt=limit(elapsed,0,.16f);
+    fade=limit(fade+dt*1.45f,0,1);
+    if(showcase>0){
+        showcase=limit(showcase-elapsed,0,demoDuration);
+        paintWater(target,seconds+demoDuration-showcase);
+        exhibit(demoDuration-showcase);
+    }else{
+    while(dt>.017f){step(.01667f);dt-=.01667f;}
+    if(dt>0) step(dt);
+    paintWater(target,seconds);
     ascii::drawWhale(inValley()?46.f:0.f);
     if(school.count && !school.near)visitors();
     tackle();
-    const int order[]={3,4,5,2,1,0};
+    const int order[]={3,4,5,6,7,8,2,1,0};
+    static_assert(sizeof(order)/sizeof(order[0])==care::tankLimit,"draw every resident");
     for(int i:order) {
         if(i>=care::data.count)continue;
         Body &f=group[i];
@@ -377,13 +387,14 @@ void frame(uint16_t *target,float elapsed) {
     }
     effects();
     if(school.count && school.near)visitors();
-    if(!classic()&&!inValley()&&(scene==3||themeId(scene)!=6))water::bubbles(seconds,scene<3?scene:2);
+    if(scene<valley&&!classic()&&(scene==3||themeId(scene)!=6))water::bubbles(seconds,scene<3?scene:2);
     signals();
     }
     if(mirror)for(int y=0;y<H;y++)for(int x=0;x<W/2;x++){
         uint16_t &a=target[y*W+x],&b=target[y*W+W-x-1],c=a;a=b;b=c;
     }
-    ascii::showTime();
+    if(scene==27)habitat::clockFace(seconds,int(ascii::timeOfDay));
+    else ascii::showTime();
     if(brightness<100){
         int a=brightness*256/100;
         for(int i=0;i<W*H;i++)target[i]=mix565(0,target[i],a);

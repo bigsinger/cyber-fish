@@ -26,17 +26,27 @@ async function check() {
       await page.goto(guide);
       const report = await page.evaluate(async () => {
         await document.fonts.ready;
+        document.querySelectorAll('details').forEach(d=>d.open=true);
+        const media=Array.from(document.querySelectorAll('.sample[role="img"],.drawing[role="img"]'));
+        for(const el of media){
+          const img=new Image();
+          img.src=getComputedStyle(el).backgroundImage.match(/^url\("([^"]+)"\)$/)[1];
+          await img.decode();
+          if(!img.naturalWidth||!el.offsetWidth)throw new Error('内嵌配图无法显示');
+        }
         await Promise.all(Array.from(document.images, i => i.decode()));
         const links = Array.from(document.querySelectorAll('a[href^="#"]'));
         return {
           width: document.documentElement.scrollWidth,
           images: document.images.length,
+          backgrounds: media.length,
           broken: links.filter(a => !document.getElementById(decodeURIComponent(a.hash.slice(1)))).length,
         };
       });
       assert.equal(blocked.length, 0, '文档尝试加载外部资源');
       assert.ok(report.width <= width, '页面发生横向溢出，视口宽度为 ' + width);
       assert.equal(report.images, 2, '应恰好包含两张二维码图片');
+      assert.equal(report.backgrounds, 6, "应有四张预览与两张接线图");
       assert.equal(report.broken, 0, '文档内有失效的锚点');
       console.log(width + ' 像素宽度通过检查');
       await page.close();

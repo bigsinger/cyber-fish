@@ -8,7 +8,7 @@
 namespace remote {
 // The renderer owns the tank, and the HTTP task receives coherent snapshots.
 // Commands refer to permanent pet IDs, never the current grid position.
-enum Op {FEED,CAST,VISIT,MEET,SCENE,STYLE,AUTO,AIR,ROTATE,MIRROR,BRIGHT,LOCK,ADD,NAME,REACT,STORE,TAKE,RELEASE,CLASSIC,WHALE,SCARE,NAP,TAP,DESIGN,CLOCK,CYCLE,VALLEY,DEMO,ADMIT,SYNC};
+enum Op {FEED,CAST,VISIT,MEET,SCENE,STYLE,AUTO,AIR,ROTATE,MIRROR,BRIGHT,LOCK,ADD,NAME,REACT,STORE,TAKE,RELEASE,CLASSIC,WHALE,SCARE,NAP,TAP,DESIGN,CLOCK,CYCLE,DEMO,ADMIT,SYNC};
 enum Reply {ACCEPT,BUSY,VISITING,NEED_FISH,INVALID,FULL,EMPTY,NEED_PAIR,NO_SAVE};
 struct Request {uint32_t id;Op op;uint32_t a,b,c;char name[33];};
 struct State {
@@ -66,7 +66,8 @@ static bool permitted(httpd_req_t *req){
     if(++attempts>=5){attempts=0;until=millis()+30000;}
     return false;
 }
-static char payload[5056];
+// Maximum 29 pets (at most 8 UTF-8 code points each), plus 12 escaped SSIDs.
+static char payload[5632];
 struct Json {
     size_t n=0;
     void append(const char *fmt,...){
@@ -97,7 +98,7 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
     Json j;
     j.append("{\"scene\":%d,\"style\":%d,\"activity\":%d,\"automatic\":%s,\"visiting\":%s,\"caught\":%u,\"escaped\":%u,\"result\":%d,\"kind\":%d,\"reply\":%d,",
         s.scene,s.style,s.activity,s.automatic?"true":"false",s.visiting?"true":"false",s.caught,s.escaped,s.result,s.kind,int(result));
-    j.append("\"demo\":%d,",s.showcase);
+    j.append("\"demo\":%d,\"tankLimit\":%d,\"boxLimit\":%d,",s.showcase,care::tankLimit,care::boxLimit);
     j.append("\"design\":%d,\"clock\":%d,\"cycle\":%d,\"whale\":%d,\"sleep\":%d,\"shake\":%d,\"synced\":%d,",
         s.design,s.clock,s.cycle,s.whale,s.sleep,s.shake,s.synced);
     j.append("\"setup\":%s,\"net\":%d,\"ip\":\"%s\",\"oxygen\":%d,\"air\":%d,\"meeting\":%d,\"angle\":%d,\"mirror\":%d,\"brightness\":%d,\"locked\":%d,\"saved\":%d,\"assets\":%d,\"scan\":%d,\"nearby\":[",
@@ -164,14 +165,14 @@ static esp_err_t configure(httpd_req_t *r){
     return json(r,s,ACCEPT);
 }
 static bool parse(char *body,Request &q){
-    const char *names[]={"feed","cast","visit","meet","scene","style","auto","air","rotate","mirror","bright","lock","add","name","react","store","take","release","classic","whale","scare","nap","tap","design","clock","cycle","valley","demo","admit","sync"};
+    const char *names[]={"feed","cast","visit","meet","scene","style","auto","air","rotate","mirror","bright","lock","add","name","react","store","take","release","classic","whale","scare","nap","tap","design","clock","cycle","demo","admit","sync"};
     static_assert(sizeof(names)/sizeof(names[0])==SYNC+1,"incomplete control table");
     char *next=strchr(body,'\n');if(next)*next++=0;
     int i=0;
     while(i<=int(SYNC)&&strcmp(body,names[i]))i++;
     if(i>int(SYNC))return false;
     q.op=Op(i);
-    if(q.op==VALLEY||q.op<=MEET||(q.op>=CLASSIC&&q.op<=NAP))return !next;
+    if(q.op<=MEET||(q.op>=CLASSIC&&q.op<=NAP))return !next;
     for(int field=0;field<(q.op==ADMIT?3:q.op==ADD?2:1);field++){
         if(!next||!*next||!isdigit((unsigned char)*next))return false;
         char *end=nullptr;
@@ -206,7 +207,7 @@ static esp_err_t post(httpd_req_t *r){
     if(!readBody(r,body,sizeof(body))||!parse(body,item))return fail(r,"400 Bad Request","invalid command");
     item.id=++sequence;
     if(xQueueSend(requests,&item,0)!=pdTRUE)return fail(r,"503 Service Unavailable","busy");
-    Response ack;
+    static Response ack; // Single HTTP worker. Avoid placing a 29-pet snapshot on its stack.
     while(xQueueReceive(answers,&ack,pdMS_TO_TICKS(1200))==pdTRUE){
         if(ack.id==item.id){
             if(ack.reply==ACCEPT)updates++;
@@ -223,7 +224,7 @@ static esp_err_t serve(httpd_req_t *r){
         httpd_resp_set_hdr(r,"Content-Encoding","gzip");
         httpd_resp_set_hdr(r,"X-Frame-Options","DENY");
         httpd_resp_set_hdr(r,"Content-Security-Policy","default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
-    }else httpd_resp_set_hdr(r,"Cache-Control","private, max-age=86400");
+    }else httpd_resp_set_hdr(r,"Cache-Control","private, max-age=3600");
     return httpd_resp_send(r,(const char*)file->data,file->size);
 }
 static bool route(const char *url,httpd_method_t method,esp_err_t (*handler)(httpd_req_t *),void *ctx=nullptr){
@@ -238,7 +239,7 @@ bool begin(){
     publish();
     httpd_config_t cfg=HTTPD_DEFAULT_CONFIG();
     cfg.stack_size=12288;cfg.core_id=0;cfg.lru_purge_enable=true;
-    cfg.max_uri_handlers=36;cfg.max_open_sockets=9;
+    cfg.max_uri_handlers=40;cfg.max_open_sockets=9;
     cfg.recv_wait_timeout=3;cfg.send_wait_timeout=4;
     if(httpd_start(&server,&cfg)!=ESP_OK)return false;
     for(const auto &f:webdata::files)if(!route(f.url,HTTP_GET,serve,(void*)&f))return false;

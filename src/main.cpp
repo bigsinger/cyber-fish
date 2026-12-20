@@ -3,6 +3,7 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_ST7789.h>
 #include <Preferences.h>
+#include <nvs.h>
 #include "swim.h"
 #include <esp_flash.h>
 #include <esp_rom_crc.h>
@@ -19,13 +20,43 @@ static bool hasNvs=false;
 static uint32_t saveAt,careSaveAt;
 static bool dirty;
 static void changed(){dirty=true;saveAt=millis()+2300;}
+static constexpr char saveKey[]="pets2";
+static care::Save previous;
+static bool tankWritable=false;
 static bool saveTank(){
-    static care::Save previous;
     careSaveAt=millis()+300000;
-    if(!hasNvs)return false;
+    if(!tankWritable || !care::valid(care::data))return false;
     if(!memcmp(&care::data,&previous,sizeof(previous)))return true;
-    if(prefs.putBytes("pets",&care::data,sizeof(previous))!=sizeof(previous))return false;
+    if(prefs.putBytes(saveKey,&care::data,sizeof(previous))!=sizeof(previous))return false;
     previous=care::data;return true;
+}
+// Only a missing V2 key permits migration. A damaged or newer record must not
+// be overwritten by the starter tank on the next periodic save.
+static bool loadTank(){
+    care::init();
+    careSaveAt=millis()+300000;
+    nvs_handle_t handle;
+    if(!hasNvs || nvs_open("lagoon",NVS_READONLY,&handle)!=ESP_OK)return false;
+    size_t bytes=sizeof(previous);
+    esp_err_t result=nvs_get_blob(handle,saveKey,&previous,&bytes);
+    if(result!=ESP_ERR_NVS_NOT_FOUND){
+        nvs_close(handle);
+        if(result!=ESP_OK || bytes!=sizeof(previous) || !care::valid(previous))return false;
+        care::data=previous;
+        tankWritable=true;
+        return true;
+    }
+    care::SaveV1 legacy;
+    bytes=sizeof(legacy);
+    result=nvs_get_blob(handle,"pets",&legacy,&bytes);
+    nvs_close(handle);
+    if(result==ESP_ERR_NVS_NOT_FOUND){
+        tankWritable=true;
+        return true;
+    }
+    if(result!=ESP_OK || bytes!=sizeof(legacy) || !care::migrate(legacy,care::data))return false;
+    tankWritable=true;
+    return saveTank(); // Keep pets intact for rollback. Subsequent saves use pets2.
 }
 static void loadArt(){
     // Unpartitioned high flash of this 16 MiB module. The MicroPython VFS
@@ -82,9 +113,6 @@ static void handleRemote() {
     if(q.op!=remote::SYNC && q.op!=remote::DEMO)pond::showcase=0;
     switch(q.op){
         case remote::DEMO:pond::showcase=q.a?pond::demoDuration:0;break;
-        case remote::VALLEY:
-            changeScene(pond::valley);pond::style=5;ascii::cycleAge=0;
-            break;
         case remote::ADMIT:
             if(pond::action!=pond::CRUISE){reply=remote::BUSY;break;}
             if(d.stored>=care::boxLimit){reply=remote::FULL;break;}
@@ -113,7 +141,6 @@ static void handleRemote() {
             break;
         case remote::DESIGN:
             ascii::design=q.a;pond::style=4;
-            if(!pond::classic())pond::setScene(19);
             changed();break;
         case remote::CLOCK:ascii::clockOn=q.a;changed();break;
         case remote::CYCLE:ascii::cycle=q.a;ascii::cycleAge=0;changed();break;
@@ -200,7 +227,8 @@ static void input(){
         }
     }
     if(dirty && int32_t(now-saveAt)>=0){
-        uint32_t opt=pond::scene|(pond::style<<5)|(rotation<<8)|(!pond::autoPlay<<10)|
+        // Keep the old three style bits and use the spare top bit for styles 8..15.
+        uint32_t opt=pond::scene|((pond::style&7)<<5)|(uint32_t(pond::style&8)<<28)|(rotation<<8)|(!pond::autoPlay<<10)|
            (pond::mirror<<11)|(lan::locked<<12)|(pond::brightness<<13)|(ascii::design<<20)|
            (ascii::clockOn<<29)|(ascii::cycle<<30);
         bool settings=hasNvs && (prefs.getUInt("layout3",0)==opt || prefs.putUInt("layout3",opt)==sizeof(opt));
@@ -230,20 +258,18 @@ void setup() {
     }
     // On first use of layout3 keep earlier orientation, PIN, pets and network.
     uint32_t next=hasNvs?prefs.getUInt("layout3",0):0;
+    int savedStyle=((next>>5)&7)|((next>>28)&8);
     int level=(next>>13)&127;
-    if((next&31)<pond::sceneCount && ((next>>5)&7)<pond::styleCount && ((next>>20)&511)<=256 && level>=20 && level<=100){
-        scene=next&31;pond::style=(next>>5)&7;rotation=(next>>8)&3;
+    if((next&31)<pond::sceneCount && savedStyle<pond::styleCount && ((next>>20)&511)<=256 && level>=20 && level<=100){
+        scene=next&31;pond::style=savedStyle;rotation=(next>>8)&3;
         pond::autoPlay=!(next&1024);pond::mirror=next&2048;lan::locked=next&4096;
         pond::brightness=level;ascii::design=(next>>20)&511;
         ascii::clockOn=next&(1u<<29);ascii::cycle=next&(1u<<30);
     }else{
         scene=19;pond::style=4;changed();
     }
-    care::init();
-    static care::Save tmp;
-    if(hasNvs && prefs.getBytesLength("pets")==sizeof(tmp) &&
-       prefs.getBytes("pets",&tmp,sizeof(tmp))==sizeof(tmp) && care::valid(tmp))care::data=tmp;
-    remote::saved=hasNvs;careSaveAt=millis()+300000;
+    remote::saved=loadTank();
+    if(!remote::saved)note("pet storage unavailable");
     loadArt();
     constexpr int bytes=W*H*2;
     availableFrames=xQueueCreate(2,sizeof(uint16_t*));

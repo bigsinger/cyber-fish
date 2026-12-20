@@ -18,6 +18,9 @@ __pycache__/
 /web/*.png
 !/web/pcyber.png
 !/web/meadow.png
+!/web/garden.png
+!/web/abyss.png
+!/web/lagoon.png
 !/web/pond-atlas.png
 /src/meadowdata.h
 /firmware/

@@ -14,6 +14,8 @@
 #include "meadowpets.h"
 #include "meadowdata.h"
 #include "meadow.h"
+#include "habitats.h"
+#include "life.h"
 #include "themes.h"
 
 namespace pond {
@@ -51,7 +53,7 @@ struct Passage {
     bool near;
 };
 struct Burst { float x,y,age; };
-static Body group[6];
+static Body group[care::tankLimit];
 static Drop food[12];
 static Burst wake[10];
 static Passage school;
@@ -62,19 +64,20 @@ static unsigned feeds,casts,visits,meals,caught,escaped;
 static int lastResult,lastKind;
 static bool autoPlay=true,mirror=false;
 static int style=0,brightness=100;
-constexpr int valley=24,sceneCount=25,styleCount=6;
+constexpr int valley=24,sceneCount=28,styleCount=9;
 static float showcase=0;
 inline bool isAscii(int index){return index>=19&&index<valley;}
 inline bool inValley(){return scene==valley;}
 // Keep physics in tank coordinates, map the water surface down beneath the sky.
-inline float surfaceY(float y){return inValley()?56.f+y*.75f:y;}
+inline float surfaceY(float y){return inValley()?56.f+y*.75f:scene==27?43.f+y*.81f:y;}
 inline void drawResident(int k,int color,int look,float x,float y,float len,float facing,
                          float pitch,float phase,int alpha,float bite,int hunger,bool asleep){
     if(look==4){
         ascii::fish(k,color,x,y,len,facing,pitch,phase,alpha,bite,hunger,asleep);
         return;
     }
-    if(look==5 || k>=14)paintMeadowPet(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
+    if(look>=6)life::paint(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
+    else if(look==5 || k>=14)paintMeadowPet(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
     else paintPet(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
     if(asleep)ascii::row(x+6,y-21,"zZ",0xffff);
 }
@@ -85,7 +88,12 @@ inline int themeType(int i){return i>=4&&i<=12?0:1;}
 static uint16_t *neon;
 inline const uint16_t *background(int index){
     if(index==valley)return meadow::backdrop;
-    return index==3 || isAscii(index) || !themes::assets ? neon : themes::frame(themeType(index),themeId(index));
+    return index>=25 || index==3 || isAscii(index) || !themes::assets ? neon : themes::frame(themeType(index),themeId(index));
+}
+// Extra scenes use indexed color in program flash. Decode only while changing backgrounds.
+inline uint16_t backdropAt(int id,const uint16_t *data,int offset){
+    if(id>=25){const auto &p=habitat::plates[id-25];return p.rgb[p.ink[offset]];}
+    return isAscii(id)?ascii::palettes[id-19].back:data[offset];
 }
 static int currentBurst;
 static float reelT;
@@ -133,9 +141,9 @@ void setScene(int id){
     fade=classic()?1.f:0.f;
 }
 void cycleTheme(){
-    if(inValley())setScene(4);
+    if(scene>=valley)setScene(scene==sceneCount-1?valley:scene+1);
     else if(classic())setScene(19+(scene-19+1)%5);
-    else if(themeType(scene)==0)setScene(scene==12?valley:scene+1);
+    else if(themeType(scene)==0)setScene(scene==12?4:scene+1);
     else if(scene==3)setScene(19);
     else {int i=(themeId(scene)+1)%9;setScene(i<3?i:i+10);}
 }
@@ -195,10 +203,12 @@ inline float petSize(const care::Pet& p){
     return sizes[p.species]*(1+.018f*(p.level-1));
 }
 void syncPets(){
-    Body prior[6];memcpy(prior,group,sizeof(prior));
+    Body prior[care::tankLimit];memcpy(prior,group,sizeof(prior));
     ascii::sleep=0;pair={};nextPair=range(4,7);
-    const int levels[]={70,111,147,44,74,160};
-    const int initial[]={62,174,104,117,192,47};
+    const int levels[]={70,111,147,44,74,160,109,169,99};
+    const int initial[]={62,174,104,117,192,47,52,181,115};
+    static_assert(sizeof(levels)==sizeof(initial) && sizeof(levels)/sizeof(levels[0])==care::tankLimit,
+                  "initial position for every tank slot");
     for(int i=0;i<care::data.count;i++){
         auto &p=care::data.tank[i];
         Body &f=group[i];f=Body{};
@@ -215,7 +225,7 @@ void syncPets(){
         f.drift=range(0,6.28f); f.phase=range(0,6.28f);
         f.seekX=f.dir==1?199:41; f.seekY=f.y;f.patience=range(2.7f,6.f);
     }
-    for(int i=care::data.count;i<6;i++)group[i]=Body{};
+    for(int i=care::data.count;i<care::tankLimit;i++)group[i]=Body{};
 }
 void init(uint16_t *bg,uint32_t seed,uint16_t *neonBackground){
     showcase=0;neon=neonBackground;

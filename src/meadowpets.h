@@ -722,6 +722,16 @@ inline void paints(uint16_t *p,int k,int color,int mode){
     static constexpr uint32_t swatch[10]={0xfca238,0xfa6388,0x509fe5,0x62d8ab,
         0xb58fe2,0xff7651,0xffd23f,0xe0faf3,0x605fbc,0x319171};
     uint16_t c=rgb16(color>0 && color<10?swatch[color]:natural[k]);
+    if(mode==6)c=mix565(c,rgb16(0x98bf8f),37);
+    if(mode==7||mode==8){
+        static constexpr uint32_t deep[20]={
+            0xff9461,0x29dcbe,0x13bfe9,0xfe4d91,0xffd540,0xf68c9b,0xf74b69,0x4dc792,0x55cafb,0xa785ea,
+            0xff994d,0x8c79f8,0xfa89bc,0xd8a64f,0x49f5c7,0x446fdb,0x38acdc,0x406be1,0xff7847,0x3aeedf};
+        static constexpr uint32_t reef[20]={
+            0xff9440,0x44caab,0x31affe,0xfa60a6,0xffde32,0xff8259,0xff5154,0x83dd59,0xc473ff,0xf68aee,
+            0xffac39,0xfc6da2,0xff949d,0xffba50,0xff796f,0x915bee,0x4286f4,0x19c9ff,0xff8231,0x18d9a7};
+        if(color==0)c=rgb16(mode==7?deep[k]:reef[k]);
+    }
     bool warm=mode==5,soft=mode==3;
     if(soft)c=mix565(c,0xffff,70);
     if(mode==0)c=mix565(c,rgb16(0x598898),25);
@@ -741,6 +751,19 @@ inline void paints(uint16_t *p,int k,int color,int mode){
                     k==17||k==15?0x729bbd:0xff7135);
     p[Skin]=rgb16(0xffcf97);
     if(k==14)p[Sky]=mix565(c,0xffff,132);
+    if(mode==6){
+        p[Edge]=mix565(p[Mid],rgb16(0x1c4d39),83);
+        p[Sun]=mix565(c,rgb16(0xedffc7),138);
+        p[Accent]=mix565(c,p[Gold],120);
+    }else if(mode==7){
+        p[Edge]=mix565(c,rgb16(0x082755),136);
+        p[Sky]=rgb16(0x66fcff);p[Accent]=rgb16(0x9cfbf7);
+        p[Sun]=mix565(c,p[Sky],96);p[Cream]=rgb16(0xd1fffc);
+    }else if(mode==8){
+        p[Edge]=rgb16(0x27224e);p[Ink]=rgb16(0x161539);
+        p[Accent]=rgb16(0xffdf52);p[Rose]=rgb16(0xff6b91);
+        p[Sun]=mix565(c,p[White],132);p[Sky]=rgb16(0xcceeff);
+    }
     if(mode==1){
         uint16_t ray=mix565(c,rgb16(0x31fff3),color?79:165);
         p[Edge]=ray;p[Ink]=rgb16(0x150b34);
@@ -813,7 +836,7 @@ inline void paintMeadowPet(int k,int color,int style,float x,float y,float len,
     float meal=bite>=0 && bite<1?sinf(bite*3.14159265f):0.f;
     float cs=cosf(pitch),sn=sinf(pitch),dir=facing<0?-1.f:1.f;
     float beat=sinf(phase),scale=len/44.f;
-    float sx=scale*sqrtf(.18f+.82f*facing*facing),sy=scale*(style==3?1.16f:1.f);
+    float sx=scale*sqrtf(.18f+.82f*facing*facing),sy=scale*(style==3?1.16f:style==8?1.12f:style==6?.91f:1.f);
     if(k==8||k==11){sx*=1.f-.095f*beat;sy*=1.f+.094f*beat;}
     float offset=(k<5||k>=15)?3.15f:0.f;
     float mx=x-dir*cs*offset*sx,my=y-sn*offset*sx;
@@ -871,6 +894,23 @@ inline void paintMeadowPet(int k,int color,int style,float x,float y,float len,
             }else if(style==3&&t>0&&t<31){
                 if(fig[t-1].at(i)==Ink&&n==Russet)tone=p[Ink];
                 if(fig[t-1].at(i)==Ink&&n==Body)tone=p[Rose];
+            }else if(style==6){
+                if(n==Edge)a=a*3/5;
+                if(n>=Dark&&n<=Sun){
+                    if(t<15)tone=mix565(tone,p[Sun],(15-t)*9);
+                    if(t>18)tone=mix565(tone,p[Edge],(t-18)*8);
+                    if(((3*i+t*5+scan)%27)==0)tone=mix565(tone,p[White],91);
+                }
+            }else if(style==7){
+                if(n==Sky||n==Accent||(n==Edge&&((i+t*2)%11)<2)){
+                    tone=p[Sky];
+                    blend(px+1,py,tone,a/4);blend(px-1,py,tone,a/4);
+                    blend(px,py-1,tone,a/4);blend(px,py+1,tone,a/4);
+                }else if(n==Body&&t>15)tone=p[Mid];
+            }else if(style==8&&n>=Dark&&n<=Sun){
+                if(t>19)tone=mix565(tone,p[Edge],46);
+                else if(t<=12&&(n==Sun||n==Body))tone=mix565(tone,p[White],65);
+                if((i-28)*(i-28)+(t-10)*(t-10)*4<7)tone=p[White];
             }else if(style==0&&n>=Dark&&n<=Sun){
                 if(t<12)tone=mix565(tone,p[White],26);
                 else if(t>17)tone=mix565(tone,p[Edge],44);

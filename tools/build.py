@@ -46,7 +46,7 @@ def workspace(path, mode):
 
 def prepare(work, local):
     paths = [Path(name) for name in ("platformio.ini", "partitions.csv", "src/main.cpp",
-             "web/index.html", "web/pack.py", "web/pcyber.png", "web/meadow.png", "web/pond-atlas.png", "preview/preview.cpp")]
+             "web/index.html", "web/pack.py", "web/pcyber.png", "web/meadow.png", "web/garden.png", "web/abyss.png", "web/lagoon.png", "web/pond-atlas.png", "preview/preview.cpp")]
     paths += [f.relative_to(ROOT) for f in (ROOT / "src").glob("*.h")
               if f.name not in GENERATED]
     if local:

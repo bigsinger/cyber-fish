@@ -1,0 +1,55 @@
+// 在构建目录中用同一段固件代码生成三组展示帧，保持设备存档不变。
+#include "swim.h"
+#include <cstdio>
+#include <cassert>
+#include <cstring>
+static uint16_t target[W*H],backing[W*H],night[W*H];
+static uint16_t pack[themes::byteCount/2];
+int main(int argc,char**argv){
+    if(argc!=2&&argc!=3)return 1;
+    auto in=fopen(argv[1],"rb");
+    if(!in||fread(pack,sizeof(pack),1,in)!=1)return 2;
+    fclose(in);
+    themes::assets=pack;
+    FILE *out=argc==3?fopen(argv[2],"wb"):nullptr;
+    if(argc==3&&!out)return 3;
+    care::init();care::data.count=0;
+    const int kinds[]={0,1,2,3,4,7,8,14,18};
+    for(int k:kinds)assert(care::add(k,0,""));
+    pond::init(backing,237,night);
+    pond::autoPlay=false;
+    for(int s=0;s<pond::sceneCount;s++){
+        pond::setScene(s);
+        for(int a=0;a<pond::styleCount;a++){
+            pond::style=a;
+            pond::frame(target,.12f);
+            assert(pond::scene==s && pond::style==a && care::data.count==9);
+        }
+    }
+    if(out){
+        const int pick[3][6]={{0,4,1,2,3,14},{17,8,2,15,16,14},{18,1,8,7,4,0}};
+        const float x[]={62,176,53,141,80,183};
+        const float y[]={68,79,126,125,177,186};
+        const float sizes[]={56,49,38,56,54,40};
+        care::data.count=6;
+        ascii::timeOfDay=10*3600+8*60;
+        for(int i=0;i<3;i++){
+            pond::setScene(25+i);
+            pond::style=6+i;pond::fade=1;
+            for(int j=0;j<6;j++){
+                auto &f=pond::group[j];
+                f.kind=care::data.tank[j].species=pick[i][j];
+                f.length=sizes[j];
+                f.x=x[j];f.y=y[j]-(i==2?24:0);
+                f.pitch=(j%3-1)*.09f;
+                f.yaw=j==0||j==2||j==4?0:pond::pi;
+                f.phase=float(j)*1.33f;
+            }
+            pond::seconds=3.1f;
+            pond::frame(target,0);
+            if(fwrite(target,sizeof(target),1,out)!=1)return 4;
+        }
+        fclose(out);
+    }
+    puts("OK 28 scenes x 9 styles with nine residents");
+}

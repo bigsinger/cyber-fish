@@ -13,7 +13,7 @@ import zlib
 ROOT = Path(__file__).resolve().parents[1]
 APP_SIZE = 0x1F0000
 THEME_SIZE = 18 * 240 * 240 * 2
-GENERATED = {"petdata.h", "webdata.h", "meadowdata.h", "scenes.h"}
+GENERATED = {"packedart.h", "viewerdata.h", "spriteparts.h", "petdata.h", "webdata.h", "meadowdata.h", "scenes.h"}
 
 
 def python(*args, cwd):
@@ -36,7 +36,7 @@ def workspace(path, mode):
         raise ValueError("为保护已有文件，首次使用 --work 请指定空目录或新目录。")
     else:
         marker.write_text(mode, encoding="utf-8")
-    for folder in ("art", "web", "web/themes", "src", "preview", ".pio"):
+    for folder in ("art", "web", "web/themes", "web/viewer", "web/viewer/include", "viewer", "src", "preview", ".pio"):
         if work not in (work / folder).resolve().parents:
             raise ValueError("构建目录下的链接指向了外部位置。")
     if mode == "public" and (work / "src/petdata.h").exists():
@@ -49,6 +49,7 @@ def prepare(work, local):
              "web/index.html", "web/pack.py", "web/pcyber.png", "web/meadow.png", "web/garden.png", "web/abyss.png", "web/lagoon.png", "web/pond-atlas.png", "preview/preview.cpp")]
     paths += [f.relative_to(ROOT) for f in (ROOT / "src").glob("*.h")
               if f.name not in GENERATED]
+    paths += [f.relative_to(ROOT) for f in (ROOT / "web/viewer").rglob("*") if f.is_file() and f.suffix in (".py", ".h", ".cpp")]
     if local:
         paths += [Path("src/petdata.h"), Path("art/themes.bin")]
         paths += [Path("web") / f"pets{i}.png" for i in range(4)]
@@ -71,6 +72,7 @@ def prepare(work, local):
     if len(themes) != THEME_SIZE:
         raise ValueError("主题包大小异常，应为 18 张 240 × 240 RGB565 图像。")
     python(work / "web/pack.py", cwd=work)
+    python(work / "web/viewer/build.py", cwd=work)
     header = (work / "src/webdata.h").read_text(encoding="ascii")
     if f"artCrc=0x{zlib.crc32(themes):08x}" not in header:
         raise ValueError("网页头文件与主题包的 CRC 不一致。")

@@ -112,17 +112,33 @@ th:first-child{width:33%}
 tbody tr+tr{border-top:1px solid var(--rule)}
 kbd{font:600 .95em var(--mono);border:1px solid #b5d3cb;padding:.1em .35em;border-radius:5px;white-space:nowrap;color:var(--ink);background:#f5faf8}
 #help dl{grid-template-columns:158px minmax(0,1fr)}
-#widgets,#weather,#tips,#write-note{scroll-margin-top:18px}
+#fish,#widgets,#weather,#tips,#write-note{scroll-margin-top:18px}
+.view-guide{display:grid;grid-template-columns:minmax(260px,35%) 1fr;gap:20px;align-items:center;margin:0 0 20px}
+.view-guide p{color:var(--quiet)}
+.view-guide figure{margin:0;min-width:0}
+.view-guide figcaption{color:var(--quiet);font-size:13px;text-align:center;margin-top:5px}
+.view-panel{font-size:13px;line-height:1.6;color:#f2fdfd;background:#0c2438;border-radius:15px;overflow:hidden;padding:0 11px 11px}
+.view-water{margin:0 -11px 9px;padding:14px 16px;background:#001015;color:#68ebff;font:600 15px/1.5 var(--mono)}
+.view-water span{display:block;text-align:right}
+.view-row{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.view-row span{color:var(--aqua)}
+.view-row small{color:#b2cbdb;font-size:12px}
+.view-tools{display:flex;gap:6px;margin-top:8px}
+.view-tools span{padding:5px 6px;border:1px solid #437387;border-radius:8px}
+.view-tools span:first-child{flex:1;display:flex;justify-content:space-between;border-color:var(--aqua)}
 .placement{display:grid;grid-template-columns:minmax(205px,31%) 1fr;align-items:center;gap:18px;margin:14px 0 20px}
 .slots{display:grid;grid-template-columns:repeat(3,1fr);place-items:center;row-gap:33px;border:1px solid #15504b;border-radius:14px;padding:9px 0;background:#073537;color:#bbfaf0;font-size:14px;font-weight:660}
 .placement p{color:var(--quiet)}
 .placement strong{color:var(--ink)}
 @media(max-width:610px){
+ .view-guide{grid-template-columns:1fr;gap:12px}
+ .view-guide figure{width:min(100%,310px);justify-self:center}
  .placement{grid-template-columns:1fr;gap:10px}
  .slots{width:min(100%,310px);justify-self:center}
 }
 @media print{
- .placement,.banner,#tips{break-inside:avoid}
+ .view-guide,.placement,.banner,#tips{break-inside:avoid}
+ .view-panel{-webkit-print-color-adjust:exact;print-color-adjust:exact}
  .slots{color:var(--ink);background:white}
 }
 footer{padding:14px 0 max(20px,env(safe-area-inset-bottom));color:var(--quiet);font-size:14px;border-top:1px solid var(--rule)}
@@ -224,7 +240,7 @@ footer{padding:14px 0 max(20px,env(safe-area-inset-bottom));color:var(--quiet);f
 <div class="intro">
 <div><h1>赛博鱼缸使用说明</h1>
 <p>给 ESP32-S3 接上 USB 电源，手机就能遥控。控制网页运行在鱼缸里，电脑可以关机，也不用装应用。</p>
-<p>连好后，可以<a href="#tips">给鱼缸写留言</a>、<a href="#trial">试看六位新伙伴</a>、<a href="#decorate">搭配背景和画风</a>，或<a href="#widgets">显示时间、天气和日期</a>。</p></div>
+<p>连好后，可以<a href="#fish">看实时动画</a>、<a href="#tips">给鱼缸写留言</a>、<a href="#trial">试看六位新伙伴</a>、<a href="#decorate">搭配背景和画风</a>，或<a href="#widgets">显示时间、天气和日期</a>。</p></div>
 <pre class="tank" aria-label="黑底青色字符鱼示意"><span><em>~  ~ ~         o    ~  ~ ~
      .        o           </em>
     &gt;&lt;(((o&gt;           <em>·</em>
@@ -272,8 +288,26 @@ ___V__________·________V__</em></span></pre>
 <li><a href="#fish">鱼缸</a></li><li><a href="#pets">宠物</a></li>
 <li><a href="#decorate">布置</a></li><li><a href="#lan">设置</a></li>
 </ul>
-<dl id="fish">
-<dt>预览与截图</dt><dd>在“鱼缸”页选择“流畅”“标准”或“清晰”。想看宠物反应就选“流畅”，想保存画面可选“清晰”，等预览更新后点“截图”。网页画面会受 Wi-Fi 影响，游动速度以实物屏幕为准。</dd>
+<div id="fish" class="view-guide">
+<figure>
+<div class="view-panel" role="img" aria-label="鱼缸预览下方显示网页和实屏帧率，再往下依次是预览模式、截图和经典模式。">
+<div class="view-water">&gt;&lt;(((o&gt;　°<span>。　&lt;o)))&gt;&lt;</span></div>
+<div class="view-row"><strong>荧光海 · 字符</strong><span>自在巡游</span></div>
+<div class="view-row"><small>点画面投喂</small><small>网页 48 · 实屏 32.6 帧/秒</small></div>
+<div class="view-tools"><span>实时动画 <b>⌄</b></span><span>截图</span><span>经典模式</span></div>
+</div>
+<figcaption>预览区示意，帧率数字仅作示例</figcaption>
+</figure>
+<div>
+<h3>看小鱼游动，用“实时动画”</h3>
+<p>打开“鱼缸”页，默认先显示一张实屏快照。首次加载时，浏览器从鱼缸读取绘图程序和宠物图集，新背景按需加载。看到“点画面投喂”就能开始玩。</p>
+<p class="hint"><strong>“网页”</strong>是浏览器每秒绘制的帧数，<strong>“实屏”</strong>是开发板每秒发给小屏幕的帧数。浏览器会根据鱼缸发来的真实位置补出中间动作，所以两个数字可以不同，预览也会稍有延迟。</p>
+</div>
+</div>
+<dl>
+<dt>看实屏快照</dt><dd>点画面下方的“实时动画”切换模式。想核对细节选<strong>“清晰快照”</strong>（240 × 240），网络较慢时可选“标准快照”（120 × 120）或“流畅快照”（80 × 80）。快照会自动更新，切换模式不影响实物屏幕。</dd>
+<dt>保存截图</dt><dd>任何模式下点<strong>“截图”</strong>，网页都会重新向鱼缸取一帧，保存为 240 × 240 的 PNG。鱼还在游动，照片里的位置可能和点下按钮时略有不同。</dd>
+<dt>暂停预览</dt><dd>离开“鱼缸”页或把浏览器切到后台，预览会暂停。回到“鱼缸”页就会重新同步，实物鱼缸一直在运行。</dd>
 <dt>投喂</dt><dd>点预览画面，饲料会从点击位置上方的水面落下。也可以点“投喂”撒下饲料。缸内至少要有一只宠物。</dd>
 <dt>打氧</dt><dd>开启后气泡升起，溶氧每秒增加 4 个百分点，上限 100%。关闭后，缸中宠物越多，消耗越快。住满 9 只时，每 4 秒合计消耗 1 个百分点。低于 35% 时宠物会游得慢一些。</dd>
 <dt>鱼群与鲸鱼</dt><dd>点“鱼群”召来过路鱼。点“鲸鱼”可看鲸鱼游过水面、喷出水花。它们都会自行离开，不占名额。想让鲸鱼常住，请到“宠物”页投放一只鲸鱼，它会占用一个缸位，也可以喂养和升级。</dd>
@@ -436,7 +470,8 @@ ___V__________·________V__</em></span></pre>
 <dt>城市搜不到</dt><dd>搜城市需要<strong>手机或电脑</strong>能上网。若正连着鱼缸热点，切回家庭网络，用鱼缸的局域网网址重新打开遥控器。结果为空时，试试拼音或附近的城市。</dd>
 <dt>天气显示 --</dt><dd>更新天气需要<strong>鱼缸</strong>能上网。检查地点名称下方的提示。显示“未连接家庭网络”时，先<a href="#lan">给鱼缸联网</a>。显示“正在校时”时，保持遥控器打开，让鱼缸同步时间。</dd>
 <dt>温度迟迟没更新</dt><dd>更新失败时，鱼缸约 5 分钟后重试。如果连续 90 分钟没有新数据，温度会变成 <code>--</code>，直到下次更新成功。</dd>
-<dt>预览不流畅</dt><dd>把手机移近热点或路由器，切到“流畅”档。关闭多余的遥控器标签页，再观察预览。</dd>
+<dt>预览加载慢</dt><dd>出现“正在同步鱼群”或“正在同步背景”时，保持连接，稍等片刻。若一直显示“等待鱼缸数据”，把手机移近鱼缸或路由器，关闭多余的遥控器标签页。也可以先选<a href="#fish">“流畅快照”</a>。</dd>
+<dt>自动切到快照</dt><dd>浏览器不支持 WebAssembly，或实时动画加载失败时，遥控器会切到“清晰快照”。仍可投喂和截图。想恢复动画，可在网络稳定后重新选择“实时动画”。若该选项不可选，请用新版浏览器打开鱼缸网址。</dd>
 <dt>找不到新功能</dt><dd>在“鱼缸”页的“自动事件”下方找“自动温馨提示”，在“宠物”页找“试看 30 秒”，在“布置”页的“宠物画风”下面找“组件”。若找不到，请刷新遥控器，并确认鱼缸已升级到支持相应功能的固件。</dd>
 <dt>钓鱼或投放不可用</dt><dd>先等投喂或钓鱼结束。钓鱼和小憩需要缸内有<a href="#pets">能上钩的鱼</a>。满缸投放要选一只原宠物入仓，仓库已满时无法换入。从仓库放回宠物则需要缸里有空位。</dd>
 <dt>黑屏或只有背光</dt><dd>先断电，再按本机 ESP32-S3 和 1.54 英寸 ST7789 的接法检查。GND 接 GND，VCC 和 BL 分别接两个 3V3。SCL、SDA、RST、DC、CS 依次接 GPIO4、5、6、7、15。<strong>屏幕 RST 要接数字 6，开发板的 RST 留空。</strong>展开下方的店家图 1，按丝印查找引脚。</dd>

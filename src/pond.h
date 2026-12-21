@@ -44,7 +44,7 @@ struct Body {
     float length, home, pace, yaw, pitch, phase, drift;
     float seekY, seekX, patience, boost;
     int kind, dir;
-    float face() const {return cosf(yaw);}
+    float face() const {return yaw==0.f?1.f:yaw==pi?-1.f:cosf(yaw);}
     float nose() const {return x+.399f*length*face();}
 };
 struct Drop { float x,y,speed,delay; bool active; };

@@ -72,6 +72,28 @@ inline void row(float x,float y,const char *s,uint16_t c,int a=250,int z=1){
     x-=float(strlen(s)-1)*2.5f*z;
     while(*s){letter(x,y,*s++,c,a,z);x+=z*5;}
 }
+// 两倍字号的笔画在整数坐标保持满亮。移动时只在边缘按覆盖面积分配亮度，
+// 相邻实心格共用一条边，避免重复混色出现暗线。单像素字仍按原图绘制。
+inline void movingLetter(float cx,float cy,char c,uint16_t ink,int alpha,int z){
+    if(z==1){letter(cx,cy,c,ink,alpha,1);return;}
+    uint32_t bits=glyph(c);
+    if(!bits||alpha<1)return;
+    int u=int(floorf(16*cx+.5f)),v=int(floorf(16*cy+.5f));
+    int x=(u>>4)-4,y=(v>>4)-6,fx=u&15,fy=v&15;
+    uint8_t prev[9]={};
+    for(int j=0;j<=7;++j){
+        unsigned row=j<7?(bits>>(24-4*j))&15:0;
+        for(int i=0;i<9;i++){
+            unsigned pair=row<<((i+1)>>1);
+            // 奇数列在笔画中央，偶数列位于一对相邻格子的交界。
+            int cur=(i&1)?int(pair&16):((pair&16)?fx:0)+((pair&8)?16-fx:0);
+            int a=(prev[i]*fy+cur*(16-fy))*alpha>>8;
+            if(a)blend(x+i,y+j*2,ink,a);
+            if(cur)blend(x+i,y+j*2+1,ink,cur*alpha>>4);
+            prev[i]=uint8_t(cur);
+        }
+    }
+}
 inline void tick(float dt){
     if(whale>=0){whale+=dt;if(whale>12)whale=-1;}
     if(shake>0)shake-=dt;
@@ -127,7 +149,7 @@ inline void fish(int k,int color,float x,float y,float len,float facing,float pi
             float mid=(strlen(str)-1)*2.5f*zoom;
             for(int i=0;str[i];i++){
                 float dx=5.f*i*zoom-mid;
-                letter(x+sign*dx,y+dy+pitch*dx,sign>0?str[i]:reverse(str[i]),ink,alpha,zoom);
+                movingLetter(x+sign*dx,y+dy+pitch*dx,sign>0?str[i]:reverse(str[i]),ink,alpha,zoom);
             }
         };
         if(k==14){
@@ -177,12 +199,27 @@ inline void fish(int k,int color,float x,float y,float len,float facing,float pi
     body[n++]=asleep?'-':eye;body[n++]=bite>=0&&int(bite*7)%2?'<':'>';
     int z=len<38?1:2;
     float span=(n-1)*5.f*z;
-    for(int i=0;i<n;i++){
+    // 转身时先迎面再切到另一侧，让头、眼和尾之间有过渡。
+    float side=fabsf(facing);
+    int sideAlpha=alpha;
+    if(side<.42f){
+        float t=side/.42f;
+        t=t*t*(3-2*t);
+        sideAlpha=t>.75f?alpha:int(alpha*t*(4.f/3));
+        int head=t<.25f?alpha:int(alpha*(1-t)*(4.f/3));
+        float mx=x+facing*5*z;
+        movingLetter(mx-7.5f*z,y,'(',ink,head,z);
+        movingLetter(mx-2.5f*z,y,asleep?'-':eye,ink,head,z);
+        movingLetter(mx+2.5f*z,y,asleep?'-':eye,ink,head,z);
+        movingLetter(mx+7.5f*z,y,')',ink,head,z);
+    }
+    // 1.44 = 36/25，摆尾相位每 25 拍回绕时，字符刚好走完整周期。
+    for(int i=0;i<n&&sideAlpha;i++){
         float back=1-i/float(n-1);
         float dx=(.41f-back)*span;
-        float dy=sinf(phase*1.45f-i*.82f)*(.55f+2.2f*back);
+        float dy=sinf(phase*1.44f-i*.82f)*(.55f+2.2f*back);
         float cx=x+dir*dx*(.54f+.46f*fabsf(facing)),cy=y+dy+pitch*dx;
-        letter(cx,cy,dir==1?body[i]:reverse(body[i]),k==18&&!design&&i==3?0xffff:ink,alpha,z);
+        movingLetter(cx,cy,dir==1?body[i]:reverse(body[i]),k==18&&!design&&i==3?0xffff:ink,sideAlpha,z);
     }
     if(asleep){row(x+9,y-14,"zz",0xffdf);letter(x+20,y-23,'Z',0xffff,212,1);}
     if(shake>0)letter(x,y-16,'!',pal->accent,232,1);

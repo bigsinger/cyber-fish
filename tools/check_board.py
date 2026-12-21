@@ -71,6 +71,24 @@ def main():
         if len(data) != 2 * width * width:
             raise SystemExit(f"{route} 画面长度异常")
         print(f"{route} · {width} × {width} · {len(data):,} 字节")
+    if state.get('live') == 1:
+        wasm, sprites = get('viewer'), get('sprites')
+        if not wasm.startswith(b'\x00asm') or not sprites:
+            raise SystemExit("浏览器渲染器或图集为空")
+        frame = get('motion')
+        if len(frame) < 819 or frame[3] != 1 or frame[0] >= 28 or frame[1] >= 9 or frame[2] > 9:
+            raise SystemExit("动画数据格式错误")
+        if len(frame) != 819 + 51 * frame[792] or frame[792] > 64:
+            raise SystemExit("提示字形长度不符")
+        scene = frame[0]
+        if scene not in range(19,24) and len(get(f'plate?id={scene}')) != 115200:
+            raise SystemExit("当前场景底图长度有误")
+        if args.work:
+            viewer = args.work / "viewer"
+            if wasm != (viewer/"viewer.wasm").read_bytes() or sprites != gzip.decompress((viewer/"sprites.gz").read_bytes()):
+                raise SystemExit("动画模块或图集与固件构建目录不符")
+        print(f"实时预览模块 {len(wasm):,} 字节，图集 {len(sprites):,} 字节，当前动作包 {len(frame)} 字节。")
+        print(f"实屏 {state['fps10']/10:.1f} 帧/秒，DMA {'开启' if state.get('dma') else '未开启'}。")
     if args.work:
         files = ["index.html", "garden.png", "abyss.png", "lagoon.png", "pcyber.png", "meadow.png", "pond-atlas.png"] + [f"pets{i}.png" for i in range(4)]
         files += [f"themes/{p}{i}.{ext}" for p, ext in [("p", "png"), ("r", "webp")] for i in range(9)]

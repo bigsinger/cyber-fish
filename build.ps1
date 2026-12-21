@@ -1,4 +1,4 @@
-# Build only. Run in the Python environment containing PlatformIO and Pillow.
+# 只编译。使用已安装 requirements.txt 中依赖的 Python 环境。
 # Arguments: -LocalArt, -PrepareOnly, -Work <path> or the Python CLI flags.
 $ErrorActionPreference = 'Stop'
 $scriptPath = Join-Path $PSScriptRoot 'tools/build.py'

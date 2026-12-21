@@ -66,14 +66,15 @@ void swim(int i,float dt) {
     float dy=limit((f.seekY-f.y)*.8f+osc*5,-13,13);
     if(f.kind==8){dx*=.38f;dy+=13*sinf(seconds*2.4f+f.drift);}
     // Free swimming: short shrimp darts, a ray's long glides and a whale's slow heave.
+    // 25 拍时相位回绕。以下各频率恰好在此期间走完整数个周期。
     const float beat=f.phase+f.drift;
     switch(f.kind){
     case 14:dx*=.48f+1.7f*ease((sinf(beat)-.73f)*4);dy+=3*sinf(2*beat);break;
-    case 15:dx*=.81f;dy+=7*sinf(beat*.46f);break;
+    case 15:dx*=.81f;dy+=7*sinf(beat*.48f);break;
     case 16:dx*=1.38f;dy*=.66f;break;
-    case 17:dx*=.68f;dy+=4.5f*sinf(beat*.39f);break;
-    case 18:dx*=1.09f+.33f*cosf(beat);dy+=6*sinf(beat*.87f);break;
-    case 19:dx*=.79f;dy+=8*sinf(beat*.59f);break;
+    case 17:dx*=.68f;dy+=4.5f*sinf(beat*.40f);break;
+    case 18:dx*=1.09f+.33f*cosf(beat);dy+=6*sinf(beat*.88f);break;
+    case 19:dx*=.79f;dy+=8*sinf(beat*.60f);break;
     }
     if(ground){dx*=f.kind==6?.8f:f.kind==13?.28f:.10f;dy=0;}
     int leader=-1;
@@ -90,17 +91,18 @@ void swim(int i,float dt) {
         steerPair(i,dx,dy);tracking=true;
     }else if(action==FEED){
         int goal=-1;float best=1e9f;
+        const float face=f.face(),nose=ground?f.x:f.x+.399f*f.length*face;
         for(int j=0;j<12;j++){
             Drop &p=food[j];
             if(!p.active || p.delay>actionTime) continue;
-            float cost=squared(p.x-(ground?f.x:f.nose()))+squared(p.y-f.y);
+            float cost=squared(p.x-nose)+squared(p.y-f.y);
             if(cost<(ground?230.f:52.f)) {
                 p.active=false; meals++; ripple(p.x,p.y);
                 f.bite=0;care::meal(i);
                 f.boost=.6f;f.patience=0;goal=-1;break;
             }
             // Nearby crumbs in front take priority over a sudden U-turn.
-            if((p.x-f.x)*f.face()<0) cost+=1100;
+            if((p.x-f.x)*face<0) cost+=1100;
             if((j%care::data.count)!=i) cost+=560;
             if(bottom(visibleKind(j%care::data.count)) && !ground && p.y<186)continue;
             if(cost<best) {goal=j;best=cost;}
@@ -108,8 +110,7 @@ void swim(int i,float dt) {
         if(goal!=-1){
             Drop &p=food[goal];
             float hunger=ease((actionTime-.18f*i)/.8f);
-            dx=interp(dx,limit((p.x-f.nose())*2.9f,-50,50),hunger);
-            if(ground)dx=limit((p.x-f.x)*2,-28,28);
+            dx=ground?limit((p.x-f.x)*2,-28,28):interp(dx,limit((p.x-nose)*2.9f,-50,50),hunger);
             dy=interp(dy,limit((p.y-f.y)*2.25f+p.speed*.85f,-36,36),hunger);
             gap=.56f;tracking=true;
         } else {
@@ -332,29 +333,46 @@ inline void paintWater(uint16_t *target,float t){
     if(classic()){
         ascii::pal=&ascii::palettes[scene-19];
         const uint16_t c=ascii::pal->back;
-        for(int i=0;i<W*H;i++)target[i]=c;
+        if(!c)memset(target,0,W*H*2);
+        else for(int i=0;i<W*H;i++)target[i]=c;
         ascii::seabed(scene-19,t);
         previous=scene;
     }else{
     ascii::pal=ascii::palettes;
-    if(previous!=scene){
-        if(fade>=1){
+    if(previous!=scene && fade<1){
+        // 渐变帧不复用，直接写入显示缓冲，省去一次整屏的外部内存读写。
+        int a=rnd(ease(fade)*256.f);
+        const auto from=background(previous),to=background(scene);
+        for(int i=0;i<W*H;i++)
+            target[i]=mix565(backdropAt(previous,from,i),backdropAt(scene,to,i),a);
+    }else{
+        if(previous!=scene){
             if(scene<25)memcpy(back,background(scene),W*H*2);
             else for(int i=0;i<W*H;i++)back[i]=backdropAt(scene,nullptr,i);
             previous=scene;
         }
-        else {
-            int a=rnd(ease(fade)*256.f);
-            const auto from=background(previous), to=background(scene);
-            for(int i=0;i<W*H;i++)back[i]=mix565(backdropAt(previous,from,i),backdropAt(scene,to,i),a);
-        }
+        memcpy(target,back,W*H*2);
     }
-    memcpy(target,back,W*H*2);
     if(scene>=25)habitat::animate(scene,t,int(ascii::timeOfDay));
     else if(inValley())meadow::animate(t);
     else if(scene==3)cyber::light(t);
     else if(scene<3)water::light(t,scene);
     else themes::light(t,themeId(scene),themeType(scene));
+    }
+}
+
+// RGB565 只有 32 + 64 + 32 个分量值。提前计算亮度，精确保留 mix565 的舍入规则。
+inline void dimFrame(uint16_t *target,int percent){
+    uint16_t red[32],green[64],blue[32];
+    const unsigned gain=percent*256/100;
+    for(unsigned i=0;i<64;++i){
+        unsigned v=(i*gain+128)>>8;
+        green[i]=v<<5;
+        if(i<32){red[i]=v<<11;blue[i]=v;}
+    }
+    for(int i=0;i<W*H;++i){
+        unsigned p=target[i];
+        target[i]=red[p>>11]|green[(p>>5)&63]|blue[p&31];
     }
 }
 
@@ -396,9 +414,6 @@ void frame(uint16_t *target,float elapsed) {
     }
     notes::draw();
     widgets::draw(int(ascii::timeOfDay));
-    if(brightness<100){
-        int a=brightness*256/100;
-        for(int i=0;i<W*H;i++)target[i]=mix565(0,target[i],a);
-    }
+    if(brightness<100)dimFrame(target,brightness);
 }
 } // namespace pond

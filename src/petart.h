@@ -1,6 +1,10 @@
 #pragma once
 #include <math.h>
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+#include "packedart.h"
+#else
 #include "petdata.h"
+#endif
 
 // Order matches fish-ui-32 in the supplied aquarium data. The web atlas and
 // the new renderer both use three poses per cel group, with extra groups for
@@ -179,7 +183,10 @@ inline void draw(int k,int color,float cx,float cy,float length,float facing,
             else {
                 int a=alpha;
                 if(k==8 && hd)a=alpha*(((photoInk[k*960+shade]>>5)&63)>=43?192:129)>>8;
-                blend(x,y,ink[shade],a);
+                // 边界已在扫描线外裁过，常驻像素鱼无需回读底色。
+                uint16_t &dst=canvas[y*W+x];
+                if(a>=255)dst=ink[shade];
+                else if(a>0)dst=mix565(dst,ink[shade],a);
             }
         }
     }

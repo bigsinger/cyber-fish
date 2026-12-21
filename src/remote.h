@@ -4,6 +4,7 @@
 #include <esp_wifi.h>
 #include "network.h"
 #include "webdata.h"
+#include "live.h"
 
 namespace remote {
 // The renderer owns the tank, and the HTTP task receives coherent snapshots.
@@ -31,6 +32,7 @@ static uint32_t sequence,reads,updates;
 static SemaphoreHandle_t needFrame,ready,libraryLock;
 static uint16_t *photo;
 static void capture(const uint16_t* p){
+    if(online)live::publish();
     if(online && xSemaphoreTake(needFrame,0)){
         memcpy(photo,p,W*H*2);xSemaphoreGive(ready);
     }
@@ -106,6 +108,7 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
     j.append("{\"scene\":%d,\"style\":%d,\"activity\":%d,\"automatic\":%s,\"visiting\":%s,\"caught\":%u,\"escaped\":%u,\"result\":%d,\"kind\":%d,\"reply\":%d,",
         s.scene,s.style,s.activity,s.automatic?"true":"false",s.visiting?"true":"false",s.caught,s.escaped,s.result,s.kind,int(result));
     j.append("\"demo\":%d,\"tankLimit\":%d,\"boxLimit\":%d,",s.showcase,care::tankLimit,care::boxLimit);
+    j.append("\"live\":%d,\"dma\":%d,\"fps10\":%u,",::live::lock?1:0,int(panelDma),unsigned(panelFps10));
     const auto &a=s.tips;
     j.append("\"notes\":{\"rev\":%u,\"wait\":%u,\"enabled\":%d,\"folder\":%d,\"direction\":%d,\"count\":%d,\"next\":%d,\"playing\":%d,\"index\":%d,\"heading\":%d,\"writable\":%d},",
         unsigned(a.revision),unsigned(a.wait),a.enabled,a.folder,a.direction,a.count,a.next,a.playing,a.index,a.heading,a.writable);
@@ -292,7 +295,7 @@ static esp_err_t serve(httpd_req_t *r){
         httpd_resp_set_hdr(r,"Cache-Control","no-store");
         httpd_resp_set_hdr(r,"Content-Encoding","gzip");
         httpd_resp_set_hdr(r,"X-Frame-Options","DENY");
-        httpd_resp_set_hdr(r,"Content-Security-Policy","default-src 'self'; connect-src 'self' https://geocoding-api.open-meteo.com; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+        httpd_resp_set_hdr(r,"Content-Security-Policy","default-src 'self'; connect-src 'self' https://geocoding-api.open-meteo.com; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
     }else httpd_resp_set_hdr(r,"Cache-Control","private, max-age=3600");
     return httpd_resp_send(r,(const char*)file->data,file->size);
 }
@@ -300,22 +303,35 @@ static bool route(const char *url,httpd_method_t method,esp_err_t (*handler)(htt
     httpd_uri_t r={};r.uri=url;r.method=method;r.handler=handler;r.user_ctx=ctx;
     return httpd_register_uri_handler(server,&r)==ESP_OK;
 }
+static esp_err_t animation(httpd_req_t *r){
+    if(!permitted(r))return fail(r,"401 Unauthorized","pin");
+    return ::live::serve(r);
+}
+static esp_err_t connected(httpd_handle_t,int fd){
+    int yes=1;
+    setsockopt(fd,IPPROTO_TCP,TCP_NODELAY,&yes,sizeof(yes));
+    return ESP_OK;
+}
 bool begin(){
     requests=xQueueCreate(1,sizeof(Request));answers=xQueueCreate(1,sizeof(Response));
     libraryLock=xSemaphoreCreateMutex();
     snapshots=xQueueCreate(1,sizeof(State));
     needFrame=xSemaphoreCreateBinary();ready=xSemaphoreCreateBinary();photo=(uint16_t*)ps_malloc(W*H*2);
     if(!libraryLock||!requests||!answers||!snapshots||!photo||!needFrame||!ready||!lan::begin())return false;
+    ::live::begin();::live::publish();
     publish();
     httpd_config_t cfg=HTTPD_DEFAULT_CONFIG();
     cfg.stack_size=12288;cfg.core_id=0;cfg.lru_purge_enable=true;
-    cfg.max_uri_handlers=40;cfg.max_open_sockets=9;
+    cfg.open_fn=connected;
+    cfg.max_uri_handlers=44;cfg.max_open_sockets=9;
     cfg.recv_wait_timeout=3;cfg.send_wait_timeout=4;
     if(httpd_start(&server,&cfg)!=ESP_OK)return false;
     for(const auto &f:webdata::files)if(!route(f.url,HTTP_GET,serve,(void*)&f))return false;
     online=route("/state",HTTP_GET,getState)&&route("/screen",HTTP_GET,screen)
         &&route("/medium",HTTP_GET,screen)&&route("/fast",HTTP_GET,screen)
         &&route("/notes",HTTP_GET,listNotes)&&route("/notes",HTTP_POST,post)
+        &&route("/motion",HTTP_GET,animation)&&route("/viewer",HTTP_GET,animation)
+        &&route("/plate",HTTP_GET,animation)&&route("/sprites",HTTP_GET,animation)
         &&route("/control",HTTP_POST,post)&&route("/network",HTTP_POST,configure);
     return online;
 }

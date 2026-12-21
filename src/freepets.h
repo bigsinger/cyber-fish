@@ -469,7 +469,7 @@ inline void paintPet(int species,int color,int style,float cx,float cy,float len
         for(int y=0;y<24;y++)tentacle[y]=int8_t(roundi((k==13?1.65f:2.15f)*sinf(phase+y*.47f)));
     }
     uint16_t ink[10];tones(ink,k,color,style);
-    int scan=int(phase*5.f)%36;
+    int scan=int(phase*(36.f*22/(50.f*3.14159265f)))%36;
     const auto &map=figures[k];
     for(int y=y0;y<=y1;y++,u0+=uy,v0+=vy){
         int u=u0,v=v0;

@@ -1,7 +1,11 @@
 #pragma once
 #include <math.h>
 #include <stdint.h>
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+#include "packedart.h"
+#else
 #include "fishdata.h"
+#endif
 
 // Unit-length coordinates have the gill/torso pivot 60% from the tail.
 // The caller supplies a clipped blend(x,y,rgb565,alpha8) function.

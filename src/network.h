@@ -49,6 +49,8 @@ static bool begin(){
     if(!WiFi.mode(WIFI_AP_STA) ||
        !WiFi.softAP(lagoon_ap::name,lagoon_ap::password,6,0,4) ||
        !WiFi.softAPConfig(ap,ap,IPAddress(255,255,255,0)) || WiFi.softAPIP()!=ap)return false;
+    // 桌面鱼缸外接电源。缩短小包等待时间，避免错过连续位置更新。
+    WiFi.setSleep(false);
     storage=store.begin("lagoonNet",false);
     if(storage && store.getBytesLength("home")==sizeof(profile) &&
        store.getBytes("home",&profile,sizeof(profile))==sizeof(profile) && valid(profile)){

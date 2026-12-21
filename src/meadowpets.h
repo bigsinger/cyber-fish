@@ -839,7 +839,9 @@ inline void paintMeadowPet(int k,int color,int style,float x,float y,float len,
     float sx=scale*sqrtf(.18f+.82f*facing*facing),sy=scale*(style==3?1.16f:style==8?1.12f:style==6?.91f:1.f);
     if(k==8||k==11){sx*=1.f-.095f*beat;sy*=1.f+.094f*beat;}
     float offset=(k<5||k>=15)?3.15f:0.f;
-    float mx=x-dir*cs*offset*sx,my=y-sn*offset*sx;
+    // 鲨鱼和小丑鱼的轮廓居中，偏心量沿视线连续投影，掉头时不横跳。
+    float shiftX=(k==16||k==18)?scale*facing:dir*sx;
+    float mx=x-cs*offset*shiftX,my=y-sn*offset*sx;
     if(k==9||k==13)my-=sy*3;
     float hx=25*sx*fabsf(cs)+23*sy*fabsf(sn);
     float hy=25*sx*fabsf(sn)+23*sy*fabsf(cs);
@@ -860,8 +862,34 @@ inline void paintMeadowPet(int k,int color,int style,float x,float y,float len,
     uint16_t p[16]={};paints(p,k,color,style);
     if(k==14||k==5)for(int side=-1;side<=1;side+=2)
         feeler(mx,my,sx,sy,dir,cs,sn,beat*2.7f,side,k==14?p[Sky]:p[Apricot],alpha*2/3);
-    int scan=int(phase*6.f)%60,step=beat>.35f?1:beat<-.35f?-1:0;
+    int scan=int(phase*(60.f*16/(50.f*3.14159265f)))%60,step=beat>.35f?1:beat<-.35f?-1:0;
     const auto &fig=drawings[k];
+    // 大型像素鱼占据大部分采样面积。没有须和透明材质时跳过通用着色，
+    // 将列形变折成 v 的一次函数，保留与通用路径相同的定点舍入和鳍部动作。
+    if((style==2||style==5)&&alpha==255&&k>=15&&k<=18){
+        int shift[48];
+        for(int j=0;j<48;++j){
+            shift[j]=col[j].dy*256-4096*col[j].bend;
+            col[j].bend+=256;
+        }
+        const int kick=(k==16||k==17)?step:0;
+        for(int py=y0;py<=y1;py++,u0+=uy,v0+=vy){
+            auto *row=canvas+py*W;
+            int u=u0,v=v0;
+            for(int px=x0;px<=x1;px++,u+=ux,v+=vx){
+                int j=u>>8;
+                if((unsigned)j>=48u)continue;
+                int t=(v*col[j].bend+shift[j])>>16;
+                if((unsigned)t>=32u)continue;
+                int i=(u+col[j].dx)>>8;
+                if(t>=21&&i>16&&i<31)i+=kick;
+                if((unsigned)i>=48u)continue;
+                uint8_t n=fig[t].at(i);
+                if(n)row[px]=p[n];
+            }
+        }
+        return;
+    }
     for(int py=y0;py<=y1;py++,u0+=uy,v0+=vy){
         int u=u0,v=v0;
         for(int px=x0;px<=x1;px++,u+=ux,v+=vx){

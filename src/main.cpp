@@ -2,18 +2,21 @@
 #include <SPI.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_ST7789.h>
+#include "panel.h"
 #include <Preferences.h>
 #include <nvs.h>
 #include "swim.h"
 #include <esp_flash.h>
 #include <esp_rom_crc.h>
 
-static Adafruit_ST7789 tft(&SPI,15,7,6);
+static Adafruit_ST7789 tft(&SPI,panel::cs,panel::dc,6);
 static Preferences prefs;
 static QueueHandle_t availableFrames, finishedFrames;
 static uint32_t lastUs, lastReport, lastCount, drawn;
 static uint32_t renderTotal, renderHigh;
 static volatile uint32_t sent=0, displayUs=0;
+static volatile uint32_t panelFps10=0;
+static volatile bool panelDma=false;
 static volatile int requestedMHz=40, rotation=2;
 #include "remote.h"
 #include "weather.h"
@@ -83,20 +86,34 @@ struct Packet {
 // Only this task touches the display after startup. The renderer has exclusive
 // ownership of an available buffer until it publishes the finished frame.
 static void displayTask(void *) {
+    panelDma=panel::begin();
+    // 填满一小块后立即等待 DMA。短暂优先于同核的 HTTP 工作线程，
+    // 避免预览编码占满时间片时 SPI 断流，不抢占网络协议栈。
+    if(panelDma)vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+6);
     int speed=10,rot=2;
     Packet msg;
     for(;;) {
         xQueueReceive(finishedFrames,&msg,portMAX_DELAY);
-        if(rotation!=rot) {rot=rotation; tft.setRotation(rot);}
-        if(requestedMHz!=speed) {speed=requestedMHz;tft.setSPISpeed(speed*1000000UL);}
+        const int r=rotation,mhz=requestedMHz;
         uint32_t start=micros();
-        tft.startWrite();
-        tft.setAddrWindow(0,0,240,240);
-        tft.writePixels(msg.pixels,57600);
-        tft.endWrite();
+        if(panelDma && !panel::draw(msg.pixels,r,mhz)){
+            if(!panel::end()){delay(2500);ESP.restart();}
+            panelDma=false;
+            vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+2);
+            rot=speed=-1;
+        }
+        if(!panelDma){
+            if(mhz!=speed) {speed=mhz;tft.setSPISpeed(speed*1000000UL);}
+            if(r!=rot) {rot=r;tft.setRotation(rot);}
+            tft.startWrite();
+            tft.setAddrWindow(0,0,240,240);
+            tft.writePixels(msg.pixels,57600);
+            tft.endWrite();
+        }
         displayUs=micros()-start; ++sent;
         xQueueSend(availableFrames,&msg.pixels,portMAX_DELAY);
-        vTaskDelay(1);
+        // DMA 在等待传输完成时已让出 CPU，轮询驱动仍需主动让出。
+        if(!panelDma)vTaskDelay(1);
     }
 }
 static void note(const char *s) {
@@ -264,7 +281,7 @@ void setup() {
     Serial.begin(115200);
     pinMode(0,INPUT_PULLUP);
     delay(450);
-    SPI.begin(4,-1,5,15);
+    SPI.begin(panel::sck,-1,panel::mosi,panel::cs);
     tft.init(240,240,SPI_MODE0);
     tft.setSPISpeed(10000000);
     tft.setRotation(2);
@@ -296,6 +313,7 @@ void setup() {
     notes::begin(prefs,hasNvs);
     remote::saved=loadTank();
     if(!remote::saved)note("pet storage unavailable");
+    if(!sceneStorage::sprites()){note("sprite decode failed");delay(2500);ESP.restart();}
     pond::extrasReady=sceneStorage::begin();
     if(!pond::extrasReady)note("scene decode failed");
     loadArt();
@@ -352,9 +370,10 @@ void loop() {
     uint32_t span=millis()-lastReport;
     if(span>=2600) {
         uint32_t n=sent;
-        if(Serial)Serial.printf("Lagoon S3 | fps=%.1f frame=%u render=%u/%uus SPI=%u us %dMHz heap=%u "
+        panelFps10=((n-lastCount)*10000u+span/2)/span;
+        if(Serial)Serial.printf("Lagoon S3 | fps=%.1f frame=%u render=%u/%uus SPI=%u us %dMHz heap=%u dma=%d "
             "scene=%d event=%d visits=%u feed=%u bites=%u cast=%u caught=%u escaped=%u last=%d kind=%d auto=%d style=%d clients=%d\n",
-            (n-lastCount)*1000.f/span,n,renderTotal/drawn,renderHigh,displayUs,(int)requestedMHz,ESP.getFreeHeap(),
+            (n-lastCount)*1000.f/span,n,renderTotal/drawn,renderHigh,displayUs,(int)requestedMHz,ESP.getFreeHeap(),(int)panelDma,
             pond::scene+1,(int)pond::action,pond::visits,pond::feeds,pond::meals,pond::casts,
             pond::caught,pond::escaped,pond::lastResult,pond::lastKind,(int)pond::autoPlay,pond::style,WiFi.softAPgetStationNum());
         renderHigh=renderTotal=drawn=0; lastCount=n;lastReport=millis();

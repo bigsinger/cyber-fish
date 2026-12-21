@@ -17,9 +17,15 @@ inline void panel(int x,int y) {
     for(int j=0;j<22;++j) {
         int d=j<11?j:21-j;
         int pad=inset[d<5?d:5];
-        for(int i=pad;i<72-pad;++i) {
-            bool edge=d==0||i==pad||i==71-pad;
-            blend(x+i,y+j,edge?rgb(28,68,87):rgb(3,18,36),edge?163:200);
+        // 组件六个位置均在屏幕内。分开描边和底色，让内层只做定值混色。
+        auto *row=canvas+(y+j)*W+x;
+        const uint16_t rim=rgb(28,68,87);
+        row[pad]=mix565(row[pad],rim,163);
+        row[71-pad]=mix565(row[71-pad],rim,163);
+        if(d==0){
+            for(int i=pad+1;i<71-pad;++i)row[i]=mix565(row[i],rim,163);
+        }else{
+            for(int i=pad+1;i<71-pad;++i)row[i]=mix565(row[i],rgb(3,18,36),200);
         }
     }
 }

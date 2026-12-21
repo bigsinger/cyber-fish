@@ -103,10 +103,17 @@ inline void probe(unsigned ticks) {
     for(int i=0;i<160;++i){
         int cx=lamp+(slope*i>>8),r=4+i/4;
         int fall=(160-i)*135/r;
-        for(int j=-r+1;j<r;++j){
-            int side=j<0?-j:j;
+        // 光锥超过屏幕边缘时按行裁剪，避免每个像素反复判断坐标。
+        int py=y+i+4;
+        if((unsigned)py>=H)continue;
+        int left=cx-r+1,right=cx+r;
+        if(left<0)left=0;
+        if(right>W)right=W;
+        auto *row=canvas+py*W;
+        for(int px=left;px<right;++px){
+            int side=px<cx?cx-px:px-cx;
             int a=((r-side)*fall)>>8;
-            blend(cx+j,y+i+4,lampInk,a);
+            if(a)row[px]=mix565(row[px],lampInk,a);
         }
     }
     // 推进器、观景舱和短潜望镜。

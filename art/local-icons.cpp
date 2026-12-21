@@ -26,6 +26,8 @@ inline void blend(int x,int y,uint16_t c,int alpha){
     p.a=alpha+(p.a*(255-alpha)+127)/255;
 }
 
+#define PET_ICON_SHEET
+constexpr int spriteSide(){return 240;}
 #include "petart.h"
 
 static bool cell(Pixel (&row)[64][896],int style,int k){

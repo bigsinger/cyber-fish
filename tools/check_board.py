@@ -30,9 +30,14 @@ def main():
             parser.error("需要六位数字")
         headers["X-Pin"] = pin
 
-    def get(name):
+    def get(name, cache=None):
         req = request.Request(args.url.rstrip("/") + "/" + name, headers=headers)
         with opener.open(req, timeout=8) as r:
+            policy = r.getheader("Cache-Control", "")
+            if cache is True and ("immutable" not in policy or "private" not in policy):
+                raise SystemExit("应缓存的版本化资源没有正确标记")
+            if cache is False and "no-store" not in policy:
+                raise SystemExit("动态数据或未匹配的资源不应缓存")
             body = r.read()
             return gzip.decompress(body) if r.getheader("Content-Encoding") == "gzip" else body
 
@@ -75,14 +80,27 @@ def main():
         wasm, sprites = get('viewer'), get('sprites')
         if not wasm.startswith(b'\x00asm') or not sprites:
             raise SystemExit("浏览器渲染器或图集为空")
-        frame = get('motion')
+        version = state.get("build")
+        if version:
+            if len(version) != 16 or not all(c in "0123456789abcdef" for c in version):
+                raise SystemExit("预览资源版本号异常")
+            cache = not state.get("locked")
+            if get("viewer?v=" + version, cache) != wasm or get("sprites?v=" + version, cache) != sprites:
+                raise SystemExit("带版本号的预览模块或图集内容不一致")
+            get("viewer?v=stale", False)
+            print("预览资源版本与缓存策略正确。")
+        frame = get('motion', False)
         if len(frame) < 819 or frame[3] != 1 or frame[0] >= 28 or frame[1] >= 9 or frame[2] > 9:
             raise SystemExit("动画数据格式错误")
         if len(frame) != 819 + 51 * frame[792] or frame[792] > 64:
             raise SystemExit("提示字形长度不符")
         scene = frame[0]
-        if scene not in range(19,24) and len(get(f'plate?id={scene}')) != 115200:
-            raise SystemExit("当前场景底图长度有误")
+        if scene not in range(19,24):
+            plate = get(f'plate?id={scene}', False)
+            if len(plate) != 115200:
+                raise SystemExit("当前场景底图长度有误")
+            if version and get(f"plate?id={scene}&v={version}", cache) != plate:
+                raise SystemExit("带版本号的底图内容不一致")
         if args.work:
             viewer = args.work / "viewer"
             if wasm != (viewer/"viewer.wasm").read_bytes() or sprites != gzip.decompress((viewer/"sprites.gz").read_bytes()):

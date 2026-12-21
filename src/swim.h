@@ -1,4 +1,8 @@
 #pragma once
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+#pragma GCC push_options
+#pragma GCC optimize ("O3")
+#endif
 #include "pond.h"
 #include "encounters.h"
 #include "notes.h"
@@ -190,6 +194,9 @@ void step(float dt){
 }
 inline void drawFish(int k,float x,float y,float length,float dir,float pitch,float phase,int alpha){
     y=surfaceY(y);
+#ifdef __wasm__
+    SpritePass pass(x,y,length,style!=4);
+#endif
     if(style>=6)life::paint(k,0,style,x,y,length,dir,pitch,phase,alpha,-1);
     else if(style==5)paintMeadowPet(k,0,style,x,y,length,dir,pitch,phase,alpha,-1);
     else if(style==4)ascii::fish(k,k,x,y,length,dir,pitch,phase,alpha,-1,50,false);
@@ -359,6 +366,17 @@ inline void paintWater(uint16_t *target,float t){
     else if(scene<3)water::light(t,scene);
     else themes::light(t,themeId(scene),themeType(scene));
     }
+#ifdef __wasm__
+    if(retina::enabled){
+        // 背景与水光保留像素格。之后的宠物重新采样原图，不放大实屏截图。
+        canvas=retina::frame;retina::hi=true;
+        for(int y=0;y<H;y++){
+            auto *out=canvas+y*960;
+            for(int x=0;x<W;x++)out[x*2]=out[x*2+1]=target[y*W+x];
+            memcpy(out+480,out,480*2);
+        }
+    }
+#endif
 }
 
 // RGB565 只有 32 + 64 + 32 个分量值。提前计算亮度，精确保留 mix565 的舍入规则。
@@ -370,7 +388,7 @@ inline void dimFrame(uint16_t *target,int percent){
         green[i]=v<<5;
         if(i<32){red[i]=v<<11;blue[i]=v;}
     }
-    for(int i=0;i<W*H;++i){
+    for(int i=0;i<spriteSide()*spriteSide();++i){
         unsigned p=target[i];
         target[i]=red[p>>11]|green[(p>>5)&63]|blue[p&31];
     }
@@ -378,6 +396,9 @@ inline void dimFrame(uint16_t *target,int percent){
 
 void frame(uint16_t *target,float elapsed) {
     canvas=target;
+#ifdef __wasm__
+    retina::hi=false;
+#endif
     float dt=limit(elapsed,0,.16f);
     fade=limit(fade+dt*1.45f,0,1);
     if(showcase>0){
@@ -409,11 +430,16 @@ void frame(uint16_t *target,float elapsed) {
     if(scene<valley&&!classic()&&(scene==3||themeId(scene)!=6))water::bubbles(seconds,scene<3?scene:2);
     signals();
     }
-    if(mirror)for(int y=0;y<H;y++)for(int x=0;x<W/2;x++){
-        uint16_t &a=target[y*W+x],&b=target[y*W+W-x-1],c=a;a=b;b=c;
+    target=canvas;
+    const int side=spriteSide();
+    if(mirror)for(int y=0;y<side;y++)for(int x=0;x<side/2;x++){
+        uint16_t &a=target[y*side+x],&b=target[y*side+side-x-1],c=a;a=b;b=c;
     }
     notes::draw();
     widgets::draw(int(ascii::timeOfDay));
     if(brightness<100)dimFrame(target,brightness);
 }
 } // namespace pond
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+#pragma GCC pop_options
+#endif

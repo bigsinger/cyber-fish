@@ -24,9 +24,16 @@ inline void publish(){
         xSemaphoreGive(lock);
     }
 }
-inline void binary(httpd_req_t *r){
+inline const char* caching(httpd_req_t *r){
+    char query[64],version[20];
+    if(!lan::locked && httpd_req_get_url_query_str(r,query,sizeof(query))==ESP_OK &&
+       httpd_query_key_value(query,"v",version,sizeof(version))==ESP_OK && !strcmp(version,build))
+        return "private, max-age=604800, immutable";
+    return "private, no-store";
+}
+inline void binary(httpd_req_t *r,bool asset=false){
     httpd_resp_set_type(r,"application/octet-stream");
-    httpd_resp_set_hdr(r,"Cache-Control","private, no-store");
+    httpd_resp_set_hdr(r,"Cache-Control",asset?caching(r):"private, no-store");
 }
 inline esp_err_t pose(httpd_req_t *r){
     if(!lock || !xSemaphoreTake(lock,pdMS_TO_TICKS(100)))return httpd_resp_send_500(r);
@@ -38,7 +45,7 @@ inline esp_err_t pose(httpd_req_t *r){
     return httpd_resp_send(r,(const char*)copy,n);
 }
 inline esp_err_t plate(httpd_req_t *r){
-    char query[16],index[4];
+    char query[64],index[4];
     if(httpd_req_get_url_query_str(r,query,sizeof(query))!=ESP_OK ||
        httpd_query_key_value(query,"id",index,sizeof(index))!=ESP_OK ||
        !isdigit((unsigned char)index[0]))return httpd_resp_send_404(r);
@@ -46,7 +53,7 @@ inline esp_err_t plate(httpd_req_t *r){
     long id=strtol(index,&end,10);
     if(*end||id<0||id>=pond::sceneCount||pond::isAscii(id)||
        (!pond::extrasReady&&id>=pond::valley))return httpd_resp_send_404(r);
-    binary(r);
+    binary(r,true);
     // 仅访问上电后不再写入的只读资源，不能借用正在翻页的屏幕缓存。
     constexpr int n=W*H;
     if(id<25)return httpd_resp_send(r,(const char*)pond::background(id),n*2);
@@ -60,14 +67,14 @@ inline esp_err_t plate(httpd_req_t *r){
 inline esp_err_t serve(httpd_req_t *r){
     if(!strncmp(r->uri,"/plate?",7))return plate(r);
     if(!strcmp(r->uri,"/motion"))return pose(r);
-    if(!strcmp(r->uri,"/viewer")){
+    if(!strcmp(r->uri,"/viewer")||!strncmp(r->uri,"/viewer?",8)){
         httpd_resp_set_type(r,"application/wasm");
         httpd_resp_set_hdr(r,"Content-Encoding","gzip");
-        httpd_resp_set_hdr(r,"Cache-Control","private, no-cache");
+        httpd_resp_set_hdr(r,"Cache-Control",caching(r));
         return httpd_resp_send(r,(const char*)module,sizeof(module));
     }
-    if(strcmp(r->uri,"/sprites"))return httpd_resp_send_404(r);
-    binary(r);
+    if(strcmp(r->uri,"/sprites")&&strncmp(r->uri,"/sprites?",9))return httpd_resp_send_404(r);
+    binary(r,true);
     httpd_resp_set_hdr(r,"Content-Encoding","gzip");
     return httpd_resp_send(r,(const char*)packedArt::gzip,sizeof(packedArt::gzip));
 }

@@ -50,6 +50,9 @@ static bool begin(){
        !WiFi.softAP(lagoon_ap::name,lagoon_ap::password,6,0,4) ||
        !WiFi.softAPConfig(ap,ap,IPAddress(255,255,255,0)) || WiFi.softAPIP()!=ap)return false;
     // 桌面鱼缸外接电源。缩短小包等待时间，避免错过连续位置更新。
+    // 持续预览和同时联网时曾记录过欠压复位。保留硬件保护，限制无线发射峰值。
+    // 此设置同时作用于直连热点和家庭网络，不改变路由器或其他设备。
+    if(!WiFi.setTxPower(WIFI_POWER_11dBm)&&Serial)Serial.println("WiFi power setting unavailable");
     WiFi.setSleep(false);
     storage=store.begin("lagoonNet",false);
     if(storage && store.getBytesLength("home")==sizeof(profile) &&

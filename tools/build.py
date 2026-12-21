@@ -13,7 +13,7 @@ import zlib
 ROOT = Path(__file__).resolve().parents[1]
 APP_SIZE = 0x1F0000
 THEME_SIZE = 18 * 240 * 240 * 2
-GENERATED = {"packedart.h", "viewerdata.h", "spriteparts.h", "petdata.h", "webdata.h", "meadowdata.h", "scenes.h"}
+GENERATED = {"reefdata.h", "packedart.h", "viewerdata.h", "spriteparts.h", "petdata.h", "webdata.h", "meadowdata.h", "scenes.h"}
 
 
 def python(*args, cwd):
@@ -71,6 +71,7 @@ def prepare(work, local):
     themes = (work / "art/themes.bin").read_bytes()
     if len(themes) != THEME_SIZE:
         raise ValueError("主题包大小异常，应为 18 张 240 × 240 RGB565 图像。")
+    python(ROOT / "art/reef_hd.py",work,cwd=work)
     python(work / "web/pack.py", cwd=work)
     python(work / "web/viewer/build.py", cwd=work)
     header = (work / "src/webdata.h").read_text(encoding="ascii")

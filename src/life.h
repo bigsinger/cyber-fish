@@ -20,12 +20,12 @@ inline void paint(int k,int color,int style,float x,float y,float len,float faci
     float meal=bite>=0&&bite<1?sinf(3.14159265f*bite):0.f;
     float sx=len*(1.f/47)*sqrtf(.14f+.86f*facing*facing),sy=len*(1.f/47);
     float hx=30*sx*fabsf(cs)+26*sy*fabsf(sn),hy=30*sx*fabsf(sn)+26*sy*fabsf(cs);
-    if(x+hx<0||y+hy<0||x-hx>239||y-hy>239)return;
+    if(x+hx<0||y+hy<0||x-hx>spriteSide()-1||y-hy>spriteSide()-1)return;
     int x0=int(x-hx)-1,y0=int(y-hy)-1,x1=int(x+hx)+1,y1=int(y+hy)+1;
     if(x0<0)x0=0;
     if(y0<0)y0=0;
-    if(x1>=W)x1=W-1;
-    if(y1>=H)y1=H-1;
+    if(x1>=spriteSide())x1=spriteSide()-1;
+    if(y1>=spriteSide())y1=spriteSide()-1;
     uint16_t p[16]={};paints(p,k,color,style);
     int ht=k==1?6:k==2?5:k==4?12:k==3?7:9;
     ht+=reef?3:deep?1:-1;

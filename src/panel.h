@@ -5,7 +5,9 @@
 // 面板初始化，再交给 SPI2。Arduino 和 IDF 不会同时操作同一个外设。
 namespace panel {
 constexpr int sck=4,mosi=5,dc=7,cs=15;
-constexpr int width=240, rows=4, block=width*rows, depth=2;
+// 8 行占 3840 字节，仍只用一条 DMA 描述符。40 MHz 下每块连续传输
+// 768 µs，给同核网络任务留出更长的调度余量，每帧只收发 30 次。
+constexpr int width=240, rows=8, block=width*rows, depth=2;
 static_assert(width%rows==0 && block*2<=4092,"one DMA descriptor per block");
 static spi_transaction_t jobs[depth];
 static uint16_t *data[depth];
@@ -96,6 +98,21 @@ inline bool window(int r){
         && command(ST77XX_RASET,r==0?offset:span,4) && command(ST77XX_RAMWR);
 }
 
+// 帧和传输块均由 ESP 堆按字对齐。一次读两个相邻像素，分别交换高低
+// 字节，避免逐个半字访问外部 RAM。memcpy 保留 uint16_t 数组的别名规则。
+inline void pack(uint16_t *out,const uint16_t *pixels){
+#if defined(__GNUC__)
+    pixels=(const uint16_t*)__builtin_assume_aligned(pixels,4);
+    out=(uint16_t*)__builtin_assume_aligned(out,4);
+#endif
+    for(int i=0;i<block;i+=2){
+        uint32_t pair;
+        memcpy(&pair,pixels+i,sizeof(pair));
+        pair=((pair&0x00ff00ffu)<<8)|((pair>>8)&0x00ff00ffu);
+        memcpy(out+i,&pair,sizeof(pair));
+    }
+}
+
 inline bool transfer(const uint16_t *pixels){
     int pending=0;
     bool ok=true;
@@ -108,8 +125,7 @@ inline bool transfer(const uint16_t *pixels){
             if(done!=jobs+slot){ok=false;break;}
         }
         // 仅转换已归还的块。帧缓冲保留 RGB565LE，屏幕先收高字节。
-        uint16_t *out=data[slot];
-        for(int j=0;j<block;j++)out[j]=__builtin_bswap16(pixels[j]);
+        pack(data[slot],pixels);
         pixels+=block;
         if(spi_device_queue_trans(device,jobs+slot,portMAX_DELAY)!=ESP_OK){ok=false;break;}
         ++pending;

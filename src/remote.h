@@ -108,7 +108,7 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
     j.append("{\"scene\":%d,\"style\":%d,\"activity\":%d,\"automatic\":%s,\"visiting\":%s,\"caught\":%u,\"escaped\":%u,\"result\":%d,\"kind\":%d,\"reply\":%d,",
         s.scene,s.style,s.activity,s.automatic?"true":"false",s.visiting?"true":"false",s.caught,s.escaped,s.result,s.kind,int(result));
     j.append("\"demo\":%d,\"tankLimit\":%d,\"boxLimit\":%d,",s.showcase,care::tankLimit,care::boxLimit);
-    j.append("\"live\":%d,\"dma\":%d,\"fps10\":%u,",::live::lock?1:0,int(panelDma),unsigned(panelFps10));
+    j.append("\"build\":\"%s\",\"live\":%d,\"dma\":%d,\"fps10\":%u,",::live::build,::live::lock?1:0,int(panelDma),unsigned(panelFps10));
     const auto &a=s.tips;
     j.append("\"notes\":{\"rev\":%u,\"wait\":%u,\"enabled\":%d,\"folder\":%d,\"direction\":%d,\"count\":%d,\"next\":%d,\"playing\":%d,\"index\":%d,\"heading\":%d,\"writable\":%d},",
         unsigned(a.revision),unsigned(a.wait),a.enabled,a.folder,a.direction,a.count,a.next,a.playing,a.index,a.heading,a.writable);
@@ -336,6 +336,8 @@ bool begin(){
     return online;
 }
 void status(){
+    Serial.printf("Boot reason=%d uptime=%u minHeap=%u txQuarterDbm=%d rssi=%d\n",
+        int(esp_reset_reason()),millis(),ESP.getMinFreeHeap(),int(WiFi.getTxPower()),int(WiFi.RSSI()));
     wifi_config_t cfg={};
     bool ok=esp_wifi_get_config(WIFI_IF_AP,&cfg)==ESP_OK;
     Serial.printf("Hotspot %s AP=%s URL=http://%s/ wpa2=%d matches=%d clients=%u reads=%u updates=%u internal=%u\n",

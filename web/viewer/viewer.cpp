@@ -8,13 +8,18 @@ static uint16_t base[W*H],screen[W*H];
 static notes::Book cards;
 static double received,painted;
 static float lag,interval;
+static bool atLatest=false;
+static uint32_t rgbaBuffer[480*480],color32[65536];
 #define API(name) extern "C" __attribute__((export_name(#name)))
 API(sprites) void *sprites(){return &bundle;}
 API(spriteBytes) unsigned spriteBytes(){return sizeof(bundle);}
 API(plate) void *plate(){return base;}
 API(input) void *input(){return &incoming;}
 API(capacity) unsigned capacity(){return sizeof(incoming);}
-API(reset) void reset(){count=head=0;interval=70;lag=0;}
+API(size) int size(){return retina::enabled?480:240;}
+API(reset) void reset(){count=head=0;interval=65;lag=0;atLatest=false;}
+// 离线回归测试通过此入口按原屏分辨率逐像素比对；控制页默认双倍采样。
+API(nativePixels) void nativePixels(int original){retina::enabled=!original;reset();}
 static Sample &past(int i){return frames[(head-i+8)%8];}
 
 static bool valid(const Sample &s,unsigned length){
@@ -40,6 +45,7 @@ API(push) int push(unsigned length,double now){
         lag+=dt;
         interval+=.2f*(dt-interval);
     }
+    atLatest=false;
     if(count<8)++count;
     head=(head+1)%8;
     memcpy(&frames[head],&incoming,length);received=now;
@@ -104,13 +110,14 @@ static void pose(const Sample &a,const Sample &b,float u) {
 #undef TWEEN
 }
 API(draw) uint16_t *draw(double now){
-    if(!count)return nullptr;
+    if(!count||atLatest)return nullptr;
     const auto &newest=past(0);
     float goal=pond::limit(interval*1.45f,85,220);
     float age=lag+float(now-received);
     float speed=pond::limit(1.f+(age-goal)*.004f,.8f,1.25f);
     lag=pond::limit(lag-speed*float(now-painted),0,goal+140);
     painted=now;
+    atLatest=count==1||lag<=0;
     int i=0;
     while(i+1<count && newest.stamp-past(i+1).stamp<lag)++i;
     const auto &b=past(i),&a=past(i+1<count?i+1:i);
@@ -118,5 +125,17 @@ API(draw) uint16_t *draw(double now){
     float u=range?pond::limit((float(newest.stamp-a.stamp)-lag)/range,0,1):1;
     pose(a,b,u);
     pond::frame(screen,0.f);
-    return screen;
+    return canvas;
+}
+API(rgba) uint32_t *rgba(double now){
+    auto *p=draw(now);
+    if(!p)return nullptr;
+    // 常驻色表，CPU 直接填充浏览器的 ImageData，无需每帧复制或转换到 JS 数组。
+    if(!color32[0])for(unsigned i=0;i<65536;i++){
+        color32[i]=0xff000000u|(((i&31)*255+15)/31<<16)|
+            ((((i>>5)&63)*255+31)/63<<8)|(((i>>11)*255+15)/31);
+    }
+    int n=size()*size();
+    for(int i=0;i<n;i++)rgbaBuffer[i]=color32[p[i]];
+    return rgbaBuffer;
 }

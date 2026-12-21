@@ -20,6 +20,15 @@ inline void panel(int x,int y) {
         // 组件六个位置均在屏幕内。分开描边和底色，让内层只做定值混色。
         auto *row=canvas+(y+j)*W+x;
         const uint16_t rim=rgb(28,68,87);
+#ifdef __wasm__
+        if(retina::hi){
+            for(int i=pad;i<=71-pad;++i){
+                bool stroke=d==0||i==pad||i==71-pad;
+                blend(x+i,y+j,stroke?rim:rgb(3,18,36),stroke?163:200);
+            }
+            continue;
+        }
+#endif
         row[pad]=mix565(row[pad],rim,163);
         row[71-pad]=mix565(row[71-pad],rim,163);
         if(d==0){

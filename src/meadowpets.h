@@ -821,7 +821,7 @@ inline void feeler(float x,float y,float sx,float sy,float dir,float cs,float sn
         float t=float(j)/n;
         float u=(13.5f+12.f*t)*sx,v=(-3.f-11.f*t+8.f*t*t+t*(wave+side*3.f))*sy;
         int px=int(x+dir*(u*cs-v*sn)),py=int(y+u*sn+v*cs);
-        if((unsigned)px<240u&&(unsigned)py<240u)blend(px,py,tone,alpha);
+        if((unsigned)px<unsigned(spriteSide())&&(unsigned)py<unsigned(spriteSide()))blend(px,py,tone,alpha);
     }
 }
 } // namespace meadowpets
@@ -845,12 +845,12 @@ inline void paintMeadowPet(int k,int color,int style,float x,float y,float len,
     if(k==9||k==13)my-=sy*3;
     float hx=25*sx*fabsf(cs)+23*sy*fabsf(sn);
     float hy=25*sx*fabsf(sn)+23*sy*fabsf(cs);
-    if(mx+hx<0||my+hy<0||mx-hx>240||my-hy>240)return;
+    if(mx+hx<0||my+hy<0||mx-hx>spriteSide()||my-hy>spriteSide())return;
     int x0=int(mx-hx)-1,x1=int(mx+hx)+1,y0=int(my-hy)-1,y1=int(my+hy)+1;
     if(x0<0)x0=0;
     if(y0<0)y0=0;
-    if(x1>239)x1=239;
-    if(y1>239)y1=239;
+    if(x1>=spriteSide())x1=spriteSide()-1;
+    if(y1>=spriteSide())y1=spriteSide()-1;
     int ux=int(256*dir*cs/sx),uy=int(256*sn/sx),vx=int(-256*dir*sn/sy),vy=int(256*cs/sy);
     int u0=6144+int((x0+.5f-mx)*ux+(y0+.5f-my)*uy);
     int v0=4096+int((x0+.5f-mx)*vx+(y0+.5f-my)*vy);
@@ -874,7 +874,7 @@ inline void paintMeadowPet(int k,int color,int style,float x,float y,float len,
         }
         const int kick=(k==16||k==17)?step:0;
         for(int py=y0;py<=y1;py++,u0+=uy,v0+=vy){
-            auto *row=canvas+py*W;
+            auto *row=canvas+py*spriteSide();
             int u=u0,v=v0;
             for(int px=x0;px<=x1;px++,u+=ux,v+=vx){
                 int j=u>>8;
@@ -914,9 +914,9 @@ inline void paintMeadowPet(int k,int color,int style,float x,float y,float len,
                 if(n==Edge){
                     if((i+t)%9<2)tone=p[Accent];
                     if(px>0)blend(px-1,py,tone,a/5);
-                    if(px<239)blend(px+1,py,tone,a/5);
+                    if(px<spriteSide()-1)blend(px+1,py,tone,a/5);
                     if(py>0)blend(px,py-1,tone,a/5);
-                    if(py<239)blend(px,py+1,tone,a/5);
+                    if(py<spriteSide()-1)blend(px,py+1,tone,a/5);
                 }else if(i==scan&&n!=Ink)tone=p[Cream];
                 else if((t&3)==0&&n==Body)tone=p[Mid];
             }else if(style==3&&t>0&&t<31){

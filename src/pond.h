@@ -13,6 +13,7 @@
 #endif
 #include "ascii.h"
 #include "meadowpets.h"
+#include "reef.h"
 #include "meadowdata.h"
 #include "meadow.h"
 #include "habitats.h"
@@ -77,9 +78,15 @@ inline void drawResident(int k,int color,int look,float x,float y,float len,floa
         ascii::fish(k,color,x,y,len,facing,pitch,phase,alpha,bite,hunger,asleep);
         return;
     }
+    {
+#ifdef __wasm__
+    SpritePass pass(x,y,len);
+#endif
     if(look>=6)life::paint(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
+    else if(look==0 && k>=14)shoal::animal(k,color,x,y,len,facing,pitch,phase,alpha,bite);
     else if(look==5 || k>=14)paintMeadowPet(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
     else paintPet(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
+    }
     if(asleep)ascii::row(x+6,y-21,"zZ",0xffff);
 }
 static float feedX=-1, nextSurprise=17;

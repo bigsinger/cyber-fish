@@ -2,6 +2,8 @@
 const {chromium}=require('playwright-core');
 const assert=require('node:assert/strict');
 const url=new URL(process.argv[2]);
+const duration=Number(process.argv[3]||10);
+assert(Number.isInteger(duration)&&duration>=5&&duration<=600);
 assert(url.protocol==='http:'&&!url.username&&!url.password&&url.pathname==='/');
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||undefined,
@@ -11,6 +13,7 @@ assert(url.protocol==='http:'&&!url.username&&!url.password&&url.pathname==='/')
   const errors=[];
   let packets=0;
   p.on('pageerror',e=>errors.push(e.message));
+  // 在浏览器内读取时间戳，不再经自动化通道搬运所有响应。
   p.on('response',r=>{if(r.url().endsWith('/motion')&&r.status()===200)packets++});
   await p.route('**/*',async route=>{
    const r=route.request();
@@ -25,9 +28,20 @@ assert(url.protocol==='http:'&&!url.username&&!url.password&&url.pathname==='/')
   await p.addInitScript(()=>{
     const put=CanvasRenderingContext2D.prototype.putImageData;
     window.samples=[];
+    window.reboots=0;
+    const response=Response.prototype.arrayBuffer;
+    Response.prototype.arrayBuffer=async function(){
+      const body=await response.call(this);
+      if(this.url.endsWith('/motion')&&body.byteLength>=8){
+        const stamp=new DataView(body).getUint32(4,true);
+        if(window.stamp!==undefined&&((stamp-window.stamp)>>>0)>0x7fffffff)window.reboots++;
+        window.stamp=stamp;
+      }
+      return body;
+    };
     CanvasRenderingContext2D.prototype.putImageData=function(frame,...args){
       if(this.canvas.id==='frame'){
-        const a=new Uint32Array(frame.data.buffer);
+        const a=new Uint32Array(frame.data.buffer,frame.data.byteOffset,frame.data.byteLength/4);
         let hash=0;
         for(let i=0;i<a.length;i++)hash=Math.imul(hash^a[i],16777619);
         samples.push([performance.now(),hash]);
@@ -42,7 +56,7 @@ assert(url.protocol==='http:'&&!url.username&&!url.password&&url.pathname==='/')
   const start=packets;
   await p.evaluate(()=>{window.samples=[]});
   const rates=[];
-  for(let s=0;s<10;s++){
+  for(let s=0;s<duration;s++){
    await p.waitForTimeout(1000);
    rates.push(await p.locator('#rates').innerText());
   }
@@ -51,8 +65,16 @@ assert(url.protocol==='http:'&&!url.username&&!url.password&&url.pathname==='/')
   const seconds=(frames.at(-1)[0]-frames[0][0])/1000;
   const fps=a=>((a.length-1)/seconds).toFixed(1);
   console.log('每秒位置包',((packets-start)/seconds).toFixed(1),'绘制',fps(frames),'实际相邻画面变化',fps(delta));
-  console.log(rates.join(' / '));
-  assert.equal(await p.inputValue('#quality'),'0');
+  if(duration<=10)console.log(rates.join(' / '));
+  const stats=rates.map(s=>parseFloat(s.split('实屏 ')[1])).filter(x=>x>0).sort((a,b)=>a-b);
+  console.log('有效实屏读数',stats.length,'共',duration,'次，最小值、中位数和最大值',
+              stats[0],stats[Math.floor(stats.length/2)],stats.at(-1));
+  const sync=await p.evaluate(()=>[window.stamp,window.reboots]);
+  console.log('最新板端时间戳',sync[0],'向后跳变',sync[1]);
+  assert(sync[0]>0&&sync[1]===0,'预览期间板端时间戳异常');
+  assert(stats.length>duration*.9,'实屏帧率缺失');
+  assert.equal(await p.locator('#quality').count(),0);
+  assert.equal(await p.locator('#frame').getAttribute('width'),'480');
   assert.equal(await p.locator('#capture').isEnabled(),true);
   assert(delta.length>100);
   assert.deepEqual(errors,[]);

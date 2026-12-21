@@ -455,8 +455,8 @@ inline void paintPet(int species,int color,int style,float cx,float cy,float len
     int x1=int(2*mx-x0)+1,y1=int(2*my-y0)+1;
     if(x0<0)x0=0;
     if(y0<0)y0=0;
-    if(x1>=240)x1=239;
-    if(y1>=240)y1=239;
+    if(x1>=spriteSide())x1=spriteSide()-1;
+    if(y1>=spriteSide())y1=spriteSide()-1;
     if(x0>x1||y0>y1)return;
     int ux=int(256*cs*dir/sx),uy=int(256*sn/sx);
     int vx=int(-256*sn*dir/sy),vy=int(256*cs/sy);

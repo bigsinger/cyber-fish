@@ -66,6 +66,8 @@ def run():
         check("ascii", HERE / "ascii.cpp")
         check("meadow", HERE / "meadow.cpp")
         check("poses", HERE / "poses.cpp", defines=flags)
+        if atlas:
+            check("atlas", HERE / "atlas.cpp")
         pack = root / "art/themes.bin"
         if not pack.is_file():
             parser.error("Generate art/themes.bin before running the full suite")

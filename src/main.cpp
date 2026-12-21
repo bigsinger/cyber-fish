@@ -14,7 +14,9 @@ static Preferences prefs;
 static QueueHandle_t availableFrames, finishedFrames;
 static uint32_t lastUs, lastReport, lastCount, drawn;
 static uint32_t renderTotal, renderHigh;
-static volatile uint32_t sent=0, displayUs=0;
+static uint16_t *internalFrame;
+static uint32_t internalTotal,internalCount,spiHigh,gapHigh,lateFrames;
+static volatile uint32_t sent=0;
 static volatile uint32_t panelFps10=0;
 static volatile bool panelDma=false;
 static volatile int requestedMHz=40, rotation=2;
@@ -68,10 +70,13 @@ static void loadArt(){
     // ends at 8 MiB. Keep the partition table and boot sector untouched.
     constexpr uint32_t base=0x800000;
     auto *data=(uint8_t*)ps_malloc(themes::byteCount);
-    static uint8_t chunk[2048];
+    // 首帧尚未开始绘制，借用这块内部 RAM，避免启动后永久保留搬运区。
+    alignas(4) uint8_t fallback[512];
+    auto *chunk=internalFrame?reinterpret_cast<uint8_t*>(internalFrame):fallback;
+    const size_t chunkBytes=internalFrame?4096:sizeof(fallback);
     if(!data)return;
-    for(size_t i=0;i<themes::byteCount;i+=sizeof(chunk)){
-        size_t n=min(sizeof(chunk),themes::byteCount-i);
+    for(size_t i=0;i<themes::byteCount;i+=chunkBytes){
+        size_t n=min(chunkBytes,themes::byteCount-i);
         if(esp_flash_read(esp_flash_default_chip,chunk,base+i,n)!=ESP_OK){free(data);return;}
         memcpy(data+i,chunk,n);
     }
@@ -81,6 +86,7 @@ static void loadArt(){
 
 struct Packet {
     uint16_t *pixels;
+    uint32_t spiUs,gapUs;
 };
 
 // Only this task touches the display after startup. The renderer has exclusive
@@ -91,6 +97,7 @@ static void displayTask(void *) {
     // 避免预览编码占满时间片时 SPI 断流，不抢占网络协议栈。
     if(panelDma)vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+6);
     int speed=10,rot=2;
+    uint32_t previousDone=0;
     Packet msg;
     for(;;) {
         xQueueReceive(finishedFrames,&msg,portMAX_DELAY);
@@ -110,8 +117,13 @@ static void displayTask(void *) {
             tft.writePixels(msg.pixels,57600);
             tft.endWrite();
         }
-        displayUs=micros()-start; ++sent;
-        xQueueSend(availableFrames,&msg.pixels,portMAX_DELAY);
+        // 随缓冲区归还实际用时。两个核无需为统计加锁，且不漏掉慢帧。
+        uint32_t done=micros();
+        msg.spiUs=done-start;
+        msg.gapUs=previousDone?done-previousDone:0;
+        previousDone=done;
+        ++sent;
+        xQueueSend(availableFrames,&msg,portMAX_DELAY);
         // DMA 在等待传输完成时已让出 CPU，轮询驱动仍需主动让出。
         if(!panelDma)vTaskDelay(1);
     }
@@ -285,6 +297,9 @@ void setup() {
     tft.init(240,240,SPI_MODE0);
     tft.setSPISpeed(10000000);
     tft.setRotation(2);
+    // 在零散的 NVS、素材解码和网络分配前，优先保留一块连续内部帧。
+    constexpr int bytes=W*H*2;
+    internalFrame=(uint16_t*)heap_caps_malloc(bytes,MALLOC_CAP_8BIT|MALLOC_CAP_INTERNAL);
     hasNvs=prefs.begin("lagoon",false);
     uint8_t view=hasNvs?prefs.getUChar("view",8):8;
     rotation=(view>>2)&3;
@@ -314,19 +329,21 @@ void setup() {
     remote::saved=loadTank();
     if(!remote::saved)note("pet storage unavailable");
     if(!sceneStorage::sprites()){note("sprite decode failed");delay(2500);ESP.restart();}
+#if __has_include("petdata.h")
+    if(!petatlas::prepare())note("compact pet atlas");
+#endif
     pond::extrasReady=sceneStorage::begin();
     if(!pond::extrasReady)note("scene decode failed");
     loadArt();
-    constexpr int bytes=W*H*2;
-    availableFrames=xQueueCreate(2,sizeof(uint16_t*));
+    availableFrames=xQueueCreate(2,sizeof(Packet));
     finishedFrames=xQueueCreate(2,sizeof(Packet));
     auto background=(uint16_t*)ps_malloc(bytes);
     auto city=(uint16_t*)ps_malloc(bytes);
     if(!background || !city || !availableFrames || !finishedFrames){note("memory error");delay(2500);ESP.restart();}
     for(int i=0;i<2;++i) {
-        auto frame=i?nullptr:(uint16_t*)heap_caps_malloc(bytes,MALLOC_CAP_8BIT|MALLOC_CAP_INTERNAL);
-        if(!frame)frame=(uint16_t*)ps_malloc(bytes);
-        if(!frame){note("frame memory error");delay(2500);ESP.restart();}
+        Packet frame={i?nullptr:internalFrame,0,0};
+        if(!frame.pixels)frame.pixels=(uint16_t*)ps_malloc(bytes);
+        if(!frame.pixels){note("frame memory error");delay(2500);ESP.restart();}
         xQueueSend(availableFrames,&frame,0);
     }
     pond::init(background,esp_random()^micros(),city);
@@ -339,14 +356,18 @@ void setup() {
     lastUs=micros();lastReport=millis();
 }
 void loop() {
-    uint16_t *pixels=nullptr;
-    if(xQueueReceive(availableFrames,&pixels,pdMS_TO_TICKS(400))!=pdTRUE){note("panel timeout");return;}
+    Packet frame;
+    if(xQueueReceive(availableFrames,&frame,pdMS_TO_TICKS(400))!=pdTRUE){note("panel timeout");return;}
+    uint16_t *pixels=frame.pixels;
+    if(frame.spiUs>spiHigh)spiHigh=frame.spiUs;
+    if(frame.gapUs>gapHigh)gapHigh=frame.gapUs;
+    if(frame.gapUs>40000)++lateFrames;
     input();
     lan::tick();
     handleRemote();
     uint32_t now=micros();
     float elapsed=(now-lastUs)*.000001f; lastUs=now;
-    weather::tick(lan::current.ip!=0);
+    weather::tick(lan::current.ip!=0,panelDma);
     if(ascii::timeOfDay>=0&&time(nullptr)<1577836800){
         ascii::timeOfDay=fmod(ascii::timeOfDay+elapsed,86400.);
     }
@@ -358,6 +379,7 @@ void loop() {
     remote::publish();
     uint32_t usec=micros()-now;
     renderTotal+=usec; if(usec>renderHigh)renderHigh=usec;
+    if(pixels==internalFrame){internalTotal+=usec;++internalCount;}
     ++drawn;
     if(snapshot){
         snapshot=false;
@@ -365,17 +387,20 @@ void loop() {
         for(int i=0;i<240;i++)if(Serial.write((uint8_t*)(pixels+240*i),480)!=480)break;
         Serial.println();
     }
-    Packet frame={pixels};
     xQueueSend(finishedFrames,&frame,portMAX_DELAY);
     uint32_t span=millis()-lastReport;
     if(span>=2600) {
         uint32_t n=sent;
         panelFps10=((n-lastCount)*10000u+span/2)/span;
         if(Serial)Serial.printf("Lagoon S3 | fps=%.1f frame=%u render=%u/%uus SPI=%u us %dMHz heap=%u dma=%d "
-            "scene=%d event=%d visits=%u feed=%u bites=%u cast=%u caught=%u escaped=%u last=%d kind=%d auto=%d style=%d clients=%d\n",
-            (n-lastCount)*1000.f/span,n,renderTotal/drawn,renderHigh,displayUs,(int)requestedMHz,ESP.getFreeHeap(),(int)panelDma,
+            "scene=%d event=%d visits=%u feed=%u bites=%u cast=%u caught=%u escaped=%u last=%d kind=%d auto=%d style=%d clients=%d "
+            "ramUs=%u psUs=%u spiMax=%u gapMax=%u over40=%u\n",
+            (n-lastCount)*1000.f/span,n,renderTotal/drawn,renderHigh,frame.spiUs,(int)requestedMHz,ESP.getFreeHeap(),(int)panelDma,
             pond::scene+1,(int)pond::action,pond::visits,pond::feeds,pond::meals,pond::casts,
-            pond::caught,pond::escaped,pond::lastResult,pond::lastKind,(int)pond::autoPlay,pond::style,WiFi.softAPgetStationNum());
+            pond::caught,pond::escaped,pond::lastResult,pond::lastKind,(int)pond::autoPlay,pond::style,WiFi.softAPgetStationNum(),
+            internalCount?internalTotal/internalCount:0,drawn>internalCount?(renderTotal-internalTotal)/(drawn-internalCount):0,
+            spiHigh,gapHigh,lateFrames);
+        internalTotal=internalCount=spiHigh=gapHigh=lateFrames=0;
         renderHigh=renderTotal=drawn=0; lastCount=n;lastReport=millis();
     }
     delay(1);

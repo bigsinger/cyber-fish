@@ -61,17 +61,20 @@ inline Result retrieve(Query q){
 inline void worker(void*){
     Query q;
     for(;;)if(xQueueReceive(requests,&q,portMAX_DELAY)==pdTRUE){
+        uint32_t start=millis();
         Result r=retrieve(q);xQueueOverwrite(results,&r);
+        if(Serial)Serial.printf("forecast ok=%d ms=%u spare=%u\n",r.code>=0,millis()-start,
+                                uxTaskGetStackHighWaterMark(nullptr));
     }
 }
-inline bool launch(){
+inline bool launch(bool dma){
     if(!requests)requests=xQueueCreate(1,sizeof(Query));
     if(!results)results=xQueueCreate(1,sizeof(Result));
     if(!requests||!results)return false;
     static bool started=false;
-    // SPI occupies most of core 0. Share the renderer's spare time on core 1
-    // with its idle task so a long TLS handshake cannot starve either watchdog.
-    if(!started)started=xTaskCreatePinnedToCore(worker,"forecast",12288,nullptr,tskIDLE_PRIORITY,nullptr,1)==pdPASS;
+    // DMA 传送像素时核心 0 可以继续处理 TLS，避免占用渲染的时间。
+    // 若退回轮询式传屏，沿用核心 1。两种情况下都与空闲任务同优先级。
+    if(!started)started=xTaskCreatePinnedToCore(worker,"forecast",12288,nullptr,tskIDLE_PRIORITY,nullptr,dma?0:1)==pdPASS;
     return started;
 }
 inline void reset(){
@@ -89,7 +92,7 @@ inline bool clock(uint32_t utc,int offset){
     ascii::timeOfDay=widgets::localSeconds(utc);
     return true;
 }
-inline void tick(bool online){
+inline void tick(bool online,bool dma){
     using namespace widgets;
     if(config.mask && online && !ntp){
         configTime(0,0,"ntp.aliyun.com","time.cloudflare.com","pool.ntp.org");
@@ -124,7 +127,7 @@ inline void tick(bool online){
     if(running){reading.status=FETCHING;return;}
     if(int32_t(now-nextTry)<0)return;
     Query q={++ticket,config.lat,config.lon};
-    if(launch()&&xQueueOverwrite(requests,&q)==pdTRUE){running=true;reading.status=FETCHING;}
+    if(launch(dma)&&xQueueOverwrite(requests,&q)==pdTRUE){running=true;reading.status=FETCHING;}
     else {reading.status=FAILED;nextTry=now+300000u;}
 }
 inline void load(Preferences &prefs){

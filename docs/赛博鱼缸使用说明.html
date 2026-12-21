@@ -123,9 +123,9 @@ kbd{font:600 .95em var(--mono);border:1px solid #b5d3cb;padding:.1em .35em;borde
 .view-row{display:flex;align-items:center;justify-content:space-between;gap:5px}
 .view-row span{color:var(--aqua)}
 .view-row small{color:#b2cbdb;font-size:12px}
-.view-tools{display:flex;gap:6px;margin-top:8px}
-.view-tools span{padding:5px 6px;border:1px solid #437387;border-radius:8px}
-.view-tools span:first-child{flex:1;display:flex;justify-content:space-between;border-color:var(--aqua)}
+.view-tools{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.view-tools span{display:flex;align-items:center;justify-content:center;gap:6px;padding:6px;border:1px solid #437387;border-radius:8px}
+.view-tools svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .placement{display:grid;grid-template-columns:minmax(205px,31%) 1fr;align-items:center;gap:18px;margin:14px 0 20px}
 .slots{display:grid;grid-template-columns:repeat(3,1fr);place-items:center;row-gap:33px;border:1px solid #15504b;border-radius:14px;padding:9px 0;background:#073537;color:#bbfaf0;font-size:14px;font-weight:660}
 .placement p{color:var(--quiet)}
@@ -290,23 +290,26 @@ ___V__________·________V__</em></span></pre>
 </ul>
 <div id="fish" class="view-guide">
 <figure>
-<div class="view-panel" role="img" aria-label="鱼缸预览下方显示网页和实屏帧率，再往下依次是预览模式、截图和经典模式。">
+<div class="view-panel" role="img" aria-label="鱼缸预览下方显示网页和实屏帧率。左下角是截图，右下角是经典模式。">
 <div class="view-water">&gt;&lt;(((o&gt;　°<span>。　&lt;o)))&gt;&lt;</span></div>
 <div class="view-row"><strong>荧光海 · 字符</strong><span>自在巡游</span></div>
 <div class="view-row"><small>点画面投喂</small><small>网页 48 · 实屏 32.6 帧/秒</small></div>
-<div class="view-tools"><span>实时动画 <b>⌄</b></span><span>截图</span><span>经典模式</span></div>
+<div class="view-tools">
+<span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6.5h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>截图</span>
+<span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 5l-4 14"/></svg>经典模式</span>
+</div>
 </div>
 <figcaption>预览区示意，帧率数字仅作示例</figcaption>
 </figure>
 <div>
-<h3>看小鱼游动，用“实时动画”</h3>
-<p>打开“鱼缸”页，默认先显示一张实屏快照。首次加载时，浏览器从鱼缸读取绘图程序和宠物图集，新背景按需加载。看到“点画面投喂”就能开始玩。</p>
-<p class="hint"><strong>“网页”</strong>是浏览器每秒绘制的帧数，<strong>“实屏”</strong>是开发板每秒发给小屏幕的帧数。浏览器会根据鱼缸发来的真实位置补出中间动作，所以两个数字可以不同，预览也会稍有延迟。</p>
+<h3>打开“鱼缸”页，自动看高清动画</h3>
+<p>网页自动以 <strong>480 × 480</strong> 绘制实时预览，已取消画质下拉框。首次打开时，浏览器从鱼缸读取绘图程序、宠物图集和所需背景。看到“点画面投喂”就能开始玩。</p>
+<p class="hint"><strong>“网页”</strong>是浏览器每秒绘制的帧数，<strong>“实屏”</strong>是开发板每秒发给小屏幕的帧数。浏览器根据鱼缸发来的真实位置补出中间动作，所以两个数字可能不同，预览也会稍有延迟。</p>
 </div>
 </div>
 <dl>
-<dt>看实屏快照</dt><dd>点画面下方的“实时动画”切换模式。想核对细节选<strong>“清晰快照”</strong>（240 × 240），网络较慢时可选“标准快照”（120 × 120）或“流畅快照”（80 × 80）。快照会自动更新，切换模式不影响实物屏幕。</dd>
-<dt>保存截图</dt><dd>任何模式下点<strong>“截图”</strong>，网页都会重新向鱼缸取一帧，保存为 240 × 240 的 PNG。鱼还在游动，照片里的位置可能和点下按钮时略有不同。</dd>
+<dt>保存截图</dt><dd>点预览左下方的<strong>“截图”</strong>，浏览器会从开发板取一帧原始画面，保存为 <strong>240 × 240 的 PNG</strong>，与实物屏幕分辨率一致。鱼还在游动，图中的位置可能和点下按钮时略有不同。</dd>
+<dt>经典模式</dt><dd>点右下方的“经典模式”，鱼缸会切换到荧光海和默认字符鱼。想看仿真宠物，可试试<a href="#trial">六位新伙伴</a>。</dd>
 <dt>暂停预览</dt><dd>离开“鱼缸”页或把浏览器切到后台，预览会暂停。回到“鱼缸”页就会重新同步，实物鱼缸一直在运行。</dd>
 <dt>投喂</dt><dd>点预览画面，饲料会从点击位置上方的水面落下。也可以点“投喂”撒下饲料。缸内至少要有一只宠物。</dd>
 <dt>打氧</dt><dd>开启后气泡升起，溶氧每秒增加 4 个百分点，上限 100%。关闭后，缸中宠物越多，消耗越快。住满 9 只时，每 4 秒合计消耗 1 个百分点。低于 35% 时宠物会游得慢一些。</dd>
@@ -362,7 +365,7 @@ ___V__________·________V__</em></span></pre>
 </ul>
 <p class="hint">绿色标记的六种鱼支持钓鱼、小憩和字符工坊的自定义造型。</p>
 <aside class="banner" id="trial"><h3>先试看，再决定养哪一只</h3>
-<p>在“宠物”页找到<strong>“六位新伙伴”</strong>，点<strong>“试看 30 秒”</strong>。页面会跳回“鱼缸”，让虾米、魔鬼鱼、鲨鱼、鲸鱼、小丑鱼和美人鱼一起游进来。试映沿用当前背景和宠物画风，想换个搭配，先去<a href="#decorate">布置页</a>挑选。</p>
+<p>虾米、魔鬼鱼、鲨鱼、鲸鱼、小丑鱼和美人鱼的<strong>仿真画风已换用高清素材</strong>。想看新版，先在<a href="#decorate">“布置”</a>页把“宠物画风”设为“仿真”，再到“宠物”页的<strong>“六位新伙伴”</strong>点<strong>“试看 30 秒”</strong>。页面会跳回“鱼缸”，六位伙伴会一起游进来。试映沿用当前背景和画风，也可以换个搭配再看。</p>
 <p class="hint">试映期间原鱼缸暂停。六位伙伴不占位置，也不会写入存档。等倒计时结束或点“结束试映”，原来的宠物就会回来。投喂、换景等操作也会退出试映。</p></aside>
 <h3>投放、换入与互动</h3>
 <ol>
@@ -470,8 +473,9 @@ ___V__________·________V__</em></span></pre>
 <dt>城市搜不到</dt><dd>搜城市需要<strong>手机或电脑</strong>能上网。若正连着鱼缸热点，切回家庭网络，用鱼缸的局域网网址重新打开遥控器。结果为空时，试试拼音或附近的城市。</dd>
 <dt>天气显示 --</dt><dd>更新天气需要<strong>鱼缸</strong>能上网。检查地点名称下方的提示。显示“未连接家庭网络”时，先<a href="#lan">给鱼缸联网</a>。显示“正在校时”时，保持遥控器打开，让鱼缸同步时间。</dd>
 <dt>温度迟迟没更新</dt><dd>更新失败时，鱼缸约 5 分钟后重试。如果连续 90 分钟没有新数据，温度会变成 <code>--</code>，直到下次更新成功。</dd>
-<dt>预览加载慢</dt><dd>出现“正在同步鱼群”或“正在同步背景”时，保持连接，稍等片刻。若一直显示“等待鱼缸数据”，把手机移近鱼缸或路由器，关闭多余的遥控器标签页。也可以先选<a href="#fish">“流畅快照”</a>。</dd>
-<dt>自动切到快照</dt><dd>浏览器不支持 WebAssembly，或实时动画加载失败时，遥控器会切到“清晰快照”。仍可投喂和截图。想恢复动画，可在网络稳定后重新选择“实时动画”。若该选项不可选，请用新版浏览器打开鱼缸网址。</dd>
+<dt>网页掉线，小屏也重新显示启动地址</dt><dd>这可能是开发板重新启动。日常供电无需打开电脑的串口监视器。请用稳定的 USB 电源和短线复测。为了减轻供电负担，当前版本的 Wi-Fi 发射上限为 11 dBm。若隔墙时信号不稳，请先把鱼缸移近路由器，直连时让手机靠近鱼缸。</dd>
+<dt>预览加载慢</dt><dd>首次打开或切换背景时，看到“正在同步鱼群”请稍等片刻。若一直显示“等待鱼缸数据”，请检查 Wi-Fi 连接，把手机移近鱼缸或路由器，关闭多余的遥控器标签页。</dd>
+<dt>显示“实屏同步”</dt><dd>高清动画暂时加载失败时，网页会直接读取小屏幕的画面，更新稍慢，仍可投喂和截图。网页会自动重试，成功后恢复<a href="#fish">高清预览</a>。如果浏览器不支持 WebAssembly，网页会一直使用实屏同步，想看高清动画可换用新版浏览器。</dd>
 <dt>找不到新功能</dt><dd>在“鱼缸”页的“自动事件”下方找“自动温馨提示”，在“宠物”页找“试看 30 秒”，在“布置”页的“宠物画风”下面找“组件”。若找不到，请刷新遥控器，并确认鱼缸已升级到支持相应功能的固件。</dd>
 <dt>钓鱼或投放不可用</dt><dd>先等投喂或钓鱼结束。钓鱼和小憩需要缸内有<a href="#pets">能上钩的鱼</a>。满缸投放要选一只原宠物入仓，仓库已满时无法换入。从仓库放回宠物则需要缸里有空位。</dd>
 <dt>黑屏或只有背光</dt><dd>先断电，再按本机 ESP32-S3 和 1.54 英寸 ST7789 的接法检查。GND 接 GND，VCC 和 BL 分别接两个 3V3。SCL、SDA、RST、DC、CS 依次接 GPIO4、5、6、7、15。<strong>屏幕 RST 要接数字 6，开发板的 RST 留空。</strong>展开下方的店家图 1，按丝印查找引脚。</dd>

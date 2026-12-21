@@ -1,5 +1,6 @@
 """在独立构建副本内编译浏览器渲染器。大图集由板端按需发送，避免重复占用闪存。"""
 import gzip
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -41,7 +42,7 @@ def replace_array(m):
     key = namespace + '_' + name
     members.append(f'alignas(4) {typ} {key}[{total}];')
     ref = namespace + '::' + name
-    if namespace == 'petatlas':
+    if namespace != 'aquatic':
         declarations.append(f'static const {typ} *{name};')
         binds.append(f'{ref}=reinterpret_cast<const petatlas::{typ}*>(data+{offset});' if typ=='Span' else
                      f'{ref}=reinterpret_cast<const {typ}*>(data+{offset});')
@@ -52,16 +53,17 @@ def replace_array(m):
 
 
 for f in src.glob('*.h'):
-    if f.name not in ('packedart.h','spriteparts.h','viewerdata.h','petdata.h','fishdata.h','meadowdata.h','webdata.h'):
+    if f.name not in ('packedart.h','spriteparts.h','reefdata.h','viewerdata.h','petdata.h','fishdata.h','meadowdata.h','webdata.h'):
         shutil.copyfile(f, target / f.name)
 local = (src / 'petdata.h').exists()
-for name, namespace, count in [('fishdata.h','aquatic',14),('petdata.h','petatlas',8)]:
+for name, namespace, count in [('fishdata.h','aquatic',14),('petdata.h','petatlas',8),('reefdata.h','shoal',2)]:
     if name == 'petdata.h' and not local:
         continue
     text = (src / name).read_text('utf8')
     declarations.append('namespace '+namespace+' {')
     type_name = 'Sprite' if namespace=='aquatic' else 'Span'
-    declarations.append(re.search('struct '+type_name+r' \{[^}]+\};', text)[0])
+    if namespace!='shoal':
+        declarations.append(re.search('struct '+type_name+r' \{[^}]+\};', text)[0])
     text, n = re.subn(r'static constexpr ((?:u?int\d+_t|Span)) (\w+)\[\]\s*=\s*\{(.*?)\};', replace_array, text, flags=re.S)
     assert n == count, (name, n)
     if local and namespace == 'petatlas':
@@ -105,5 +107,8 @@ subprocess.run([zig,'c++','-target','wasm32-freestanding','-std=c++14','-Oz','-f
 data = (target/'viewer.wasm').read_bytes()
 compressed = gzip.compress(data, compresslevel=9, mtime=0)
 print(f'WebAssembly {len(data)} B，压缩 {len(compressed)} B', flush=True)
-write(src / 'viewerdata.h', '#pragma once\nnamespace live {\nstatic const uint8_t module[]={\n'+
+# 版本只由静态资源决定，实时数据、用户内容和访问码不进入缓存键。
+version=hashlib.sha256(data+archive+(root/'art/themes.bin').read_bytes()+
+                      (src/'meadowdata.h').read_bytes()).hexdigest()[:16]
+write(src / 'viewerdata.h', '#pragma once\nnamespace live {\nstatic constexpr char build[]="'+version+'";\nstatic const uint8_t module[]={\n'+
       ''.join(','.join(map(str,compressed[i:i+64]))+',\n' for i in range(0,len(compressed),64))+'};\n}\n')

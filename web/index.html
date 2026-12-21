@@ -23,7 +23,8 @@ input,select{width:100%;font-size:16px;background:#081f31}label{display:block;co
 [hidden]{display:none!important}.panel{margin-top:13px;border:1px solid var(--rim);padding:15px;border-radius:18px;background:var(--card)}
 section>.panel:first-child{margin-top:0}.camera{overflow:hidden;border:1px solid var(--rim);border-radius:20px;background:#061423;position:relative;isolation:isolate}
 #halo{inset:0;position:absolute;background-size:cover;background-position:center;filter:blur(16px);opacity:.45;z-index:-1}
-canvas{display:block;width:min(100%,max(240px,39vh),420px);height:auto;margin:auto;background-color:#071528;image-rendering:pixelated}
+canvas{display:block;width:min(100%,max(260px,43vh),460px);height:auto;aspect-ratio:1;margin:auto;background-color:#071528}
+canvas[width="240"]{image-rendering:pixelated}
 .caption{padding:11px 15px;background:#0c2438}
 .caption .row+.row{margin-top:2px;min-height:21px;gap:5px;flex-wrap:wrap}
 #rates{font-variant-numeric:tabular-nums;color:#b2cbdb;white-space:nowrap}
@@ -57,9 +58,10 @@ nav button{flex:1;color:#8faec2;background:transparent;border:none;padding:6px;f
 @media(min-width:840px){header,main,nav{max-width:880px}#home,#layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}#layout .panel{margin-top:0}#home .panel:first-child{margin-top:0}#layout .right .panel+.panel{margin-top:13px}canvas{width:100%}.pets{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 #frame{cursor:crosshair;touch-action:manipulation}
-.tools{background:#0c2438;padding:0 12px 12px;display:flex;gap:8px}
-.tools select,.tools button,.extra button{padding:7px 3px;min-height:42px;font-size:14px}
-.tools select{flex:1 1 100px;width:0;padding-left:6px}.tools button{padding-inline:10px}
+.tools{background:#0c2438;padding:0 12px 12px;display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.tools button,.extra button{padding:7px 3px;min-height:42px;font-size:14px}
+.tools button{display:flex;align-items:center;justify-content:center;gap:7px}
+.tools svg{margin:0;width:19px;height:19px}
 .extra,.trio{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:9px}
 #specimen,.sample,.charIcon{display:grid;place-items:center;color:var(--glow);background:#020b11;font:700 19px/1.2 Consolas,monospace;border-radius:10px;text-shadow:0 0 8px currentColor}
 #specimen{height:80px;margin-top:12px;font-size:26px;background:radial-gradient(ellipse,#063541,#020b11)}
@@ -67,7 +69,7 @@ nav button{flex:1;color:#8faec2;background:transparent;border:none;padding:6px;f
 .sample:before,.sample:after{position:absolute;content:"~ ~ ~ ~ ~";top:10%;font-size:12px;opacity:.6}
 .sample:after{content:" ) (   /(@)\\   ( ";top:auto;bottom:9%}
 #styles .charIcon{height:62px;margin-bottom:0;font-size:17px}
-.icon.wide{background-size:2000% 900%;background-image:url(/pond-atlas.png?v=9);background-position:var(--ax) var(--ay)}
+.icon.wide{background-size:2000% 900%;background-image:url(/pond-atlas.png?v=10);background-position:var(--ax) var(--ay)}
 #guests{padding:13px;margin:12px 0 16px;background:linear-gradient(100deg,#253b43,#102c3a);border:1px solid #47605d;border-radius:16px}
 #guests h3{color:#ffe4a7}#guests .grid{gap:5px;margin:9px 0 0}
 #guests .choice{padding:5px 0 8px;font-size:13px;background:#0b2333a1;border-color:transparent}
@@ -164,7 +166,8 @@ nav button{flex:1;color:#8faec2;background:transparent;border:none;padding:6px;f
 <div class="camera"><div id="halo"></div><canvas id="frame" width="240" height="240" aria-label="鱼缸预览，点画面投喂"></canvas>
 <div class="caption"><div class="row"><h2 id="caption">浅湾</h2><span id="activity"></span></div>
 <div class="row"><small id="shot">正在读取画面</small><small id="rates"></small></div></div>
-<div class="tools"><select id="quality" aria-label="预览模式"><option value="0" selected>实时动画</option><option value="1">清晰快照</option><option value="2">标准快照</option><option value="3">流畅快照</option></select><button id="capture" title="保存实屏 240 × 240 PNG" disabled>截图</button><button class="toggle" data-op="classic">经典模式</button></div></div>
+<div class="tools"><button id="capture" title="保存实屏 240 × 240 PNG" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6.5h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>截图</button>
+<button class="toggle" data-op="classic"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 5l-4 14"/></svg>经典模式</button></div></div>
 <div>
 <button id="stopDemo" class="full" hidden>结束试映</button>
 <div class="grid four actions">
@@ -289,7 +292,7 @@ const names=['水草溪流','珊瑚礁','月光深海','沉船遗迹','冰晶洞
 const looks=['仿真','电子鱼','像素','Q 版','字符','星露谷','生态草缸','深海探照','珊瑚表盘'],meets=['','打招呼','清洁','环游','碰触','螃蟹横移'];
 const reason=['','请等当前互动结束','鱼群已经在路上了','先放入金鱼、孔雀鱼、灯鱼、斗鱼、神仙鱼或小丑鱼','宠物信息有变化，请刷新后重试','空间已满，请先腾出位置','请先投放宠物','至少需要两只宠物','保存失败','留言列表已改变，请核对后重试','还没有这条留言','留言存储区不可用'];
 const tabs=['home','pets','layout','settings'];
-const ctx=$('frame').getContext('2d'),pixels=ctx.createImageData(240,240);
+const frame=$('frame'),ctx=frame.getContext('2d',{alpha:false});
 let S,tab='home',category=null,online=false,busy=false,secret='',timer,tick=0,editing=0,storage=false,toastTimer,awaiting=false,dragging=false;
 const locationIndex=n=>n<3?n:n===3?9:n<13?n-4:n-10;
 const isPixel=n=>n>=4&&n<=12;
@@ -360,7 +363,7 @@ function gallery(kind){
   if(kind===2){
    const pic=document.createElement('span');pic.className='sample';pic.style.color=inks[i];pic.textContent='><(((o>';b.prepend(pic);
   }else{
-   const pic=document.createElement('img');pic.alt='';pic.src=urlOf(scene);b.prepend(pic);
+   const pic=document.createElement('img');pic.alt='';pic.loading='lazy';pic.src=urlOf(scene);b.prepend(pic);
   }
   choose(b,scene===S.scene);
  }
@@ -454,46 +457,49 @@ function paint(s){
 }
 function authFail(){
  clearTimeout(timer);tick++;busy=false;
- stopPreview();viewer=null;plates.clear();ctx.clearRect(0,0,240,240);
+ stopPreview();assets=null;ctx.clearRect(0,0,frame.width,frame.height);
  $('nav').hidden=true;tabs.forEach(id=>$(id).hidden=true);$('login').hidden=false;
  $('noteEditor').close();library=null;noteView='';noteDraft();$('noteLine').textContent='';$('noteList').replaceChildren();
  $('sheet').close();$('status').className='';$('status').textContent='等待验证';
  $('badpin').textContent=secret?'访问码有误，连续输错 5 次需等 30 秒。':'';
  $('pin').value='';secret='';online=false;awaiting=true;
 }
-async function get(url,body,controller,limit=5500){
+async function get(url,body,controller,limit=5500,cache='no-store'){
  const c=controller||new AbortController(),timeout=setTimeout(()=>c.abort(),limit);
  try{
   const headers=body?{'X-Lagoon':'1','Content-Type':body instanceof Uint8Array?'application/octet-stream':'text/plain'}:{};
   if(secret)headers['X-Pin']=secret;
-  const r=await fetch(url,{method:body?'POST':'GET',headers,body,cache:'no-store',signal:c.signal,redirect:'error'});
+  const r=await fetch(url,{method:body?'POST':'GET',headers,body,cache,signal:c.signal,redirect:'error'});
   if(!r.ok)throw r.status;
   return controller?await r.arrayBuffer():await r.json();
  }finally{clearTimeout(timeout)}
 }
-let lastSync=0,stream=null,viewer=null,stateAt=0;
-const quality=$('quality'),plates=new Map();
+let lastSync=0,stateAt=0,stream=null,assets=null;
 const saveCanvas=document.createElement('canvas');
 saveCanvas.width=saveCanvas.height=240;
-// 三种快照和实时预览共用 RGB565 色表。放大快照时也保留像素边界。
-const palette=new Uint32Array(65536),rgba=new Uint8ClampedArray(palette.buffer);
-for(let c=0;c<65536;c++){
- rgba[4*c]=(c>>11)*255/31;rgba[4*c+1]=((c>>5)&63)*255/63;
- rgba[4*c+2]=(c&31)*255/31;rgba[4*c+3]=255;
-}
-const out=new Uint32Array(pixels.data.buffer);
-function display(rgb,step=1,target=ctx){
- const w=240/step;
- if(rgb.length!==w*w)throw Error('画面大小异常');
- if(step===1){
-  for(let i=0;i<out.length;i++)out[i]=palette[rgb[i]];
- }else{
-  for(let y=0,i=0;y<240;y++){
-   const row=Math.floor(y/step)*w;
-   for(let x=0;x<240;x++)out[i++]=palette[rgb[row+Math.floor(x/step)]];
+// 板端截图和旧版渲染器使用 RGB565。新渲染器的 RGBA 内存可以直接交给画布。
+let palette;
+function convert(rgb,side,buffer){
+ if(rgb.length!==side*side)throw Error('画面大小异常');
+ if(!palette){
+  palette=new Uint32Array(65536);
+  const rgba=new Uint8ClampedArray(palette.buffer);
+  for(let c=0;c<65536;c++){
+   rgba[4*c]=(c>>11)*255/31;rgba[4*c+1]=((c>>5)&63)*255/63;
+   rgba[4*c+2]=(c&31)*255/31;rgba[4*c+3]=255;
   }
  }
- target.putImageData(pixels,0,0);
+ if(!buffer.image){
+  buffer.image=ctx.createImageData(side,side);
+  buffer.out=new Uint32Array(buffer.image.data.buffer);
+ }
+ const out=buffer.out;
+ for(let i=0;i<out.length;i++)out[i]=palette[rgb[i]];
+ return buffer.image;
+}
+function display(image){
+ if(frame.width!==image.width)frame.width=frame.height=image.width;
+ ctx.putImageData(image,0,0);
 }
 function rates(fps){
  const panel=S&&S.fps10>0&&performance.now()-stateAt<3000?'实屏 '+(S.fps10/10).toFixed(1):'';
@@ -501,138 +507,149 @@ function rates(fps){
  const text=parts.length?parts.join(' · ')+' 帧/秒':'';
  if($('rates').textContent!==text)$('rates').textContent=text;
 }
+function pauseDraw(s,hint){
+ cancelAnimationFrame(s.raf);s.raf=0;s.ready=false;
+ $('rates').textContent='';$('shot').textContent=hint;$('capture').disabled=true;
+}
 function stopPreview(){
  if(!stream)return;
- clearTimeout(stream.timer);cancelAnimationFrame(stream.raf);
+ clearTimeout(stream.timer);pauseDraw(stream,'等待鱼缸连接');
  if(stream.controller)stream.controller.abort();
  stream=null;
- $('rates').textContent='';$('capture').disabled=true;
 }
 function watchPreview(kick=false){
  if(!S||!online||awaiting||tab!=='home'||document.hidden){stopPreview();return}
- const unsupported=S.live!==1||typeof WebAssembly!=='object';
- quality.options[0].disabled=unsupported;
- if(unsupported&&quality.value==='0')quality.value='1';
- const mode=+quality.value;
- if(!stream||mode!==stream.mode){
+ const live=S.live===1&&typeof WebAssembly==='object';
+ const key=JSON.stringify([S.build,!!S.locked,live]);
+ if(!assets||assets.key!==key){
   stopPreview();
-  stream={mode,scene:-1,errors:0,ready:false};
-  $('shot').textContent='正在读取画面';rates();
+  assets={key,plates:new Map(),version:!S.locked&&S.build?encodeURIComponent(S.build):''};
+ }
+ if(!stream){
+  stream={live,scene:-1,errors:0,ready:false,retry:0,backoff:1500};
+  $('shot').textContent='正在同步鱼群';
  }else if(!kick)return;
  if(stream.loading)return;
  clearTimeout(stream.timer);pull(stream);
 }
-// 仅有当前预览可以提交结果。切换档位、锁屏或离开鱼缸会同时撤销请求和绘制。
-async function binary(s,path,limit){
+// 每次最多一个预览请求。锁屏、页面隐藏或切换标签后旧请求不能回写。
+async function binary(s,path,limit,resource=false){
  if(s!==stream)throw Error();
+ const cached=resource&&assets.version;
+ if(cached)path+=(path.includes('?')?'&':'?')+'v='+assets.version;
  s.controller=new AbortController();
- const data=await get(path,null,s.controller,limit);
+ const data=await get(path,null,s.controller,limit,cached?'default':'no-store');
  if(s!==stream)throw Error();
  return new Uint8Array(data);
 }
 async function loadViewer(s){
- const wasm=await binary(s,'/viewer');
+ const wasm=await binary(s,'/viewer',5500,true);
  const env={sin:Math.sin,cos:Math.cos,atan2:Math.atan2,pow:Math.pow,fmod:(x,y)=>x%y};
  const {instance:{exports:v}}=await WebAssembly.instantiate(wasm,{env});
- const sprites=await binary(s,'/sprites',20000);
+ const side=v.size?v.size():240;
+ if(side!==240&&side!==480)throw Error('画布大小异常');
+ const sprites=await binary(s,'/sprites',20000,true);
  if(sprites.length!==v.spriteBytes())throw Error('图集大小异常');
- new Uint8Array(v.memory.buffer,v.sprites(),sprites.length).set(sprites);
- viewer=v;
+ const memory=v.memory.buffer;
+ new Uint8Array(memory,v.sprites(),sprites.length).set(sprites);
+ assets.viewer={v,side,input:new Uint8Array(memory,v.input(),v.capacity()),base:new Uint8Array(memory,v.plate(),115200)};
 }
-function useSnapshots(){
- quality.value='1';watchPreview();
- message('实时预览暂不可用，已切换到清晰快照。');
+async function backdrop(s,id){
+ if(id>=19&&id<=23||assets.plates.has(id))return;
+ const data=await binary(s,'/plate?id='+id,5500,true);
+ if(data.length!==115200)throw Error('背景大小异常');
+ assets.plates.set(id,data);
 }
-function drawLive(s,time){
+function retryLive(s){
+ pauseDraw(s,'正在同步鱼缸');s.scene=-1;
+ s.retry=performance.now()+s.backoff;
+ s.backoff=Math.min(20000,s.backoff*2);
+}
+// 跟随屏幕刷新节奏，重复位姿及等待数据的回调不计入帧率。
+function drawLive(s){
  if(stream!==s)return;
  const now=performance.now();
- if(now-s.sync>500){
-  s.raf=0;s.ready=false;$('rates').textContent='';$('shot').textContent='等待鱼缸数据';
-  $('capture').disabled=true;return;
- }
- if(time-s.last>=15){
-  try{
-   const p=viewer.draw(now);
-   display(new Uint16Array(viewer.memory.buffer,p,240*240));
-  }catch(e){useSnapshots();return}
-  s.last=time;s.frames++;
-  if(now-s.measured>=1000){
+ if(now-s.sync>500){pauseDraw(s,'等待鱼缸数据');return}
+ const view=assets.viewer,{v,side}=view;
+ try{
+  const p=v.rgba?v.rgba(now):v.draw(now);
+  if(p){
+   if(view.pointer!==p){
+    view.pointer=p;
+    if(v.rgba)view.image=new ImageData(new Uint8ClampedArray(v.memory.buffer,p,side*side*4),side,side);
+    else view.rgb=new Uint16Array(v.memory.buffer,p,side*side);
+   }
+   display(v.rgba?view.image:convert(view.rgb,side,view));
+   if(!s.ready){
+    s.ready=true;s.measured=now;s.frames=0;
+    $('shot').textContent='点画面投喂';$('capture').disabled=busy||!!s.save;
+    rates();
+   }else s.frames++;
+  }
+  if(s.ready&&now-s.measured>=1000){
    rates(Math.round(1000*s.frames/(now-s.measured)));
    s.frames=0;s.measured=now;
   }
- }
+ }catch(e){retryLive(s);return}
  s.raf=requestAnimationFrame(s.draw);
 }
 async function motion(s){
- const v=viewer,data=await binary(s,'/motion',1600),id=data[0];
- if(data.length<8||data.length>v.capacity()||id>27)throw Error('动作数据异常');
+ if(!assets.viewer)await loadViewer(s);
+ if(s!==stream)return;
+ if(s.scene<0)await backdrop(s,S.scene);
+ const data=await binary(s,'/motion',1600),id=data[0];
+ const {v,input,base}=assets.viewer;
+ if(data.length<8||data.length>input.length||id>27)throw Error('动作数据异常');
  const stamp=new DataView(data.buffer).getUint32(4,true);
- if(id===s.scene&&stamp===s.stamp)return; // 重复包不延长预览有效期。
+ if(id===s.scene&&stamp===s.stamp)return;
  if(id!==s.scene||performance.now()-s.sync>500){
-  cancelAnimationFrame(s.raf);s.raf=0;s.ready=false;s.scene=-1;rates();$('capture').disabled=true;
+  pauseDraw(s,'正在同步鱼群');
   if(id<19||id>23){
-   if(!plates.has(id)){
-    $('shot').textContent='正在同步背景';
-    const plate=await binary(s,'/plate?id='+id);
-    if(plate.length!==115200)throw Error('背景大小异常');
-    plates.set(id,plate);
-    return; // 背景加载期间鱼群仍在游动，先取一份新的位置。
+   if(!assets.plates.has(id)){
+    await backdrop(s,id);
+    return; // 底图加载期间鱼群仍在移动，下一次读取最新位姿。
    }
-   new Uint8Array(v.memory.buffer,v.plate(),115200).set(plates.get(id));
+   base.set(assets.plates.get(id));
   }
   v.reset();s.scene=id;
  }
  const now=performance.now();
- new Uint8Array(v.memory.buffer,v.input(),data.length).set(data);
+ input.set(data);
  if(v.push(data.length,now)!==1)throw Error('动作数据不匹配');
- s.sync=now;s.stamp=stamp;
+ s.sync=now;s.stamp=stamp;s.errors=0;s.retry=0;s.backoff=1500;
  if(!s.raf){
-  $('shot').textContent='点画面投喂';
-  s.ready=true;s.measured=now;s.frames=-1;s.last=0;
-  s.draw=time=>drawLive(s,time);s.raf=requestAnimationFrame(s.draw);
+  s.draw=()=>drawLive(s);s.raf=requestAnimationFrame(s.draw);
  }
 }
-async function snapshot(s,step,save=false){
- const data=await binary(s,['','/screen','/medium','/fast'][step]);
+async function readPanel(s,save){
+ const data=await binary(s,'/screen');
+ const image=convert(new Uint16Array(data.buffer),240,s);
  if(save){
-  display(new Uint16Array(data.buffer),1,saveCanvas.getContext('2d'));
+  saveCanvas.getContext('2d').putImageData(image,0,0);
   const a=document.createElement('a');a.href=saveCanvas.toDataURL('image/png');
   a.download='cyber-fish-'+Date.now()+'.png';a.click();
  }else{
-  display(new Uint16Array(data.buffer),step);
-  const w=240/step;
-  $('shot').textContent=w+' × '+w+' · 点画面投喂';rates();s.ready=true;
+  display(image);rates();s.ready=true;
+  $('shot').textContent='实屏同步 · 点画面投喂';
  }
 }
-// 以请求开始时间排下一次，慢网络不积压旧帧。控制指令优先。
 async function pull(s){
  if(s!==stream)return;
  if(busy){s.timer=setTimeout(()=>pull(s),35);return}
- const start=performance.now(),save=s.save;
- let delay=[65,210,140,90][s.mode];
+ const start=performance.now(),save=s.save,live=s.live&&start>=s.retry;
+ let delay=live?(S.activity||S.demo||S.visiting?50:65):s.live?520:240;
  s.loading=true;
  try{
-  if(save)await snapshot(s,1,true);
-  else if(s.mode)await snapshot(s,s.mode);
-  else{
-   if(!viewer){
-    await snapshot(s,1);
-    if(s!==stream)return;
-    s.ready=false;$('shot').textContent='正在同步鱼群';
-    await loadViewer(s);
-   }
-   await motion(s);
-  }
-  s.errors=0;
+  if(save||!live)await readPanel(s,save);
+  else await motion(s);
  }catch(e){
   if(s!==stream)return;
   if(e===401){authFail();return}
   if(save)message('截图失败，请重试。');
-  else if(!s.mode&&(!viewer||++s.errors>=3)){useSnapshots();return}
-  else{
-   delay=900;
-   if(s.mode){$('shot').textContent='等待实屏快照';$('rates').textContent='';s.ready=false}
-  }
+  else if(!live){pauseDraw(s,'等待鱼缸数据');delay=900}
+  else if(!assets.viewer||++s.errors>=3){
+   retryLive(s);delay=0;
+  }else delay=140;
  }
  if(s!==stream)return;
  s.loading=false;
@@ -648,8 +665,7 @@ async function refresh(body,net=false){
   if(t!==tick)return;
   paint(r);
   if(r.reply){message(reason[r.reply]||'请稍后重试');return}
-  if(tab==='home'&&body)watchPreview(true);
-  if((r.widgetMask||r.scene===25||(r.cycle&&r.scene>=24))&&(!r.synced||Date.now()-lastSync>300000)){
+   if((r.widgetMask||r.scene===25||(r.cycle&&r.scene>=24))&&(!r.synced||Date.now()-lastSync>300000)){
    const t=new Date();lastSync=t.getTime();
    setTimeout(()=>{if(!busy)command('settime',Math.floor(Date.now()/1000),720-t.getTimezoneOffset());else lastSync=0},30);
   }
@@ -811,7 +827,7 @@ function paintNotes(s){
 }
 function showPlaying(){
  $('noteEditor').close();
- $('frame').scrollIntoView({block:'center',behavior:'smooth'});watchPreview(true);
+ $('frame').scrollIntoView({block:'center',behavior:'smooth'});
 }
 $('noteAuto').onclick=()=>command('noteauto',+!S.notes.enabled);
 $('noteFolder').onchange=async e=>{if(!await command('notefolder',e.target.value))paintNotes(S)};
@@ -949,7 +965,6 @@ files.forEach((id,i)=>$(id).onclick=async()=>{
 $('demoAction').onclick=async()=>{if(await command('demo',+!S.demo))page('home')};
 $('stopDemo').onclick=()=>command('demo',0);
 $('letters').onclick=()=>gallery(2);
-quality.onchange=()=>watchPreview();
 $('frame').onclick=e=>{
  if(!online||busy||!stream||!stream.ready)return;
  const rect=$('frame').getBoundingClientRect();

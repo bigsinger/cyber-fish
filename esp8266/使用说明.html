@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>电子鱼缸 · ESP8266EX 使用说明</title>
+<style>
+:root{font:16px/1.78 system-ui,"Microsoft YaHei",sans-serif;color:#183645;background:#eef6f6}
+*{box-sizing:border-box}body{margin:0}main{max-width:900px;margin:auto;padding:clamp(16px,4vw,44px)}
+header{background:linear-gradient(130deg,#072b43,#10616b);padding:clamp(22px,5vw,40px);border-radius:22px;color:white;position:relative;overflow:hidden}
+h1,h2,h3,p{margin:0 0 .6em}h1{font-size:clamp(1.65rem,5vw,2.6rem);line-height:1.25}h2{font-size:1.22rem;color:#075b63}
+header small{color:#9ef6e1;font-weight:700;letter-spacing:.04em}header p{margin:0;max-width:32em}
+section,aside{background:#fff;border:1px solid #d7e5e5;border-radius:16px;padding:clamp(16px,3vw,28px);margin-top:16px}
+aside{background:#fff6e4;border-color:#f0d8ab;color:#694015}
+code{font: .92em ui-monospace,monospace;overflow-wrap:anywhere;background:#e7f3f2;padding:3px 5px;border-radius:4px}
+ol,ul{padding-left:1.35em;margin:.4em 0}li+li{margin-top:.55em}section p:last-child{margin:0}
+dt{font-weight:700;color:#08656d}dd{margin:0 0 .8em}dd:last-child{margin-bottom:0}
+nav{display:flex;flex-wrap:wrap;gap:14px;margin:20px 6px 6px}a{color:#0a6068;text-underline-offset:4px}
+footer{margin:18px;text-align:center;color:#516e74;font-size:.87em}
+@media print{nav{display:none}section,aside{break-inside:avoid}header{background:none;color:#163c52}}
+</style>
+<main>
+<header><small>ESP8266EX · 4 MiB · FuBoTV 2.7 中文普通版</small><h1>电子鱼缸使用说明</h1>
+<p>鱼缸自己运行网页服务。日常连接 USB 电源即可，电脑关机后仍可用手机操作。</p></header>
+<nav><a href="#connect">连接鱼缸</a><a href="#play">喂食与养成</a><a href="#settings">画面和网络</a><a href="#backup">备份与换板</a></nav>
+<aside><strong>先核对板型</strong>　这份说明适用于参考板。ESP32-C3 和 ESP32-S3 都不能直接刷入这个 ESP8266 镜像。两套控制台的地址和设置也各自独立。</aside>
+<section id="connect"><h2>01　打开控制台</h2>
+<ol><li>给鱼缸供电。若已接入家庭 Wi-Fi，手机或电脑连接同一个局域网。</li>
+<li>在路由器的已连接设备列表或鱼缸的联网提示里查找当前 IP。在浏览器地址栏输入 <code>http://</code> 后跟该地址，打开“电子鱼缸”。</li>
+<li>如果选择了直连，请连接该板显示的热点，保留无互联网的连接，打开它提示的地址。不要套用另一块 S3 的热点密码。</li>
+<li>若页面要求六位访问码，按参考板的提示输入。此离线文件只提供操作说明，不会访问设备。</li></ol></section>
+<section id="play"><h2>02　鱼缸、宠物和仓库</h2><dl>
+<dt>鱼缸</dt><dd>进入后等待预览连接。点“投喂饲料”喂食，点“开启打氧”给鱼缸补充氧气。</dd>
+<dt>宠物</dt><dd>选择宠物查看等级、经验值和饥饿度，可以互动或改名。投放时选品种和颜色，名字可留空。</dd>
+<dt>仓库</dt><dd>暂时不想展示的宠物可放入仓库，保留成长进度，需要时放回鱼缸。放生会移除宠物，请谨慎确认。</dd>
+</dl></section>
+<section id="settings"><h2>03　布置与联网</h2>
+<p>打开“设置”，挑选鱼缸背景和画面风格。可以在像素风、仿真风和 Q 版之间比较，再调节亮度、旋转角度和左右镜像。</p>
+<p>在“使用方式”中可选直连或家庭 Wi-Fi。切换到家庭网络时选择 2.4 GHz 网络，输入密码并保存。切换完成后手机也要回到同一网络，用新地址打开网页。访问码在“访问设置”中单独管理。</p></section>
+<section id="backup"><h2>04　备份与换板</h2>
+<ul><li>整片备份用于原板恢复，包含个人数据。保管好 <code>private/restore.key</code>，另存一份到安全位置。单独下载 GitHub 上的密文不能恢复。</li>
+<li>同款空白板优先使用 <code>private/clean-esp8266ex/</code> 下的应用和资源，不必复制旧 Wi-Fi 和养成数据。没有原厂资源时可用恢复工具重建 22 个静态文件。</li>
+<li>电脑上进入 <code>esp8266</code> 目录运行 <code>python backup.py</code> 可验证备份，不写入设备。详细的安装、校验和写入步骤见同目录的 <code>README.md</code>。</li></ul>
+</section><footer>参考板档案　·　离线可读　·　不包含个人网络配置</footer>
+</main>
+</html>

@@ -9,7 +9,7 @@
 namespace remote {
 // The renderer owns the tank, and the HTTP task receives coherent snapshots.
 // Commands refer to permanent pet IDs, never the current grid position.
-enum Op {FEED,CAST,VISIT,MEET,SCENE,STYLE,AUTO,AIR,ROTATE,MIRROR,BRIGHT,LOCK,ADD,NAME,REACT,STORE,TAKE,RELEASE,CLASSIC,WHALE,SCARE,NAP,TAP,DESIGN,CLOCK,CYCLE,DEMO,ADMIT,WIDGET,PLACE,FORGET_PLACE,SETTIME,NOTE_AUTO,NOTE_FOLDER,NOTE_DIR,NOTE_PLAY,NOTE_STOP,NOTE_MOVE,NOTE_DELETE,SYNC,NOTE_TEXT};
+enum Op {FEED,CAST,VISIT,MEET,SCENE,STYLE,AUTO,AIR,ROTATE,MIRROR,BRIGHT,LOCK,ADD,NAME,REACT,STORE,TAKE,RELEASE,CLASSIC,WHALE,SCARE,NAP,HEARTS,TREASURE,TAP,DESIGN,CLOCK,CYCLE,STYLE_CYCLE,SCENE_MIN,STYLE_MIN,DEMO,ADMIT,WIDGET,PLACE,FORGET_PLACE,SETTIME,NOTE_AUTO,NOTE_MASK,NOTE_DIR,NOTE_PLAY,NOTE_STOP,NOTE_REMOVE,NOTE_SHUFFLE,NOTE_MINUTES,NOTE_STEP,NOTE_RUN,SYNC,NOTE_TEXT};
 enum Reply {ACCEPT,BUSY,VISITING,NEED_FISH,INVALID,FULL,EMPTY,NEED_PAIR,NO_SAVE,NOTE_STALE,NOTE_EMPTY,NOTE_READONLY};
 struct Request {uint32_t id;Op op;uint32_t a,b,c;char name[33];uint8_t *body;};
 struct State {
@@ -19,6 +19,8 @@ struct State {
     int scene,style,activity,result,kind,meeting,angle,brightness;
     bool automatic,visiting,mirror,locked,saved,assets;
     int design,clock,cycle,whale,sleep,shake,synced,showcase;
+    uint16_t sceneMinutes,styleMinutes;
+    bool styleCycle;
     widgets::Config settings;
     widgets::Reading weather;
     notes::Status tips;
@@ -47,6 +49,8 @@ static void live(State& s){
     s.design=ascii::design;s.clock=widgets::on(widgets::Clock);s.cycle=ascii::cycle;
     s.whale=ascii::whale>=0;s.sleep=ascii::sleep>0;s.shake=ascii::shake>0;s.synced=ascii::timeOfDay>=0;
     s.tips=notes::status();
+    s.sceneMinutes=pond::rotationPlan.sceneMinutes;s.styleMinutes=pond::rotationPlan.styleMinutes;
+    s.styleCycle=pond::rotationPlan.styles;
     s.settings=widgets::config;s.weather=widgets::reading;
     s.assets=themes::assets!=nullptr&&pond::extrasReady;s.scan=lan::scanStatus;s.names=lan::nearbyCount;
     memcpy(s.nearby,lan::nearby,sizeof(s.nearby));
@@ -110,8 +114,10 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
     j.append("\"demo\":%d,\"tankLimit\":%d,\"boxLimit\":%d,",s.showcase,care::tankLimit,care::boxLimit);
     j.append("\"build\":\"%s\",\"live\":%d,\"dma\":%d,\"fps10\":%u,",::live::build,::live::lock?1:0,int(panelDma),unsigned(panelFps10));
     const auto &a=s.tips;
-    j.append("\"notes\":{\"rev\":%u,\"wait\":%u,\"enabled\":%d,\"folder\":%d,\"direction\":%d,\"count\":%d,\"next\":%d,\"playing\":%d,\"index\":%d,\"heading\":%d,\"writable\":%d},",
-        unsigned(a.revision),unsigned(a.wait),a.enabled,a.folder,a.direction,a.count,a.next,a.playing,a.index,a.heading,a.writable);
+    j.append("\"notes\":{\"rev\":%u,\"wait\":%u,\"enabled\":%d,\"folder\":%d,\"direction\":%d,\"count\":%d,\"next\":%d,\"playing\":%d,\"index\":%d,\"heading\":%d,\"writable\":%d,\"mask\":%u,\"shuffle\":%d,\"minutes\":%d,\"running\":%d},",
+        unsigned(a.revision),unsigned(a.wait),a.enabled,a.folder,a.direction,a.count,a.next,a.playing,a.index,a.heading,a.writable,unsigned(a.mask),a.shuffle,a.minutes,a.running);
+    j.append("\"sceneMinutes\":%u,\"styleMinutes\":%u,\"styleCycle\":%d,",
+        unsigned(s.sceneMinutes),unsigned(s.styleMinutes),s.styleCycle);
     const auto &c=s.settings;const auto &w=s.weather;
     j.append("\"widgetMask\":%d,\"positions\":[%d,%d,%d],\"weather\":{\"status\":%d,\"code\":%d,\"temp\":%d,\"age\":%d,\"place\":",
         c.mask,c.pos[0],c.pos[1],c.pos[2],w.status,w.code,w.temp,w.age);
@@ -182,16 +188,16 @@ static esp_err_t configure(httpd_req_t *r){
     return json(r,s,ACCEPT);
 }
 static bool parse(char *body,Request &q){
-    const char *names[]={"feed","cast","visit","meet","scene","style","auto","air","rotate","mirror","bright","lock","add","name","react","store","take","release","classic","whale","scare","nap","tap","design","clock","cycle","demo","admit","widget","place","forgetPlace","settime","noteauto","notefolder","notedir","noteplay","notestop","notemove","notedelete","sync"};
+    const char *names[]={"feed","cast","visit","meet","scene","style","auto","air","rotate","mirror","bright","lock","add","name","react","store","take","release","classic","whale","scare","nap","hearts","treasure","tap","design","clock","cycle","styleCycle","sceneMinutes","styleMinutes","demo","admit","widget","place","forgetPlace","settime","noteauto","notemask","notedir","noteplay","notestop","noteremove","noteshuffle","noteminutes","notestep","noterun","sync"};
     static_assert(sizeof(names)/sizeof(names[0])==SYNC+1,"incomplete control table");
     char *next=strchr(body,'\n');if(next)*next++=0;
     int i=0;
     while(i<=int(SYNC)&&strcmp(body,names[i]))i++;
     if(i>int(SYNC))return false;
     q.op=Op(i);
-    if(q.op==NOTE_STOP||q.op==FORGET_PLACE||q.op<=MEET||(q.op>=CLASSIC&&q.op<=NAP))return !next;
-    const bool triple=q.op==ADMIT||q.op==NOTE_PLAY||q.op==NOTE_MOVE;
-    const bool two=q.op==ADD||q.op==WIDGET||q.op==PLACE||q.op==SETTIME||q.op==NOTE_DELETE;
+    if(q.op==NOTE_STOP||q.op==FORGET_PLACE||q.op<=MEET||(q.op>=CLASSIC&&q.op<=TREASURE))return !next;
+    const bool triple=q.op==ADMIT||q.op==NOTE_PLAY;
+    const bool two=q.op==ADD||q.op==WIDGET||q.op==PLACE||q.op==SETTIME||q.op==NOTE_MASK||q.op==NOTE_REMOVE;
     for(int field=0;field<(triple?3:two?2:1);field++){
         if(!next||!*next||!isdigit((unsigned char)*next))return false;
         char *end=nullptr;
@@ -206,12 +212,13 @@ static bool parse(char *body,Request &q){
             strcpy(q.name,next);
         }
     }else if(next)return false;
-    if(q.op==NOTE_AUTO)return q.a<=1;
-    if(q.op==NOTE_FOLDER)return q.a<notes::groups;
+    if(q.op==NOTE_AUTO||q.op==NOTE_SHUFFLE||q.op==NOTE_STEP)return q.a<=1;
+    if(q.op==NOTE_MASK)return q.a<(1u<<notes::groups);
     if(q.op==NOTE_DIR)return q.a<=4;
-    if(q.op==NOTE_PLAY)return q.a<notes::groups&&q.b<notes::capacity;
-    if(q.op==NOTE_MOVE)return q.a<notes::capacity&&q.b<notes::capacity;
-    if(q.op==NOTE_DELETE)return q.a<notes::capacity;
+    if(q.op==NOTE_PLAY)return q.a<notes::groups&&q.b<notes::perGroup;
+    if(q.op==NOTE_REMOVE)return q.a>=notes::presetGroups&&q.a<notes::groups;
+    if(q.op==NOTE_MINUTES)return notes::interval(q.a);
+    if(q.op==NOTE_RUN)return q.a==1;
     if(q.op==WIDGET)return q.a<widgets::Count&&q.b<=7;
     if(q.op==PLACE)return q.a<=18000&&q.b<=36000&&q.name[0];
     if(q.op==SETTIME)return q.a>=1577836800&&q.a<2147397247U&&q.b<=1560;
@@ -220,7 +227,8 @@ static bool parse(char *body,Request &q){
     if(q.op==STYLE)return q.a<pond::styleCount;
     if(q.op==TAP)return q.a<W;
     if(q.op==DESIGN)return q.a<=256;
-    if(q.op==CLOCK||q.op==CYCLE||q.op==DEMO)return q.a<=1;
+    if(q.op==SCENE_MIN||q.op==STYLE_MIN)return pond::Rotation::valid(q.a);
+    if(q.op==CLOCK||q.op==CYCLE||q.op==STYLE_CYCLE||q.op==DEMO)return q.a<=1;
     if(q.op==SYNC)return q.a<86400;
     if(q.op==AUTO||q.op==AIR||q.op==MIRROR||q.op==LOCK)return q.a<=1;
     if(q.op==BRIGHT)return q.a>=20&&q.a<=100;
@@ -234,23 +242,40 @@ static esp_err_t listNotes(httpd_req_t *r){
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");
     if(!notes::book||!libraryLock)return fail(r,"503 Service Unavailable","storage");
     Json j;
-    j.limit=16384;
+    j.limit=20*1024;
     j.buffer=(char*)ps_malloc(j.limit);
     if(!j.buffer)return fail(r,"503 Service Unavailable","memory");
     if(xSemaphoreTake(libraryLock,pdMS_TO_TICKS(600))!=pdTRUE){
         free(j.buffer);return fail(r,"503 Service Unavailable","busy");
     }
-    j.append("{\"rev\":%u,\"lists\":[",unsigned(notes::revision));
-    for(unsigned f=0;f<notes::groups;f++){
-        j.append(f?",[":"[");
-        for(unsigned i=0;i<notes::count(f);i++){
-            if(i)j.append(",");
-            j.string(notes::text(f,i));
+    auto &l=notes::book->library;
+    j.append("{\"rev\":%u,\"names\":[",unsigned(notes::revision));
+    for(unsigned f=0;f<l.folders;f++){
+        if(f)j.append(",");
+        j.string(l.names[f]);
+    }
+    unsigned used=0;
+    const char *keys[]={"lists","custom","defaults"};
+    for(unsigned k=0;k<3;k++){
+        j.append("],\"%s\":[",keys[k]);
+        for(unsigned f=0;f<l.folders;f++){
+            j.append(f?",[":"[");
+            unsigned total=k==2?notes::presets(f):notes::count(f);
+            for(unsigned i=0;i<total;i++){
+                if(i)j.append(",");
+                if(!k)j.string(notes::text(f,i));
+                else if(k==2)j.string(notepresets::groups[f-1][i].text);
+                else{
+                    bool custom=notes::idAt(f,i)<notes::capacity;
+                    if(custom)++used;
+                    j.append(custom?"1":"0");
+                }
+            }
+            j.append("]");
         }
-        j.append("]");
     }
     xSemaphoreGive(libraryLock);
-    j.append("]}");
+    j.append("],\"used\":%u}",used);
     httpd_resp_set_type(r,"application/json; charset=utf-8");
     httpd_resp_set_hdr(r,"Cache-Control","no-store");
     esp_err_t rc=j.n<j.limit?httpd_resp_send(r,j.buffer,j.n):ESP_FAIL;
@@ -261,7 +286,7 @@ static esp_err_t post(httpd_req_t *r){
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");
     char body[72];Request item={};
     if(!strcmp(r->uri,"/notes")){
-        if(r->content_len<59||r->content_len>5+notes::maxBytes)return fail(r,"400 Bad Request","invalid size");
+        if(r->content_len<7||r->content_len>notes::maxPacket)return fail(r,"400 Bad Request","invalid size");
         item.body=(uint8_t*)ps_malloc(r->content_len);
         if(!item.body)return fail(r,"503 Service Unavailable","memory");
         size_t done=0;
@@ -270,9 +295,9 @@ static esp_err_t post(httpd_req_t *r){
             if(chunk<=0){free(item.body);return fail(r,"400 Bad Request","short note");}
             done+=chunk;
         }
-        item.op=NOTE_TEXT;item.a=item.body[0];
+        item.op=NOTE_TEXT;item.a=unsigned(item.body[0])-128u;
         memcpy(&item.b,item.body+1,4);item.c=done-5;
-        if(item.a>notes::capacity||!notes::check(item.body+5,item.c)){
+        if(item.a>=notes::groups){
             free(item.body);return fail(r,"400 Bad Request","invalid note");
         }
     }else if(!readBody(r,body,sizeof(body))||!parse(body,item))return fail(r,"400 Bad Request","invalid command");
@@ -280,7 +305,7 @@ static esp_err_t post(httpd_req_t *r){
     // The main loop owns the binary upload once it enters the queue, even on timeout.
     if(xQueueSend(requests,&item,0)!=pdTRUE){free(item.body);return fail(r,"503 Service Unavailable","busy");}
     static Response ack; // Single HTTP worker. Avoid placing a 29-pet snapshot on its stack.
-    while(xQueueReceive(answers,&ack,pdMS_TO_TICKS(1200))==pdTRUE){
+    while(xQueueReceive(answers,&ack,pdMS_TO_TICKS(item.op==NOTE_TEXT?9000:1200))==pdTRUE){
         if(ack.id==item.id){
             if(ack.reply==ACCEPT)updates++;
             return json(r,ack.state,ack.reply);

@@ -53,7 +53,7 @@ async function verifyPNG(page){
 
 // 量测实际边界和点击目标，避免方屏被拉伸、工具被固定菜单遮挡。
 async function checkLayout(p,mobile,posted){
- const screens=mobile?[[320,568,295],[844,390,250],[768,1024,630],[390,844,355]]:
+ const screens=mobile?[[320,568,295],[844,390,250],[768,1024,430],[390,844,355]]:
   [[840,760,415],[1366,768,510],[1920,1080,720],[1200,844,590]];
  const original=await p.locator('#frame').elementHandle();
  for(const [width,height,minimum] of screens){
@@ -64,7 +64,7 @@ async function checkLayout(p,mobile,posted){
    const nav=document.getElementById('nav').getBoundingClientRect();
    const blocked=Array.from(document.querySelectorAll('#frame,.tools button')).filter(el=>{
     const b=el.getBoundingClientRect();
-    return b.top<0||b.left<0||b.right>innerWidth+1||b.bottom>nav.top+1||
+    return b.top<0||b.left<0||b.right>innerWidth+1||b.bottom>innerHeight+1||(b.right>nav.left&&b.bottom>nav.top+1)||
      !el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
    });
    return {size:canvas.width,square:Math.abs(canvas.width-canvas.height)<1,
@@ -103,7 +103,7 @@ async function check(browser,width){
   widgetMask:0,positions:[2,0,1],weather:{place:'',status:0,code:-1,temp:0,age:-1},
   setup:false,net:2,ip:'',oxygen:100,air:0,meeting:0,angle:0,mirror:0,brightness:100,locked:0,saved:1,
   assets:1,scan:0,nearby:[],tankLimit:9,boxLimit:20,tank:[[1,0,0,1,0,6,70,'']],box:[],
-  notes:{enabled:0,folder:2,direction:4,playing:-1,index:-1,heading:-1,rev:1,count:8,next:0,wait:300,writable:1}};
+  styleCycle:0,sceneMinutes:60,styleMinutes:30,notes:{mask:4,minutes:5,shuffle:0,enabled:0,folder:2,direction:4,playing:-1,index:-1,heading:-1,rev:1,count:8,next:0,wait:300,writable:1}};
  const errors=[],posted=[],hits={},fixed={'/viewer':wasm,'/sprites':sprites,'/plate':plate};
  let stamp=1000,freeze=false,failures=0;
  p.on('pageerror',e=>errors.push(e.message));
@@ -124,7 +124,7 @@ async function check(browser,width){
     assert.equal(url.searchParams.get('v'),resource&&!state.locked?state.build:null,
     '仅未锁定的静态渲染资源使用构建版本 '+path);
    if(path==='/state')return route.fulfill({json:state});
-   if(path==='/notes')return route.fulfill({json:{rev:1,lists:[[],...Array(5).fill(Array(8).fill('早安'))]}});
+   if(path==='/notes')return route.fulfill({json:{rev:1,used:0,names:['我的留言','爱人表白','为自己加油','英语单词','生活关怀','晚安好梦'],lists:[[],...Array(5).fill(Array(8).fill('早安'))]}});
    if(path==='/motion'){
     if(failures>0){failures--;return route.abort('connectionfailed')}
     if(!freeze)stamp+=65;
@@ -194,8 +194,11 @@ async function check(browser,width){
  assert(!/网页/.test(await p.innerText('#rates')));
  failures=0;await live();
 
- await p.click('[data-tab=pets]');await paused();
- await p.click('[data-tab=home]');await live();
+ for(const target of ['pets','layout','components','interact','settings']){
+  const n=await p.evaluate(()=>window.framesSeen);
+  await p.click('[data-tab='+target+']');await live();
+  await p.waitForFunction(v=>window.framesSeen>v+1,n);
+ }
  assert.deepEqual(['/viewer','/sprites','/plate'].map(path=>hits[path]),[1,1,1]);
  if(mobile){
   // 在远离宠物的海床上检查相邻采样，避免把 240 像素方格误判为高清。

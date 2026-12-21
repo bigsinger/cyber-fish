@@ -6,6 +6,7 @@
 #include "pond.h"
 #include "encounters.h"
 #include "notes.h"
+#include "celebrate.h"
 
 namespace pond {
 void onLine(Body &f,float dt) {
@@ -171,7 +172,6 @@ void swim(int i,float dt) {
 void step(float dt){
     seconds+=dt; if(seconds>7200)seconds-=7200;
     care::step(dt);ascii::tick(dt);
-    if(ascii::cycle && (ascii::cycleAge+=dt)>=45)cycleTheme();
     if(autoPlay && (classic()||style==4) && (nextSurprise-=dt)<=0){
         if(pick(3)||!nap())ascii::whale=0;
         nextSurprise=range(28,54);
@@ -412,6 +412,8 @@ void frame(uint16_t *target,float elapsed) {
     retina::hi=false;
 #endif
     float dt=limit(elapsed,0,.16f);
+    heartsLeft=limit(heartsLeft-dt,0,durationFx);
+    treasureLeft=limit(treasureLeft-dt,0,durationFx);
     fade=limit(fade+dt*1.45f,0,1);
     if(showcase>0){
         showcase=limit(showcase-elapsed,0,demoDuration);
@@ -441,6 +443,7 @@ void frame(uint16_t *target,float elapsed) {
     if(school.count && school.near)visitors();
     if(scene<valley&&!classic()&&(scene==3||themeId(scene)!=6))water::bubbles(seconds,scene<3?scene:2);
     signals();
+    celebrate::draw();
     }
     target=canvas;
     const int side=spriteSide();

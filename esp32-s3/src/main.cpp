@@ -65,20 +65,32 @@ static bool loadTank(){
     tankWritable=true;
     return saveTank(); // Keep pets intact for rollback. Subsequent saves use pets2.
 }
+// 应用升级后仍可读取上版未压缩的背景。两种格式最后均检查原始像素 CRC。
 static void loadArt(){
-    // Unpartitioned high flash of this 16 MiB module. The MicroPython VFS
-    // ends at 8 MiB. Keep the partition table and boot sector untouched.
     constexpr uint32_t base=0x800000;
-    auto *data=(uint8_t*)ps_malloc(themes::byteCount);
-    // 首帧尚未开始绘制，借用这块内部 RAM，避免启动后永久保留搬运区。
+    struct Header {char magic[4];uint32_t bytes,raw,crc;} h;
+    if(esp_flash_read(esp_flash_default_chip,&h,base,sizeof(h))!=ESP_OK)return;
+    bool compressed=!memcmp(h.magic,"CFZ1",4);
+    if(compressed&&(!h.bytes||h.bytes>themes::byteCount-sizeof(h)||
+        h.raw!=themes::byteCount||h.crc!=webdata::artCrc))return;
+    size_t size=compressed?h.bytes:themes::byteCount;
+    auto *data=(uint8_t*)ps_malloc(size);
+    if(!data)return;
+    // 首帧尚未开始绘制，借用内部 RAM 分段读闪存，避免占用绘图栈。
     alignas(4) uint8_t fallback[512];
     auto *chunk=internalFrame?reinterpret_cast<uint8_t*>(internalFrame):fallback;
     const size_t chunkBytes=internalFrame?4096:sizeof(fallback);
-    if(!data)return;
-    for(size_t i=0;i<themes::byteCount;i+=chunkBytes){
-        size_t n=min(chunkBytes,themes::byteCount-i);
-        if(esp_flash_read(esp_flash_default_chip,chunk,base+i,n)!=ESP_OK){free(data);return;}
+    for(size_t i=0;i<size;i+=chunkBytes){
+        size_t n=min(chunkBytes,size-i);
+        if(esp_flash_read(esp_flash_default_chip,chunk,base+(compressed?sizeof(h):0)+i,n)!=ESP_OK){
+            free(data);return;
+        }
         memcpy(data+i,chunk,n);
+    }
+    if(compressed){
+        auto *raw=sceneStorage::decode(data,size,themes::byteCount,true);
+        free(data);data=raw;
+        if(!data)return;
     }
     if(esp_rom_crc32_le(0,data,themes::byteCount)!=webdata::artCrc){free(data);return;}
     themes::enhancePhotos(reinterpret_cast<uint16_t*>(data),[]{delay(1);});
@@ -133,7 +145,7 @@ static void note(const char *s) {
     if(Serial)Serial.printf("pond %s\n",s);
 }
 static void changeScene(int id) {
-    pond::setScene(id);changed();
+    pond::setScene(id);pond::rotationPlan.sceneAt=millis();changed();
 }
 static void handleRemote() {
     if(!remote::online)return;
@@ -144,11 +156,14 @@ static void handleRemote() {
     auto &d=care::data;
     if(q.op<remote::NOTE_AUTO && q.op!=remote::SETTIME && q.op!=remote::DEMO)pond::showcase=0;
     switch(q.op){
-        case remote::NOTE_AUTO:case remote::NOTE_FOLDER:case remote::NOTE_DIR:case remote::NOTE_PLAY:
-        case remote::NOTE_STOP:case remote::NOTE_DELETE:case remote::NOTE_MOVE:case remote::NOTE_TEXT:
+        case remote::NOTE_AUTO:case remote::NOTE_MASK:case remote::NOTE_DIR:case remote::NOTE_PLAY:
+        case remote::NOTE_STOP:case remote::NOTE_REMOVE:case remote::NOTE_TEXT:case remote::NOTE_RUN:
+        case remote::NOTE_SHUFFLE:case remote::NOTE_MINUTES:case remote::NOTE_STEP:
             reply=notes::handle(q);free(q.body);
-            notes::persist(prefs,hasNvs);
-            if(!notes::settingsOK&&reply==remote::ACCEPT)reply=remote::NO_SAVE;
+            if(notes::dirty){
+                notes::persist(prefs,hasNvs);
+                if(!notes::settingsOK&&reply==remote::ACCEPT)reply=remote::NO_SAVE;
+            }
             break;
         case remote::DEMO:pond::showcase=q.a?pond::demoDuration:0;break;
         case remote::ADMIT:
@@ -166,8 +181,10 @@ static void handleRemote() {
             }
             break;
         case remote::CLASSIC:
-            changeScene(19);pond::style=4;ascii::design=0;ascii::cycleAge=0;
+            changeScene(19);pond::style=4;ascii::design=0;pond::rotationPlan.styleAt=millis();
             break;
+        case remote::HEARTS:pond::heartsLeft=pond::durationFx;break;
+        case remote::TREASURE:pond::treasureLeft=pond::durationFx;break;
         case remote::WHALE:ascii::whale=0;break;
         case remote::SCARE:
             if(pond::action!=pond::CRUISE)reply=remote::BUSY;
@@ -178,7 +195,7 @@ static void handleRemote() {
             if(!pond::nap())reply=pond::canCast()?remote::BUSY:remote::NEED_FISH;
             break;
         case remote::DESIGN:
-            ascii::design=q.a;pond::style=4;
+            ascii::design=q.a;pond::style=4;pond::rotationPlan.styleAt=millis();
             changed();break;
         case remote::CLOCK:widgets::select(widgets::Clock,q.a?7:6);changed();break;
         case remote::WIDGET:
@@ -196,7 +213,10 @@ static void handleRemote() {
             if(different)changed();
             break;
         }
-        case remote::CYCLE:ascii::cycle=q.a;ascii::cycleAge=0;changed();break;
+        case remote::CYCLE:ascii::cycle=q.a;pond::rotationPlan.sceneAt=millis();changed();break;
+        case remote::STYLE_CYCLE:pond::rotationPlan.styles=q.a;pond::rotationPlan.styleAt=millis();changed();break;
+        case remote::SCENE_MIN:pond::rotationPlan.sceneMinutes=q.a;pond::rotationPlan.sceneAt=millis();changed();break;
+        case remote::STYLE_MIN:pond::rotationPlan.styleMinutes=q.a;pond::rotationPlan.styleAt=millis();changed();break;
         case remote::SYNC:
             ascii::timeOfDay=q.a;
             break;
@@ -208,7 +228,7 @@ static void handleRemote() {
             if(!pond::encounter())reply=d.count<2?remote::NEED_PAIR:remote::BUSY;
             break;
         case remote::SCENE:changeScene(q.a);break;
-        case remote::STYLE:pond::style=q.a;changed();break;
+        case remote::STYLE:pond::style=q.a;pond::rotationPlan.styleAt=millis();changed();break;
         case remote::AUTO:pond::autoPlay=q.a;changed();break;
         case remote::AIR:d.aerator=q.a;changed();break;
         case remote::ROTATE:rotation=(q.a+2)%4;changed();break;
@@ -268,13 +288,23 @@ static void input(){
         case 'h':pond::start(pond::FISHING);break;
         case 'v':pond::visit();break;
         case '1':case '2':case '3':case '4':changeScene(c-'1');break;
-        case 'e':pond::style=(pond::style+1)%pond::styleCount;changed();break;
+        case 'e':pond::style=(pond::style+1)%pond::styleCount;pond::rotationPlan.styleAt=millis();changed();break;
         case 'r':rotation=(rotation+1)%4;changed();break;
         case 's':requestedMHz=10;break;
         case 'm':requestedMHz=20;break;
         case 'f':requestedMHz=40;break;
         case 'p':snapshot=true;break;
-        case 'w':remote::status(); break;
+        case 'w':{
+            remote::status();
+            const uint32_t ram[]={MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT};
+            for(uint32_t caps:ram){
+                Serial.printf("%s total=%u free=%u min=%u largest=%u\n",
+                    caps&MALLOC_CAP_SPIRAM?"PSRAM":"SRAM",
+                    (unsigned)heap_caps_get_total_size(caps),(unsigned)heap_caps_get_free_size(caps),
+                    (unsigned)heap_caps_get_minimum_free_size(caps),(unsigned)heap_caps_get_largest_free_block(caps));
+            }
+            break;
+        }
         case 't':lan::reveal();break;
         case '?':note("a=feed h=cast v=visitors 1/2/3/4=scene e=style r=rotate s/m/f=10/20/40MHz w=network t=show-addr");break;
         }
@@ -285,6 +315,8 @@ static void input(){
            (pond::mirror<<11)|(lan::locked<<12)|(pond::brightness<<13)|(ascii::design<<20)|
            (ascii::cycle<<30);
         bool settings=hasNvs && (prefs.getUInt("layout3",0)==opt || prefs.putUInt("layout3",opt)==sizeof(opt));
+        uint32_t plan=pond::rotationPlan.pack();
+        settings=settings&&(prefs.getUInt("periods",0)==plan||prefs.putUInt("periods",plan)==sizeof(plan));
         bool components=hasNvs&&weather::save(prefs);
         remote::saved=saveTank()&&settings&&components;dirty=false;
     }else if(!dirty && int32_t(now-careSaveAt)>=0)remote::saved=saveTank();
@@ -349,6 +381,8 @@ void setup() {
     }
     pond::init(background,esp_random()^micros(),city);
     pond::setScene(scene);
+    if(hasNvs)pond::rotationPlan.restore(prefs.getUInt("periods",0));
+    pond::rotationPlan.sceneAt=pond::rotationPlan.styleAt=millis();
     pond::fade=1;
     if(!remote::begin())note("Hotspot startup failed");
     if(xTaskCreatePinnedToCore(displayTask,"panel",4096,nullptr,2,nullptr,0)!=pdPASS){
@@ -372,6 +406,7 @@ void loop() {
     if(ascii::timeOfDay>=0&&time(nullptr)<1577836800){
         ascii::timeOfDay=fmod(ascii::timeOfDay+elapsed,86400.);
     }
+    pond::rotationPlan.tick(millis());
     notes::tick(millis(),pond::autoPlay);
     notes::persist(prefs,hasNvs);
     pond::frame(pixels,elapsed);

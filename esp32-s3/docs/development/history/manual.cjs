@@ -38,6 +38,8 @@ async function check() {
         const links = Array.from(document.querySelectorAll('a[href^="#"]'));
         return {
           width: document.documentElement.scrollWidth,
+          tabs: Array.from(document.querySelectorAll('#control .links a'), a=>a.innerText.trim()),
+          text: document.querySelector('main').textContent,
           images: document.images.length,
           backgrounds: media.length,
           broken: links.filter(a => !document.getElementById(decodeURIComponent(a.hash.slice(1)))).length,
@@ -45,6 +47,11 @@ async function check() {
       });
       assert.equal(blocked.length, 0, '文档尝试加载外部资源');
       assert.ok(report.width <= width, '页面发生横向溢出，视口宽度为 ' + width);
+      assert.deepEqual(report.tabs, ['宠物','布置','组件','互动','设置']);
+      for(const phrase of ['自动换景','60 分钟','自动换画风','30 分钟','32767','爱心泡泡','寻宝','追加导入 TXT','批量编辑','循环播放','随机播放','12 个类型','32 条自编额度']){
+        assert.ok(report.text.includes(phrase), '使用说明缺少 '+phrase);
+      }
+      assert.doesNotMatch(report.text,/六位新伙伴|45 秒换|钓鱼记录|设为轮播|点“小憩”/);
       assert.equal(report.images, 2, '应恰好包含两张二维码图片');
       assert.equal(report.backgrounds, 6, "应有四张预览与两张接线图");
       assert.equal(report.broken, 0, '文档内有失效的锚点');

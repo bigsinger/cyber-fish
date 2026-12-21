@@ -71,7 +71,7 @@ def shrimp():
     for j in range(6):
         x=42+j*8
         line(f'M{x} 49 C{x} 63 {x-8} 64 {x-9} 71','ffaf65',2)
-        line(f'M{x} 50 L{x-2} 62 L{x-8} 67','fff5cc',.9)
+        line(f'M{x} 50 L{x-2} 62 L{x-8} 67','fff5cc',1.25)
     shape('M31 52 C20 50 19 62 7 66 C11 72 22 70 29 66 C25 71 26 75 28 79 L39 63','f49148 ffe089 b94734')
     shape('M25 63 C24 25 51 19 75 29 L98 36 L113 30 L100 43 L93 58 C75 69 52 37 38 63Z','faf3c7 fb773c d9593a f5ba61','92322c',1.5)
     for j in range(6):
@@ -81,9 +81,9 @@ def shrimp():
         line(f'M{x} {y} L{55+12*cos(a+.38)} {56+9*sin(a+.38)}','93342b',2)
         line(f'M{x+2} {y+1} L{56+12*cos(a+.38)} {56+9*sin(a+.38)}','ffedc4',1.3)
     shape('M67 30 C79 32 88 36 101 33 L95 53 L84 59 L64 51 C72 44 75 38 67 30','fffec6 ff9b50 db4e32','99382e')
-    line('M85 43 C110 20 91 4 37 14','ffe8ad',1.35)
-    line('M89 43 C111 29 117 29 121 21','ffce83',1.2)
-    line('M90 54 L110 61 L119 56','fff3c0',1.7)
+    line('M85 43 C110 20 91 4 37 14','ffe8ad',2.1)
+    line('M89 43 C111 29 117 29 121 21','ffce83',1.85)
+    line('M90 54 L110 61 L119 56','fff3c0',2)
     eye(91,39,4.8,'fffbd2')
     for j in range(7):dot(58+j*4,35+j%3*4,1.1,'fff5de')
 
@@ -100,7 +100,7 @@ def manta():
         x=38+(j*17)%43
         y=55+5*sin(j*1.9)-(x-55)*.20
         dot(x,y,.7+j%4*.28,'8fd1dd')
-    eye(101,42,3,'b2e8f7')
+    eye(101,42,3.6,'b2e8f7')
 
 
 def shark():
@@ -110,7 +110,7 @@ def shark():
     shape('M93 50 C84 57 74 68 63 70 L78 50','446783 86aaba 3d5873','1b3548')
     for x in (88,91,94,97):
         line(f'M{x} 43 C{x-3} 46 {x-2} 49 {x} 51','152438',1)
-    eye(108,44,2.4,'b9dfd5')
+    eye(108,44,2.8,'b9dfd5')
     line('M104 51 C108 55 114 52 118 50','132236',1.6)
 
 
@@ -177,17 +177,24 @@ def bake(out):
         draw=ImageDraw.Draw(picture)
         paint()
         img=picture.resize((128,96),Image.Resampling.LANCZOS)
-        tile=img.resize((62,46),Image.Resampling.LANCZOS)
+        tile=picture.resize((62,46),Image.Resampling.LANCZOS)
         x=(14+i)*64
         icons.paste((0,0,0,0),(x,0,x+64,64))
         icons.alpha_composite(tile,(x+1,9))
-        indexed=img.quantize(colors=192,method=Image.Quantize.FASTOCTREE)
+        indexed=img.quantize(colors=191,method=Image.Quantize.FASTOCTREE)
         lookup={(0,0,0,0):0}
-        for r,g,b,a in indexed.convert('RGBA').getdata():
-            texels.append(lookup.setdefault((r,g,b,a),len(lookup)) if a>10 else 0)
+        # 与 reef.h 一致。首尾透明行不占 PSRAM，保留至少一行透明取样边。
+        for pos,(r,g,b,a) in enumerate(indexed.convert('RGBA').getdata()):
+            y=pos//128
+            if (y<=4 or y>=83) and a>10:
+                raise ValueError(f'仿真素材 {i} 超出有效行范围')
+            if 4<=y<=83:
+                texels.append(lookup.setdefault((r,g,b,a),len(lookup)) if a>10 else 0)
+        if len(lookup)>192:
+            raise ValueError('仿真素材色板超出容量')
         for r,g,b,a in lookup:
             tones.append((a<<16)|((r>>3)<<11)|((g>>2)<<5)|(b>>3))
-        tones.extend([0]*(256-len(lookup)))
+        tones.extend([0]*(192-len(lookup)))
     icons.save(out/'web/pond-atlas.png',optimize=True)
     with (out/'src/reefdata.h').open('w',encoding='ascii',newline='\n') as f:
         f.write('#pragma once\n#include <stdint.h>\nnamespace shoal {\n')

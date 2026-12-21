@@ -1,5 +1,6 @@
 #pragma once
 #include "pixels.h"
+#include "smallpet.h"
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
 #include "packedart.h"
 #else
@@ -42,14 +43,17 @@ inline void animal(int k,int color,float x,float y,float len,float facing,float 
         // 记录亚像素偏移，让触须和尾鳍能够连续摆动。
         float shift=-push*(k==18?8.f:5.f)*beat*beat;
         if(i>94)shift+=(i-94)*.095f*meal;
-        strips[i]={int16_t(256*shift-124),int16_t(256*gain+.5f),int32_t((48-bend)*65536.f)-124*256};
+        strips[i]={int16_t(256*shift),int16_t(256*gain+.5f),int32_t((48-bend)*65536.f)};
     }
-    const auto *palette=tones+id*256;
+    // 生成器会验证第 4 行之前和第 83 行之后均为空。使用原图坐标做变形，
+    // 取样时才扣掉顶部空行。调色板索引 0 表示透明。
+    constexpr int top=4,rows=80,inks=192;
+    const auto *palette=tones+id*inks;
     // 换色保留深色描边、眼睛高光和珍珠白。
     static constexpr uint16_t tint[]={0,0xfb11,0x475f,0x3e96,0xa41e,0xf2ea,0xfe44,0xd7ff,0x6237,0x19b0};
-    uint32_t dyed[256];
-    uint8_t opacity[256];
-    for(int n=0;n<256;n++){
+    uint32_t dyed[inks];
+    uint8_t opacity[inks];
+    for(int n=0;n<inks;n++){
         unsigned a=palette[n];uint16_t c=a;
         if(color>0&&color<10){
             int l=((c>>11)*3+((c>>5)&63)*3+(c&31))/10;
@@ -61,7 +65,9 @@ inline void animal(int k,int color,float x,float y,float len,float facing,float 
     int ux=int(4096*cs*dir/sx),uy=int(4096*sn/sx),vx=int(-4096*dir*sn/sy),vy=int(4096*cs/sy);
     int u0=64*4096+int((x0+.5f-cx)*ux+(y0+.5f-cy)*uy);
     int v0=int((x0+.5f-cx)*vx+(y0+.5f-cy)*vy);
-    const auto *skin=marks+id*128*96;
+    smallpet::Footprint footprint;
+    if(k==14&&sy<.64f)footprint.reduce(sx,sy);
+    const auto *skin=marks+id*128*rows;
     for(int j=y0;j<=y1;j++,u0+=uy,v0+=vy){
         int u=u0,v=v0;
         auto *row=canvas+j*width;
@@ -69,19 +75,26 @@ inline void animal(int k,int color,float x,float y,float len,float facing,float 
             if((unsigned)u>=128*4096u)continue;
             const auto &s=strips[u>>12];
             int tx=(u>>4)+s.x,ty=(s.bias+(v>>4)*s.gain)>>8;
-            int ix=tx>>8,iy=ty>>8;
-            if((unsigned)ix>=127||(unsigned)iy>=95)continue;
-            // 四邻点的透明度分别作用于权重，避免轮廓出现黑边。
-            auto p=skin+iy*128+ix;
-            unsigned a=p[0],b=p[1],c=p[128],d=p[129];
-            if(!(a|b|c|d))continue;
-            unsigned fx=(tx>>3)&31,fy=(ty>>3)&31;
-            unsigned wd=(fx*fy+16)>>5,wb=fx-wd,wc=fy-wd,wa=32-fy-wb;
-            wa=(wa*opacity[a]+128)>>8;wb=(wb*opacity[b]+128)>>8;
-            wc=(wc*opacity[c]+128)>>8;wd=(wd*opacity[d]+128)>>8;
-            unsigned cover=wa+wb+wc+wd;
-            if(!cover)continue;
-            unsigned sum=dyed[a]*wa+dyed[b]*wb+dyed[c]*wc+dyed[d]*wd;
+            ty-=top*256;
+            unsigned sum,cover;
+            if(footprint.rx){
+                if(!footprint.filter<128,rows,false>(skin,dyed,opacity,tx,ty,sum,cover))continue;
+            }else{
+                tx-=124;ty-=124;
+                int ix=tx>>8,iy=ty>>8;
+                if((unsigned)ix>=127||(unsigned)iy>=rows-1)continue;
+                // 四邻点的透明度分别作用于权重，避免轮廓出现黑边。
+                auto p=skin+iy*128+ix;
+                unsigned a=p[0],b=p[1],c=p[128],d=p[129];
+                if(!(a|b|c|d))continue;
+                unsigned fx=(tx>>3)&31,fy=(ty>>3)&31;
+                unsigned wd=(fx*fy+16)>>5,wb=fx-wd,wc=fy-wd,wa=32-fy-wb;
+                wa=(wa*opacity[a]+128)>>8;wb=(wb*opacity[b]+128)>>8;
+                wc=(wc*opacity[c]+128)>>8;wd=(wd*opacity[d]+128)>>8;
+                cover=wa+wb+wc+wd;
+                if(!cover)continue;
+                sum=dyed[a]*wa+dyed[b]*wb+dyed[c]*wc+dyed[d]*wd;
+            }
             if(cover<32)sum+=spread(row[i])*(32-cover);
             sum+=(16u<<21)|(16u<<10)|16u;
             row[i]=((sum>>15)&0xf800)|((sum>>10)&0x07e0)|((sum>>5)&31);

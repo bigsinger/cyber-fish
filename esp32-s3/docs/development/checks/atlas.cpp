@@ -8,17 +8,77 @@
 #define __wasm__ 1
 #include "pixels.h"
 #include "petart.h"
+#include "reef.h"
 using namespace petatlas;
 
 static uint16_t buffer[480*480+1024],compare[480*480];
 static unsigned seed=12345;
 static unsigned r(){seed^=seed<<13;seed^=seed>>17;seed^=seed<<5;return seed;}
 static uint32_t maskHash=0,flatHash=0;
+static int luma(uint16_t p){return (((p>>11)*76*8+((p>>5)&63)*151*4+(p&31)*29*8)+128)/256;}
+// 比较初始尺寸下单次双线性、四象限和 8×8 参考采样。使用同一份未调色的
+// 素材，只测纹理缩小时的亮度绝对误差，不把提亮或换色算作清晰度收益。
+static void checkReduction(){
+ const int lengths[]={54,44,30,54,43,41,46,51,38,36,34,45,53,34,31};
+ double allSingle=0,allMulti=0;
+ for(int i:{1,2,5,6,9,13,14}){
+    int span=i==14?112:hdMetrics[i].span;
+    float scale=float(lengths[i])/span;
+    int h=i==14?80:64;
+    static uint32_t colors[192];
+    static uint8_t alpha[192];
+    auto src=i==14?shoal::marks:cache->atlas+plane*i+stride+1;
+    for(int n=0;n<(i==14?192:96);n++){
+       unsigned packed=i==14?shoal::tones[n]:photoInk[i*960+n];
+       colors[n]=spread(packed&65535);
+       alpha[n]=i==14?(packed>>16):(n?255:0);
+    }
+    auto lum=[&](unsigned c,unsigned cover){
+        if(cover<32)c+=spread(0x0289)*(32-cover);
+        c+=(16u<<21)|(16u<<10)|16u;
+        return luma(((c>>15)&0xf800)|((c>>10)&0x7e0)|((c>>5)&31));
+    };
+    // 以 8 位小数表示纹素坐标，按原有 32 份双线性权重计算参考色。
+    auto ref=[&](int u,int v){
+        auto ix=(u-124)>>8,iy=(v-124)>>8;
+        if(ix<0 || iy<0 || ix>=127 || iy>=h-1)return lum(0,0);
+        const int width=i==14?128:stride;
+        auto p=src+iy*width+ix;
+        const int fx=((u-124)>>3)&31,fy=((v-124)>>3)&31,wd=(fx*fy+16)>>5,wb=fx-wd,wc=fy-wd,wa=32-fy-wb;
+        unsigned color=0,cover=0;
+        auto add=[&](int q,int w){unsigned a=(alpha[q]*w+128)>>8;cover+=a;color+=colors[q]*a;};
+        add(*p,wa);add(p[1],wb);add(p[width],wc);add(p[width+1],wd);
+        return lum(color,cover);
+    };
+    unsigned count=0;
+    smallpet::Footprint fp;
+    fp.reduce(scale,scale);
+    double old=0,now=0;
+    for(int v=3*256;v<(h-3)*256;v+=103)for(int u=3*256;u<125*256;u+=119){
+        int total=0;
+        for(int a=-7;a<=7;a+=2)for(int b=-7;b<=7;b+=2)total+=ref(u+int(a*16/scale),v+int(b*16/scale));
+        double target=total/64.;
+        auto one=ref(u,v);
+        unsigned s,c;
+        if(i==14)fp.filter<128,80,false>(src,colors,alpha,u,v,s,c);
+        else fp.filter<stride,64,true>(src,colors,nullptr,u,v,s,c);
+        int multi=lum(s,c);
+        if(target==luma(0x0289)&&!c)continue;
+        old+=std::abs(one-target);now+=std::abs(multi-target);count++;
+    }
+    printf("kind %d count %u single %.2f four %.2f gain %.2f%%\n",i,count,old/count,now/count,100.-100.*now/old);
+    assert(count>0 && now<old*.65);
+    allSingle+=old;allMulti+=now;
+ }
+ printf("Total absolute luma error %.4f -> %.4f, reduction %.3f%%\n",allSingle,allMulti,100.-100.*allMulti/allSingle);
+}
+
 int main(){
     using clock=std::chrono::high_resolution_clock;
     auto st=clock::now();
     assert(prepare()&&prepare());
     printf("prepare %.1fms total %u bytes\n",std::chrono::duration<double,std::milli>(clock::now()-st).count(),unsigned(sizeof(Cache)));
+    checkReduction();
     canvas=buffer+512;
     const auto *frozen=cache;
     unsigned checks=0,visible=0,edges=0,wraps=0;

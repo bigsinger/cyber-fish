@@ -8,6 +8,7 @@
 namespace ns=notes;
 using Bytes=std::vector<uint8_t>;
 static ns::Book memory;
+static void choose(unsigned f){ns::config.mask=uint16_t(1u<<f);ns::resetQueue();}
 static uint16_t target[W*H];
 
 static void reset(uint32_t now=0) {
@@ -57,10 +58,10 @@ static void schedule() {
     step(end-1);assert(ns::indexNow==6);
     step(end);assert(ns::playing==-1 && ns::status().next==0);
     step(end+1);assert(ns::indexNow==0 && ns::status().next==1 && ns::automaticCard);
-    ns::choose(3);
+    choose(3);
     assert(ns::playing==-1 && ns::remaining==300000 && ns::status().next==0);
-    ns::choose(2);
-    assert(ns::status().next==1);
+    choose(2);
+    assert(ns::status().next==0);
 
     // 分别让计时周期和播放窗口跨过 millis() 的 32 位回绕点。
     for(uint32_t start:{UINT32_MAX-1000u,UINT32_MAX-301000u}) {
@@ -93,7 +94,7 @@ static void presets() {
     assert(!ns::play(0,0,0,false) && !ns::play(1,8,0,false) && !ns::play(6,0,0,false));
     constexpr auto letters=sizeof(notepresets::alphabet)/sizeof(noteart::Glyph);
     for(unsigned f=1;f<6;++f) {
-        ns::choose(f);
+        choose(f);
         assert(ns::count(f)==8);
         for(unsigned i=0;i<8;++i) {
             const auto &p=notepresets::groups[f-1][i];
@@ -153,46 +154,202 @@ static void records() {
     maxRecord.push_back(0);assert(!validRecord(maxRecord));
 }
 
-static void custom() {
-    auto bad=ns::defaults();bad.order[1]=0;assert(!ns::valid(bad));
-    bad=ns::defaults();bad.direction=5;assert(!ns::valid(bad));
-    bad=ns::defaults();bad.next[1]=8;assert(!ns::valid(bad));
-    reset();ns::choose(0);ns::enable(true);
-    step(300000);
-    assert(ns::playing==-1 && ns::remaining==300000);
-    for(unsigned i=0;i<32;++i) {
-        std::string s="鱼"+std::to_string(i);
-        auto b=record(s,unsigned(s.size()-2));
-        assert(validRecord(b));
-        ns::update(ns::capacity,b.data(),b.size());
-        assert(ns::text(0,i)==s && ns::valid(ns::config));
-    }
-    assert(ns::status().count==32);
-    step(600000);
-    assert(ns::playing==0 && ns::indexNow==0 && ns::status().next==1);
-    const auto rev=ns::status().revision;
-    ns::move(0,31);
-    assert(ns::playing==-1 && ns::status().revision!=rev && ns::status().next==0);
-    assert(!strcmp(ns::text(0,0),"鱼1") && !strcmp(ns::text(0,31),"鱼0"));
-    ns::move(31,1);
-    assert(!strcmp(ns::text(0,1),"鱼0") && !strcmp(ns::text(0,2),"鱼2"));
-    auto replacement=record("晚安",2);
-    ns::update(1,replacement.data(),replacement.size());
-    assert(ns::play(0,1,600000,false));
-    assert(!memcmp(memory.glyphs,replacement.data()+8,2*51));
-    ns::config.next[0]=2;
-    ns::update(0,nullptr,0);
-    assert(ns::playing==-1 && ns::status().count==31 && ns::status().next==1);
-    assert(!strcmp(ns::text(0,0),"晚安") && !strcmp(ns::text(0,1),"鱼2"));
-    const auto persisted=ns::config;
-    ns::init(&memory,persisted,999,0);ns::reconcile();
-    assert(ns::size==31 && ns::status().next==1 && !strcmp(ns::text(0,0),"晚安"));
-    while(ns::size)ns::update(0,nullptr,0);
-    assert(ns::valid(ns::config) && ns::remaining==300000 && ns::status().next==0);
+// 使用真实的双副本写入和提交逻辑；仅替换硬件、计时与 NVS。
+#include "notestore_mock.h"
+#include <cstdlib>
+#include <map>
+static std::map<std::string,Bytes> nvs;
+static bool failIndex=false;
+constexpr int NVS_READONLY=1,ESP_ERR_NVS_NOT_FOUND=-7;
+using nvs_handle_t=int;
+static int nvs_open(const char*,int,nvs_handle_t *h){*h=1;return ESP_OK;}
+static void nvs_close(nvs_handle_t){}
+static int nvs_get_blob(nvs_handle_t,const char *key,void *data,size_t *len){
+    auto it=nvs.find(key);if(it==nvs.end())return ESP_ERR_NVS_NOT_FOUND;
+    auto &v=it->second;
+    if(*len<v.size())return -2;
+    memcpy(data,v.data(),v.size());*len=v.size();return ESP_OK;
 }
-
+struct Preferences {
+    size_t putBytes(const char *key,const void *data,size_t len){
+        if(failIndex&&!strcmp(key,"tips2"))return 0;
+        const uint8_t *p=static_cast<const uint8_t*>(data);
+        nvs[key]=Bytes(p,p+len);return len;
+    }
+};
+static Preferences prefs;
+static uint32_t esp_random(){static uint32_t seed=100;return ++seed;}
+static uint32_t millis(){return ns::last;}
+static void *ps_malloc(size_t n){return malloc(n);}
+namespace remote {
+enum Op {NOTE_AUTO,NOTE_MASK,NOTE_DIR,NOTE_PLAY,NOTE_STOP,NOTE_REMOVE,NOTE_SHUFFLE,NOTE_MINUTES,NOTE_STEP,NOTE_RUN,NOTE_TEXT};
+enum Reply {ACCEPT,BUSY,VISITING,NEED_FISH,INVALID,FULL,EMPTY,NEED_PAIR,NO_SAVE,NOTE_STALE,NOTE_EMPTY,NOTE_READONLY};
+struct Request {Op op;uint32_t a,b,c;uint8_t *body;};
+constexpr int pdTRUE=1,libraryLock=1;
+inline int pdMS_TO_TICKS(int n){return n;}
+inline int xSemaphoreTake(int,int){return pdTRUE;}
+inline void xSemaphoreGive(int){}
+}
+#include "notemanager.h"
+using namespace remote;
+static void boot(){
+    if(ns::book&&ns::book!=&memory){
+        for(auto *p:ns::book->custom)free(p);
+        free(ns::book);
+    }
+    ns::begin(prefs,true);
+    assert(ns::book);
+}
+static Reply cmd(Op op,unsigned a=0,unsigned b=0,unsigned c=0){
+    Reply r=ns::handle({op,a,b,c,nullptr});
+    ns::persist(prefs,true);
+    return r;
+}
+static Reply replace(unsigned f,const std::string &label,const std::vector<Bytes> &lines,uint32_t rev=0){
+    Bytes packet(5);packet.push_back(uint8_t(label.size()));
+    packet.insert(packet.end(),label.begin(),label.end());
+    for(auto &line:lines){
+        // 两个字节表示直接引用该组之前的行，也用于构造损坏的长度字段。
+        if(line.size()!=2){
+            packet.push_back(uint8_t(line.size()));packet.push_back(uint8_t(line.size()>>8));
+        }
+        packet.insert(packet.end(),line.begin(),line.end());
+    }
+    return ns::handle({NOTE_TEXT,f,rev?rev:ns::revision,uint32_t(packet.size()-5),packet.data()});
+}
+static void library(){
+    internal=notestore::detail::buffer;
+    assert(notestore::begin());
+    ns::Legacy original={};
+    original.version=1;original.direction=4;original.enabled=1;original.next[0]=1;
+    for(unsigned i=0;i<32;i++)original.order[i]=31-i;
+    prefs.putBytes("tips1",&original,sizeof(original));
+    auto a=record("早安",2),b=record("晚安",2),c=record("明天见",3);
+    assert(notestore::write(0,b.data(),b.size())&&notestore::write(17,a.data(),a.size()));
+    boot();
+    assert(ns::writable&&ns::config.mask==1&&ns::status().next==1&&ns::count(0)==2);
+    assert(!strcmp(ns::text(0,0),"早安")&&!strcmp(ns::text(0,1),"晚安"));
+    assert(!nvs.count("tips2"));
+    unsigned startRev=ns::revision;
+    assert(replace(6,"家人",{b,c})==ACCEPT&&ns::count(6)==2&&ns::config.mask==65);
+    assert(!strcmp(ns::text(6,0),"晚安")&&!strcmp(ns::text(6,1),"明天见"));
+    assert(ns::status().count==4&&ns::revision!=startRev);
+    assert(replace(6,"家人",{a},startRev)==NOTE_STALE);
+    assert(replace(7,"家人",{})==INVALID);
+    assert(replace(7,"",{})==INVALID);
+    assert(replace(7," \t",{})==INVALID);
+    assert(replace(7,"0123456789abcdefg",{})==INVALID);
+    assert(replace(7,"猫猫",{})==ACCEPT);
+    assert(replace(0,"给自己",{{1,128},{0,128}})==ACCEPT);
+    assert(ns::count(0)==2&&!strcmp(ns::text(0,0),"晚安")&&!strcmp(ns::text(0,1),"早安"));
+    assert(replace(0,"给自己",{{1,128},{1,128}})==INVALID);
+    assert(replace(0,"给自己",{{2,128}})==INVALID);
+    assert(replace(0,"给自己",{{255,127}})==INVALID);
+    auto bad=c;bad[0]=64;
+    int writes=mutations;
+    assert(replace(0,"给自己",{a,b,bad})==INVALID&&mutations==writes);
+    boot();
+    assert(ns::writable&&ns::status().count==4&&ns::config.mask==193);
+    assert(!strcmp(ns::text(0,0),"晚安")&&!strcmp(ns::text(6,1),"明天见"));
+    assert(cmd(NOTE_REMOVE,6,ns::revision)==ACCEPT);
+    assert(ns::config.mask==65&&ns::book->library.folders==7&&!strcmp(ns::book->library.names[6],"猫猫"));
+    assert(cmd(NOTE_REMOVE,1,ns::revision)==INVALID);
+    assert(cmd(NOTE_MASK,512,ns::revision)==INVALID);
+    const auto &p=notepresets::groups[0][0];
+    auto sentence=record(p.text,p.count);
+    assert(replace(1,"爱",{sentence,b,sentence})==ACCEPT);
+    assert(ns::count(1)==3&&ns::idAt(1,0)==32&&ns::idAt(1,1)<32&&ns::idAt(1,2)<32);
+    assert(replace(1,"爱",{sentence})==ACCEPT&&ns::idAt(1,0)==32);
+    boot();assert(ns::writable&&ns::count(1)==1);
+    for(unsigned f=7;f<12;f++)assert(replace(f,"类型"+std::to_string(f),{})==ACCEPT);
+    assert(replace(12,"第十三类",{})==INVALID);
+    assert(replace(0,"给自己",{})==ACCEPT);
+    std::vector<Bytes> many(32,record(std::string(64,'A'),64));
+    assert(replace(6,"慢慢来",many)==ACCEPT&&ns::count(6)==32);
+    assert(replace(7,"类型7",{a})==FULL);
+    many.push_back(b);
+    assert(replace(6,"慢慢来",many)==FULL&&ns::count(6)==32);
+    boot();assert(ns::writable&&ns::count(6)==32);
+    assert(replace(6,"慢慢来",{a,b})==ACCEPT);
+    assert(cmd(NOTE_PLAY,6,1,ns::revision)==ACCEPT&&ns::book->card.category==0);
+    assert(!memcmp(ns::book->glyphs,b.data()+8,2*51));
+}
+static void powerAndConcurrency(){
+    auto a=record("早安",2),b=record("晚安",2),c=record("明天见",3);
+    auto before=flash;
+    unsigned rev=ns::revision;
+    failIndex=true;  // 所有字形已写完，NVS 目录提交失败
+    assert(replace(6,"新名称",{c,c})==NO_SAVE);
+    assert(ns::revision==rev&&!strcmp(ns::text(6,0),"早安"));
+    failIndex=false;
+    boot();
+    assert(ns::writable&&!strcmp(ns::book->library.names[6],"慢慢来"));
+    assert(!strcmp(ns::text(6,0),"早安")&&!strcmp(ns::text(6,1),"晚安"));
+    auto oldCatalog=nvs;
+    flash=before;boot();
+    int first=mutations;
+    assert(replace(6,"新名称",{c,c})==ACCEPT);
+    int ops=mutations-first;
+    assert(ops>4);
+    for(int cut=1;cut<=ops;cut++)for(unsigned n:{0u,2u,128u,4096u}){
+        flash=before;nvs=oldCatalog;boot();stop=cut;prefix=n;
+        assert(replace(6,"新名称",{c,c})==NO_SAVE);
+        stop=-1;boot();
+        // 非活动扇区头不完整时禁止再次写入，但仍能读取已提交的记录。
+        assert(ns::count(6)==2&&!strcmp(ns::text(6,0),"早安")&&!strcmp(ns::text(6,1),"晚安"));
+        if(ns::writable)assert(replace(6,"新名称",{b,a})==ACCEPT);
+    }
+    flash=before;nvs=oldCatalog;boot();
+    assert(replace(6,"新名称",{c,c})==ACCEPT);boot();
+    assert(!strcmp(ns::text(6,0),"明天见")&&!strcmp(ns::text(6,1),"明天见"));
+    auto catalog=nvs["tips2"];
+    nvs["tips2"].pop_back();boot();
+    assert(!ns::writable&&replace(6,"拒绝",{b})==NOTE_READONLY);
+    assert(ns::count(1)==8);
+    nvs["tips2"]=catalog;boot();assert(ns::writable);
+}
+static void playlist(){
+    assert(cmd(NOTE_MASK,0,ns::revision)==ACCEPT);
+    assert(ns::status().count==0&&cmd(NOTE_STEP,1)==NOTE_EMPTY);
+    assert(cmd(NOTE_MASK,6,ns::revision)==ACCEPT&&ns::status().count==9);
+    assert(cmd(NOTE_MINUTES,1)==ACCEPT&&ns::remaining==60000);
+    assert(cmd(NOTE_AUTO,1)==ACCEPT);
+    ns::tick(60000,true);ns::persist(prefs,true);
+    assert(ns::playing==1&&ns::indexNow==0&&ns::status().folder==2&&ns::status().next==0);
+    boot();
+    assert(ns::status().count==9&&ns::config.minutes==1&&ns::status().folder==2&&ns::status().next==0);
+    for(unsigned i=0;i<8;i++)assert(cmd(NOTE_STEP,1)==ACCEPT&&ns::playing==2&&unsigned(ns::indexNow)==i);
+    assert(cmd(NOTE_STEP,1)==ACCEPT&&ns::playing==1);
+    assert(cmd(NOTE_STEP,0)==ACCEPT&&ns::playing==2&&ns::indexNow==7);
+    assert(cmd(NOTE_STEP,1)==ACCEPT&&ns::playing==1);
+    assert(cmd(NOTE_SHUFFLE,1)==ACCEPT);
+    assert(cmd(NOTE_MASK,126,ns::revision)==ACCEPT);
+    int prev=-1;
+    for(int round=0;round<128;round++){
+        bool played[ns::tracks]={};
+        for(unsigned i=0;i<ns::status().count;i++){
+            if(i%8==0){ns::dirty=true;ns::persist(prefs,true);boot();}
+            assert(cmd(NOTE_STEP,1)==ACCEPT);
+            int item=ns::idAt(ns::playing,ns::indexNow);
+            assert(prev!=item&&!played[item]);
+            played[item]=true;
+            if(prev!=-1){
+                assert(cmd(NOTE_STEP,0)==ACCEPT&&ns::idAt(ns::playing,ns::indexNow)==prev);
+                assert(cmd(NOTE_STEP,1)==ACCEPT&&ns::idAt(ns::playing,ns::indexNow)==item);
+            }
+            prev=item;
+        }
+    }
+    assert(cmd(NOTE_RUN,1)==ACCEPT&&ns::status().running);
+    uint8_t f=ns::status().folder,i=ns::status().next;
+    step(ns::book->card.durationMs,false);
+    step(ns::last+1,false);
+    assert(ns::status().running&&ns::playing==f&&ns::indexNow==i);
+    assert(cmd(NOTE_PLAY,1,0,ns::revision)==ACCEPT&&!ns::running);
+    assert(cmd(NOTE_STOP)==ACCEPT&&ns::playing==-1);
+}
 int main() {
     canvas=target;
-    schedule();presets();records();custom();
-    puts("OK 300000 ms, manual and automatic playback, wraparound, 40 presets and 32 custom records");
+    schedule();presets();records();library();powerAndConcurrency();playlist();
+    printf("PASS notes: %zu B idle book on host, 12 folders, 40 presets, 32 custom slots, atomic edits, migration, 128 shuffled rounds and restored cursor\n",sizeof(ns::Book));
 }

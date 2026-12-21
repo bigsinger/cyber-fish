@@ -166,7 +166,6 @@ void setScene(int id){
     if(scene==id||id<0||id>=sceneCount) return;
     previous=scene;
     scene=id;
-    ascii::cycleAge=0;
     fade=classic()?1.f:0.f;
 }
 void cycleTheme(){
@@ -176,6 +175,31 @@ void cycleTheme(){
     else if(scene==3)setScene(19);
     else {int i=(themeId(scene)+1)%9;setScene(i<3?i:i+10);}
 }
+// 毫秒差值自然跨越 millis() 回绕。计时与绘图步长、Wi-Fi 校时无关。
+struct Rotation {
+    uint32_t sceneAt=0,styleAt=0;
+    uint16_t sceneMinutes=60,styleMinutes=30;
+    bool styles=false;
+    static bool valid(uint32_t n){return n>=1&&n<=32767;}
+    uint32_t pack()const{return sceneMinutes|(uint32_t(styleMinutes)<<15)|(uint32_t(styles)<<30);}
+    void restore(uint32_t word){
+        if(valid(word&32767)&&valid((word>>15)&32767)&&!(word>>31)){
+            sceneMinutes=word&32767;styleMinutes=(word>>15)&32767;styles=(word>>30)&1;
+        }
+    }
+    void tick(uint32_t now){
+        if(ascii::cycle&&now-sceneAt>=sceneMinutes*60000u){
+            sceneAt=now;cycleTheme();
+        }
+        if(styles&&now-styleAt>=styleMinutes*60000u){
+            // 跟随「布置」的展示顺序，星露谷紧随像素。
+            constexpr uint8_t next[]={1,2,5,4,6,3,7,8,0};
+            static_assert(sizeof(next)==styleCount,"missing style");
+            styleAt=now;style=next[style];
+        }
+    }
+};
+static Rotation rotationPlan;
 bool nap(){
     if(action!=CRUISE)return false;
     int i=pickFish();

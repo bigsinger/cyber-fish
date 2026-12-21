@@ -56,6 +56,9 @@ inline size_t capture(Sample& d,uint32_t now){
         d.fish[i]={b.id,b.x,b.y,b.length,b.yaw,b.pitch,b.phase,b.bite,b.reaction,
                    uint8_t(b.kind),uint8_t(p.color),uint8_t(p.hunger),0};
     }
+    // 固定九个槽位中前两个保留字节携带特效剩余时间，单位 25 ms，与缸中数量无关。
+    d.fish[0].reserved=effectTick(heartsLeft);
+    d.fish[1].reserved=effectTick(treasureLeft);
     for(unsigned i=0;i<12;++i){
         const auto &p=food[i];
         d.food[i]={p.x,p.y,p.active?p.delay:-1.f};

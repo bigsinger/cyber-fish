@@ -8,6 +8,14 @@
 int main() {
     static_assert(care::speciesCount==20 && care::colorCount==10 && pond::styleCount==9,
                   "update pose coverage");
+    // 直接核对生成的六张仿真图。每张首尾均留透明行，色板索引不能越界。
+    static_assert(sizeof(shoal::marks)==6*128*80 && sizeof(shoal::tones)==6*192*4,
+                  "reef atlas layout disagrees with the renderer");
+    for(unsigned i=0;i<sizeof(shoal::marks);++i){
+        unsigned row=i/128%80;
+        assert(shoal::marks[i]<192);
+        if(!row || row==79)assert(!shoal::marks[i]);
+    }
     constexpr int guard=96*W;
     constexpr uint16_t sentinel=0xa55a;
     static uint16_t buffer[W*H+2*guard];

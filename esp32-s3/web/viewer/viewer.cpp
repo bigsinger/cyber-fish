@@ -76,6 +76,11 @@ static void pose(const Sample &a,const Sample &b,float u) {
     ascii::sleep=TWEEN(sleep);ascii::shake=TWEEN(shake);
     widgets::config.mask=s.mask;memcpy(widgets::config.pos,s.pos,3);
     widgets::date=s.date;widgets::weekday=s.weekday;widgets::reading.temp=s.temp;widgets::reading.code=s.code;
+    auto effect=[&](int i){
+        float x=a.fish[i].reserved,y=b.fish[i].reserved;
+        return .025f*(x>=y?interp(x,y,u):s.fish[i].reserved);
+    };
+    heartsLeft=effect(0);treasureLeft=effect(1);
     care::data.aerator=s.aerator;care::data.count=s.count;
     for(int i=0;i<s.count;i++){
         const auto &p=a.fish[i],&q=b.fish[i],&f=s.fish[i];

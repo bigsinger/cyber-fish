@@ -83,7 +83,8 @@ dt,dd{scroll-margin-top:22px}
 .sample{aspect-ratio:1;background:#031519 center/cover no-repeat;image-rendering:pixelated}
 .gallery h3{font-size:17px;margin:12px 12px 5px}
 .gallery p{font-size:14px;line-height:1.6;color:var(--quiet);margin:0 12px 14px}
-#trial{margin:0 0 18px;scroll-margin-top:18px}
+.example{font:600 15px/1.7 var(--mono);margin:14px 0;padding:12px 16px;border-radius:10px;background:#e2f2ef;color:#004b46}
+#trial{margin:18px 0;scroll-margin-top:18px}
 .catch{border-radius:15px;background:var(--paper);border:1px solid var(--rule);padding:18px 20px;margin-top:22px}
 .prob{align-items:start;gap:24px;margin:12px 0}
 .prob p{flex:1}
@@ -112,7 +113,7 @@ th:first-child{width:33%}
 tbody tr+tr{border-top:1px solid var(--rule)}
 kbd{font:600 .95em var(--mono);border:1px solid #b5d3cb;padding:.1em .35em;border-radius:5px;white-space:nowrap;color:var(--ink);background:#f5faf8}
 #help dl{grid-template-columns:158px minmax(0,1fr)}
-#fish,#widgets,#weather,#tips,#write-note{scroll-margin-top:18px}
+#fish,#widgets,#weather,#tips,#interact,#write-note{scroll-margin-top:18px}
 .view-guide{display:grid;grid-template-columns:minmax(260px,35%) 1fr;gap:20px;align-items:center;margin:0 0 20px}
 .view-guide p{color:var(--quiet)}
 .view-guide figure{margin:0;min-width:0}
@@ -123,7 +124,7 @@ kbd{font:600 .95em var(--mono);border:1px solid #b5d3cb;padding:.1em .35em;borde
 .view-row{display:flex;align-items:center;justify-content:space-between;gap:5px}
 .view-row span{color:var(--aqua)}
 .view-row small{color:#b2cbdb;font-size:12px}
-.view-tools{display:grid;grid-template-columns:1fr 1fr 1.35fr;gap:8px;margin-top:8px}
+.view-tools{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .view-tools span{font-size:12px;display:flex;align-items:center;justify-content:center;gap:6px;padding:6px;border:1px solid #437387;border-radius:8px}
 .view-tools svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .placement{display:grid;grid-template-columns:minmax(205px,31%) 1fr;align-items:center;gap:18px;margin:14px 0 20px}
@@ -137,7 +138,8 @@ kbd{font:600 .95em var(--mono);border:1px solid #b5d3cb;padding:.1em .35em;borde
  .slots{width:min(100%,310px);justify-self:center}
 }
 @media print{
- .view-guide,.placement,.banner,#tips{break-inside:avoid}
+ .view-guide,.placement,.banner{break-inside:avoid}
+ #tips{break-before:page;break-inside:auto}
  .view-panel{-webkit-print-color-adjust:exact;print-color-adjust:exact}
  .slots{color:var(--ink);background:white}
 }
@@ -240,7 +242,7 @@ footer{padding:14px 0 max(20px,env(safe-area-inset-bottom));color:var(--quiet);f
 <div class="intro">
 <div><h1>赛博鱼缸使用说明</h1>
 <p>给 ESP32-S3 接上 USB 电源，手机就能遥控。控制网页运行在鱼缸里，电脑可以关机，也不用装应用。</p>
-<p>连好后，可以<a href="#fish">看实时动画</a>、<a href="#tips">给鱼缸写留言</a>、<a href="#trial">试看六位新伙伴</a>、<a href="#decorate">搭配背景和画风</a>，或<a href="#widgets">显示时间、天气和日期</a>。</p></div>
+<p>连好后，可以<a href="#fish">看实时动画</a>、<a href="#tips">给鱼缸写留言</a>、<a href="#pets">照顾宠物</a>、<a href="#decorate">搭配背景和画风</a>，或<a href="#widgets">显示时间、天气和日期</a>。</p></div>
 <pre class="tank" aria-label="黑底青色字符鱼示意"><span><em>~  ~ ~         o    ~  ~ ~
      .        o           </em>
     &gt;&lt;(((o&gt;           <em>·</em>
@@ -271,7 +273,7 @@ ___V__________·________V__</em></span></pre>
 </section>
 <section id="lan">
 <h2><span>02</span>设置与家庭网络</h2>
-<p>手机和电脑的“设置”页都分为三栏，从上到下依次是<strong>家庭网络、直连鱼缸、六位访问码</strong>。如果只想直连，第二栏就能查到热点名称和访问地址。</p>
+<p>手机和电脑的“设置”页都分为三部分，从上到下依次是<strong>家庭网络、直连鱼缸、六位访问码</strong>。从“家庭网络”查看醒目标出的局域网网址。只用鱼缸热点时，请找“直连鱼缸”中的地址。</p>
 <h3 class="pet-info">让家里的设备一起访问</h3>
 <ol>
 <li>手机保持连接 <strong>cyber-fish</strong>，在遥控器的“设置”页找到“家庭网络”。</li>
@@ -283,44 +285,45 @@ ___V__________·________V__</em></span></pre>
 <aside class="banner" id="access"><strong>热点密码和访问码分别用在哪里？</strong><br>八位热点密码用于连接 Wi-Fi，随公开说明提供。六位访问码用来限制谁能操作遥控器。默认关闭验证，能访问网页的人都能操作鱼缸。若附近还有其他用户，可在“设置”页开启验证，按提示输入鱼缸屏幕上的六位数。访问码会在重启后更换。</aside>
 </section>
 <section id="control">
-<h2><span>03</span>在鱼缸里互动</h2>
+<h2><span>03</span>预览和互动</h2>
 <ul class="links" aria-label="按遥控器页面查找说明">
-<li><a href="#fish">鱼缸</a></li><li><a href="#pets">宠物</a></li>
-<li><a href="#decorate">布置</a></li><li><a href="#lan">设置</a></li>
+<li><a href="#pets">宠物</a></li><li><a href="#decorate">布置</a></li><li><a href="#widgets">组件</a></li>
+<li><a href="#interact">互动</a></li><li><a href="#lan">设置</a></li>
 </ul>
 <div id="fish" class="view-guide">
 <figure>
-<div class="view-panel" role="img" aria-label="鱼缸预览下方显示网页和实屏帧率。下方依次是放大、截图和经典模式。">
+<div class="view-panel" role="img" aria-label="鱼缸预览示意，右下角可以截图和放大。">
 <div class="view-water">&gt;&lt;(((o&gt;　°<span>。　&lt;o)))&gt;&lt;</span></div>
-<div class="view-row"><strong>荧光海 · 字符</strong><span>自在巡游</span></div>
-<div class="view-row"><small>点画面投喂</small><small>网页 48 · 实屏 32.6 帧/秒</small></div>
+<div class="view-row"><strong>荧光海</strong>
 <div class="view-tools">
-<span>放大</span>
 <span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6.5h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>截图</span>
-<span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 5l-4 14"/></svg>经典模式</span>
-</div>
-</div>
-<figcaption>预览区示意，帧率数字仅作示例</figcaption>
+<span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>放大</span>
+</div></div></div>
+<figcaption>鱼缸预览和右下角的操作图标</figcaption>
 </figure>
 <div>
-<h3>打开“鱼缸”页，自动看高清动画</h3>
-<p>网页自动以 <strong>480 × 480</strong> 绘制实时预览，已取消画质下拉框。首次打开时，浏览器从鱼缸读取绘图程序、宠物图集和所需背景。看到“点画面投喂”就能开始玩。</p>
-<p class="hint"><strong>“网页”</strong>是浏览器每秒绘制的帧数，<strong>“实屏”</strong>是开发板每秒发给小屏幕的帧数。浏览器根据鱼缸发来的真实位置补出中间动作，所以两个数字可能不同，预览也会稍有延迟。</p>
+<h3>看着鱼缸，随时操作</h3>
+<p>电脑左侧是预览，右侧是工具栏。手机竖屏时，鱼缸在上，工具栏在下。工具栏顶部的五个页签都能切换，预览会一直播放。往下滑动工具栏，可以看到更多选项。</p>
+<p class="hint">首次打开时，浏览器从鱼缸读取绘图程序、宠物图集和当前背景，以 <strong>480 × 480</strong> 绘制实时动画。点右上角的问号可查看帧率。浏览器会根据开发板发来的位置补出中间动作，所以“网页”和“实屏”的帧率可能不同。</p>
 </div>
 </div>
 <dl>
-<dt>放大观赏</dt><dd>点画面下方的<strong>“放大”</strong>，完整方屏会占用更多空间。放大后依然可以点画面投喂。点<strong>“退出放大”</strong>或按电脑的 <kbd>Esc</kbd> 键返回。电脑宽屏会将预览和控制按钮分列显示，手机横屏时工具移至侧面。</dd>
+<dt>放大观赏</dt><dd>点画面右下角的<strong>放大图标</strong>，完整方屏会占用更多空间。放大后依然可以点画面投喂。点退出按钮或按电脑的 <kbd>Esc</kbd> 键返回。</dd>
 <dt>背景清晰度</dt><dd>仿真背景优先从板子读取原始图片，解码失败时自动改用实屏底图。像素和字符画风会保留方格与硬边。小屏仍按 240 × 240 显示，开机时会增强仿真背景的纹理。</dd>
-<dt>保存截图</dt><dd>点预览下方的<strong>“截图”</strong>，浏览器会从开发板取一帧原始画面，保存为 <strong>240 × 240 的 PNG</strong>，与实物屏幕分辨率一致。鱼还在游动，图中的位置可能和点下按钮时略有不同。</dd>
-<dt>经典模式</dt><dd>点右下方的“经典模式”，鱼缸会切换到荧光海和默认字符鱼。想看仿真宠物，可试试<a href="#trial">六位新伙伴</a>。</dd>
-<dt>暂停预览</dt><dd>离开“鱼缸”页或把浏览器切到后台，预览会暂停。回到“鱼缸”页就会重新同步，实物鱼缸一直在运行。</dd>
-<dt>投喂</dt><dd>点预览画面，饲料会从点击位置上方的水面落下。也可以点“投喂”撒下饲料。缸内至少要有一只宠物。</dd>
+<dt>保存截图</dt><dd>点右下角的<strong>相机图标</strong>，浏览器会从开发板取一帧原始画面，保存为 <strong>240 × 240 的 PNG</strong>，与实物屏幕分辨率一致。图中鱼的位置可能和点下按钮时略有不同。</dd>
+<dt>暂停预览</dt><dd>把浏览器切到后台，预览会暂停。回到控制台便会重新同步，实物鱼缸一直在运行。</dd>
+</dl>
+<h3 id="interact" class="pet-info">互动</h3>
+<p>在工具栏点“互动”。第一行是喂食、钓鱼、鱼群、相遇，第二行是惊鱼、爱心泡泡、鲸鱼、寻宝。下方有两个独立开关，分别控制打氧和自动事件。</p>
+<dl class="options">
+<dt>喂食</dt><dd>点预览画面，饲料会从点击位置上方的水面落下。也可点“喂食”撒下饲料。缸内至少要有一只宠物。</dd>
 <dt>打氧</dt><dd>开启后气泡升起，溶氧每秒增加 4 个百分点，上限 100%。关闭后，缸中宠物越多，消耗越快。住满 9 只时，每 4 秒合计消耗 1 个百分点。低于 35% 时宠物会游得慢一些。</dd>
 <dt>鱼群与鲸鱼</dt><dd>点“鱼群”召来过路鱼。点“鲸鱼”可看鲸鱼游过水面、喷出水花。它们都会自行离开，不占名额。想让鲸鱼常住，请到“宠物”页投放一只鲸鱼，它会占用一个缸位，也可以喂养和升级。</dd>
-<dt>惊鱼与小憩</dt><dd>切到字符画风，点“惊鱼”看鱼旁的感叹号。点“小憩”，一条能上钩的鱼会休息约 8 秒，头顶冒出 <code>zz</code>。点“惊鱼”可以叫醒它。</dd>
+<dt>惊鱼</dt><dd>点一下，让鱼受惊游开。字符画风下还能看到感叹号。</dd>
+<dt>爱心泡泡与寻宝</dt><dd>点“爱心泡泡”看粉色小爱心浮上水面。点“寻宝”看宝箱沉入缸底、打开盖子，金币从箱子里跳出来。这两个动画各约 6 秒，不影响宠物的等级。</dd>
 <dt>相遇</dt><dd>缸里至少要有两只宠物。它们可能打招呼、绕圈或轻碰对方。缸里有虾时还可能看到清洁动作，有螃蟹时可能看到横向穿行。</dd>
 <dt>自动事件</dt><dd>开启后鱼缸会自行发起互动。关闭后仍可手动操作。如果按钮暂时不可用，等当前活动结束再试。</dd>
-<dt>温馨提示</dt><dd>在“自动事件”下方的<a href="#tips">“自动温馨提示”</a>面板里，可以让鱼缸轮播留言，也能随时手动播放一条。</dd>
+<dt>温馨提示</dt><dd>在<a href="#tips">“组件 → 温馨提示”</a>里勾选要播放的类型。定时轮播还需要开启“互动”页的“自动事件”。</dd>
 </dl>
 <article class="catch">
 <h3>哪只鱼会咬钩？</h3>
@@ -331,34 +334,9 @@ ___V__________·________V__</em></span></pre>
 <p><strong>45% 钓起</strong>鱼被拉出水面，稍后会从侧面游回缸里。</p>
 <p><strong>55% 脱钩</strong>鱼挣扎后甩开鱼钩，加速游走。</p>
 </div>
-<p class="hint">“钓鱼记录”显示最近的结果和本次开机以来的次数。重启后计数清零。</p>
+
 </article>
-<article id="tips" class="catch">
-<h3>自动温馨提示</h3>
-<p>在<strong>“鱼缸”</strong>页找到“自动事件”，下方就是<strong>“自动温馨提示”</strong>面板。提示卡片会滑到屏幕中间，停留片刻再移出，避开上下两排<a href="#widgets">组件</a>。</p>
-<ol class="pet-info">
-<li><strong>选“播放内容”。</strong>一次只播一个类别。可以选<a href="#write-note">“我的留言”</a>，也可以选“爱人表白”“为自己加油”“英语单词”“生活关怀”或“晚安好梦”，每类内置 8 条。</li>
-<li><strong>选“移动方向”。</strong>可选“从左到右”“从右到左”“从上到下”“从下到上”或“随机”。随机只改变方向，文案仍按列表顺序播放。</li>
-<li><strong>先看效果。</strong>点“立即播放”查看面板上预告的“下一条”。想看指定的一条，点“管理文案”，找到它再点“试播”。这两种操作都不需要开启轮播，也不会改变轮播进度。播放时可点“停止播放”提前结束这一条。</li>
-<li><strong>开启轮播。</strong>“自动温馨提示”默认关闭。把它和上方的“自动事件”一起打开，鱼缸就会<strong>每 5 分钟播放一条</strong>。面板上会显示倒计时。播完列表末尾的一条，就回到第一条。</li>
-</ol>
-<dl class="options">
-<dt>暂停与继续</dt><dd>只想暂停留言，关掉“自动温馨提示”即可。关闭“自动事件”也会暂停留言。两个开关都打开后，倒计时会从暂停处继续。</dd>
-<dt>切换类别</dt><dd>在首页改选“播放内容”，或在“管理文案”里选好类别后点<strong>“设为轮播”</strong>。显示“当前轮播”即已选中。各类别分别记住进度，切换后重新倒计时 5 分钟，从该类别上次的下一条接着播。</dd>
-</dl>
-<h3 id="write-note">写一条自己的留言</h3>
-<ol>
-<li>点<strong>“管理文案”</strong>，在顶部列表选“我的留言”。输入一句话，例如“今天也辛苦啦，起来伸个懒腰吧”，点<strong>“保存留言”</strong>。最多保存 <strong>32 条</strong>，每条最多 <strong>64 个 Unicode 字符</strong>，以输入框旁的计数为准。</li>
-<li>想从现成的句子开始，在内置类别里点<strong>“复制到我的留言”</strong>。文字会填入草稿框，可以先改写，再点“保存留言”。原句仍保留在内置类别里。</li>
-<li>在“我的留言”里点“设为轮播”。若已显示“当前轮播”，直接关闭管理窗口即可。回到首页，确认两个自动开关都已打开。</li>
-</ol>
-<dl class="options">
-<dt>编辑与清空</dt><dd>新增时点“清空输入”只清除草稿。修改已保存的留言时，点“编辑”，改好后点“保存修改”。想保留原文就点“取消编辑”。</dd>
-<dt>排序与删除</dt><dd>点“上移”或“下移”调整顺序。调序后，“我的留言”下次从新列表的第一条开始播放。要移除一条留言，点“删除”，核对文字后确认。</dd>
-</dl>
-<p>留言、设置和各类别的播放进度保存在开发板上。只要鱼缸保持通电，手机和电脑关机后也能继续轮播。</p>
-<aside class="banner"><strong>哪些人能读到留言？</strong>同一网络中能进入遥控器的人都能查看和管理留言。可以在“设置”页开启<a href="#access">六位访问码</a>，限制谁能进入。鱼缸旁的人也能读到屏幕上的内容，请避免写入密码、住址等隐私信息。</aside>
-</article>
+
 </section>
 <section id="pets">
 <h2><span>04</span>宠物图鉴与成长</h2>
@@ -368,16 +346,13 @@ ___V__________·________V__</em></span></pre>
 <li>虾</li><li>螃蟹</li><li>龟</li><li>水母</li><li>河蚌</li><li>海星</li><li>章鱼</li><li>蝾螈</li><li>螺</li>
 <li>虾米</li><li class="fish">魔鬼鱼</li><li class="fish">鲨鱼</li><li>鲸鱼</li><li class="fish">小丑鱼</li><li>美人鱼</li>
 </ul>
-<p class="hint">绿色标记的八种鱼支持钓鱼和小憩。其中金鱼、孔雀鱼、灯鱼、斗鱼、神仙鱼和小丑鱼还支持字符工坊的自定义造型。</p>
-<aside class="banner" id="trial"><h3>先试看，再决定养哪一只</h3>
-<p>虾米、魔鬼鱼、鲨鱼、鲸鱼、小丑鱼和美人鱼的<strong>仿真画风已换用高清素材</strong>。想看新版，先在<a href="#decorate">“布置”</a>页把“宠物画风”设为“仿真”，再到“宠物”页的<strong>“六位新伙伴”</strong>点<strong>“试看 30 秒”</strong>。页面会跳回“鱼缸”，六位伙伴会一起游进来。试映沿用当前背景和画风，也可以换个搭配再看。</p>
-<p class="hint">试映期间原鱼缸暂停。六位伙伴不占位置，也不会写入存档。等倒计时结束或点“结束试映”，原来的宠物就会回来。投喂、换景等操作也会退出试映。</p></aside>
-<h3>投放、换入与互动</h3>
+<p class="hint">绿色标记的八种鱼支持钓鱼。其中金鱼、孔雀鱼、灯鱼、斗鱼、神仙鱼和小丑鱼还支持字符工坊的自定义造型。</p>
+<h3 id="trial">投放、换入与互动</h3>
 <ol>
-<li>在“宠物”页点“＋ 投放生物”，或点“六位新伙伴”里的图案，直接选中该品种。</li>
+<li>“宠物”页只列出缸中宠物和仓库。点缸中数量旁的<strong>“投放生物”</strong>来选择品种。</li>
 <li>选品种和颜色，起个不超过 8 个字符的名字，然后点“放入鱼缸”。名字留空会显示品种名，以后还可以改名。</li>
 <li><strong>鱼缸已满时</strong>，先在投放窗口下拉选择一只要移入仓库的原宠物，点“确认换入”。核对两只宠物的名字后再确认。仓库要有空位，原宠物的成长记录会保留。</li>
-<li>点“互动”，宠物会用爱心回应。同一只宠物每 10 秒最多获得 1 点互动经验。每吃一粒饲料也会获得 1 点经验。</li>
+<li>点缸中宠物，选“互动”，宠物会用爱心回应。同一只宠物每 10 秒最多获得 1 点互动经验。每吃一粒饲料也会获得 1 点经验。</li>
 <li>点缸中的宠物，选“放入仓库”，可以暂时停止成长，保留名字、等级、经验和饥饿度。缸里有空位时，点仓库中的宠物，选“放回鱼缸”。</li>
 </ol>
 <dl class="pet-info">
@@ -404,7 +379,7 @@ ___V__________·________V__</em></span></pre>
 <h3>珊瑚表盘</h3><p>默认只看珊瑚和游鱼。想把它当桌面时钟，在<a href="#widgets">组件</a>里打开“时间”，位置选“上中”。</p></article>
 </div>
 <h3>字符工坊</h3>
-<p>在“布置”页展开“字符工坊”即可设计小鱼。这里和“鱼缸”页都有<strong>“经典模式”</strong>按钮，一点就能恢复荧光海和默认字符鱼。</p>
+<p>在“布置”页展开“字符工坊”即可设计小鱼。点<strong>“经典模式”</strong>可恢复荧光海和默认字符鱼。</p>
 <div class="atelier" aria-label="五套字符主题的色彩示意">
 <div class="spectrum">
 <div><b aria-hidden="true">&gt;&lt;(((o&gt;</b>荧光海</div><div><b aria-hidden="true">&gt;&lt;[[[o&gt;</b>琥珀屏</div><div><b aria-hidden="true">&gt;&lt;--o&gt;</b>绿磷屏</div><div><b aria-hidden="true">&gt;&lt;{{{o&gt;</b>星夜蓝</div><div><b aria-hidden="true">&gt;&lt;(((O&gt;</b>樱花粉</div>
@@ -413,10 +388,12 @@ ___V__________·________V__</em></span></pre>
 <dl class="options">
 <dt>自定义字符鱼</dt><dd>调整尾巴、身体、眼睛和长度，或点“随机造型”。点“应用造型”后切到字符画风，保留当前背景。点“经典模式”可还原。造型适用于金鱼、孔雀鱼、灯鱼、斗鱼、神仙鱼和小丑鱼。其他宠物保留自己的字符造型。</dd>
 </dl>
-<h3>换景和显示</h3>
+<h3>定时换景和换画风</h3>
+<p>背景和画风各有一个开关。只想让环境变化，就只开“自动换景”。如果想让同一群鱼轮流换上不同的外观，打开“自动换画风”。两项可以同时开启。</p>
 <dl class="options">
-<dt>组件</dt><dd><a href="#widgets">显示时间、天气或日期星期</a>。三项可以单独开关，适用于所有背景。</dd>
-<dt>自动换景</dt><dd>开启后每 45 秒换一次背景，宠物画风不变。星露谷、生态草缸、深海探照、珊瑚表盘按这个顺序循环。字符、像素和仿真各自轮换。“赛博之夜”之后会切到“荧光海”，随后轮换字符背景。关闭“自动换景”即可固定背景。</dd>
+<dt>自动换景</dt><dd>默认每 <strong>60 分钟</strong>切换一次背景。字符、像素和仿真背景各自在同类中轮换。星露谷、生态草缸、深海探照、珊瑚表盘为一组。“赛博之夜”之后会进入“荧光海”。</dd>
+<dt>自动换画风</dt><dd>默认每 <strong>30 分钟</strong>切换一次宠物画风。宠物的身份、等级和名字不变。</dd>
+<dt>修改时间</dt><dd>分别输入 <strong>1 到 32767</strong> 之间的整数，单位均为分钟。输完按回车或点输入框外的空白处，等页面提示新间隔。打开开关、改间隔或手动切换某一项后，只有该项重新计时。重启会保留开关和间隔，倒计时从头开始。</dd>
 <dt>屏幕显示</dt><dd>调整画面亮度、旋转或镜像，请看<a href="#screen">显示设置与机身按键</a>。</dd>
 </dl>
 <h3>还有哪些场景？</h3>
@@ -426,8 +403,8 @@ ___V__________·________V__</em></span></pre>
 <p class="hint">公开版和使用自备素材构建的版本，部分背景和宠物外观可能不同。以当前设备的画面为准。</p>
 </section>
 <section id="widgets">
-<h2><span>06</span>组件 · 时间、天气、日期星期</h2>
-<p>在遥控器的<strong>“布置”</strong>页，找到“宠物画风”和“画面亮度”之间的<strong>“组件”</strong>。三个开关默认都关闭，珊瑚表盘也一样。先点每行右侧的开关，再从旁边的下拉框选择位置。</p>
+<h2><span>06</span>组件</h2>
+<p>打开工具栏的<strong>“组件”</strong>页，既能设置时间、日期星期和天气，也能管理<a href="#tips">温馨提示</a>。时间、日期星期和天气默认关闭。先打开需要的项目，再从下拉框选择位置。</p>
 <div class="placement">
 <div class="slots" role="group" aria-label="屏幕上可选的六个显示位置"><span>左上</span><span>上中</span><span>右上</span><span>左下</span><span>下中</span><span>右下</span></div>
 <p><strong>选中另一项正在使用的位置，两项会互换。</strong>比如时间在上中，天气在右下。把天气改到上中，时间就会移到右下。想留出整片水面，可以把三个组件都安排在下排。</p>
@@ -436,7 +413,7 @@ ___V__________·________V__</em></span></pre>
 <p>“时间”按 24 小时制显示时、分，“日期星期”显示月、日和星期。开启任意组件后，联网的鱼缸会自动校时。直连鱼缸热点时，用手机或电脑的浏览器打开遥控器也能校时。时间和日期采用浏览器的本地时区，选择天气城市不会改变时区。</p>
 <h3 id="weather" class="pet-info">让鱼缸自己更新天气</h3>
 <ol>
-<li>让鱼缸<a href="#lan">接入可以上网的家庭网络</a>。手机或电脑接入同一网络后，打开鱼缸的局域网网址，在“布置”页的“组件”里开启<strong>“天气”</strong>。</li>
+<li>让鱼缸<a href="#lan">接入可以上网的家庭网络</a>。手机或电脑接入同一网络后，打开鱼缸的局域网网址，在“组件”页开启<strong>“天气”</strong>。</li>
 <li>用手机操作时，点<strong>“手机定位”</strong>，按浏览器提示允许访问位置。也可以直接点<strong>“选择城市”</strong>，跳过手机定位。</li>
 <li>定位受限或失败时，城市搜索框会自动出现。输入中文城市名或拼音，例如“杭州”或“hangzhou”。点<strong>“搜索”</strong>，核对结果中的地区，再点选城市。</li>
 </ol>
@@ -446,6 +423,37 @@ ___V__________·________V__</em></span></pre>
 <dt>换地点或清除</dt><dd>点“手机定位”或“选择城市”可换地点。关闭“天气”会停止查询并保留地点。要删除已保存的位置，请在天气开启时点<strong>“清除地点”</strong>。</dd>
 </dl>
 <p class="hint">手机定位的经纬度只保留两位小数。鱼缸使用这组坐标向 Open-Meteo 查询天气。手动搜索时，浏览器会把输入的城市名发给 Open-Meteo，地名数据来自 GeoNames。</p>
+<article id="tips" class="catch">
+<h3>温馨提示 · 多个类型一起播</h3>
+<p>打开<strong>“组件 → 温馨提示”</strong>。在“播放内容”下，每行是一个类型，右边显示它有多少条文案。<strong>左侧勾选框决定播哪些类型，点类型名称可以查看或修改内容。</strong></p>
+<ol class="pet-info">
+<li><strong>勾选类型。</strong>初始有“我的留言”和五类预设。试试同时勾选“爱人表白”和“生活关怀”。这两类原本各有 8 条，勾选后共 16 条。空类型不会播放。</li>
+<li><strong>选播放模式。</strong>“循环播放”按类型和每类的条目顺序播，末条播完回到第一条。“随机播放”每轮打乱全部已选条目，播完一轮再重排。如果写了两条相同的句子，它们各播一次。</li>
+<li><strong>选移动方向。</strong>可以从左到右、从右到左、从上到下、从下到上，或让每条提示随机选方向。移动方向和播放顺序相互独立。卡片滑入中间，停留片刻再移出，避开上下两排组件。</li>
+<li><strong>定时播放。</strong>打开“温馨提示”开关，并在<a href="#interact">“互动”</a>页打开“自动事件”。默认每 <strong>5 分钟</strong>播放一条，也可选 1、10、15、30 分钟。鱼缸保持通电，关掉浏览器后也会按时播放。</li>
+</ol>
+<dl class="options">
+<dt>连续播放</dt><dd>点播放键，无需等倒计时就能连续看完所选类型，并接着循环。两侧按钮切到上一条或下一条。想恢复定时节奏，点中间的停止键。连续播放由鱼缸执行，关掉网页不会停止。</dd>
+<dt>试播一句</dt><dd>点类型名称，再点某一行的“试播”。这会退出连续播放，单独显示这一条，不会跳过待播的下一条。</dd>
+<dt>暂停与继续</dt><dd>关闭“温馨提示”或“自动事件”可暂停定时，重新开启后继续。手动播放不受这两个开关限制。更改勾选类型、播放模式或保存文案后重新排队和计时。</dd>
+</dl>
+<h3 id="write-note">添加类型和批量导入</h3>
+<ol>
+<li>点<strong>“＋ 添加类型”</strong>，输入一个未用过的名称，例如“每日英语”。名称最多 16 个字符，可先建空类型。新类型保存后自动勾选。</li>
+<li>在“内容列表”中输入或粘贴文字，<strong>一行一条，空行忽略</strong>。也可以点<strong>“追加导入 TXT”</strong>，选择不超过 32 KiB 的 UTF-8 纯文本文件。导入内容会加在现有文字后面。</li>
+<li>查看条数和额度，核对每一行，点<strong>“保存”</strong>。这样输入会生成 3 条提示。</li>
+</ol>
+<pre class="example">ripple　涟漪
+coral　珊瑚
+glimmer　微光</pre>
+<dl class="options">
+<dt>改名或批量修改</dt><dd>点类型名称，再选“批量编辑”。可以改名称、调整行序、删除整行或粘贴新内容。保存会用框中的全部内容替换本类型的旧列表。想只追加一句可点“添加条目”。</dd>
+<dt>单条管理</dt><dd>点“编辑”可直接选中这一行。点“更多”可上移、下移或删除。其他类型中的句子还可复制到“我的留言”。</dd>
+<dt>恢复与删除</dt><dd>五类内置文案可以改写。在批量编辑中点“恢复预设文案”，核对后再保存。初始六类保留，自己新增的类型可以整类删除，删除前请先备份要保留的文字。</dd>
+<dt>存储额度</dt><dd>最多 <strong>12 个类型</strong>，每条最多 <strong>64 个字符</strong>。所有类型共用 <strong>32 条自编额度</strong>，原来的 40 条预设在各自类型中各保留一份不占额度。改写、复制或重复添加的句子会占用额度，保存前以页面计数为准。</dd>
+</dl>
+<aside class="banner"><strong>哪些人能读到留言？</strong>能进入控制台的人都能查看和管理文案。可以在“设置”页开启<a href="#access">六位访问码</a>。鱼缸旁的人也能读到屏幕上的内容，请避免写入密码、住址等隐私信息。</aside>
+</article>
 </section>
 <section id="screen">
 <h2><span>07</span>显示设置与机身按键</h2>
@@ -468,11 +476,11 @@ ___V__________·________V__</em></span></pre>
 <dl>
 <dt>热点提示无互联网</dt><dd>直连时遇到这个提示，选“保持连接”，确认手机仍连着 <strong>cyber-fish</strong>。在浏览器地址栏打开 <a href="http://192.168.4.1/">http://192.168.4.1/</a>，保留开头的 http://。</dd>
 <dt>家庭网络打不开</dt><dd>确认设备接入同一局域网，避开会隔离设备的访客网络。如果 .local 地址无响应，按住 BOOT 约 3 秒或连回热点查看当前数字地址，再切回家里网络。家庭网络和热点网段重叠时，可先直连热点。</dd>
-<dt>能试播却不轮播</dt><dd>在<a href="#tips">“自动温馨提示”</a>看面板提示。显示“已暂停”时，检查两个自动开关。显示“等待添加留言”时，先保存一条留言或选一个内置类别。切换类别后要等 5 分钟。</dd>
-<dt>保存了却在播别的</dt><dd>点“管理文案”，选“我的留言”再点“设为轮播”。只浏览、复制或保存内容不会改变当前轮播类别。</dd>
-<dt>留言保存不了</dt><dd>确认输入的内容能显示，长度在 1 到 64 个字符之间。已满 32 条时，可以编辑已有留言。若提示列表已变化，先复制草稿，再重新选择要编辑的留言。</dd>
+<dt>能试播却不轮播</dt><dd>检查<a href="#tips">“组件 → 温馨提示”</a>和“互动 → 自动事件”两个开关，至少勾选一类有内容的类型。面板上能看到距下一次播放的时间。</dd>
+<dt>想只播自己的留言</dt><dd>在“播放内容”中只勾选“我的留言”或自己创建的类型。点类型名是查看内容，勾选框才决定是否播放。</dd>
+<dt>留言保存不了</dt><dd>检查类型名是否重名、单条是否超出 64 字，以及自编总数是否超过 32 条。若提示列表已变化，先复制草稿，关闭后再重新打开类型，避免覆盖另一台设备的新修改。</dd>
 <dt>忘了访问码</dt><dd>鱼缸运行时按住 BOOT 约 3 秒，在屏幕上查看六位数。连续输错 5 次，请等 30 秒再试。</dd>
-<dt>珊瑚表盘没时间</dt><dd>打开“布置”页的<a href="#widgets">“组件”</a>，开启“时间”，再看选定的屏幕位置。只换到珊瑚表盘背景不会自动打开时间。</dd>
+<dt>珊瑚表盘没时间</dt><dd>打开<a href="#widgets">“组件”</a>页，开启“时间”，再看选定的屏幕位置。只换到珊瑚表盘背景不会自动打开时间。</dd>
 <dt>时间或日期显示短横线</dt><dd>出现 <code>--:--</code> 等占位符时，鱼缸还没校时。检查手机或电脑的时间和时区，再用浏览器打开遥控器校时。</dd>
 <dt>手机无法定位</dt><dd>手机浏览器通常只允许网页在安全上下文中定位。用局域网的 HTTP 地址访问时，浏览器可能拦截定位。直接点<a href="#weather">“选择城市”</a>，用城市名或拼音搜索即可。</dd>
 <dt>城市搜不到</dt><dd>搜城市需要<strong>手机或电脑</strong>能上网。若正连着鱼缸热点，切回家庭网络，用鱼缸的局域网网址重新打开遥控器。结果为空时，试试拼音或附近的城市。</dd>
@@ -481,8 +489,8 @@ ___V__________·________V__</em></span></pre>
 <dt>网页掉线，小屏也重新显示启动地址</dt><dd>这可能是开发板重新启动。日常供电无需打开电脑的串口监视器。请用稳定的 USB 电源和短线复测。为了减轻供电负担，当前版本的 Wi-Fi 发射上限为 11 dBm。若隔墙时信号不稳，请先把鱼缸移近路由器，直连时让手机靠近鱼缸。</dd>
 <dt>预览加载慢</dt><dd>首次打开或切换背景时，看到“正在同步鱼群”请稍等片刻。若一直显示“等待鱼缸数据”，请检查 Wi-Fi 连接，把手机移近鱼缸或路由器，关闭多余的遥控器标签页。</dd>
 <dt>显示“实屏同步”</dt><dd>高清动画暂时加载失败时，网页会直接读取小屏幕的画面，更新稍慢，仍可投喂和截图。网页会自动重试，成功后恢复<a href="#fish">高清预览</a>。如果浏览器不支持 WebAssembly，网页会一直使用实屏同步，想看高清动画可换用新版浏览器。</dd>
-<dt>找不到新功能</dt><dd>在“鱼缸”页的“自动事件”下方找“自动温馨提示”，在“宠物”页找“试看 30 秒”，在“布置”页的“宠物画风”下面找“组件”。若找不到，请刷新遥控器，并确认鱼缸已升级到支持相应功能的固件。</dd>
-<dt>钓鱼或投放不可用</dt><dd>先等投喂或钓鱼结束。钓鱼和小憩需要缸内有<a href="#pets">能上钩的鱼</a>。满缸投放要选一只原宠物入仓，仓库已满时无法换入。从仓库放回宠物则需要缸里有空位。</dd>
+<dt>找不到新功能</dt><dd>检查工具栏顶部是否有“宠物、布置、组件、互动、设置”五个页签。若仍是旧版，请刷新控制台，确认鱼缸已升级到支持相应功能的固件。</dd>
+<dt>钓鱼或投放不可用</dt><dd>先等投喂或钓鱼结束。钓鱼需要缸内有<a href="#pets">能上钩的鱼</a>。满缸投放要选一只原宠物入仓，仓库已满时无法换入。从仓库放回宠物则需要缸里有空位。</dd>
 <dt>黑屏或只有背光</dt><dd>先断电，再按本机 ESP32-S3 和 1.54 英寸 ST7789 的接法检查。GND 接 GND，VCC 和 BL 分别接两个 3V3。SCL、SDA、RST、DC、CS 依次接 GPIO4、5、6、7、15。<strong>屏幕 RST 要接数字 6，开发板的 RST 留空。</strong>展开下方的店家图 1，按丝印查找引脚。</dd>
 </dl>
 <h3 id="wiring" class="pet-info">店家接线图</h3>

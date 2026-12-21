@@ -4,66 +4,269 @@
 
 namespace notes {
 static_assert(notestore::slots==capacity&&notestore::maxBytes==maxBytes,"note storage layout");
-static bool settingsOK=true;
-inline void begin(Preferences &prefs,bool hasNvs){
-    void *space=ps_malloc(sizeof(Book));
-    if(!space){settingsOK=false;return;}
-    Config c=defaults();
-    if(hasNvs&&prefs.getBytesLength("tips1")==sizeof(c)){
-        Config stored;
-        if(prefs.getBytes("tips1",&stored,sizeof(stored))==sizeof(stored)&&valid(stored))c=stored;
+static_assert(sizeof(Legacy)==42,"tips1 layout");
+static bool settingsOK=true,catalogSaved=false;
+static Preferences *storage;
+constexpr const char *indexKey="tips2",*playerKey="tipsPlay";
+
+inline bool valid(const Legacy &c){
+    if(c.version!=1||c.enabled>1||c.folder>=presetGroups||c.direction>4)return false;
+    uint32_t used=0;
+    for(unsigned id:c.order){
+        if(id>=capacity||(used&(1u<<id)))return false;
+        used|=1u<<id;
     }
-    init(new(space)Book{},c,esp_random(),millis());
-    if(!notestore::begin())return;
-    writable=true;
-    for(unsigned i=0;i<capacity;i++){
-        auto &e=book->custom[i];
-        int n=notestore::read(i,e.raw);
-        if(n<0||(n>0&&!check(e.raw,n))){
-            e.raw[0]=0;writable=false;
+    for(unsigned f=0;f<presetGroups;f++)if(c.next[f]>=(f?8:capacity))return false;
+    return true;
+}
+inline bool title(const uint8_t *p,size_t bytes){
+    if(bytes>titleBytes)return false;
+    unsigned n=chars(p,bytes);
+    return n&&n<=16;
+}
+inline bool valid(const Catalog &l){
+    if(!valid(l.initial)||l.folders<presetGroups||l.folders>groups||l.offset[0]||
+       l.initial.mask>=(1u<<l.folders))return false;
+    bool used[tracks]={};
+    for(unsigned f=0;f<l.folders;f++){
+        const auto n=strnlen(l.names[f],titleBytes+1);
+        if(!title(reinterpret_cast<const uint8_t*>(l.names[f]),n))return false;
+        for(unsigned j=0;j<f;++j)if(!strcmp(l.names[f],l.names[j]))return false;
+        if(l.offset[f]>l.offset[f+1]||l.offset[f+1]>tracks)return false;
+        for(unsigned j=l.offset[f];j<l.offset[f+1];j++){
+            unsigned id=l.id[j];
+            if(id>=tracks||used[id]||(id>=capacity&&1+(id-capacity)/8!=f))return false;
+            used[id]=true;
         }
     }
-    reconcile();
+    return true;
+}
+inline uint8_t *copyRecord(const uint8_t *data,size_t n){
+    auto *p=(uint8_t*)ps_malloc(n);
+    if(p)memcpy(p,data,n);
+    return p;
+}
+// 缺失的键与长度不符、版本未知等错误分开处理，避免以默认值覆盖原资料。
+template<class T> inline int readKey(nvs_handle_t handle,const char *key,T& item){
+    size_t len=sizeof(item);
+    auto rc=nvs_get_blob(handle,key,&item,&len);
+    return rc==ESP_ERR_NVS_NOT_FOUND?0:rc==ESP_OK&&len==sizeof(item)?1:-1;
+}
+inline bool loadLibrary(Catalog &l,Legacy *old,bool scanned,uint8_t *tmp){
+    unsigned total=old?capacity:l.offset[l.folders],n=0;
+    if(old&&!scanned)return false;
+    uint8_t ids[capacity];
+    for(unsigned i=0;i<total;i++){
+        unsigned slot=old?old->order[i]:l.id[i];
+        if(slot>=capacity)continue;
+        int selected=0;
+        int bytes=notestore::read(slot,tmp,old?-1:int((l.bank>>slot)&1),&selected);
+        if(old&&!bytes)continue;
+        if(bytes<=0||!check(tmp,bytes)||!(book->custom[slot]=copyRecord(tmp,bytes)))return false;
+        if(old){
+            ids[n++]=slot;
+            if(selected)l.bank|=1u<<slot;
+        }
+    }
+    if(old){
+        memmove(l.id+n,l.id,tracks-capacity);memcpy(l.id,ids,n);
+        for(unsigned i=1;i<=l.folders;++i)l.offset[i]+=n;
+        l.initial.enabled=old->enabled;l.initial.direction=old->direction;
+        l.initial.mask=1u<<old->folder;l.initial.cursor=old->next[old->folder];
+    }
+    return true;
+}
+inline void begin(Preferences &prefs,bool hasNvs){
+    settingsOK=false;catalogSaved=false;storage=&prefs;
+    void *space=ps_malloc(sizeof(Book));
+    if(!space)return;
+    init(new(space)Book{},defaults(),esp_random(),millis());
+    nvs_handle_t h;
+    if(!hasNvs||nvs_open("lagoon",NVS_READONLY,&h)!=ESP_OK)return;
+    Catalog candidate=book->library;
+    Legacy old={};Config progress={};
+    const int v2=readKey(h,indexKey,candidate);
+    const int v1=v2?0:readKey(h,"tips1",old);
+    const int state=readKey(h,playerKey,progress);
+    nvs_close(h);
+    if(v2<0||v1<0||state<0||(v2&&!valid(candidate))||(v1&&!valid(old))||(state&&!valid(progress)))return;
+    if(!v1){
+        old.enabled=0;old.folder=2;old.direction=4;
+        for(unsigned i=0;i<capacity;i++)old.order[i]=i;
+    }
+    const bool scanned=notestore::begin();
+    auto *tmp=(uint8_t*)ps_malloc(maxBytes);
+    bool ok=tmp&&loadLibrary(candidate,v2?nullptr:&old,scanned,tmp);
+    free(tmp);
+    if(!ok){
+        for(auto &ptr:book->custom){free(ptr);ptr=nullptr;}
+        return;
+    }
+    book->library=candidate;
+    config=candidate.initial;
+    if(state&&progress.epoch==config.epoch&&progress.mask<(1u<<candidate.folders))config=progress;
+    remaining=duration();rebuild();
+    settingsOK=true;catalogSaved=v2;writable=scanned;
+}
+inline bool saveIndex(const Catalog &l){
+    return storage->putBytes(indexKey,&l,sizeof(l))==sizeof(l);
 }
 inline void persist(Preferences &prefs,bool hasNvs){
     if(!dirty)return;
     dirty=false;
-    settingsOK=hasNvs&&prefs.putBytes("tips1",&config,sizeof(config))==sizeof(config);
+    if(!hasNvs||!writable){settingsOK=false;return;}
+    settingsOK=prefs.putBytes(playerKey,&config,sizeof(config))==sizeof(config);
 }
+
+// 整组提交。先完整校验和分配，再写未被当前目录引用的副本。目录是唯一提交点。
+// 解析、掉电或 NVS 提交失败时，旧目录和旧记录不动，下一次仍可重试。
+struct Edit {
+    Catalog next;
+    uint8_t *staged[capacity];
+    uint16_t lengths[capacity];
+    uint32_t reserved;
+    struct Row {const uint8_t *data;unsigned length;uint8_t id;} rows[perGroup];
+
+    ~Edit(){for(auto *p:staged)free(p);}
+    void reserve(unsigned id){
+        if(id<capacity)reserved|=1u<<id;
+    }
+    remote::Reply lines(unsigned f,const uint8_t *p,unsigned bytes,unsigned &n){
+        using namespace remote;
+        if(!bytes||bytes<=p[0]||!title(p+1,p[0]))return INVALID;
+        char *name=next.names[f];
+        memset(name,0,titleBytes+1);memcpy(name,p+1,p[0]);
+        for(unsigned i=0;i<next.folders;i++)if(i!=f&&!strcmp(name,next.names[i]))return INVALID;
+        int first=1+p[0];bytes-=first;p+=first;
+        uint8_t originals=0;
+        uint64_t referenced=0;
+        while(bytes){
+            if(bytes<2)return INVALID;
+            if(n>=capacity+presets(f))return FULL;
+            unsigned len=p[0]+256u*p[1];p+=2;bytes-=2;
+            Row &r=rows[n++];
+            if(len&0x8000){
+                unsigned ref=len&0x7fff;
+                if(ref>=count(f)||(referenced&(1ULL<<ref)))return INVALID;
+                referenced|=1ULL<<ref;
+                r.id=idAt(f,ref);reserve(r.id);
+                if(r.id>=capacity)originals|=1u<<((r.id-capacity)%8);
+            }else{
+                if(len>bytes||!check(p,len))return INVALID;
+                r.data=p;r.length=len;p+=len;bytes-=len;
+            }
+        }
+        for(unsigned i=0;i<n;i++){
+            Row &r=rows[i];if(!r.data)continue;
+            for(unsigned j=0;j<presets(f);j++){
+                if(!(originals&(1u<<j))&&!strcmp(notepresets::groups[f-1][j].text,(const char*)r.data+1)){
+                    originals|=1u<<j;r.id=capacity+8*(f-1)+j;r.data=nullptr;break;
+                }
+            }
+            if(!r.data)continue;
+            if(reserved==UINT32_MAX)return FULL;
+            unsigned slot=0;while(reserved&(1u<<slot))++slot;
+            reserve(slot);r.id=slot;
+            staged[slot]=copyRecord(r.data,r.length);lengths[slot]=r.length;
+            if(!staged[slot])return NO_SAVE;
+        }
+        return ACCEPT;
+    }
+    remote::Reply prepare(const remote::Request &q){
+        using namespace remote;
+        const unsigned f=q.a;
+        const bool remove=q.op==NOTE_REMOVE;
+        next=book->library;next.initial=config;
+        if(f>=groups||f>next.folders||(remove&&(f<presetGroups||f==next.folders)))return INVALID;
+        if(f==next.folders){
+            next.offset[f+1]=next.offset[f];
+            next.folders++;next.initial.mask|=1u<<f;
+        }
+        unsigned start=next.offset[f],end=next.offset[f+1],total=next.offset[next.folders],n=0;
+        for(unsigned i=0;i<total;i++)if(i<start||i>=end)reserve(next.id[i]);
+        if(!remove){
+            Reply rc=lines(f,q.body+5,q.c,n);
+            if(rc!=ACCEPT)return rc;
+        }
+        if(start+n+total-end>tracks)return FULL;
+        memmove(next.id+start+n,next.id+end,total-end);
+        for(unsigned i=0;i<n;i++)next.id[start+i]=rows[i].id;
+        for(unsigned i=f+1;i<=next.folders;i++)next.offset[i]+=int(start+n)-int(end);
+        if(remove){
+            unsigned mask=next.initial.mask,low=(1u<<f)-1;
+            next.initial.mask=(mask&low)|((mask>>1)&~low);
+            unsigned left=--next.folders-f;
+            memmove(next.names+f,next.names+f+1,left*sizeof(next.names[0]));
+            memmove(next.offset+f+1,next.offset+f+2,left);
+            memset(next.names[next.folders],0,sizeof(next.names[0]));
+        }
+        next.initial.cursor=0;next.initial.round=0;next.initial.epoch++;
+        return valid(next)?ACCEPT:INVALID;
+    }
+    remote::Reply commit(){
+        using namespace remote;
+        // 旧版仅依赖每个插槽的最大序号，首次写入前先锁住旧快照。
+        if(!catalogSaved){
+            if(!saveIndex(book->library))return NO_SAVE;
+            catalogSaved=true;
+        }
+        for(unsigned i=0;i<capacity;i++)if(staged[i]){
+            int chosen=0,protect=book->custom[i]?int((next.bank>>i)&1):-1;
+            if(!notestore::write(i,staged[i],lengths[i],protect,&chosen))return NO_SAVE;
+            next.bank=(next.bank&~(1u<<i))|(uint32_t(chosen)<<i);
+        }
+        if(!saveIndex(next))return NO_SAVE;
+        stop();
+        for(unsigned i=0;i<capacity;i++)if(staged[i]||!(reserved&(1u<<i))){
+            free(book->custom[i]);book->custom[i]=staged[i];staged[i]=nullptr;
+        }
+        book->library=next;config=next.initial;
+        if(!++revision)++revision;
+        rebuild();remaining=duration();dirty=false;settingsOK=true;
+        return ACCEPT;
+    }
+};
+
 inline remote::Reply edit(const remote::Request &q){
     using namespace remote;
     if(!writable)return NOTE_READONLY;
-    bool moveItem=q.op==NOTE_MOVE;
-    if((moveItem?q.c:q.b)!=revision)return NOTE_STALE;
-    const bool append=q.op==NOTE_TEXT&&q.a==capacity;
-    if(append&&size>=capacity)return FULL;
-    if((!append&&q.a>=size)||(moveItem&&q.b>=size))return NOTE_STALE;
-    if(xSemaphoreTake(libraryLock,pdMS_TO_TICKS(500))!=pdTRUE)return remote::BUSY;
-    bool ok=true;
-    if(moveItem)notes::move(q.a,q.b);
-    else{
-        const unsigned slot=config.order[append?size:q.a];
-        const uint8_t *raw=q.op==NOTE_TEXT?q.body+5:nullptr;
-        const unsigned len=raw?q.c:0;
-        ok=notestore::write(slot,raw,len);
-        if(ok)update(q.a,raw,len);
+    if(q.b!=revision)return NOTE_STALE;
+    void *mem=ps_malloc(sizeof(Edit));
+    if(!mem)return NO_SAVE;
+    Edit *transaction=new(mem)Edit{};
+    Reply reply=transaction->prepare(q);
+    if(reply==ACCEPT){
+        if(xSemaphoreTake(libraryLock,pdMS_TO_TICKS(500))!=pdTRUE)reply=remote::BUSY;
+        else{
+            reply=transaction->commit();
+            xSemaphoreGive(libraryLock);
+        }
     }
-    xSemaphoreGive(libraryLock);
-    return ok?ACCEPT:NO_SAVE;
+    transaction->~Edit();free(mem);
+    return reply;
 }
 inline remote::Reply handle(const remote::Request &q){
     using namespace remote;
     if(!book)return NO_SAVE;
     switch(q.op){
-        case NOTE_FOLDER:choose(q.a);break;
+        case NOTE_MASK:
+            if(q.b!=revision)return NOTE_STALE;
+            if(q.a>=(1u<<book->library.folders))return INVALID;
+            config.mask=q.a;resetQueue();break;
+        case NOTE_SHUFFLE:config.shuffle=q.a;resetQueue();break;
+        case NOTE_MINUTES:config.minutes=q.a;remaining=duration();dirty=true;break;
         case NOTE_DIR:config.direction=q.a;dirty=true;break;
         case NOTE_AUTO:enable(q.a!=0);break;
         case NOTE_STOP:stop();break;
         case NOTE_PLAY:
-            if(!q.a&&q.c!=revision)return NOTE_STALE;
+            if(q.c!=revision)return NOTE_STALE;
             if(!play(q.a,q.b,millis(),false))return NOTE_EMPTY;
+            running=false;break;
+        case NOTE_RUN:case NOTE_STEP:
+            if(!advance(millis(),false,q.op==NOTE_STEP&&!q.a))return NOTE_EMPTY;
+            if(q.op==NOTE_RUN)running=true;
             break;
-        case NOTE_TEXT:case NOTE_MOVE:case NOTE_DELETE:return edit(q);
+        case NOTE_TEXT:case NOTE_REMOVE:return edit(q);
         default:return INVALID;
     }
     return ACCEPT;

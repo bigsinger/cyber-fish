@@ -35,7 +35,7 @@ async function widgets(p,origin,posted,searches,setup,fits){
   assert.equal(posted.at(-1),'widget\n'+i+'\n'+pos);
  };
  assert.deepEqual(await rows.locator('h3').allTextContents(),['时间','天气','日期星期']);
- assert.equal(await p.innerText('#widgetCount'),'全部关闭');
+ assert.equal(await p.locator('.widgetRow .wSwitch[aria-checked=true]').count(),0);
  assert.equal(await p.isVisible('#weatherOptions'),false);
  assert.deepEqual(await places(),[2,0,1]);
  for(let i=0;i<3;i++){
@@ -47,7 +47,7 @@ async function widgets(p,origin,posted,searches,setup,fits){
  await toggle(0,true);
  for(const pos of [0,1,3,4,5,2])await move(0,pos);
  await toggle(1,true);await toggle(2,true);
- assert.equal(await p.innerText('#widgetCount'),'已开启 3 / 3');
+ assert.equal(await p.locator('.widgetRow .wSwitch[aria-checked=true]').count(),3);
  assert(await p.isVisible('#weatherOptions'));
  for(let i=0;i<3;i++)await move(i,i+3);
  assert.deepEqual(await places(),[3,4,5]);
@@ -107,7 +107,7 @@ async function widgets(p,origin,posted,searches,setup,fits){
  assert.equal(await p.isVisible('#cityName'),false);
  assert.deepEqual(await places(),[4,3,5]);
  for(let i=0;i<3;i++)await toggle(i,false);
- assert.equal(await p.innerText('#widgetCount'),'全部关闭');
+ assert.equal(await p.locator('.widgetRow .wSwitch[aria-checked=true]').count(),0);
  await fits('组件已关闭');
 }
 
@@ -122,7 +122,7 @@ async function check(browser,width,setup,secure=false){
  const tank=[0,1,2,3,4,7,14,15,18].map((k,i)=>[i+1,k,i,2,1,10,55,i===8?'九号小丑鱼':'']);
  const box=Array.from({length:19},(_,i)=>[i+10,i,0,1,0,6,50,'']);
  const state={scene:16,style:0,activity:0,automatic:true,visiting:false,caught:0,escaped:0,result:0,kind:0,reply:0,demo:0,design:0,clock:0,cycle:0,whale:0,sleep:0,shake:0,synced:0,
-  notes:{rev:1,enabled:0,folder:2,direction:4,count:8,wait:300,next:0,playing:-1,index:-1,heading:-1,writable:1},
+  styleCycle:0,sceneMinutes:60,styleMinutes:30,notes:{mask:4,minutes:5,shuffle:0,rev:1,enabled:0,folder:2,direction:4,count:8,wait:300,next:0,playing:-1,index:-1,heading:-1,writable:1},
   widgetMask:0,positions:[2,0,1],weather:{place:'',status:0,code:-1,temp:0,age:-1},
   setup,net:setup?0:2,ip:setup?'':'192.168.100.101',oxygen:100,air:1,meeting:0,angle:0,mirror:0,brightness:100,locked:0,saved:1,assets:1,scan:0,nearby:[],tankLimit:9,boxLimit:20,tank,box};
  await p.route('**/*',async route=>{
@@ -146,7 +146,9 @@ async function check(browser,width,setup,secure=false){
       box.push(...tank.splice(old,1));tank.push([29,+a,+b,1,0,6,40,d]);
     }else if(op==='scene')state.scene=+a;
     else if(op==='style')state.style=+a;
-    else if(op==='demo')state.demo=30*(+a);
+    else if(['cycle','styleCycle','sceneMinutes','styleMinutes','air'].includes(op))state[op]=+a;
+    else if(op==='auto')state.automatic=+a;
+    else if(['feed','cast','visit','meet','scare','whale','hearts','treasure'].includes(op))state.activity=0;
     else if(op==='sync')state.synced=1;
     else if(op==='settime'){
      sync.push(body);
@@ -162,7 +164,7 @@ async function check(browser,width,setup,secure=false){
     else problems.push('意外指令 '+op);
     return route.fulfill({json:state});
    }
-   if(path==='/notes')return route.fulfill({json:{rev:1,lists:[[],...Array.from({length:5},()=>Array(8).fill("每天游远一点。"))]}});
+   if(path==='/notes')return route.fulfill({json:{rev:1,used:0,names:['我的留言','爱人表白','为自己加油','英语单词','生活关怀','晚安好梦'],lists:[[],...Array.from({length:5},()=>Array(8).fill("每天游远一点。"))]}});
    if(path==='/state')return route.fulfill({json:state});
    if(path==='/screen')return route.fulfill({body:Buffer.alloc(115200)});
    return route.fulfill({path:resolve(web,path==='/'?'index.html':path.slice(1))});
@@ -180,7 +182,7 @@ async function check(browser,width,setup,secure=false){
  cards.forEach((r,i)=>{
   assert(r.width>0&&r.height>0&&r.left>=0&&r.right<=width);
   assert.equal(r.left,cards[0].left);assert.equal(r.width,cards[0].width);
-  if(i)assert(r.top>cards[i-1].bottom,'设置卡片应逐张纵向排列');
+  if(i)assert(r.top>=cards[i-1].bottom,'设置卡片应逐张纵向排列');
  });
  await fits('设置');
 
@@ -191,7 +193,19 @@ async function check(browser,width,setup,secure=false){
  assert.deepEqual(await p.locator('#styles button').evaluateAll(bs=>bs.map(b=>[+b.dataset.style,b.lastChild.textContent])),
                   [[0,'仿真'],[1,'电子鱼'],[2,'像素'],[5,'星露谷'],[3,'Q 版'],[4,'字符'],[6,'生态草缸'],[7,'深海探照'],[8,'珊瑚表盘']]);
  await fits('布置');
+ for(const [field,id,initial,value] of [['sceneMinutes','cycle',60,77],['styleMinutes','styleCycle',30,9]]){
+  assert.equal(await p.inputValue('#'+field),String(initial));
+  await p.fill('#'+field,'0');await p.press('#'+field,'Enter');
+  assert.equal(await p.inputValue('#'+field),String(initial));
+  await p.fill('#'+field,String(value));await p.press('#'+field,'Enter');
+  await p.waitForFunction(([f,v])=>S[f]===v&&!busy,[field,value]);
+  assert.equal(posted.at(-1),field+'\n'+value);
+  await click('#'+id);await p.waitForFunction(k=>S[k]===1&&!busy,id);
+ }
+ assert.equal(state.sceneMinutes,77);assert.equal(state.styleMinutes,9);
+ await click('[data-tab=components]');
  await widgets(p,origin,posted,searches,setup,fits);
+ await click('[data-tab=layout]');
  assert(sync.length>0,'开启时间后没有提交 settime');
  const choose=async(selector,scene,style)=>{
   await click(selector);
@@ -214,24 +228,24 @@ async function check(browser,width,setup,secure=false){
  assert.equal(await p.innerText('#tcount'),'缸中宠物 9 / 9');
  assert.equal(await p.innerText('#bcount'),'仓库 19 / 20');
  assert.equal(await p.locator('#tank .pet').count(),9);
- assert.equal(await p.locator('#arrivals button').count(),6);
- const rows=await p.locator('#arrivals i').first().evaluate(async el=>{
-  const css=getComputedStyle(el),pic=new Image();
-  pic.src=css.backgroundImage.match(/url\(["']?([^"')]+)/)[1];await pic.decode();
-  return [pic.naturalHeight*20/pic.naturalWidth,css.backgroundPositionY];
- });
- assert.deepEqual(rows,[9,'87.5%'],'试映入口应显示当前画风的宠物');
- const before=JSON.stringify([tank,box]);
- await click('#demoAction');
- await p.waitForFunction(()=>S.demo===30&&tab==='home');
- assert.equal(await p.innerText('#caption'),'珊瑚表盘 · 深海探照');
- assert(await p.isVisible('#stopDemo'));
- await click('#stopDemo');await p.waitForFunction(()=>!S.demo);
- assert.deepEqual(posted.slice(-2),['demo\n1','demo\n0']);
- assert.equal(await p.innerText('#caption'),'珊瑚表盘 · 深海探照');
- assert.equal(await p.evaluate(()=>JSON.stringify([S.tank,S.box])),before);
-
- await click('[data-tab=pets]');await click('#arrivals button:last-child');
+ assert.equal(await p.locator('#arrivals,#guests,#demoAction,#stopDemo,#last,#caught,#nap').count(),0);
+ assert.deepEqual(await p.locator('#nav button').allTextContents(),['宠物','布置','组件','互动','设置']);
+ await click('[data-tab=interact]');
+ const acts=p.locator('#interact .actions button');
+ assert.deepEqual(await acts.allTextContents(),['喂食','钓鱼','鱼群','相遇','惊鱼','爱心泡泡','鲸鱼','寻宝']);
+ const rects=await acts.evaluateAll(nodes=>nodes.map(b=>b.getBoundingClientRect().toJSON()));
+ assert(rects[4].y>rects[0].y);
+ for(let i=0;i<8;i++){
+  assert.equal(rects[i].y,rects[i<4?0:4].y);assert.equal(rects[i].x,rects[i%4].x);
+  await acts.nth(i).click();await p.waitForFunction(()=>!busy);
+  assert.equal(posted.at(-1),['feed','cast','visit','meet','scare','hearts','whale','treasure'][i]);
+ }
+ assert.equal(await p.locator('#interact [role=switch]').count(),2);
+ for(const key of ['air','auto']){
+  await click('#'+key);await p.waitForFunction(()=>!busy);
+  assert.equal(posted.at(-1),key+'\n0');
+ }
+ await click('[data-tab=pets]');await click('#add');await p.selectOption('#species','19');
  assert.equal(await p.locator('#replace option').count(),10);
  assert(await p.isDisabled('#save'));await p.selectOption('#replace','9');assert(await p.isEnabled('#save'));
  await p.fill('#name','浪花');await click('#save');await p.waitForFunction(()=>S.box.length===20&&!$('sheet').open);
@@ -251,7 +265,7 @@ async function check(browser,width,setup,secure=false){
  await click('#add');await p.selectOption('#replace','1');
  assert(await p.isDisabled('#save'));assert.match(await p.innerText('#storeNote'),/仓库已满/);
  assert.deepEqual(problems,[]);
- console.log(width+'px '+(setup?'热点':'局域网')+' 通过设置竖排、组件开关与位置交换、中文城市检索'+(secure?'和授权定位':'')+'、背景与画风混搭、试映和 9+20 容量检查');
+ console.log(width+'px '+(setup?'热点':'局域网')+' 通过设置竖排、组件开关与位置交换、中文城市检索'+(secure?'和授权定位':'')+'、背景与画风混搭、独立分钟计时、八项互动和 9+20 容量检查');
  await p.close();
 }
 

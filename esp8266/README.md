@@ -6,6 +6,14 @@
 
 **不能直接用于 ESP32-C3。** [ESP8266EX](https://www.espressif.com/en/products/socs/esp8266) 使用 Tensilica L106，[ESP32-C3](https://www.espressif.com/en/products/socs/esp32-c3) 使用 RISC-V。购买时还要核对屏幕型号、尺寸、引脚和整板版本。CH340 仅是 USB 转串口芯片。C3 需要原厂 C3 专版或独立移植。本次没有给 C3 或空白板试烧。
 
+## 移植评估
+
+这台 4 MiB 的参考板继续运行原固件。新版 S3 已压缩背景，应用与独立背景合计约 2.22 MiB，低于 4 MiB。这个数字只计算两个文件，S3 的程序、引导、分区和外部内存依赖仍然不适用于 ESP8266。
+
+- 原板可继续用这里的加密备份恢复。同款新板优先选干净的安装包。
+- 想在 ESP8266 上运行浅湾，需要针对该芯片重新设计渲染器和存储，优先试验按行输出、分块素材及精简的网页服务。单张全屏 RGB565 缓冲就有 112.5 KiB，超过[乐鑫手册中联网时约 50 kB 的堆与数据空间](https://documentation.espressif.com/0a-ESP8266ex_datasheet_en.pdf#page=13)。
+- 完整测量、预留容量与移植取舍见 [S3 控制台与容量](../esp32-s3/docs/development/控制台与容量.md)。本项目尚未实现 ESP8266 版浅湾。
+
 ## 目录和用途
 
 | 文件 | 使用场合 |

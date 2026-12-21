@@ -1,0 +1,105 @@
+[first-light]
+preview.cpp
+[care]
+care.cpp
+OK V1 6/12 -> V2 9/20, corrupt records rejected, old IDs/names/progress intact
+OK size 1764 all 200 variants + 1,000,000 random operations
+[storage]
+storage.cpp
+OK NVS missing, migration, full, retry, corrupt, unknown version, short, read error, no duplicate writes.
+[widgets]
+widgets.cpp
+OK widget settings, swaps, calendar, missing data and six 72x22 cells
+[noteart]
+noteart.cpp
+OK 1-64 glyphs, 204px lines, 4 directions, rows 29..210, 3775..14800 ms for Chinese
+[notestore]
+notestore.cpp
+PASS note storage: 32 pairs, CRC, interrupted writes/deletes, sequence wrap and foreign data.
+[notes]
+notes.cpp
+PASS notes: 4536 B idle book on host, 12 folders, 40 presets, 32 custom slots, atomic edits, migration, 128 shuffled rounds and restored cursor
+[events]
+events.cpp
+OK 22 tank configurations, nap eligibility, 5000 steps each
+OK 210 pairs, greeting/cleaning/orbit/touch/pass 54 37 37 62 20
+OK species 0, 1500 casts, caught=693 escaped=807
+OK species 1, 1500 casts, caught=686 escaped=814
+OK species 2, 1500 casts, caught=698 escaped=802
+OK species 3, 1500 casts, caught=693 escaped=807
+OK species 4, 1500 casts, caught=688 escaped=812
+OK species 15, 1500 casts, caught=690 escaped=810
+OK species 16, 1500 casts, caught=687 escaped=813
+OK species 18, 1500 casts, caught=695 escaped=805
+OK 12000 casts, caught=5530 escaped=6470 longest=8.95s
+OK 9 full tanks, naps and bites filter eligible species, ID-based positions preserved
+OK 200 mixed manual/auto casts, clownfish=100 ray=100 caught=83 escaped=117
+OK 450 full-tank casts, bites per ID: 45 52 47 50 58 54 52 49 43
+[ascii]
+ascii.cpp
+OK 5 character themes, independent minute intervals + rollover, clock overlay, 256 designs, nap, scare, whale, feed
+[meadow]
+meadow.cpp
+OK valley scene 24, animated backdrop, transitions, pixel theme cycle
+OK six newcomers in all nine styles, visitors, feeding and random eligible catch
+OK 30 s read-only exhibit, full tank and storage, pending feed resumes
+[poses]
+poses.cpp
+OK 144000 pet poses, 9 styles, 20 species, 10 colors, edge guards intact, original atlas indices checked
+[atlas]
+atlas.cpp
+prepare 2.7ms total 129904 bytes
+kind 1 count 18705 single 15.62 four 6.74 gain 56.82%
+kind 2 count 19664 single 15.43 four 6.64 gain 56.95%
+kind 5 count 11026 single 10.43 four 4.72 gain 54.74%
+kind 6 count 18363 single 6.05 four 2.75 gain 54.52%
+kind 9 count 25401 single 12.55 four 5.34 gain 57.42%
+kind 13 count 19996 single 8.95 four 3.95 gain 55.88%
+kind 14 count 25825 single 17.31 four 7.63 gain 55.91%
+Total absolute luma error 1766079.6250 -> 770994.7188, reduction 56.344%
+species 0 hash 42b43337/42b43337
+species 1 hash 9dd23e84/9dd23e84
+species 2 hash 812bcc00/812bcc00
+species 3 hash b1f5c052/b1f5c052
+species 4 hash 617fa4d8/617fa4d8
+species 5 hash 5c09cf38/5c09cf38
+species 6 hash bd3d1ad0/bd3d1ad0
+species 7 hash 4f36c09a/4f36c09a
+species 8 hash 26d58a3c/26d58a3c
+species 9 hash 1a6ac980/1a6ac980
+species 10 hash 425de2cf/425de2cf
+species 11 hash bfa7c355/bfa7c355
+species 12 hash 0bced209/0bced209
+species 13 hash 92e8a42f/92e8a42f
+124 pose transitions, 24 wraps. 142509584 visible of 261062656, skipped 45.4%
+A/B comparison for 8432 whole frames at 240/480px passed.
+[detail]
+detail.cpp
+OK 9 pixel scenes + prism unchanged, 29001/460800 pixels adjusted, adjacent luma contrast +8.15%, mean shift +0.064, peak 17, no local overshoot
+[themes]
+themes.cpp
+kind=0 index=0 dynamicFrames=720/720
+kind=0 index=1 dynamicFrames=720/720
+kind=0 index=2 dynamicFrames=720/720
+kind=0 index=3 dynamicFrames=720/720
+kind=0 index=4 dynamicFrames=720/720
+kind=0 index=5 dynamicFrames=720/720
+kind=0 index=6 dynamicFrames=0/720
+kind=0 index=7 dynamicFrames=720/720
+kind=0 index=8 dynamicFrames=720/720
+kind=1 index=0 dynamicFrames=720/720
+kind=1 index=1 dynamicFrames=720/720
+kind=1 index=2 dynamicFrames=720/720
+kind=1 index=3 dynamicFrames=720/720
+kind=1 index=4 dynamicFrames=720/720
+kind=1 index=5 dynamicFrames=720/720
+kind=1 index=6 dynamicFrames=0/720
+kind=1 index=7 dynamicFrames=720/720
+kind=1 index=8 dynamicFrames=720/720
+[habitats]
+habitats.cpp
+OK 28 scenes x 9 styles with nine residents
+[preview]
+preview.cpp
+test frames=60000 caught=17 escaped=20 bites=573 visits=128 encounters=31/34/29/25/11
+PASS

@@ -18,8 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 def render(folder):
     import imageio_ffmpeg
 
-    # 仅复制编译所需的两个头文件，不执行素材目录中的外部程序。
-    for name in ('petart.h', 'petdata.h'):
+    # 仅复制编译所需的头文件，不执行素材目录中的外部程序。
+    for name in ('petart.h', 'petdata.h', 'smallpet.h'):
         shutil.copyfile(ROOT / 'src' / name, folder / name)
     shutil.copyfile(ROOT / 'art' / 'local-icons.cpp', folder / 'local-icons.cpp')
     env = os.environ.copy()

@@ -1,5 +1,6 @@
 #pragma once
 #include <math.h>
+#include "smallpet.h"
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
 #include <esp_heap_caps.h>
 #include "packedart.h"
@@ -31,7 +32,12 @@ inline int nextFrame(int k,int frame){
     if(n==18&&frame>=start+3&&frame<start+15)return frame==start+14?start+3:frame+1;
     return (frame-start)%3==2?frame-2:frame+1;
 }
+// 只给小型细纹生物增加覆盖。大体型及透明水母保持原始的四邻域。
+inline bool fineDetail(int k){
+    return k==1 || k==2 || k==5 || k==6 || k==9 || k==13;
+}
 inline void buildMask(int k,int frame){
+    const int pad=fineDetail(k)?2:1;
     const int next=nextFrame(k,frame);
     for(int y=0;y<16;++y)for(int x=0;x<32;++x){
         int l=32767,t=32767,r=-32768,b=-32768;
@@ -46,9 +52,9 @@ inline void buildMask(int k,int frame){
                 if(v>b)b=v;
             }
         }
-        // 顶点单位为 1/128 纹素。外扩一整格，包含定点舍入和四邻域的边缘。
-        l=(l>>7)-1;r=(r>>7)+1;
-        t=(t>>7)-1;b=(b>>7)+1;
+        // 顶点单位为 1/128 纹素。额外取样会多访问一圈纹素。
+        l=(l>>7)-pad;r=(r>>7)+pad;
+        t=(t>>7)-pad;b=(b>>7)+pad;
         for(int row=t<0?0:t;row<=b&&row<64;++row){
             const Span &s=photoRows[k*64+row];
             if(s.count && s.left<=r && s.left+s.count>l){
@@ -167,6 +173,7 @@ struct Photo {
     const Span *rows;
     uint32_t colors[96],visible[16];
     int k;
+    smallpet::Footprint footprint;
     void init(int kind,int color,const Pose &pose){
 #if !defined(CONFIG_IDF_TARGET_ESP32S3)
         if(!cache)prepare();
@@ -178,7 +185,24 @@ struct Photo {
         map=cache?cache->atlas+plane*k+stride+1:nullptr;
         rows=photoRows+k*64;
         const uint16_t *ink=photoInk+(k*10+color)*96;
-        for(int i=0;i<96;++i)colors[i]=spread(ink[i]);
+        // 仅在准备自然色色板时提亮偏暗的中间调。两端保持原样，换色方案不变。
+#if defined(PET_ICON_SHEET)
+        // 保持离线图鉴源文件的原色，避免重复烘焙板端显示修正。
+        const bool liftDark=false;
+#else
+        const bool liftDark=!color&&(k==3||k==6||k==7||k==9||k==11||k==13);
+#endif
+        for(int i=0;i<96;++i){
+            uint16_t c=ink[i];
+            if(liftDark){
+                unsigned r=c>>11,g=(c>>5)&63,b=c&31;
+                const unsigned l=(r*3+g*3+b)/10;
+                const unsigned lift=(l<16?l:31-l)*5/16;
+                r+=lift;g+=2*lift;b+=lift;
+                c=(r<32?r:31)*2048+(g<64?g:63)*32+(b<32?b:31);
+            }
+            colors[i]=spread(c);
+        }
     }
     int jelly(int shade,unsigned weight)const{
         // 水母的透明度取自原色亮度，与表皮换色无关。
@@ -188,25 +212,30 @@ struct Photo {
     __attribute__((always_inline))
 #endif
     inline void sample(int x,int y,int u,int v,int alpha)const{
-        // 以纹理格中心为原点。半格偏移 128，另加 4 做 1/32 格的就近舍入。
-        u-=124;v-=124;
-        int ix=u>>8,iy=v>>8;
-        if((unsigned)(ix+1)>=129u||(unsigned)(iy+1)>=65u)return;
-        unsigned a,b,c,d;
-        if(map){
-            auto p=map+iy*stride+ix;
-            a=p[0];b=p[1];c=p[stride];d=p[stride+1];
+        unsigned sum,cover;
+        if(footprint.rx&&map){
+            if(!footprint.filter<stride,64,true>(map,colors,nullptr,u,v,sum,cover))return;
         }else{
-            a=texel(rows,ix,iy);b=texel(rows,ix+1,iy);
-            c=texel(rows,ix,iy+1);d=texel(rows,ix+1,iy+1);
+            // 以纹理格中心为原点。半格偏移 128，另加 4 做 1/32 格的就近舍入。
+            u-=124;v-=124;
+            int ix=u>>8,iy=v>>8;
+            if((unsigned)(ix+1)>=129u||(unsigned)(iy+1)>=65u)return;
+            unsigned a,b,c,d;
+            if(map){
+                auto p=map+iy*stride+ix;
+                a=p[0];b=p[1];c=p[stride];d=p[stride+1];
+            }else{
+                a=texel(rows,ix,iy);b=texel(rows,ix+1,iy);
+                c=texel(rows,ix,iy+1);d=texel(rows,ix+1,iy+1);
+            }
+            if(!(a|b|c|d))return;
+            unsigned fx=(u>>3)&31,fy=(v>>3)&31;
+            unsigned wd=(fx*fy+16)>>5,wb=fx-wd,wc=fy-wd,wa=32-fy-wb;
+            if(k==8){wa=jelly(a,wa);wb=jelly(b,wb);wc=jelly(c,wc);wd=jelly(d,wd);}
+            sum=colors[a]*wa+colors[b]*wb+colors[c]*wc+colors[d]*wd;
+            cover=(a?wa:0)+(b?wb:0)+(c?wc:0)+(d?wd:0);
+            if(!cover)return;
         }
-        if(!(a|b|c|d))return;
-        unsigned fx=(u>>3)&31,fy=(v>>3)&31;
-        unsigned wd=(fx*fy+16)>>5,wb=fx-wd,wc=fy-wd,wa=32-fy-wb;
-        if(k==8){wa=jelly(a,wa);wb=jelly(b,wb);wc=jelly(c,wc);wd=jelly(d,wd);}
-        unsigned sum=colors[a]*wa+colors[b]*wb+colors[c]*wc+colors[d]*wd;
-        unsigned cover=(a?wa:0)+(b?wb:0)+(c?wc:0)+(d?wd:0);
-        if(!cover)return;
 #if defined(PET_ICON_SHEET)
         // 图鉴使用独立透明通道，交给离线脚本做后续缩小。
         unsigned r=((sum>>21)+cover/2)/cover,g=(((sum>>10)&2047)+cover/2)/cover;
@@ -310,7 +339,11 @@ inline void draw(int k,int color,float cx,float cy,float length,float facing,
     Surface motionField;
     Photo photo;
     Neon neon;
-    if(hd){motionField.pose(pose);photo.init(k,color,pose);}
+    if(hd){
+        motionField.pose(pose);
+        photo.init(k,color,pose);
+        if(fineDetail(k) && sy<(k==2?.55f:.46f))photo.footprint.reduce(sx,sy);
+    }
     if(style==1)neon.init(color,phase);
     const uint16_t *ink=style==3?lineInk+color*4:pixelInk+color*16;
     const uint8_t *sheet=style==3?lineCells+pose.pixel*152:pixelCells+pose.pixel*304;

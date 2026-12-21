@@ -33,7 +33,8 @@ int main(int argc,char **argv){
                 care::data.tank[i].species=group[i].kind=(bg*7+i)%20;
                 care::data.tank[i].color=(bg+i)%10;
             }
-            if(k==0)visit();
+            if(k==0){visit();heartsLeft=3.4f;}
+            if(k==2)treasureLeft=3.25f;
             if(action==CRUISE)start(bg%2?FEED:FISHING);
             if(k==4)notes::play(1,0,now-900,false);
             if(k==5)notes::stop();

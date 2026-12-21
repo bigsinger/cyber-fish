@@ -2,79 +2,90 @@
 #include "notepresets.h"
 #include <string.h>
 
-// 轮播时间来自毫秒时钟，与模拟帧率、钓鱼时长和浏览器连接无关。
+// 顺序、洗牌及定时均由板子维护。浏览器只提交分类及文字的点阵。
 namespace notes {
 constexpr uint32_t period=300000;
-constexpr unsigned capacity=32,limit=64,groups=6;
-constexpr unsigned maxBytes=1+4*limit+1+limit*51;
+constexpr unsigned capacity=32,limit=64,presetGroups=6,groups=12;
+constexpr unsigned maxBytes=1+4*limit+1+limit*51, titleBytes=16*4;
+constexpr unsigned tracks=capacity+40,perGroup=capacity+8;
+constexpr unsigned maxPacket=6+titleBytes+perGroup*(maxBytes+2);
 static_assert(sizeof(noteart::Glyph)==51&&maxBytes==3522,"note wire format");
 
-struct Entry {
-    uint8_t raw[maxBytes];
-    const char *text() const{return reinterpret_cast<const char*>(raw+1);}
+// 原 tips1；读取一次即可保留插槽顺序、旧轮播位置和开关。
+struct Legacy {
+    uint8_t version,enabled,folder,direction,next[presetGroups],order[capacity];
 };
+// 更换分类内容时才重写目录。播放进度以独立的小记录保存，epoch 绑定目录。
 struct Config {
-    uint8_t version,enabled,folder,direction;
-    uint8_t next[groups],order[capacity];
+    uint32_t epoch,seed,round;
+    uint16_t mask;
+    uint8_t version,enabled,direction,shuffle,minutes,cursor;
+};
+struct Catalog {
+    Config initial;
+    uint32_t bank;
+    uint8_t folders,offset[groups+1],id[tracks];
+    char names[groups][titleBytes+1];
 };
 struct Book {
-    Entry custom[capacity];
+    Catalog library;
+    uint8_t *custom[capacity];
+    uint8_t playlist[tracks],total;
     noteart::Glyph glyphs[limit];
     noteart::Card card;
 };
 struct Status {
     uint32_t revision;
-    uint16_t wait;
-    uint8_t enabled,folder,direction,count,next;
+    uint16_t wait,mask;
+    uint8_t enabled,folder,direction,count,next,shuffle,minutes;
     int8_t playing,index,heading;
-    bool writable;
+    bool writable,running;
 };
 static Book *book=nullptr;
 static Config config={};
-static bool writable=false,automaticCard=false,dirty=false;
-static unsigned size=0;
+static bool writable=false,automaticCard=false,dirty=false,running=false;
 static int playing=-1,indexNow=-1,heading=-1;
 static uint32_t revision=1,remaining=period,last=0,started=0,randomState=1;
 inline Config defaults(){
-    Config c={};c.version=1;c.folder=2;c.direction=4;
-    for(unsigned i=0;i<capacity;i++)c.order[i]=i;
+    Config c={};c.version=2;c.mask=4;c.direction=4;c.minutes=5;c.seed=1;
     return c;
 }
+inline bool interval(unsigned n){return n==1||n==5||n==10||n==15||n==30;}
 inline bool valid(const Config& c){
-    if(c.version!=1||c.enabled>1||c.folder>=groups||c.direction>4)return false;
-    uint32_t used=0;
-    for(uint8_t slot:c.order){
-        if(slot>=capacity||(used&(1u<<slot)))return false;
-        used|=1u<<slot;
-    }
-    for(unsigned f=0;f<groups;f++)if(c.next[f]>=(f?8:capacity))return false;
-    return true;
+    return c.version==2&&c.enabled<=1&&c.shuffle<=1&&c.direction<=4&&
+           c.mask<(1u<<groups)&&interval(c.minutes)&&c.cursor<tracks;
 }
-// Record = scalar count, UTF-8 text and NUL, followed by one packed glyph per scalar.
+inline uint32_t duration(){return uint32_t(config.minutes)*60000;}
+
+// 逐个检查 Unicode 标量值，拒绝超长编码、代理区、控制字符、空白行及截断。
+inline unsigned chars(const uint8_t *raw,size_t len){
+    unsigned count=0;
+    bool content=false;
+    for(size_t i=0;i<len;){
+        uint32_t ch=raw[i++];unsigned tails=0;
+        if(ch>=128){
+            if(ch<194||ch>244)return 0;
+            tails=ch<224?1:ch<240?2:3;
+            ch&=(0x3fU>>tails);
+            for(unsigned j=0;j<tails;j++){
+                if(i>=len||(raw[i]&192)!=128)return 0;
+                ch=(ch<<6)|(raw[i++]&63);
+            }
+            if((tails==2&&ch<2048)||(tails==3&&ch<65536)||ch>0x10ffff||(ch>=0xd800&&ch<=0xdfff))return 0;
+        }
+        if(ch<32||(ch>=127&&ch<160))return 0;
+        if(ch!=32&&ch!=0x3000&&ch!=160)content=true;
+        ++count;
+    }
+    return content?count:0;
+}
 inline bool check(const uint8_t *raw,size_t len){
     if(!raw||len<54||len>maxBytes)return false;
     unsigned n=raw[0];
     if(!n||n>limit||len<2+n*52||len>2+n*55)return false;
     size_t end=len-n*51-1;
-    if(raw[end])return false;
-    unsigned chars=0;
-    bool content=false,ink=false;
-    for(size_t i=1;i<end;){
-        uint32_t ch=raw[i++];unsigned tails=0;
-        if(ch>=128){
-            if(ch<194||ch>244)return false;
-            tails=ch<224?1:ch<240?2:3;
-            ch&=(0x3fU>>tails);
-            for(unsigned j=0;j<tails;j++){
-                if(i>=end||(raw[i]&192)!=128)return false;
-                ch=(ch<<6)|(raw[i++]&63);
-            }
-            if((tails==2&&ch<2048)||(tails==3&&ch<65536)||ch>0x10ffff||(ch>=0xd800&&ch<=0xdfff))return false;
-        }
-        if(ch<32||(ch>=127&&ch<160))return false;
-        if(ch!=32&&ch!=0x3000&&ch!=160)content=true;
-        ++chars;
-    }
+    if(raw[end]||chars(raw+1,end-1)!=n)return false;
+    bool ink=false;
     for(size_t i=end+1;i<len;i+=51){
         if(!raw[i]||raw[i]>20)return false;
         for(unsigned j=0;j<400;j++)if(raw[i+1+j/8]&(128u>>(j%8))){
@@ -82,97 +93,138 @@ inline bool check(const uint8_t *raw,size_t len){
             ink=true;
         }
     }
-    return content&&ink&&chars==n;
+    return ink;
 }
-inline unsigned count(unsigned folder){return folder?8:size;}
-inline const char *text(unsigned folder,unsigned index){
-    return folder?notepresets::groups[folder-1][index].text:book->custom[config.order[index]].text();
+inline unsigned presets(unsigned f){return f&&f<presetGroups?8:0;}
+inline unsigned count(unsigned f){
+    if(!book||f>=book->library.folders)return 0;
+    return book->library.offset[f+1]-book->library.offset[f];
 }
-inline void stop(){playing=indexNow=heading=-1;automaticCard=false;}
+inline uint8_t idAt(unsigned f,unsigned i){
+    return book->library.id[book->library.offset[f]+i];
+}
+inline const char *text(unsigned f,unsigned i){
+    unsigned id=idAt(f,i);
+    return id<capacity?reinterpret_cast<const char*>(book->custom[id]+1):
+           notepresets::groups[f-1][(id-capacity)%8].text;
+}
+inline uint32_t rand32(uint32_t &state){
+    state^=state<<13;state^=state>>17;state^=state<<5;
+    return state;
+}
+inline void stop(){playing=indexNow=heading=-1;automaticCard=running=false;}
+
+// 队列中只存目录的偏移。种子 + 轮次能复现本轮和上一轮，手动回退也不会丢顺序。
+inline void sequence(uint8_t *queue,uint32_t round){
+    unsigned n=0;
+    auto &l=book->library;
+    for(unsigned f=0;f<l.folders;f++)if(config.mask&(1u<<f))
+        for(unsigned i=l.offset[f];i<l.offset[f+1];i++)queue[n++]=i;
+    book->total=n;
+    if(!config.shuffle||n<2)return;
+    uint32_t seed=config.seed+0x9e3779b9u*(n==2?0:round);
+    if(!seed)seed=1;
+    for(unsigned i=n;i>1;--i){
+        unsigned j=rand32(seed)%i;
+        uint8_t tmp=queue[j];queue[j]=queue[i-1];queue[i-1]=tmp;
+    }
+}
+inline void rebuild(){
+    if(!book)return;
+    auto *q=book->playlist;
+    sequence(q,config.round);
+    // 避免上一轮最后一条紧接着在下一轮开头出现。仅换前两项，末项仍可复现。
+    if(config.shuffle&&book->total>2){
+        uint8_t prev[tracks];sequence(prev,config.round-1);
+        if(prev[book->total-1]==q[0]){uint8_t t=q[1];q[1]=q[0];q[0]=t;}
+    }
+    if(config.cursor>=book->total)config.cursor=0;
+}
+inline void resetQueue(){
+    stop();config.cursor=0;config.round=0;config.seed=rand32(randomState);
+    remaining=duration();rebuild();dirty=true;
+}
+inline void nextItem(uint8_t& f,uint8_t& i){
+    f=i=0;
+    if(!book||!book->total)return;
+    const auto &l=book->library;
+    unsigned pos=book->playlist[config.cursor];
+    while(l.offset[f+1]<=pos)++f;
+    i=pos-l.offset[f];
+}
 inline void init(Book *memory,const Config& c,uint32_t seed,uint32_t now){
     book=memory;config=valid(c)?c:defaults();
-    revision=randomState=seed?seed:1;size=0;
-    remaining=period;last=now;dirty=writable=false;stop();
-}
-inline void reconcile(){
+    revision=randomState=seed?seed:1;
+    remaining=duration();last=now;dirty=writable=false;stop();
     if(!book)return;
-    uint8_t sorted[capacity];size=0;
-    for(auto slot:config.order)if(book->custom[slot].raw[0])sorted[size++]=slot;
-    unsigned free=size;
-    for(auto slot:config.order)if(!book->custom[slot].raw[0])sorted[free++]=slot;
-    memcpy(config.order,sorted,capacity);
-    if(config.next[0]>=size)config.next[0]=0;
-}
-inline void libraryChanged(){
-    if(playing==0)stop();
-    if(!++revision)++revision;
-    dirty=true;
-}
-inline void update(unsigned index,const uint8_t *data,size_t len){
-    bool add=index==capacity;
-    unsigned slot=config.order[add?size:index];
-    Entry &entry=book->custom[slot];
-    memset(entry.raw,0,sizeof(entry.raw));
-    if(len)memcpy(entry.raw,data,len);
-    if(!len&&index<config.next[0])--config.next[0];
-    reconcile();libraryChanged();
-    if(!size&&!config.folder)remaining=period;
-}
-inline void move(unsigned from,unsigned to){
-    auto &o=config.order;
-    uint8_t id=o[from];
-    if(from<to)memmove(o+from,o+from+1,to-from);
-    if(to<from)memmove(o+to+1,o+to,from-to);
-    o[to]=id;config.next[0]=0;libraryChanged();
+    constexpr const char *labels[]={"我的留言","爱人表白","为自己加油","英语单词","生活关怀","晚安好梦"};
+    auto &l=book->library;
+    l.initial=config;l.folders=presetGroups;
+    for(unsigned f=0;f<presetGroups;++f){
+        memcpy(l.names[f],labels[f],strlen(labels[f])+1);
+        l.offset[f+1]=l.offset[f]+presets(f);
+    }
+    for(unsigned i=0;i<tracks-capacity;i++)l.id[i]=capacity+i;
+    rebuild();
 }
 inline void enable(bool enabled){
     config.enabled=enabled;dirty=true;
     if(!enabled&&automaticCard)stop();
 }
-inline void choose(unsigned folder){
-    if(folder>=groups||config.folder==folder)return;
-    config.folder=folder;remaining=period;dirty=true;
-    if(automaticCard)stop();
-}
-inline bool play(unsigned folder,unsigned index,uint32_t now,bool automatic){
-    if(!book||folder>=groups||index>=count(folder))return false;
+inline bool play(unsigned f,unsigned i,uint32_t now,bool automatic){
+    if(i>=count(f))return false;
     int n;
-    const char *msg=text(folder,index);
-    if(folder){
-        auto &p=notepresets::groups[folder-1][index];
+    const char *msg=text(f,i);
+    unsigned id=idAt(f,i);
+    if(id>=capacity){
+        auto &p=notepresets::groups[f-1][(id-capacity)%8];
         n=p.count;
         for(int j=0;j<n;j++)book->glyphs[j]=notepresets::alphabet[p.glyphs[j]];
     }else{
-        n=book->custom[config.order[index]].raw[0];
+        n=book->custom[id][0];
         memcpy(book->glyphs,msg+strlen(msg)+1,n*sizeof(noteart::Glyph));
     }
-    randomState^=randomState<<13;randomState^=randomState>>17;randomState^=randomState<<5;
-    heading=config.direction==4?int(randomState&3u):config.direction;
-    playing=folder;indexNow=index;started=now;automaticCard=automatic;
-    noteart::prepare(book->card,msg,book->glyphs,n,folder,heading);
+    heading=config.direction==4?int(rand32(randomState)&3u):config.direction;
+    playing=f;indexNow=i;started=now;automaticCard=automatic;
+    noteart::prepare(book->card,msg,book->glyphs,n,f,heading);
+    return true;
+}
+inline bool advance(uint32_t now,bool automatic,bool previous=false){
+    if(!book||!book->total)return false;
+    // cursor 指向待播项。回到当前项的前一条，需先退两格。
+    if(previous)for(int k=0;k<2;k++){
+        if(!config.cursor){--config.round;rebuild();config.cursor=book->total;}
+        --config.cursor;
+    }
+    uint8_t f,i;nextItem(f,i);
+    if(!play(f,i,now,automatic))return false;
+    if(++config.cursor==book->total){config.cursor=0;++config.round;rebuild();}
+    // 每几秒的连续试看不写 NVS。仅保存自动轮播进度及用户明确修改的设置。
+    if(automatic)dirty=true;
+    remaining=duration();
     return true;
 }
 inline void tick(uint32_t now,bool autoEvents){
     const uint32_t dt=now-last;last=now;
-    unsigned f=config.folder,total=count(f);
-    if(!autoEvents||!config.enabled||!total){
+    if(running){
+        if(playing<0&&!advance(now,false))stop();
+        return;
+    }
+    if(!autoEvents||!config.enabled||!book||!book->total){
         if(automaticCard)stop();
         return;
     }
     remaining=dt<remaining?remaining-dt:0;
-    if(!remaining&&playing<0){
-        if(play(f,config.next[f],now,true)){
-            config.next[f]=(config.next[f]+1)%total;
-            dirty=true;
-        }
-        remaining=period;
-    }
+    if(!remaining&&playing<0)advance(now,true);
 }
 inline void draw(){
-    if(playing>=0&&!noteart::draw(book->card,last-started))stop();
+    if(playing>=0&&!noteart::draw(book->card,last-started)){
+        playing=indexNow=heading=-1;automaticCard=false;
+    }
 }
 inline Status status(){
-    return {revision,uint16_t((remaining+999)/1000),config.enabled,config.folder,config.direction,
-            uint8_t(count(config.folder)),config.next[config.folder],int8_t(playing),int8_t(indexNow),int8_t(heading),writable};
+    uint8_t f,i;nextItem(f,i);
+    return {revision,uint16_t((remaining+999)/1000),config.mask,config.enabled,f,config.direction,
+            uint8_t(book?book->total:0),i,config.shuffle,config.minutes,int8_t(playing),int8_t(indexNow),int8_t(heading),writable,running};
 }
 } // namespace notes

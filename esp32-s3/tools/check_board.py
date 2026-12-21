@@ -12,6 +12,54 @@ class LocalOnly(request.HTTPRedirectHandler):
         raise SystemExit("设备返回重定向，请确认输入的地址。")
 
 
+def check_schedule(state):
+    if (any(state.get(key) not in (0, 1) for key in ("cycle", "styleCycle")) or
+            any(type(state.get(key)) is not int or not 1 <= state[key] <= 32767
+                for key in ("sceneMinutes", "styleMinutes"))):
+        raise SystemExit("自动换景或自动换画风设置无效")
+    print(f"自动换景间隔 {state['sceneMinutes']} 分钟，自动换画风间隔 {state['styleMinutes']} 分钟。")
+
+
+def check_notes(notes, menu):
+    # 可编辑的列表和出厂预设分开校验，避免将改过的预设当成损坏数据。
+    names, lists, custom, defaults = (menu.get(k) for k in ("names", "lists", "custom", "defaults"))
+    if (notes.get("rev") is None or notes["rev"] != menu.get("rev") or
+            not isinstance(names, list) or not 6 <= len(names) <= 12 or
+            any(not isinstance(s, str) or not s.strip() or len(s) > 16 for s in names) or
+            len(set(names)) != len(names) or
+            any(not isinstance(a, list) or len(a) != len(names) for a in (lists, custom, defaults))):
+        raise SystemExit("温馨提示类型或版本无效")
+    minutes, mask = notes.get("minutes"), notes.get("mask")
+    if (type(minutes) is not int or minutes not in (1, 5, 10, 15, 30) or notes.get("wait") not in range(60*minutes + 1) or
+            not isinstance(mask, int) or not 0 <= mask < 1 << len(names) or
+            notes.get("direction") not in range(5) or
+            any(notes.get(k) not in (0, 1) for k in ("enabled", "writable", "running", "shuffle"))):
+        raise SystemExit("温馨提示播放设置无效")
+    used = count = 0
+    for f, (lines, flags, preset) in enumerate(zip(lists, custom, defaults)):
+        if (any(not isinstance(a, list) for a in (lines, flags, preset)) or
+                len(lines) != len(flags) or len(preset) != (8 if 1 <= f <= 5 else 0) or
+                any(not isinstance(t, str) or not t.strip() or len(t) > 64 for t in lines + preset) or
+                any(flag not in (0, 1) for flag in flags)):
+            raise SystemExit("温馨提示条目无效")
+        free = [line for line, flag in zip(lines, flags) if not flag]
+        if len(set(free)) != len(free) or not set(free) <= set(preset):
+            raise SystemExit("温馨提示引用的预设无效")
+        used += sum(flags)
+        if mask & (1 << f):
+            count += len(lines)
+    if used > 32 or used != menu.get("used") or count != notes.get("count"):
+        raise SystemExit("自编留言总数或已选条数错误")
+    folder, playing = notes.get("folder"), notes.get("playing")
+    if (folder not in range(len(names)) or playing not in range(-1, len(names)) or
+            count and (not mask & (1 << folder) or notes.get("next") not in range(len(lists[folder]))) or
+            playing >= 0 and (notes.get("index") not in range(len(lists[playing])) or
+                              notes.get("heading") not in range(4))):
+        raise SystemExit("温馨提示播放位置无效")
+    print(f"温馨提示共 {len(names)} 类，已选 {count} 条，自编 {used} 条，存储区" +
+          ("可用。" if notes["writable"] else "只读。"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("url", help="鱼缸地址，如 http://192.168.4.1/")
@@ -57,17 +105,12 @@ def main():
     if state.get("weather", {}).get("status") not in range(7):
         raise SystemExit("天气状态错误")
     print(f"组件状态正常，已开启 {len(enabled)} 项。")
-    notes = state.get("notes", {})
-    if (notes.get("folder") not in range(6) or notes.get("direction") not in range(5) or
-            notes.get("wait") not in range(301) or notes.get("enabled") not in (0, 1)):
-        raise SystemExit("温馨提示设置无效")
-    menu = json.loads(get("notes"))
-    lists = menu.get("lists", [])
-    if (len(lists) != 6 or len(lists[0]) > 32 or any(len(x) != 8 for x in lists[1:]) or
-            any(not isinstance(t,str) or not 0 < len(t) <= 64 for group in lists for t in group)):
-        raise SystemExit("温馨提示列表无效")
-    print(f"温馨提示有 40 条预设、{len(lists[0])} 条自定义留言，存储区" +
-          ("可用。" if notes.get("writable") else "只读。"))
+    check_schedule(state)
+    menu = json.loads(get("notes", False))
+    if menu.get("rev") != state.get("notes", {}).get("rev"):
+        # 两次请求之间可能恰巧有另一台设备保存了新版本。
+        state = json.loads(get("state"))
+    check_notes(state.get("notes", {}), menu)
     if not state["saved"] or not state["assets"]:
         raise SystemExit("请检查设备存储状态及背景包")
     print(f"存储与背景包正常，缸内 {len(state['tank'])} 只，仓库 {len(state['box'])} 只。")

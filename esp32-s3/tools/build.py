@@ -104,6 +104,16 @@ def validate_app(image):
         raise ValueError("镜像 SHA-256 校验失败。")
 
 
+def theme_archive(themes):
+    """无损压缩独立画面包，原始 RGB565 仍供主机测试和预览取样。"""
+    packet = zlib.compress(themes, 9)
+    if len(themes) != THEME_SIZE or zlib.decompress(packet) != themes:
+        raise ValueError("背景解压自检失败。")
+    if len(packet) + 16 >= THEME_SIZE:
+        return themes
+    return struct.pack("<4sIII", b"CFZ1", len(packet), len(themes), zlib.crc32(themes)) + packet
+
+
 def publish(work, mode, themes):
     out = work / ".pio/build/aquarium"
     app = (out / "firmware.bin").read_bytes()
@@ -116,7 +126,7 @@ def publish(work, mode, themes):
     if release.resolve() != release:
         raise ValueError("输出目录不能指向仓库以外的位置。")
     release.mkdir(parents=True, exist_ok=True)
-    files = {"app-0x10000.bin": app, "themes-0x800000.bin": themes,
+    files = {"app-0x10000.bin": app, "themes-0x800000.bin": theme_archive(themes),
              "partitions.bin": partitions}
     sums = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n"
                    for name, data in files.items())

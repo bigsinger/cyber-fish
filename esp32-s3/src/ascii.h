@@ -16,7 +16,6 @@ static float whale=-1,shake=0,sleep=0;
 static int sleepy=-1;
 static bool cycle=false;
 static double timeOfDay=-1;
-static float cycleAge=0;
 static uint32_t glyph(char c){
 #define G(a,b,c,d,e,f,g) ((a)<<24|(b)<<20|(c)<<16|(d)<<12|(e)<<8|(f)<<4|(g))
     switch(c){

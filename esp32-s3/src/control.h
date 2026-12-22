@@ -28,7 +28,7 @@ static bool parse(char *body,Request &q){
             if(n>0xffffff||*end!=(i<2?'\n':'\0'))return false;
             (i==0?q.a:i==1?q.b:q.c)=n;p=end+1;
         }
-        return q.a<=14;
+        return q.a<=15;
     }
 #endif
     static_assert(sizeof(names)/sizeof(names[0])==SYNC+1,"incomplete control table");

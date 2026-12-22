@@ -88,7 +88,9 @@ def enhance(html):
     change("  display(image);rates();s.ready=true;\n  $('shot').textContent='实屏同步 · 点画面喂食';",
            """  display(image);box.report(s);s.ready=true;
   $('shot').textContent='实屏同步 · '+frame.title;""")
-    change('s.live?520:S.esp8266?480:240', 's.live?520:box.direct()?44:240')
+    change('s.live?520:S.esp8266?480:240', 's.live?520:box.direct()?36:240')
+    change('Math.max(10,delay-(performance.now()-start))',
+           'Math.max(!s.live&&box.direct()?0:10,delay-(performance.now()-start))')
     change("$('frame').onclick=e=>{",
            "$('frame').onclick=e=>{\n if(box.tap(e))return;")
     change("a.download='cyber-fish-'", "a.download='赛博盒子-'")
@@ -101,11 +103,14 @@ def enhance(html):
     source = (proto / 'controls.js').read_text('utf8')
     data = between(source, 'const modes={', 'const holidays=')
     data = data.replace('F.scenes', '[]').replace('F.kinds', 'kinds').replace('shoal.space.names', 'stars.map(a=>a[0])')
-    stars = re.findall(r"\['([^']+座)','([^']+)',", (proto / 'space.js').read_text('utf8'))
-    if len(stars) != 24:
-        raise ValueError('请核对 24 个星座的名称')
+    space = (proto / 'space.js').read_text('utf8')
+    stars = re.findall(r"\['([^']+座)','([^']+)',", space)
+    charts = json.loads(between(space, 'const figures=', ';').split('=', 1)[1])
+    if len(stars) != 88 or len(charts) != 88:
+        raise ValueError('请核对 88 个星座的名称和连线')
     script = (here / 'box.js').read_text('utf8').replace(
-        '/* PLAYLIST */', 'const stars=' + json.dumps(stars, ensure_ascii=False) + ';\n' + data)
+        '/* PLAYLIST */', 'const stars=' + json.dumps(stars, ensure_ascii=False)
+        + ',charts=' + json.dumps(charts, separators=(',', ':')) + ';\n' + data)
     icons = (proto / 'icons.js').read_text('utf8')
     change('\nrefresh();\n</script>', '\n' + icons + '\n' + script + '\nrefresh();\n</script>')
     return html

@@ -22,7 +22,7 @@
 | 赛博农场 | 12 块地、6 种作物、3 处农庄 | 播种、浇水、施肥、收获 | 生长、随机天气、鸡和蝴蝶 |
 | 赛博猫屋 | 6 种猫、3 个房间 | 摸头、召唤、合影 | 呼吸、眨眼、伸懒腰、追逐 |
 | 赛博汪队 | 8 种犬、3 处户外场景 | 摸头、接飞盘、捡球、合影 | 摇尾巴、追蝴蝶、打盹 |
-| 赛博星海 | 24 个星座、黑色星空、3 种星光配色 | 描星、认星、流星雨、火流星、双流星 | 约每 12 秒随机换星座，流星不时划过 |
+| 赛博星海 | 88 个星座、黑色星空、3 种星光配色 | 描星、认星、流星雨、火流星、双流星 | 约每 12 秒随机换星座，流星不时划过 |
 
 优先选择适合点按和静置观看的玩法。小屏不需要显示长菜单，也不要求触摸屏、重力传感器或持续联网。研究中还考虑过像素跑酷、重力沙漏和音乐律动。跑酷依赖低延迟操作，后两种的典型玩法依赖额外输入，暂不纳入这版。
 
@@ -33,7 +33,7 @@
 | [ESP32 电子宠物](https://github.com/AyhanSh/Tamagochi-ESP32) · [epet](https://github.com/pliashkou/epet) | 按毛色、姿势及动作组合表现不同猫狗。保留轻量照料，离开玩法不会惩罚玩家。 |
 | [CoreS3 星场与烟花](https://github.com/scarolan/cores3se-arduino) | 借鉴星空、流星和多场景切换。用随机星座轮播和认星练习配合流星。 |
 
-星海的“黄道十二”和“常见星座”是各 12 个的学习分组。根据[耶鲁亮星星表](https://github.com/brettonw/YaleBrightStarCatalog)的 J2000 位置投影、缩放代表星群，提供中文名、拉丁名和记忆提示。每张星图单独缩放，连线方便记忆，不能用来判断当地实时星空方位。可对照 [IAU 星座图](https://iauarchive.eso.org/public/themes/constellations/)、[大熊座中文星图](https://www.astro4edu.org/zh-hans/resources/diagram/hq75BY71AZ88/)和 [NASA 星群认读指南](https://science.nasa.gov/solar-system/skywatching/night-sky-network/connecting-the-dots-with-asterisms/)。
+星海提供[六组 88 张星图](../development/星图数据.md)。原有“黄道十二”和“常见星座”各 12 个，新增“北天巡游”“赤道内外”“南天漫步”“深南星空”各 16 个。根据[耶鲁亮星星表](https://github.com/brettonw/YaleBrightStarCatalog)的 J2000 位置投影、缩放代表星群，提供中文名、拉丁名和记忆提示。每张星图单独缩放，连线方便记忆，不能用来判断当地实时星空方位。可对照 [IAU 星座图](https://iauarchive.eso.org/public/themes/constellations/)、[大熊座中文星图](https://www.astro4edu.org/zh-hans/resources/diagram/hq75BY71AZ88/)和 [NASA 星群认读指南](https://science.nasa.gov/solar-system/skywatching/night-sky-network/connecting-the-dots-with-asterisms/)。
 
 这些项目用作机制参考。新增画面、图标和动画由本项目代码绘制，不加载外部库或第三方游戏素材。鱼缸继续用[已归档的原厂与项目素材](../../../assets/README.md)，`art.js` 内嵌一份压缩图集、背景和现有预设，便于浏览器直接离线打开。
 

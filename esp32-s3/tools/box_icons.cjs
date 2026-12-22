@@ -22,7 +22,7 @@ const {writeFileSync}=require('node:fs');
    const fish=thumb('fish',1),g=fish.getContext('2d');
    g.translate(21,18);F.icon(g,18,0,148);put(fish);
    const games=Object.keys(modes).slice(1);
-   for(const k of games)for(let i=0;i<modes[k].list.length;i++){
+   for(const k of games)for(let i=0;i<(k==='space'?24:modes[k].list.length);i++){
     const a=document.createElement('canvas');a.width=a.height=80;
     shoal[k].icon(a.getContext('2d'),i);put(a)
    }

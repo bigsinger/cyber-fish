@@ -28,7 +28,7 @@ const harness=String.raw`#include <stdint.h>
 #define CYBERBOX_S3 1
 constexpr int W=240,H=240;
 using esp_err_t=int;
-constexpr int ESP_OK=0;
+constexpr int ESP_OK=0,ESP_FAIL=-1;
 using TickType_t=int;
 #define pdMS_TO_TICKS(t) (t)
 struct httpd_req_t{char uri[80];};
@@ -50,6 +50,26 @@ static int httpd_resp_send(httpd_req_t*,const char *p,unsigned n){
  if(fault==7){status(502);return -1;}
  status(200);status(n);fwrite(p,1,n,stdout);return 0;
 }
+// 模拟 TCP 分段写，确保实际发出的头和内容长度、重试游标一致。
+static int httpd_send(httpd_req_t*,const char *p,int length){
+ static int remain;
+ if(fault==7){status(502);return -1;}
+ int written=0;
+ if(!remain){
+  const char expected[]="HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: ";
+  char buf[128]={};memcpy(buf,p,length>127?127:length);
+  if(strncmp(buf,expected,strlen(expected)))abort();
+  char *end;remain=strtol(buf+strlen(expected),&end,10);
+  const char suffix[]="\r\nCache-Control: no-store\r\n\r\n";
+  if(strncmp(end,suffix,strlen(suffix)))abort();
+  written=(int)(end-buf+strlen(suffix));
+  status(200);status(remain);
+ }
+ if(length-written!=remain)abort();
+ int n=remain>480?480:remain;
+ fwrite(p+written,1,n,stdout);remain-=n;
+ return n+written;
+}
 #include "boxdelta.h"
 #include "paneltone.h"
 namespace boxgame {
@@ -61,6 +81,8 @@ namespace boxgame {
 namespace live {static void publish(){}}
 namespace remote {
 static bool online=true,ready=false,needFrame=false;
+static uint32_t updates,clockMs;
+static uint32_t millis(){return clockMs;}
 static uint16_t *photo,frame[W*H];
 static bool xSemaphoreTake(bool &s,int){bool previous=s;s=false;return previous;}
 static void xSemaphoreGive(bool &s){s=true;}
@@ -80,6 +102,10 @@ int main(){
  httpd_req_t req;
  while(fread(&req,1,sizeof(req),stdin)==sizeof(req)){
   if(fread(&fault,4,1,stdin)!=1||fread(remote::frame,2,W*H,stdin)!=W*H)return 1;
+  if(remote::needFrame){
+    remote::capture(remote::frame,100);
+    remote::clockMs+=(attempts%2)?16:84;
+  }
   attempts=0;remote::screen(&req);
   if(fault==5)remote::ready=true;
  }
@@ -159,6 +185,15 @@ function plan(){
   for(let j=0;j<changes;j++)pixels[(random()>>>8)%N]^=random()>>>16;
   next(n%7<2?b:a,0,n%13===0);
  }
+ // 组合紧凑帧、缓存未命中、哈希冲突、隔行变化、交替请求与强制全帧。
+ for(let n=0;n<120;n++){
+  if(n%12===0)pixels.fill(0);
+  if(n%12===1)pixels[N-1]=0x8888;
+  if(n%12===2)for(let i=0;i<N;i+=2)pixels[i]=random()>>>16;
+  if(n%12===3)for(let i=0;i<N;i++)pixels[i]=random()>>>16;
+  if(n%12>3)for(let i=0;i<1250;i++)pixels[random()%N]=random()>>>19;
+  next(n%3?a:b,0,n%17===0);requests.at(-1).uri+='&p=1'
+ }
  return requests;
 }
 
@@ -194,7 +229,7 @@ async function replay(requests,output){
   else if(n===8)++still;
   else ++diffs;
   const frame=load(async (client,url)=>{
-   assert.equal(client,q.client);assert.equal(url,q.uri);
+   assert.equal(client,q.client);assert.equal(url,q.uri.replace('&p=1','')+'&p=1');
    if(q.drop)throw Error('丢帧');
    return packet;
   });
@@ -205,11 +240,11 @@ async function replay(requests,output){
   assert.equal(rgb.findIndex((x,j)=>x!==q.frame[j]),-1,'像素不符，请求 '+i);
  }
  const allocs=code(),bytes=code();
- assert.equal(allocs,4);assert.equal(bytes,4*FULL);
+ assert.equal(allocs,4);assert.equal(bytes,4*(FULL+128));
  assert.equal(cursor,output.length);
  console.log('PSRAM 分配 '+allocs+' 次，共 '+bytes+' 字节。');
  // 短包、奇数长度、残缺首帧、错误基准、差分越界、长度零、尾部截断、跳过缺少长度。
- for(const bad of [new Uint8Array(7),new Uint8Array(9),...[ [1,0,0,0], [2,0,9,0], [2,0,1,0,57599,2,3,4],
+ for(const bad of [new Uint8Array(7),new Uint8Array(9),...[ [1,0,0,0], [2,0,9,0], [2,0,1,0,57599,2,3,4], [2,0,1,0,65534,65535], [2,0,1,0,65535,0], [2,0,1,0,65534,65280],
   [2,0,1,0,0,0], [2,0,1,0,0,2,7], [2,0,1,0,0] ].map(a=>new Uint16Array(a))]){
   const s={baseId:1,rgb:new Uint16Array(N)};
   await assert.rejects(load(async()=>bad)(s));

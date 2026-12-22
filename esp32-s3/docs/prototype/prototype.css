@@ -136,9 +136,13 @@ header h1 svg{height:36px;width:36px}
 #pane #tank.pack{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
 #pane #tank.pack canvas{width:min(100%,66px);height:auto}
 #pane .pack .sel:after{right:6px;top:5px}
-#skyTools{display:grid;grid-template-columns:1fr 1fr .93fr;align-items:center;gap:6px;margin-top:12px}
+#skyTools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:6px;margin-top:12px}
 #skyTools button{padding:5px 2px;min-height:36px;font-size:14px}
-#skyTools .groupLink,#clearProps,#clearFx{background:none;border:0;color:var(--glow);font-weight:500}
+#skyTools .choice span{display:inline-block;margin-left:5px;color:#9ab7cc;font-size:11px;font-variant-numeric:tabular-nums}
+#skyTools .sel span{color:inherit}
+#skyTools button:not(.choice){padding:0;min-height:31px;font-size:13px}
+#skyTools .skyAll[aria-disabled="true"]{color:#94acba;cursor:default}
+#skyTools .groupLink,#skyTools .skyAll,#skyTools .skyLocate,#clearProps,#clearFx{background:none;border:0;color:var(--glow);font-weight:500}
 #pane #tank.skyList{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .skyItem{display:flex;align-items:center;border:1px solid var(--rim);background:#0a1e2c;border-radius:11px;padding-right:9px}
 .skyItem:has(.current){border-color:var(--glow);background:#103d43}
@@ -146,9 +150,10 @@ header h1 svg{height:36px;width:36px}
 .skyPick{display:flex;flex:1;align-items:center;min-width:0;gap:6px;background:none;border:0;text-align:left;padding:4px 3px 4px 6px;min-height:57px}
 #pane #tank .skyPick .cellArt{width:clamp(31px,3.3vw,46px);height:auto;margin:0;flex:none}
 .skyPick span{min-width:0}
-.skyPick small,.skyPick b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.skyPick b{display:block;line-height:1.2}
+.skyPick small{display:block;overflow-wrap:anywhere}
 .skyPick b{font-weight:550;font-size:14px}
-.skyPick small{font:12px/1.45 "Segoe UI",sans-serif}
+.skyPick small{font:12px/1.2 "Segoe UI",sans-serif}
 .skyItem input{flex:none;margin:0;padding:0;min-height:0;width:17px;height:17px;accent-color:var(--glow);cursor:pointer}
 #themes.sky{grid-template-columns:1fr}
 #themes.sky button{display:flex;align-items:center;gap:16px;font-size:15px;padding:7px}
@@ -165,6 +170,7 @@ header h1 svg{height:36px;width:36px}
  #switcher{position:static}
  #modes{left:10px;top:calc(100% - 2px);width:min(306px,100% - 20px)}
  #skyTools button{font-size:13px}
+ #skyTools .choice span{margin-left:3px}
  #skyTools{margin-top:8px}
  #pane #tank .skyPick .cellArt{width:34px}
  .skyPick{min-height:50px}
@@ -176,6 +182,8 @@ header h1 svg{height:36px;width:36px}
 @media(max-width:375px){
  header h1{font-size:16px;letter-spacing:.2px;gap:4px}
  header h1 svg{width:25px;height:25px}
+ #skyTools .choice{font-size:12px}
+ #skyTools .choice span{font-size:10px}
  .skyItem{padding-right:6px}
  #pane #tank .skyPick .cellArt{width:27px}
  .skyPick{gap:4px;padding-left:4px}

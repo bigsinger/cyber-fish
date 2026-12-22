@@ -252,8 +252,9 @@ async function illustrations() {
     line(card.alias?card.en+' · '+card.alias:card.en,10.5,21.4,'#91cbff',true,'Segoe UI');
     line(card.tip,11.5,35,'#ecf5ff',false);
   }
-  if (shoal.space.cards.length!==24) throw new Error('星座图数变化，请同步设备索引');
-  shoal.space.cards.forEach((card,i)=>{
+  // 旧版读取固定的 24 对图块。新版在应用内直接按矢量表绘制 88 张图。
+  if (shoal.space.cards.length!==88) throw new Error('星座图数异常');
+  shoal.space.cards.slice(0,24).forEach((card,i)=>{
     // 星图单独用四倍分辨率采样，保持斜线和星核在 RGB565 下的连续性。
     add(50+i,180,112,4,ctx=>{ ctx.scale(2,2); still.space(ctx,i); });
     add(74+i,228,44,2,ctx=>caption(ctx,card));

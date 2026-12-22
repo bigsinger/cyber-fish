@@ -25,7 +25,7 @@ assert.ok(html.includes('function boxFrame('));
   resources:{app:1827072,slot:8323072,sram:{free:100352,min:24576},psram:{free:7340032,min:6815744}},
   tankLimit:9,boxLimit:20,tank:[[2,18,0,1,1,6,8,'斑斑']],box:[[3,1,0,1,1,6,9,'星星']],positions:[0,1,2],
   notes:{enabled:1,follow:0,rev:1,mask:4,effective:4,folder:2,next:0,writable:1,minutes:5,playing:-1,wait:298,count:1}};
- const modes=Array.from({length:6},(_,mode)=>({mode,ready:true,bg:0,style:0,mask:mode===5?16777215:3,extra:1,fest:0,star:12,quiz:false,props:[],pats:1,harvest:1,ripe:3}));
+ const modes=Array.from({length:6},(_,mode)=>({mode,ready:true,bg:0,style:0,mask:mode===5?0xffffffff:3,skyMasks:[0xffffffff,0xffffffff,0xffffff],extra:1,fest:0,star:12,quiz:false,props:[],pats:1,harvest:1,ripe:3}));
  const shared={tour:1,fest:0,props:[],fx:0,fxMask:0,burst:0};
  function switchGame(i){
   s.game=modes[i];Object.assign(s.game,shared,{step:1,total:i===5?3:i?18:252})
@@ -49,7 +49,16 @@ assert.ok(html.includes('function boxFrame('));
   if(op===6&&g.mode===5&&a===7)g.quiz=!g.quiz;
   if(op===8)shared.props=g.props=c===2?[]:c?g.props.concat([[a,120,171]]):g.props.filter(e=>e[0]!==a);
   if(op===9)shared.props=g.props=[[a,c&255,c>>8]];
-  if(op===10){g.star=a;g.mask|=1<<a;g.quiz=false}
+  if(op===10||op===15){
+   const set=(i,on)=>g.skyMasks[i>>>5]=((g.skyMasks[i>>>5]&~(1<<(i&31)))|(+!!on<<(i&31)))>>>0;
+   if(op===10){g.star=a;set(a,true);g.quiz=false}
+   else if(a===6)g.skyMasks=[0xffffffff,0xffffffff,0xffffff];
+   else{
+    const start=[0,12,24,40,56,72][a];
+    for(let i=0;i<(a<2?12:16);i++)set(start+i,c&(1<<i))
+   }
+   g.mask=g.skyMasks[0]
+  }
  }
  p.on('pageerror',e=>{errors.push(e.message);console.error(e.stack.slice(0,400))});
  p.setDefaultTimeout(3600);
@@ -151,7 +160,27 @@ assert.ok(html.includes('function boxFrame('));
   if(n===5){
    assert.equal(await $('.skyPick').count(),12);
    await click($('#skyTools button').first());await click($('.skyPick').nth(5));assert.equal(s.game.star,5);
-   await click($('.skyItem input').nth(4));assert.equal(s.game.mask,16777215-16)
+   await click($('.skyItem input').nth(4));assert.equal(s.game.mask,0xffffffff-16);
+   const groups=$('#skyTools .choice');
+   assert.equal(await groups.count(),6);
+   for(let k=2;k<=5;k++){
+    await click(groups.nth(k));assert.equal(await $('.skyPick canvas').count(),16);
+    await click($('.skyItem input').nth(7));
+    assert.equal(posts.at(-1),'box\n15\n'+k+'\n65407');
+    await click($('.skyItem input').nth(8));
+    assert.equal(posts.at(-1),'box\n15\n'+k+'\n65151');
+    await click('.groupLink');assert.equal(posts.at(-1),'box\n15\n'+k+'\n65535')
+   }
+   await click('.groupLink');assert.equal(posts.at(-1),'box\n15\n5\n0');
+   assert.deepEqual(s.game.skyMasks,[0xffffffff-16,0xffffffff,255]);
+   await click($('.skyPick').last());assert.equal(s.game.star,87);
+   await click(groups.first());await click('.skyLocate');
+   assert.equal(await $('.skyPick.current').getAttribute('data-star'),'87');
+   await click('.skyAll');assert.equal(posts.at(-1),'box\n15\n6\n1');
+   assert.match(await $('#tcount').innerText(),/88 \/ 88/);
+   for(let i=5;i>=0;i--){await click(groups.nth(i));await click('.groupLink')}
+   assert.deepEqual(s.game.skyMasks,[4095,0,0]);assert.equal(await $('.skyItem input:checked').count(),12);
+   await click('.skyAll')
   }else if(n){
    await click($('#tank button').nth(2));assert.equal(s.game.mask,7);
    if(n===1){

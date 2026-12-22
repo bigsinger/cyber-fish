@@ -303,9 +303,21 @@ static esp_err_t screen(httpd_req_t *r){
 #endif
         photo=nullptr;
     };
+    bool fresh=false;
+#ifdef CYBERBOX_S3
+    const bool delta=!strncmp(r->uri,"/screen?delta=",14);
+    const bool ahead=delta&&strstr(r->uri+14,"&p=1");
+    static bool armed;
+    static uint32_t requested,revision;
+#endif
     if(photo){
         // 上次超时且渲染线程已经领取任务。等它写完，丢弃旧帧再申请新帧。
         if(!xSemaphoreTake(ready,wait))return fail(r,"503 Service Unavailable","busy");
+#ifdef CYBERBOX_S3
+        // 已完成的预采集只给短时间内的连续预览，控制、截图或长暂停后重新采集。
+        fresh=armed&&ahead&&updates==revision&&millis()-requested<=55;
+        armed=false;
+#endif
     }else{
 #ifdef CYBERBOX_S3
         photo=boxdelta::acquire();
@@ -314,8 +326,8 @@ static esp_err_t screen(httpd_req_t *r){
 #endif
         if(!photo)return fail(r,"503 Service Unavailable","memory");
     }
-    xSemaphoreGive(needFrame);
-    if(!xSemaphoreTake(ready,wait)){
+    if(!fresh)xSemaphoreGive(needFrame);
+    if(!fresh&&!xSemaphoreTake(ready,wait)){
         // 只能回收尚未被领取的请求。复制进行中时缓冲留到下一次请求。
         if(xSemaphoreTake(needFrame,0))releasePhoto();
         return fail(r,"503 Service Unavailable","busy");
@@ -331,9 +343,18 @@ static esp_err_t screen(httpd_req_t *r){
     }
     auto sent=
 #ifdef CYBERBOX_S3
-        !strncmp(r->uri,"/screen?delta=",14)?boxdelta::send(r,photo):
+        delta?boxdelta::send(r,photo):
 #endif
         httpd_resp_send(r,(const char*)photo,W*H*2/(step*step));
+#ifdef CYBERBOX_S3
+    // 复用刚释放的基准帧，在客户端解码和下次请求往返期间预约下一张。
+    // 不循环采集，页面关闭时至多多取一帧，拍摄不等待网络发送。
+    if(ahead&&sent==ESP_OK&&photo){
+        requested=millis();revision=updates;armed=true;
+        xSemaphoreGive(needFrame);
+        return sent;
+    }
+#endif
     releasePhoto();
     return sent;
 #endif

@@ -12,6 +12,73 @@ const modes={
 };
 const plainModes=['fireworks','farm','cats','dogs'];
 for(const id of plainModes)modes[id].bg.push('空白','纯白','纯黑');
+// 两端共用图鉴，翻页不改变轮播列表。每次只传本组 12 或 16 位，允许单组清空。
+const skyGroups=split('黄道十二 常见星座 北天巡游 赤道内外 南天漫步 深南星空'),skyCuts=[0,12,24,40,56,72,88];
+function skyGroup(id){return id<12?0:id<24?1:2+((id-24)>>4)}
+function skyGrid(group,cards,iconAt,jump,pick,change,notify){
+ const tools=document.createElement('div'),tank=$('tank'),start=skyCuts[group],end=skyCuts[group+1],full=(1<<(end-start))-1;
+ tools.id='skyTools';tank.before(tools);
+ $('tip').textContent='点星图查看并加入轮播，勾选可单独调整。';
+ function button(parent,text,cls,fn){
+  const b=document.createElement('button');
+  b.type='button';b.className=cls;b.textContent=text;b.onclick=fn;parent.append(b);return b
+ }
+ const groups=skyGroups.map((name,g)=>{
+  const b=button(tools,name,'choice',()=>jump(g));
+  b.classList.toggle('sel',group===g);b.setAttribute('aria-pressed',group===g);
+  const count=document.createElement('span');b.append(count);return count
+ });
+ let bits=0,total=0,here;
+ function request(a){
+  if(!a&&total===counts[group]){rows.forEach(({check},j)=>check.checked=!!(bits&(1<<j)));return notify('至少保留一个星座')}
+  change(group,a)
+ }
+ const counts=[],rows=[];
+ const bulk=button(tools,'','groupLink',()=>request(bits===full?0:full));
+ const every=button(tools,'全选 88 座','skyAll',()=>{if(total<88)change(6,1)});
+ const locate=button(tools,'定位当前','skyLocate',()=>{
+  if(here<0)return notify('认星时隐藏答案，轻点预览揭晓');
+  if(group!==skyGroup(here))jump(skyGroup(here));
+  const active=tank.querySelector('.current');
+  active?.focus({preventScroll:true});active?.scrollIntoView({block:'nearest'})
+ });
+ for(let i=start;i<end;i++){
+  const [name,en]=cards[i],row=document.createElement('div');row.className='skyItem';
+  const b=button(row,'','skyPick',()=>pick(i));b.dataset.star=i;b.title=name+' · '+en;
+  const cv=document.createElement('canvas');cv.width=cv.height=80;cv.className='cellArt';cv.setAttribute('aria-hidden','true');
+  iconAt(cv.getContext('2d'),i);
+  const label=document.createElement('span'),title=document.createElement('b'),sub=document.createElement('small');
+  title.textContent=name;sub.textContent=en;label.append(title,sub);b.append(cv,label);
+  const check=document.createElement('input');check.type='checkbox';check.setAttribute('aria-label','轮播'+name);
+  check.onchange=()=>request(bits^(1<<(i-start)));
+  row.append(check);tank.append(row);rows.push({b,check})
+ }
+ function current(id){
+  if(here===id)return;
+  here=id;locate.textContent=id<0?'认星中':'定位当前';
+  rows.forEach(({b},j)=>{
+   const on=here===start+j;b.classList.toggle('current',on);b.setAttribute('aria-current',on)
+  })
+ }
+ // 状态轮询和轮播时只更新有变化的文字，避免整组按钮重新排版。
+ function label(el,text){if(el.textContent!==text)el.textContent=text}
+ function paint(selected){
+  total=bits=0;
+  groups.forEach((span,g)=>{
+   let count=0;
+   for(let i=skyCuts[g];i<skyCuts[g+1];i++)if(selected(i)){
+    count++;if(g===group)bits|=1<<(i-start)
+   }
+   counts[g]=count;total+=count;label(span,count+'/'+(skyCuts[g+1]-skyCuts[g]))
+  });
+  label($('tcount'),'星座图鉴　'+total+' / 88');
+  label(bulk,bits===full?'取消本组':'选中本组');
+  if(every.getAttribute('aria-disabled')!==String(total===88))every.setAttribute('aria-disabled',total===88);
+  label(every,total===88?'已全选':'全选 88 座');
+  rows.forEach(({check},j)=>check.checked=!!(bits&(1<<j)))
+ }
+ return {paint,current}
+}
 // 同一份花型目录，两套勾选互不影响。实机以 /control 回传的掩码为准。
 function fxPanel(art,sendMask){
  let mask=0;
@@ -130,7 +197,10 @@ function restore(id){
   Object.defineProperties(v,{auto:{get:()=>model.auto},fest:{get:()=>model.fest},
    lower:{get:()=>model.slots.some((x,i)=>x>=3&&model.open[i])},mirror:{get:()=>model.mirror}})
  }
- model.games.space.bg=0;lastChange=[now,now];
+ const sky=model.games.space;
+ // 旧存档的全选随图鉴扩充，手动勾选过的保留原列表。
+ if(!sky.atlas88&&sky.items.length===24)sky.items=[...modes.space.items];
+ sky.atlas88=true;sky.bg=0;lastChange=[now,now];
  if(id!=='s3'){model.key='fish';const f=model.games.fish;f.bg=f.bg>=4&&f.bg<=12||f.bg>=19&&f.bg<=23?f.bg:4;f.style=[2,4,5].includes(f.style)?f.style:2;
   if(!f.state.lite){f.state.lite=1;f.state.tank=f.state.tank.filter(x=>x.k<14)}}
  if(id==='8266')model.open[1]=false;
@@ -189,7 +259,7 @@ function switchMode(id){
  model.key=key=id;M=modes[id];V=model.games[id];P=shoal[id];
  resetTour(!changed);resetFx();
  if(changed&&model.notes.follow)refreshPlaylist();
- if(id==='space')skyPage=Math.floor((V.state.current??12)/12);
+ if(id==='space')skyPage=skyGroup(V.state.current??12);
  $('play').disabled=profile!=='s3';$('play').querySelector('b').textContent=M.name;
  document.body.dataset.mode=id;
  document.querySelector('.dock>svg path').setAttribute('d',M.glyph||dockIcon);
@@ -227,7 +297,7 @@ function pets(){
  const fish=key==='fish',s=V.state;
  $('add').hidden=$('bcount').hidden=$('box').hidden=!fish;$('bcount').nextElementSibling.hidden=!fish;
  $('tank').classList.toggle('collection',!fish);
- $('skyTools')?.remove();$('tank').classList.toggle('skyList',key==='space');$('tank').classList.toggle('pack',key==='dogs');
+ atlas=null;$('skyTools')?.remove();$('tank').classList.toggle('skyList',key==='space');$('tank').classList.toggle('pack',key==='dogs');
  $('tank').replaceChildren();$('box').replaceChildren();$('progress')?.remove();$('quick')?.remove();
  $('tcount').textContent=M.section+'　'+(fish?s.tank.length+' / 9':V.items.length+' / '+M.list.length);
  $('tip').textContent=fish?'点击宠物可改名、互动或移入仓库。':M.hint;
@@ -383,42 +453,21 @@ function interact(){
  b.onclick=()=>{check(b,V.extra=!V.extra);persist()};
  fireCue.hint(M.hint);stats()
 }
-let skyPage=1;
-function skyActive(){
- for(const b of all('#tank .skyPick')){
-  const current=!V.state.quiz&&V.state.current===+b.dataset.star;
-  b.classList.toggle('current',current);b.setAttribute('aria-current',String(current));
- }
-}
+let skyPage=1,atlas;
+function skyActive(){atlas?.current(V.state.quiz?-1:V.state.current??12)}
 function skyCards(){
- $('tip').textContent='点星图查看，勾选后轮播。可在「全局」暂停。';
- const tools=document.createElement('div');tools.id='skyTools';$('tank').before(tools);
- const members=M.items.slice(skyPage*12,skyPage*12+12),groupOn=members.every(i=>V.items.includes(i));
- ['黄道十二','常见星座'].forEach((n,i)=>btn(tools,n,()=>{skyPage=i;pets()},'choice',skyPage===i));
- btn(tools,groupOn?'取消本组':'选中本组',()=>{
-  let a=members.every(k=>V.items.includes(k))?V.items.filter(i=>!members.includes(i)):[...new Set([...V.items,...members])];
-  if(!a.length)return toast('至少保留一个星座');
-  V.items=a.sort((a,b)=>a-b);if(!V.items.includes(V.state.current))P.select(V.items[0],V);persist();pets()
- },'groupLink');
- for(const i of members){
-  const card=P.cards[i],row=document.createElement('div');row.className='skyItem';
-  const b=btn(row,'<span><b>'+html(card.name)+'</b><small>'+html(card.en)+'</small></span>',()=>{
-   if(!V.items.includes(i)){V.items.push(i);V.items.sort((a,b)=>a-b);toggle.checked=true;update()}
-   P.select(i,V);skyActive();persist()
-  },'skyPick');icon(b,i);b.dataset.star=i;
-  const toggle=document.createElement('input');toggle.type='checkbox';toggle.checked=V.items.includes(i);
-  toggle.setAttribute('aria-label','轮播'+card.name);
-  function update(){
-   $('tcount').textContent=M.section+'　'+V.items.length+' / '+M.list.length;
-   tools.lastElementChild.textContent=members.every(k=>V.items.includes(k))?'取消本组':'选中本组';
-  }
-  toggle.onchange=()=>{
-   if(!toggle.checked&&V.items.length===1){toggle.checked=true;return toast('至少保留一个星座')}
-   V.items=toggle.checked?[...V.items,i].sort((a,b)=>a-b):V.items.filter(k=>k!==i);
-   if(!V.items.includes(V.state.current))P.select(V.items[0],V);
-   persist();update();skyActive()
-  };
-  row.append(toggle);$('tank').append(row)
+ function sync(){
+  atlas.paint(i=>V.items.includes(i));skyActive();persist()
  }
- skyActive()
+ function pick(i){
+  if(!V.items.includes(i)){V.items.push(i);V.items.sort((a,b)=>a-b)}
+  P.select(i,V);sync()
+ }
+ function change(g,bits){
+  V.items=M.items.filter(i=>g===6||(skyGroup(i)===g?bits&(1<<(i-skyCuts[g])):V.items.includes(i)));
+  if(!V.items.includes(V.state.current))P.select(V.items[0],V);
+  sync()
+ }
+ atlas=skyGrid(skyPage,P.cards.map(a=>[a.name,a.en]),P.icon,g=>{skyPage=g;pets()},pick,change,toast);
+ atlas.paint(i=>V.items.includes(i));skyActive()
 }

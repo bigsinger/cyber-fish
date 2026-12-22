@@ -69,8 +69,21 @@ const path=resolve(__dirname,'../../prototype/index.html');
   }
   if(i===5){
    assert.equal(await $('#tank .skyPick').count(),12);
-   await click('#skyTools .groupLink');assert.equal(await p.evaluate(()=>V.items.length),12);
-   await click('#skyTools .groupLink');assert.equal(await p.evaluate(()=>V.items.length),24);
+   assert.equal(await $('#skyTools .choice').count(),6);
+   await click('#skyTools .groupLink');assert.equal(await p.evaluate(()=>V.items.length),76);
+   await click('#skyTools .groupLink');assert.equal(await p.evaluate(()=>V.items.length),88);
+   await $('#skyTools .choice').last().click();assert.equal(await $('.skyItem').count(),16);
+   await $('.skyPick').last().click();assert.equal(await p.evaluate(()=>V.state.current),87);
+   await $('#skyTools .choice').first().click();await click('.skyLocate');assert.equal(await $('.skyPick.current').getAttribute('data-star'),'87');
+   await click('#skyTools .groupLink');assert.equal(await p.evaluate(()=>V.items.length),72);
+   await click('.skyAll');assert.equal(await p.evaluate(()=>V.items.length),88);
+   assert.equal(await p.evaluate(()=>{
+    const c=document.createElement('canvas');c.width=c.height=480;const g=c.getContext('2d');
+    for(const i of V.items){
+     const v={...V,state:{current:i}};P.draw(g,v);P.action(6,v);v.t+=.8;P.draw(g,v)
+    }
+    return P.cards.length
+   }),88);
    await $('#skyTools button').first().click();
    await $('#tank .skyPick').first().click();assert.equal(await p.evaluate(()=>V.state.current),0);
    await $('#tank input').first().uncheck();assert.notEqual(await p.evaluate(()=>V.state.current),0);
@@ -213,7 +226,16 @@ const path=resolve(__dirname,'../../prototype/index.html');
   const first=[key,V.auto,model.cycles,model.mins,model.games.fish.state.tank[0].name];
   switchMode('space');return [first,V.auto,V.bg,V.items.length,model.props.length]
  });
- assert.deepEqual(migration,[['cats',false,[true,true],[7,8],'老朋友'],false,0,24,0]);
+ assert.deepEqual(migration,[['cats',false,[true,true],[7,8],'老朋友'],false,0,88,0]);
+ const catalog=await saved.evaluate(()=>{
+  const old=init(),sizes=[];
+  for(const n of [24,9]){
+   old.games.space.items=modes.space.items.slice(0,n);
+   localStorage.setItem(storeKey+'s3',JSON.stringify(old));restore('s3');sizes.push(model.games.space.items.length)
+  }
+  return sizes
+ });
+ assert.deepEqual(catalog,[88,9]);
  const effectsMigration=await saved.evaluate(()=>{
   const old=init(),masks=[];
   for(const fx of [true,false]){

@@ -144,6 +144,7 @@ static void fishOverlay(float elapsed){
     drawDecor();
 }
 #include "boxfire.h"
+#include "skyart.h"
 struct Meteor {float born;int x,y,dir;bool huge;};
 static Meteor trails[28];
 static unsigned trailIndex;
@@ -154,52 +155,7 @@ static void meteorRain(int n){
     int dir=rnd(2)?1:-1;
     for(int i=0;i<n;i++)shoot(14+rnd(212),19+rnd(125),dir,i*.105f);
 }
-static void stars(){
-    const float now=t();
-    if(pond::autoPlay){
-        if(!quiz&&now>=starAt)skyNext();
-        if(now>=meteorAt){
-            unsigned r=rnd(12);
-            if(!r)shoot(125,64,-1,0,true);
-            else meteorRain(r<3?6:r<6?2:1);
-            meteorAt=now+1.15f+rnd(170)*.01f;
-        }
-    }else {starAt=now+12;meteorAt=now+1;}
-    for(unsigned i=1;i<=520;i++){
-        uint32_t seed=i*2654435769U;seed^=seed>>12;seed*=16777619;
-        int x=seed%240,y=(seed>>16)%240;
-        int level=40+int((seed>>19)&127);
-        if(i<46)level=bounded(level+int(69*sinf(i+now*1.4f)),9,234);
-        blend(x,y,rgb(level*3/4,level*7/8,level),y>154?133:255);
-    }
-    for(auto &b:trails){
-        float u=now-b.born;
-        if(!b.dir||u<0||u>1.4f)continue;
-        int x=b.x+b.dir*int((u-.61f)*254),y=b.y+int((u-.61f)*(130+b.x%93));
-        int a=255*unit(u*5)*unit((1.4f-u)*3);
-        for(int j=1;j<67;j++){
-            int yy=y-(j*(130+b.x%93))/254;
-            dot(x-j*b.dir,yy,b.huge&&j<26,b.huge?rgb(255,155,60):rgb(154,208,255),a*(67-j)/67);
-        }
-        dot(x,y,b.huge?2:1,65535,a);
-    }
-    const int style=view().style;
-    bool info=quiz||view().extra||now<glowUntil;
-    float d=now-effectAt[Space];
-    int pct=action[Space]==6?int(100*unit(d/2.5f)):100;
-    float fade=pond::autoPlay&&!quiz&&__builtin_popcount(view().mask)>1?unit((starAt-now)*3):1;
-    sprite(50+data.star,120,info?86:116,info?180:216,0,style,false,0,int(255*fade),pct);
-}
-static void starText(){
-    if(quiz||view().extra||t()<glowUntil){
-        bool low=false;
-        for(int k=0;k<3;k++)if(widgets::on(k)&&widgets::config.pos[k]>=3)low=true;
-        const int y=low?171:184;
-        // 只有选了节日或点缀才压暗字幕底色。RGB565 三个通道各自减半。
-        if(hasDecor())for(int i=(y-23)*W;i<(y+23)*W;i++)canvas[i]=(canvas[i]&0xf7de)>>1;
-        sprite(quiz?98:74+data.star,120,y);
-    }
-}
+#include "boxsky.h"
 static void farm(float dt){
     const auto &g=view();const float now=t(),age=now-effectAt[Farm];int op=action[Farm];
     static float fraction[12],saveAt;
@@ -319,9 +275,7 @@ static void start(int op,int x,int y,int target){
     if((m==Cats||m==Dogs)&&op==1)data.pats[m-Cats]+=target<0?__builtin_popcount(g.mask):1;
     if(m==Space){
         if(op<=1){
-            int id=data.star;
-            do{id=(id+(op?1:23))%24;}while(!(g.mask&(1u<<id)));
-            skySelect(id);
+            skySelect(skySet(current).step(data.star,op!=0));
         }
         if(op==2)skyNext();
         if(op==3)meteorRain(21);
@@ -352,7 +306,7 @@ static void tap(int x,int y){
         }
         case Space:
             if(quiz)start(7);
-            else if(abs(x-120)<80&&abs(y-86)<56)start(6);
+            else if(skyHit(x,y))start(6);
             else shoot(x,y,x>120?-1:1,0);
             break;
     }

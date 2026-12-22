@@ -146,9 +146,22 @@ def main():
         mode = game.get("mode")
         if mode not in range(6) or game.get("fest") not in range(6):
             raise SystemExit("玩法或节日编号不正确")
-        if mode and (game.get("style") not in range(3) or game.get("bg") not in range(1 if mode == 5 else 6)
-                     or not 0 < game.get("mask", 0) < 1 << (0, 15, 6, 6, 8, 24)[mode]):
-            raise SystemExit("玩法背景、画风或角色选择不正确")
+        if mode and (game.get("style") not in range(3) or game.get("bg") not in range(1 if mode == 5 else 6)):
+            raise SystemExit("玩法背景或画风不正确")
+        if mode == 5 and "skyMasks" in game:
+            masks, star = game["skyMasks"], game.get("star")
+            if (not isinstance(masks, list) or len(masks) != 3 or
+                    not all(isinstance(x, int) and 0 <= x < (1 << bits) for x, bits in zip(masks, (32, 32, 24)))
+                    or not any(masks) or game.get("mask") != masks[0]):
+                raise SystemExit("星座轮播范围异常")
+            if game.get("quiz"):
+                if star != 255:
+                    raise SystemExit("认星时应隐藏答案")
+            elif star not in range(88) or not masks[star >> 5] & (1 << (star & 31)):
+                raise SystemExit("当前星座没有被选中")
+            print(f"星海已选 {sum(bin(x).count('1') for x in masks)} / 88 座。")
+        elif mode and not 0 < game.get("mask", 0) < 1 << (0, 15, 6, 6, 8, 24)[mode]:
+            raise SystemExit("玩法角色选择不正确")
         props = game.get("props", [])
         if (len(props) > 3 or any(len(p) != 3 or p[0] not in range(6) or
                 any(v not in range(240) for v in p[1:]) for p in props) or

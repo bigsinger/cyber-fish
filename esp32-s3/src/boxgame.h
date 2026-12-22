@@ -1,6 +1,7 @@
 #pragma once
 #include "boxversion.h"
 #include "boxtour.h"
+#include "skypick.h"
 #include <string.h>
 #include <esp_spi_flash.h>
 
@@ -69,14 +70,21 @@ struct Save {
     Plot plots[12];
     uint8_t star,tour,pad[2];
 };
-// 保持原 box1 结构尺寸。box2 另存轮换进度，允许断电后从上次组合继续。
-struct Record {Save state;boxtour::Round route;};
+// 保持 box1、box2 二进制前缀。首次改动才写入独立的 box3，保留升级前存档。
+struct Record {Save state;boxtour::Round route;uint32_t high[2];};
+static SkySet skySet(const Record &r){return {{r.state.game[Space].mask,r.high[0],r.high[1]}};}
 static Record current,previous;
 static Save &data=current.state;
 static boxtour::Round &route=current.route;
 static_assert(pond::sceneCount*pond::styleCount<=255,"tour bitmap capacity");
 static bool writable,dirty,quiz;
-static uint32_t saveAfter,starPool;
+static uint32_t saveAfter;
+static SkySet starPool;
+static bool skyMultiple(){return skySet(current).count()>1;}
+static void setSky(const SkySet &set){
+    data.game[Space].mask=set.bits[0];
+    current.high[0]=set.bits[1];current.high[1]=set.bits[2];starPool={};
+}
 static float clockAt[6],nextAuto[6],effectAt[6],meteorAt,starAt,flashAt=-8,water[12],rainUntil,glowUntil;
 static int action[6],focus[6],aimX[6],aimY[6],lit=-1;
 static unsigned rnd(unsigned n){return n?esp_random()%n:0;}
@@ -94,9 +102,10 @@ static int pick(uint32_t mask){
 static unsigned ripe(){
     unsigned n=0;for(auto &p:data.plots)n+=p.crop&&p.age>=100;return n;
 }
-static bool valid(const Save &v){
-    if((v.version!=1&&v.version!=2)||v.mode>Space||v.fest>5||v.star>=24||!(v.game[Space].mask&(1u<<v.star)))return false;
-    if(v.version==2){
+static bool valid(const Record &r){
+    const auto &v=r.state;
+    if(v.mode>Space||v.fest>5||!skySet(r).has(v.star)||r.high[1]>0xffffffu)return false;
+    if(v.version>=2){
         const auto &d=v.game[Fish];
         if(v.tour>1||d.num>3||d.extra>1||d.mask>choices(Fireworks))return false;
         unsigned seen=0;
@@ -108,7 +117,7 @@ static bool valid(const Save &v){
     }
     for(int i=1;i<=Space;i++){
         const auto &g=v.game[i];
-        if(!g.mask||g.mask>choices(i)||g.style>=3||g.bg>=(i==Space?1:6)||g.extra>1||g.num>3||(i==Space&&g.num))return false;
+        if(((i!=Space||v.version<3)&&(!g.mask||g.mask>choices(i)))||g.style>=3||g.bg>=(i==Space?1:6)||g.extra>1||g.num>3||(i==Space&&g.num))return false;
         for(int j=0;j<g.num;j++)if(g.props[j].k>=6||g.props[j].x>=W||g.props[j].y>=H)return false;
     }
     for(auto &p:v.plots)if(p.crop>6||p.age>100)return false;
@@ -127,16 +136,21 @@ static void begin(Preferences &prefs,bool nvs){
     if(!mount()){Serial.println("CBX1 missing, aquarium only");return;}
     data.tour=1;
     Record saved={};
-    if(nvs&&prefs.isKey("box2")){
-        if(prefs.getBytesLength("box2")==sizeof(saved)&&
-           prefs.getBytes("box2",&saved,sizeof(saved))==sizeof(saved)&&
-           saved.state.version==2&&valid(saved.state)){
+    if(nvs&&prefs.isKey("box3")){
+        if(prefs.getBytesLength("box3")==sizeof(saved)&&
+           prefs.getBytes("box3",&saved,sizeof(saved))==sizeof(saved)&&
+           saved.state.version==3&&valid(saved)){current=saved;writable=true;}
+    }else if(nvs&&prefs.isKey("box2")){
+        constexpr size_t oldSize=offsetof(Record,high);
+        if(prefs.getBytesLength("box2")==oldSize&&
+           prefs.getBytes("box2",&saved,oldSize)==oldSize&&
+           saved.state.version==2&&valid(saved)){
             current=saved;writable=true;
         }
     }else if(nvs&&prefs.isKey("box1")){
         auto &old=saved.state;
         if(prefs.getBytesLength("box1")==sizeof(old)&&
-           prefs.getBytes("box1",&old,sizeof(old))==sizeof(old)&&old.version==1&&valid(old)){
+           prefs.getBytes("box1",&old,sizeof(old))==sizeof(old)&&old.version==1&&valid(saved)){
             data=old;data.version=2;data.tour=1;writable=true;
             // 当前主题已摆放的优先，其他主题依次补齐，保留坐标并按种类去重。
             decor()={};
@@ -152,6 +166,10 @@ static void begin(Preferences &prefs,bool nvs){
             for(unsigned i=1;i<=Space;++i)data.game[i].num=0;
         }
     }else writable=nvs;
+    if(data.version<3){
+        setSky(SkySet::upgrade(data.game[Space].mask));
+        data.version=3;
+    }
     // 不修改烟花主题单独设置的演出列表。公共烟花复用图形、色彩与算法。
     // 兼容早期 box2 的独立开关。关闭时旧花型仅是预选，不能在升级后自动燃放。
     if(!decor().extra)decor().mask=0;
@@ -162,7 +180,7 @@ static void change(){if(!dirty)saveAfter=millis()+2400;dirty=true;}
 static bool persist(Preferences &p,uint32_t now){
     if(!dirty||int32_t(now-saveAfter)<0)return true;
     if(!memcmp(&current,&previous,sizeof(current))){dirty=false;return true;}
-    if(writable&&p.putBytes("box2",&current,sizeof(current))==sizeof(current)){previous=current;dirty=false;return true;}
+    if(writable&&p.putBytes("box3",&current,sizeof(current))==sizeof(current)){previous=current;dirty=false;return true;}
     saveAfter=now+60000;return false;
 }
 // 鱼缸画风按照控制台的显示顺序遍历。
@@ -210,6 +228,7 @@ static float showEnd;
 static void resetShow();
 struct Snapshot {
     Selection sel;
+    SkySet sky;
     uint32_t pats,harvest;
     uint8_t mode,fest,star,ripe,tour,step,total;
     bool quiz,ready,fx,burst;
@@ -217,7 +236,7 @@ struct Snapshot {
     int8_t show;
 };
 static void capture(Snapshot &s){
-    s.sel=view();s.mode=data.mode;s.fest=data.fest;
+    s.sel=view();s.sky=skySet(current);s.mode=data.mode;s.fest=data.fest;
     s.remain=s.mode==Fireworks&&showAction>=0&&showEnd>t()?uint16_t((showEnd-t())*1000):0;
     s.show=s.remain?showAction:-1;
     s.fx=decor().extra;s.fxMask=decor().mask;s.burst=burstActive;
@@ -231,6 +250,7 @@ static void capture(Snapshot &s){
 template<class Json> static void json(Json &j,const Snapshot &s){
     const auto &g=s.sel;
     j.append("\"game\":{\"tour\":%d,\"step\":%d,\"total\":%d,",s.tour,s.step,s.total);
+    if(s.mode==Space)j.append("\"skyMasks\":[%u,%u,%u],",unsigned(s.sky.bits[0]),unsigned(s.sky.bits[1]),unsigned(s.sky.bits[2]));
     j.append("\"show\":%d,\"remain\":%d,",s.show,s.remain);
     j.append("\"fx\":%d,\"fxMask\":%u,\"burst\":%d,",s.fx,unsigned(s.fxMask),s.burst);
     j.append("\"mode\":%d,\"bg\":%d,\"style\":%d,\"mask\":%u,\"extra\":%d,\"fest\":%d,\"star\":%d,\"quiz\":%d,\"pats\":%u,\"harvest\":%u,\"ripe\":%d,\"ready\":%d,\"props\":[",
@@ -241,17 +261,15 @@ template<class Json> static void json(Json &j,const Snapshot &s){
     j.append("]},");
 }
 static void skySelect(unsigned id){
-    if(id!=data.star){drop(50+data.star);drop(74+data.star);}
     data.star=id;starAt=t()+12;quiz=false;
+    starPool.set(id,false);
 }
 static void skyNext(){
-    auto mask=view().mask;
-    starPool&=mask;
-    if(!starPool)starPool=mask;
-    uint32_t other=starPool&~(1u<<data.star);
-    if(!other&&(mask&(mask-1)))other=(starPool=mask)&~(1u<<data.star);
-    const unsigned id=pick(other?other:mask);
-    starPool&=~(1u<<id);skySelect(id);
+    skySelect(starPool.draw(skySet(current),data.star,esp_random()));
+}
+static void skyUpdate(const SkySet &set){
+    setSky(set);
+    if(!set.has(data.star))skyNext();
 }
 static void plant(int i){
     auto &p=data.plots[i];p.crop=1+pick(data.game[Farm].mask);p.age=5;water[i]=4;
@@ -275,7 +293,7 @@ static void changeBg(int i){
     g.bg=i;
 }
 static bool command(unsigned op,unsigned a,unsigned b){
-    if(!art||op>14)return false;
+    if(!art||op>15)return false;
     const int m=data.mode;
     auto &g=view();
     if(!op){
@@ -316,11 +334,8 @@ static bool command(unsigned op,unsigned a,unsigned b){
         case 2:if(a>=3)return false;g.style=a;pond::rotationPlan.styleAt=millis();resetTour(millis());break;
         case 3:
             if(!a||a>choices(m))return false;
-            g.mask=a;
-            if(m==Space){
-                starPool=0;
-                if(!(a&(1u<<data.star)))skySelect(pick(a));
-            }
+            if(m==Space)skyUpdate(SkySet{{a,0,0}}); // 兼容旧页面的 24 位指令
+            else g.mask=a;
             break;
         case 4:if(a>1)return false;g.extra=a;break;
         case 6:if(a>7)return false;start(a);break;
@@ -352,7 +367,17 @@ static bool command(unsigned op,unsigned a,unsigned b){
             }else if(b>1||(b==1&&j>=3))return false;
             break;
         }
-        case 10:if(m!=Space||a>=24)return false;g.mask|=1u<<a;skySelect(a);break;
+        case 10:{
+            if(m!=Space||a>=SkySet::size||b)return false;
+            auto set=skySet(current);
+            if(!set.has(a)){set.set(a,true);setSky(set);}
+            skySelect(a);break;
+        }
+        case 15:{
+            auto set=skySet(current);
+            if(m!=Space||!set.group(a,b))return false;
+            skyUpdate(set);break;
+        }
         default:return false;
     }
     change();return true;

@@ -13,14 +13,14 @@ const box=(()=>{
  const info=()=>S?.game;
  const direct=()=>{const g=info();return !!g&&!!(g.mode||g.fest||g.props.length||g.fx||g.burst)};
  const svg=d=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+d+'"/></svg>';
- let n=-1,m,group=1,drag=null,skipTap=false;
+ let n=-1,m,group=1,atlas,drag=null,skipTap=false;
  function tile(i,cls=''){
   const el=document.createElement('i');el.className='tile '+cls;el.setAttribute('aria-hidden','true');
   el.style.setProperty('--tile',(i%10)*100/9+'% '+Math.floor(i/10)*100/9+'%');return el
  }
  function add(parent,text,fn,cls='',art=-1){
   const b=document.createElement('button');b.type='button';b.className=cls;b.innerHTML=text;b.onclick=fn;
-  if(art>=0)b.prepend(tile(art,cls==='pet'||cls==='skyPick'?'cellArt':''));
+  if(art>=0)b.prepend(tile(art,cls==='pet'?'cellArt':''));
   parent.append(b);return b
  }
  function menu(open){
@@ -67,24 +67,26 @@ const box=(()=>{
   if(mask)return send(3,mask);
   message('至少保留一种'+m.noun);selection()
  }
+ // 仅绘制当前页的缩略图。沿用 S3 的星点与连线，不再扩展静态图集。
+ function starIcon(ctx,i){
+  const [dots,paths]=charts[i],w=Math.max(...dots.map(d=>d[0])),h=Math.max(...dots.map(d=>d[1]));
+  const k=Math.min(64/w,58/h),pts=dots.map(([x,y])=>[40+(x-w/2)*k,40+(y-h/2)*k]);
+  const col=['#91cbff','#ffc269','#74efcb'][i%3];
+  ctx.beginPath();ctx.lineWidth=2;ctx.strokeStyle=col;
+  for(const path of paths.split(' '))for(let j=0;j<path.length;j++){
+   const p=pts[path.charCodeAt(j)-97];if(j)ctx.lineTo(...p);else ctx.moveTo(...p)
+  }
+  ctx.stroke();ctx.fillStyle='#fff';ctx.shadowColor=col;ctx.shadowBlur=5;
+  pts.forEach(([x,y],j)=>{ctx.beginPath();ctx.arc(x,y,1.4+dots[j][2]*.32,0,Math.PI*2);ctx.fill()})
+ }
  function items(){
   const tank=$('tank');
-  $('skyTools')?.remove();$('progress')?.remove();$('quick')?.remove();
+  atlas=null;$('skyTools')?.remove();$('progress')?.remove();$('quick')?.remove();
   tank.replaceChildren();delete tank.dataset.version;
   tank.classList.toggle('collection',!!n);tank.classList.toggle('pack',n===4);tank.classList.toggle('skyList',n===5);
   if(!n)return;
   if(n===5){
-   const tools=document.createElement('div');tools.id='skyTools';tank.before(tools);
-   ['黄道十二','常见星座'].forEach((name,i)=>choose(add(tools,name,()=>{group=i;items();selection()},'choice'),group===i));
-   const bits=4095<<(group*12);
-   add(tools,'',()=>{const a=info().mask;select((a&bits)===bits?a&~bits:a|bits)},'groupLink');
-   for(let i=group*12;i<group*12+12;i++){
-    const [name,en]=stars[i],row=document.createElement('div');row.className='skyItem';
-    const btn=add(row,'<span><b>'+name+'</b><small>'+en+'</small></span>',()=>send(10,i),'skyPick',firstIcon[n]+i);
-    btn.dataset.star=i;
-    const check=document.createElement('input');check.type='checkbox';check.setAttribute('aria-label','轮播'+name);
-    check.onchange=()=>select(info().mask^(1<<i));row.append(check);tank.append(row)
-   }
+   atlas=skyGrid(group,stars,starIcon,i=>{group=i;items();selection()},i=>send(10,i),(i,bits)=>send(15,i,bits),message)
   }else{
    m.list.forEach((name,i)=>add(tank,'<b>'+name+'</b>',()=>select(info().mask^(1<<i)),'pet',firstIcon[n]+i));
    tank.insertAdjacentHTML('afterend','<div class="row div" id="progress"></div>');
@@ -94,18 +96,13 @@ const box=(()=>{
  function selection(){
   if(!n)return;
   const g=info(),a=g.mask;
-  const count=m.list.filter((_,i)=>a&(1<<i)).length;
-  $('tcount').textContent=m.section+'　'+count+' / '+m.list.length;
-  $('tip').textContent=n===5?'点星图查看，勾选后轮播。可在「全局」暂停。':m.hint;
   if(n===5){
-   const bits=4095<<(group*12);
-   $('skyTools').lastElementChild.textContent=(a&bits)===bits?'取消本组':'选中本组';
-   all('#tank .skyPick').forEach(b=>{
-    const i=+b.dataset.star,on=!g.quiz&&i===g.star;
-    b.classList.toggle('current',on);b.setAttribute('aria-current',String(on));
-    b.nextElementSibling.checked=!!(a&(1<<i))
-   })
+   atlas.paint(i=>g.skyMasks[i>>>5]&(1<<(i&31)));
+   atlas.current(g.quiz?-1:g.star)
   }else{
+   const count=m.list.filter((_,i)=>a&(1<<i)).length;
+   $('tcount').textContent=m.section+'　'+count+' / '+m.list.length;
+   $('tip').textContent=m.hint;
    all('#tank button').forEach((b,i)=>choose(b,a&(1<<i)));
    $('progress').textContent=n===1?'已选 '+count+' 种花型':n===2?'成熟 '+g.ripe+' / 12　·　已收获 '+g.harvest+' 份':'已抚摸 '+g.pats+' 次'
   }
@@ -137,7 +134,7 @@ const box=(()=>{
   const g=s.game;
   if(!reset&&n===g.mode)return;
   fireCue.stop();
-  n=g.mode;m=games[n];group=g.quiz?1:g.star>=12?1:0;
+  n=g.mode;m=games[n];group=g.quiz?1:skyGroup(g.star);
   if(reset||!n)catalog(); // 直接启动在其他玩法时也需初始化设备地址和鱼缸目录。
   menu(false);stopPreview();cancelDrag();if(['pets','layout','interact'].includes(tab))$('pane').scrollTop=0;$('sheet').close();
   document.body.dataset.mode=ids[n];document.title='赛博盒子 · '+m.name;

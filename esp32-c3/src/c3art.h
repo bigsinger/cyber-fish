@@ -8,7 +8,11 @@ namespace c3art {
 // 仅读取当前行，绘制任务、网络任务的条带状态不能相互覆盖。
 struct Reader {
     fsr::Stripe stripe;
+#if defined(FISH_8266) && !FISH_EXTRA
+    uint8_t line[W/2*3];
+#else
     uint8_t line[W*3];
+#endif
     int load(bool extra,int id,int color,int row){
         const unsigned offset=extra?packedArt::baseBytes:0;
         return stripe.row(packedArt::bytes+offset,extra?packedArt::extraBytes:packedArt::baseBytes,
@@ -57,8 +61,10 @@ inline void pet(int k,int color,float x,float y,float length,float facing,float 
     const int tilt=int(pitch*1024),bend=extra?int(sinf(phase)*sy*9*1024):0;
     const int pad=(((tilt<0?-tilt:tilt)*span+(bend<0?-bend:bend))>>10)+2;
     int last=-1;
-    for(int j=0;j<rows;j++){
-        if(frameRows!=H&&(dy+j-up+pad<frameTop||dy+j-up-pad>=frameTop+frameRows))continue;
+    int start=frameTop+up-dy-pad,end=frameTop+frameRows+up-dy+pad;
+    if(start<0||frameRows==H)start=0;
+    if(end>rows||frameRows==H)end=rows;
+    for(int j=start;j<end;j++){
         const int v=((2*j+1)*height)/(rows*2);
         if(v!=last){
             if(render.load(extra,extra?k-10:9+pose.pixel,extra?0:color,v)!=width)return;
@@ -91,7 +97,12 @@ inline int nextScene(int id){
     return id;
 }
 inline bool readRows(int id,int y,int n,uint16_t *out){
+#if defined(FISH_8266)
+    // 8266 上 HTTP 和绘图由同一循环串行调度，不在行内响应请求。
+    return c3art::render.rows(id,y,n,out);
+#else
     static c3art::Reader http;
     return http.rows(id,y,n,out);
+#endif
 }
 }

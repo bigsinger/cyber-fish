@@ -1,6 +1,7 @@
 #pragma once
 #include <math.h>
 #include <stdint.h>
+#include "pixels.h"
 
 // 原创田园像素图。每行 48 格，编译期每两个格子合成一个字节。
 // . 空 O 棕边 D 暗部 M 半影 B 主色 S 向阳 H 奶油色 W 白 K 墨色
@@ -24,9 +25,9 @@ struct Row {
         pairAt(p,6),pairAt(p,7),pairAt(p,8),pairAt(p,9),pairAt(p,10),pairAt(p,11),
         pairAt(p,12),pairAt(p,13),pairAt(p,14),pairAt(p,15),pairAt(p,16),pairAt(p,17),
         pairAt(p,18),pairAt(p,19),pairAt(p,20),pairAt(p,21),pairAt(p,22),pairAt(p,23)}{}
-    uint8_t at(int i) const { return (packed[i>>1]>>((i&1)*4))&15; }
+    uint8_t at(int i) const { return (fishrom::read8(packed+(i>>1))>>((i&1)*4))&15; }
 };
-static constexpr Row drawings[20][32] = {
+alignas(4) static constexpr Row drawings[20][32] FISH_ROM = {
     { // 0 金鱼
         "................................................",
         "................................................",
@@ -714,23 +715,23 @@ constexpr uint16_t rgb16(uint32_t n){
 }
 // 每只宠物保留自身的花纹、配饰与腹色，仅对身体主色做染色。
 inline void paints(uint16_t *p,int k,int color,int mode){
-    static constexpr uint32_t natural[20]={
+    static constexpr uint32_t natural[20] FISH_ROM={
         0xf79034,0x4fbfa9,0x47bcc8,0xc15da0,0xffc94a,0xfb8b74,0xee6742,
         0x8ac077,0x9fdcdf,0xb595d9,0xec8351,0xe97676,0xffbdc3,0xe19d56,
         0x9fddaf,0x5587a3,0x599daf,0x4889bb,0xff7828,0x3cbb9d
     };
-    static constexpr uint32_t swatch[10]={0xfca238,0xfa6388,0x509fe5,0x62d8ab,
+    static constexpr uint32_t swatch[10] FISH_ROM={0xfca238,0xfa6388,0x509fe5,0x62d8ab,
         0xb58fe2,0xff7651,0xffd23f,0xe0faf3,0x605fbc,0x319171};
-    uint16_t c=rgb16(color>0 && color<10?swatch[color]:natural[k]);
+    uint16_t c=rgb16(color>0 && color<10?fishrom::aligned32(swatch+color):fishrom::aligned32(natural+k));
     if(mode==6)c=mix565(c,rgb16(0x98bf8f),37);
     if(mode==7||mode==8){
-        static constexpr uint32_t deep[20]={
+        static constexpr uint32_t deep[20] FISH_ROM={
             0xff9461,0x29dcbe,0x13bfe9,0xfe4d91,0xffd540,0xf68c9b,0xf74b69,0x4dc792,0x55cafb,0xa785ea,
             0xff994d,0x8c79f8,0xfa89bc,0xd8a64f,0x49f5c7,0x446fdb,0x38acdc,0x406be1,0xff7847,0x3aeedf};
-        static constexpr uint32_t reef[20]={
+        static constexpr uint32_t reef[20] FISH_ROM={
             0xff9440,0x44caab,0x31affe,0xfa60a6,0xffde32,0xff8259,0xff5154,0x83dd59,0xc473ff,0xf68aee,
             0xffac39,0xfc6da2,0xff949d,0xffba50,0xff796f,0x915bee,0x4286f4,0x19c9ff,0xff8231,0x18d9a7};
-        if(color==0)c=rgb16(mode==7?deep[k]:reef[k]);
+        if(color==0)c=rgb16(fishrom::aligned32((mode==7?deep:reef)+k));
     }
     bool warm=mode==5,soft=mode==3;
     if(soft)c=mix565(c,0xffff,70);
@@ -851,6 +852,11 @@ inline void paintMeadowPet(int k,int color,int style,float x,float y,float len,
     if(y0<0)y0=0;
     if(x1>=spriteSide())x1=spriteSide()-1;
     if(y1>=spriteSide())y1=spriteSide()-1;
+    if(frameRows!=H){
+        // 触须可超出身体的包围盒，另留出余量。发光轮廓会影响相邻一行。
+        int margin=(k==5||k==14)?int(len*.15f)+3:1;
+        if(y1+margin<frameTop||y0-margin>=frameTop+frameRows)return;
+    }
     int ux=int(256*dir*cs/sx),uy=int(256*sn/sx),vx=int(-256*dir*sn/sy),vy=int(256*cs/sy);
     int u0=6144+int((x0+.5f-mx)*ux+(y0+.5f-my)*uy);
     int v0=4096+int((x0+.5f-mx)*vx+(y0+.5f-my)*vy);

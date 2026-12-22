@@ -6,13 +6,10 @@
 #include "network.h"
 #include "webdata.h"
 #include "live.h"
+#include "control.h"
 
 namespace remote {
 // The renderer owns the tank, and the HTTP task receives coherent snapshots.
-// Commands refer to permanent pet IDs, never the current grid position.
-enum Op {FEED,CAST,VISIT,MEET,SCENE,STYLE,AUTO,AIR,ROTATE,MIRROR,BRIGHT,LOCK,ADD,NAME,REACT,STORE,TAKE,RELEASE,CLASSIC,WHALE,SCARE,NAP,HEARTS,TREASURE,TAP,DESIGN,CLOCK,CYCLE,STYLE_CYCLE,SCENE_MIN,STYLE_MIN,DEMO,ADMIT,WIDGET,PLACE,FORGET_PLACE,SETTIME,NOTE_AUTO,NOTE_MASK,NOTE_DIR,NOTE_PLAY,NOTE_STOP,NOTE_REMOVE,NOTE_SHUFFLE,NOTE_MINUTES,NOTE_STEP,NOTE_RUN,SYNC,NOTE_TEXT};
-enum Reply {ACCEPT,BUSY,VISITING,NEED_FISH,INVALID,FULL,EMPTY,NEED_PAIR,NO_SAVE,NOTE_STALE,NOTE_EMPTY,NOTE_READONLY};
-struct Request {uint32_t id;Op op;uint32_t a,b,c;char name[33];uint8_t *body;};
 struct State {
     care::Save pets;
     lan::Network network;
@@ -305,61 +302,6 @@ static esp_err_t configure(httpd_req_t *r){
     }
     if(xQueueSend(lan::changes,&p,0)!=pdTRUE)return fail(r,"503 Service Unavailable","busy");
     return json(r,s,ACCEPT);
-}
-static bool parse(char *body,Request &q){
-    const char *names[]={"feed","cast","visit","meet","scene","style","auto","air","rotate","mirror","bright","lock","add","name","react","store","take","release","classic","whale","scare","nap","hearts","treasure","tap","design","clock","cycle","styleCycle","sceneMinutes","styleMinutes","demo","admit","widget","place","forgetPlace","settime","noteauto","notemask","notedir","noteplay","notestop","noteremove","noteshuffle","noteminutes","notestep","noterun","sync"};
-    static_assert(sizeof(names)/sizeof(names[0])==SYNC+1,"incomplete control table");
-    char *next=strchr(body,'\n');if(next)*next++=0;
-    int i=0;
-    while(i<=int(SYNC)&&strcmp(body,names[i]))i++;
-    if(i>int(SYNC))return false;
-    q.op=Op(i);
-    if(q.op==NOTE_STOP||q.op==FORGET_PLACE||q.op<=MEET||(q.op>=CLASSIC&&q.op<=TREASURE))return !next;
-    const bool triple=q.op==ADMIT||q.op==NOTE_PLAY;
-    const bool two=q.op==ADD||q.op==WIDGET||q.op==PLACE||q.op==SETTIME||q.op==NOTE_MASK||q.op==NOTE_REMOVE;
-    for(int field=0;field<(triple?3:two?2:1);field++){
-        if(!next||!*next||!isdigit((unsigned char)*next))return false;
-        char *end=nullptr;
-        uint32_t val=strtoul(next,&end,10);
-        if(*end && *end!='\n')return false;
-        next=*end?end+1:nullptr;
-        (field==0?q.a:field==1?q.b:q.c)=val;
-    }
-    if(q.op==ADD||q.op==NAME||q.op==ADMIT||q.op==PLACE){
-        if(next){
-            if(strlen(next)>32 || !care::validName(next))return false;
-            strcpy(q.name,next);
-        }
-    }else if(next)return false;
-    if(q.op==NOTE_AUTO||q.op==NOTE_SHUFFLE||q.op==NOTE_STEP)return q.a<=1;
-    if(q.op==NOTE_MASK)return q.a<(1u<<notes::groups);
-    if(q.op==NOTE_DIR)return q.a<=4;
-    if(q.op==NOTE_PLAY)return q.a<notes::groups&&q.b<notes::perGroup;
-    if(q.op==NOTE_REMOVE)return q.a>=notes::presetGroups&&q.a<notes::groups;
-    if(q.op==NOTE_MINUTES)return notes::interval(q.a);
-    if(q.op==NOTE_RUN)return q.a==1;
-    if(q.op==WIDGET)return q.a<widgets::Count&&q.b<=7;
-    if(q.op==PLACE)return q.a<=18000&&q.b<=36000&&q.name[0];
-    if(q.op==SETTIME)return q.a>=1577836800&&q.a<2147397247U&&q.b<=1560;
-#if defined(FISH_C3)
-    if(q.op==SCENE)return q.a<pond::sceneCount&&pond::supportsScene(q.a);
-    if(q.op==STYLE)return q.a<pond::styleCount&&pond::supportsStyle(q.a);
-    if((q.op==ADD||q.op==ADMIT)&&q.a>=pond::speciesCountC3)return false;
-#else
-    if(q.op==SCENE)return q.a<pond::sceneCount;
-    if(q.op==STYLE)return q.a<pond::styleCount;
-#endif
-    if(q.op==ROTATE)return q.a<=3;
-    if(q.op==TAP)return q.a<W;
-    if(q.op==DESIGN)return q.a<=256;
-    if(q.op==SCENE_MIN||q.op==STYLE_MIN)return pond::Rotation::valid(q.a);
-    if(q.op==CLOCK||q.op==CYCLE||q.op==STYLE_CYCLE||q.op==DEMO)return q.a<=1;
-    if(q.op==SYNC)return q.a<86400;
-    if(q.op==AUTO||q.op==AIR||q.op==MIRROR||q.op==LOCK)return q.a<=1;
-    if(q.op==BRIGHT)return q.a>=20&&q.a<=100;
-    if(q.op==ADD||q.op==ADMIT)return q.a<care::speciesCount && q.b<care::colorCount &&
-                                    (q.op==ADD || (q.c>0 && q.c!=UINT32_MAX));
-    return q.a>0 && q.a!=UINT32_MAX;
 }
 // Fetch the text only when needed. The snapshot and regular polling contain
 // only positions, counts and a revision. Never send glyph bitmaps back to clients.

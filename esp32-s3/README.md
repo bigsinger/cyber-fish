@@ -1,6 +1,6 @@
 # 浅湾 · 赛博鱼缸 · ESP32-S3
 
-[项目首页](../README.md) · [C3 无 PSRAM 版](../esp32-c3/README.md) · [参考板备份](../esp8266/README.md)
+[项目首页](../README.md) · [ESP8266 移植版](../esp8266/portable/README.md) · [固件下载](../firmware/README.md) · [C3 无 PSRAM 版](../esp32-c3/README.md) · [参考板备份](../esp8266/README.md)
 
 把一块 ESP32-S3 和一块 1.54 英寸 ST7789 方屏做成桌面鱼缸。开发板自己绘制动画、保存宠物、开启 Wi-Fi 热点并提供控制网页。日常用 USB 供电即可，电脑关机后也能继续养鱼。
 
@@ -116,4 +116,4 @@ python tools/build.py --work E:\temp\cyber-fish-s3\public
 
 经典字符鱼参考 [魏征的 esp32-cyber-fish-tank](https://github.com/jiexusheng2121/esp32-cyber-fish-tank)，保留了 [MIT 许可](third_party/esp32-cyber-fish-tank-LICENSE.txt)。网页造鱼和多档预览还参考了 [cyber-aquarium](https://github.com/1836336595/cyber-aquarium) 的功能思路。具体取舍及版本见[参考项目与素材说明](docs/参考项目与素材.md)。
 
-公开版从源码生成绘图资源，不依赖店家资料。持有对应资料的用户可按文档在本机选择导入。请保留原始资料、设备备份及家庭网络配置在自己的电脑或开发板上。
+公开版从源码生成绘图资源，不依赖店家资料。使用 `--local-art` 可以读取[归档素材](../assets/README.md)，也可以在本机选择导入。请保留原始资料、设备备份及家庭网络配置在自己的电脑或开发板上。

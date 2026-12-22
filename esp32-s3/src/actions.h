@@ -1,0 +1,108 @@
+#pragma once
+static void changeScene(int id) {
+    pond::setScene(id);pond::rotationPlan.sceneAt=millis();changed();
+}
+// 所有平台均在动画主循环内执行。外层负责传输和上传缓冲的生命周期。
+static remote::Reply applyControl(const remote::Request &q) {
+    remote::Reply reply=remote::ACCEPT;
+    bool edit=false,ok=true;
+    auto &d=care::data;
+    if(q.op<remote::NOTE_AUTO && q.op!=remote::SETTIME && q.op!=remote::DEMO)pond::showcase=0;
+    switch(q.op){
+        case remote::NOTE_AUTO:case remote::NOTE_MASK:case remote::NOTE_DIR:case remote::NOTE_PLAY:
+        case remote::NOTE_STOP:case remote::NOTE_REMOVE:case remote::NOTE_TEXT:case remote::NOTE_RUN:
+        case remote::NOTE_SHUFFLE:case remote::NOTE_MINUTES:case remote::NOTE_STEP:
+            reply=notes::handle(q);
+            if(notes::dirty){
+                notes::persist(prefs,hasNvs);
+                if(!notes::settingsOK&&reply==remote::ACCEPT)reply=remote::NO_SAVE;
+            }
+            break;
+        case remote::DEMO:pond::showcase=q.a?pond::demoDuration:0;break;
+        case remote::ADMIT:
+            if(pond::action!=pond::CRUISE){reply=remote::BUSY;break;}
+            if(d.stored>=care::boxLimit){reply=remote::FULL;break;}
+            edit=ok=care::admit(q.c,q.a,q.b,q.name);
+            break;
+        case remote::FEED:case remote::CAST:case remote::TAP:
+            if(pond::action!=pond::CRUISE)reply=remote::BUSY;
+            else if(!d.count)reply=remote::EMPTY;
+            else if(q.op==remote::CAST&&!pond::canCast())reply=remote::NEED_FISH;
+            else {
+                if(q.op==remote::TAP)pond::feedX=pond::mirror?239-q.a:q.a;
+                pond::start(q.op==remote::CAST?pond::FISHING:pond::FEED);
+            }
+            break;
+        case remote::CLASSIC:
+            changeScene(19);pond::style=4;ascii::design=0;pond::rotationPlan.styleAt=millis();
+            break;
+        case remote::HEARTS:pond::heartsLeft=pond::durationFx;break;
+        case remote::TREASURE:pond::treasureLeft=pond::durationFx;break;
+        case remote::WHALE:ascii::whale=0;break;
+        case remote::SCARE:
+            if(pond::action!=pond::CRUISE)reply=remote::BUSY;
+            else if(!d.count)reply=remote::EMPTY;
+            else pond::scare();
+            break;
+        case remote::NAP:
+            if(!pond::nap())reply=pond::canCast()?remote::BUSY:remote::NEED_FISH;
+            break;
+        case remote::DESIGN:
+            ascii::design=q.a;pond::style=4;pond::rotationPlan.styleAt=millis();
+            changed();break;
+        case remote::CLOCK:widgets::select(widgets::Clock,q.a?7:6);changed();break;
+        case remote::WIDGET:
+            if(!widgets::select(q.a,q.b)){reply=remote::INVALID;break;}
+            if(q.a==widgets::Weather&&q.b>=6)weather::reset();
+            changed();break;
+        case remote::PLACE:
+            if(!widgets::on(widgets::Weather)){reply=remote::INVALID;break;}
+            weather::place(int(q.a)-9000,int(q.b)-18000,q.name);changed();break;
+        case remote::FORGET_PLACE:weather::place(0,0,"");changed();break;
+        case remote::SETTIME:{
+            const int offset=int(q.b)-720;
+            const bool different=offset!=widgets::config.offset;
+            if(!weather::clock(q.a,offset)){reply=remote::INVALID;break;}
+            if(different)changed();
+            break;
+        }
+        case remote::CYCLE:ascii::cycle=q.a;pond::rotationPlan.sceneAt=millis();changed();break;
+        case remote::STYLE_CYCLE:pond::rotationPlan.styles=q.a;pond::rotationPlan.styleAt=millis();changed();break;
+        case remote::SCENE_MIN:pond::rotationPlan.sceneMinutes=q.a;pond::rotationPlan.sceneAt=millis();changed();break;
+        case remote::STYLE_MIN:pond::rotationPlan.styleMinutes=q.a;pond::rotationPlan.styleAt=millis();changed();break;
+        case remote::SYNC:
+            ascii::timeOfDay=q.a;
+            break;
+        case remote::VISIT:
+            if(pond::school.count)reply=remote::VISITING;
+            else pond::visit();
+            break;
+        case remote::MEET:
+            if(!pond::encounter())reply=d.count<2?remote::NEED_PAIR:remote::BUSY;
+            break;
+        case remote::SCENE:changeScene(q.a);break;
+        case remote::STYLE:pond::style=q.a;pond::rotationPlan.styleAt=millis();changed();break;
+        case remote::AUTO:pond::autoPlay=q.a;changed();break;
+        case remote::AIR:d.aerator=q.a;changed();break;
+        case remote::ROTATE:rotation=(q.a+2)%4;changed();break;
+        case remote::MIRROR:pond::mirror=q.a;changed();break;
+        case remote::BRIGHT:pond::brightness=q.a;changed();break;
+        case remote::LOCK:
+            lan::locked=q.a;lan::reveal();changed();break;
+        case remote::NAME:ok=care::rename(q.a,q.name);if(ok)changed();break;
+        case remote::REACT:
+            ok=care::react(q.a);
+            if(ok){auto &f=pond::group[care::slot(q.a)];f.reaction=.96f;f.boost=.62f;changed();}
+            break;
+        case remote::ADD:case remote::TAKE:case remote::STORE:case remote::RELEASE:
+            if(pond::action!=pond::CRUISE){reply=remote::BUSY;break;}
+            if(((q.op==remote::ADD||q.op==remote::TAKE)&&d.count>=care::tankLimit)||
+                (q.op==remote::STORE&&d.stored>=care::boxLimit)){reply=remote::FULL;break;}
+            ok=q.op==remote::ADD?care::add(q.a,q.b,q.name):q.op==remote::TAKE?care::retrieve(q.a):
+               q.op==remote::STORE?care::store(q.a):care::release(q.a);
+            edit=ok;break;
+    }
+    if(!ok)reply=remote::INVALID;
+    if(edit){pond::syncPets();changed();}
+    return reply;
+}

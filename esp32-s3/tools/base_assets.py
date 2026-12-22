@@ -91,7 +91,7 @@ def collect(app, image):
 def export(kit, out):
     out = out.resolve()
     if REPO == out or REPO in out.parents:
-        raise ValueError("美术包仅限本机使用，请选择仓库外的新目录。")
+        raise ValueError("原始文件请导出到仓库外的新目录，版本库只收录压缩归档。")
     if out.exists() and (not out.is_dir() or any(out.iterdir())):
         raise ValueError("输出位置已存在，请选择新目录或空目录。")
     payload, totals = collect(*read_kit(kit))

@@ -19,6 +19,8 @@
 
 ## 编译结果
 
+当前[归档固件](../firmware/README.md)已同步三平台控制台。原厂美术基础版和扩展版分别为 1,346,960 B 和 1,518,336 B，静态 RAM 仍为 76,996 B。下文保留首版压缩实验的原始编译记录。
+
 单位均为字节。应用大小取实际 `app-0x10000.bin` 的长度，包含网页、预览模块、背景和宠物包。PlatformIO 的 Flash 估算不包含所有镜像头和对齐填充。
 
 | 目录 | 应用镜像 | 应用分区内剩余 | 三个镜像之和 | 静态 RAM |
@@ -49,15 +51,14 @@ python -B tools/build_c3.py --work $work
 python -B tools/build_c3.py --work $work --extra
 ```
 
-以上是默认自绘公开版，不依赖参考板、私有镜像或原厂素材。持有[原版干净文件](../esp8266/README.md)和本地 `esp32-s3/web/pets2.png` 的用户可改用本地构建。它从 `esp8266/private/clean-esp8266ex` 读取已准备好的素材，不访问设备。
+以上是默认自绘公开版，不依赖参考板、私有镜像或原厂素材。加上 `--local-art` 可使用[仓库归档的美术](../assets/README.md)，无需原版安装包、密钥或设备。
 
 ```powershell
-python -m pip install -r ..\esp8266\requirements.txt
 python -B tools/build_c3.py --work $work --local-art
 python -B tools/build_c3.py --work $work --local-art --extra
 ```
 
-`--prepare-only` 仅生成工作副本、FSR 和预览模块。每种版本使用单独的工作子目录。发布目录 `firmware/<版本>/` 下保留三个文件和 `SHA256SUMS`，由本地构建生成，Git 仅管理源码、公开输入和文档。基础包和扩展包在编译时组合，本版未提供运行时装卸、OTA 或独立资源分区。请勿直接烧录临时的 `.fsr`，也不要混用不同构建的文件。
+`--prepare-only` 仅生成工作副本、FSR 和预览模块。每种版本使用单独的工作子目录。发布目录 `firmware/<版本>/` 下保留三个文件和 `SHA256SUMS`，日常构建目录不纳入 Git，经过打包和校验的版本单独归入[固件下载](../firmware/README.md)。基础包和扩展包在编译时组合，本版未提供运行时装卸、OTA 或独立资源分区。请勿直接烧录临时的 `.fsr`，也不要混用不同构建的文件。
 
 | 文件或保留区 | 起点 | 内容 |
 | --- | --- | --- |

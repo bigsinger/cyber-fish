@@ -42,7 +42,7 @@ inline void panel(int x,int y) {
 
 // 自绘 8 × 13 粗体数字，10 为占位横线，11 为摄氏符号中的字母 C。
 inline void digit(int x,int y,int n,uint16_t ink=white) {
-    static const uint8_t rows[][13]={
+    alignas(4) static const uint8_t rows[][13] FISH_ROM={
         {0x3c,0x7e,0xe7,0xc3,0xc3,0xc3,0xc3,0xc3,0xc3,0xc3,0xe7,0x7e,0x3c},
         {0x18,0x38,0x78,0xd8,0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x7e,0x7e},
         {0x3c,0x7e,0xe7,0xc3,0x03,0x07,0x0e,0x1c,0x38,0x70,0xe0,0xff,0xff},
@@ -56,8 +56,11 @@ inline void digit(int x,int y,int n,uint16_t ink=white) {
         {0,0,0,0,0,0x7e,0x7e,0,0,0,0,0,0},
         {0x3c,0x7e,0xe7,0xc3,0xc0,0xc0,0xc0,0xc0,0xc0,0xc3,0xe7,0x7e,0x3c}
     };
-    for(int j=0;j<13;++j)for(int i=0;i<8;++i)
-        if(rows[n][j]&(0x80>>i))blend(x+i,y+j,ink,255);
+    for(int j=0;j<13;++j){
+        if(!inBand(y+j))continue;
+        unsigned mask=fishrom::read8(rows[n]+j);
+        for(int i=0;i<8;++i)if(mask&(0x80>>i))blend(x+i,y+j,ink,255);
+    }
 }
 
 inline void pair(int x,int y,int n) {
@@ -84,7 +87,7 @@ inline void timeBadge(int x,int y,int seconds) {
 
 inline void dateBadge(int x,int y,int date,int day) {
     // 日、一、二、三、四、五、六。星期从零开始，最后一项为缺省。
-    static constexpr uint16_t weekdays[][11]={
+    alignas(4) static constexpr uint16_t weekdays[][11] FISH_ROM={
         {0x3fe,0x3fe,0x306,0x306,0x306,0x3fe,0x306,0x306,0x306,0x3fe,0x3fe},
         {0,0,0,0,0,0x7ff,0x7ff,0,0,0,0},
         {0,0x3fe,0x3fe,0,0,0,0,0,0x7ff,0x7ff,0},
@@ -99,8 +102,11 @@ inline void dateBadge(int x,int y,int date,int day) {
     pair(x+5,y+4,date<0?-1:date/100);
     pair(x+33,y+4,date<0?-1:date%100);
     for(int j=0;j<13;++j)bar(x+29-j*5/12,y+4+j,2,ice);
-    for(int j=0;j<11;++j)for(int i=0;i<11;++i)
-        if(weekdays[day][j]&(0x400>>i))blend(x+56+i,y+5+j,gold,255);
+    for(int j=0;j<11;++j){
+        if(!inBand(y+5+j))continue;
+        unsigned mask=fishrom::aligned16(weekdays[day]+j);
+        for(int i=0;i<11;++i)if(mask&(0x400>>i))blend(x+56+i,y+5+j,gold,255);
+    }
 }
 
 inline void sun(int x,int y,int radius) {
@@ -194,6 +200,7 @@ inline void weatherBadge(int x,int y,int temp,int code) {
 inline void draw(int kind,int pos,int value,int info) {
     if(unsigned(kind)>2||unsigned(pos)>5)return;
     int x=5+(pos%3)*79,y=pos<3?5:H-27;
+    if(frameRows!=H && (y>=frameTop+frameRows || y+22<=frameTop))return;
     detail::panel(x,y);
     if(kind==0)detail::timeBadge(x,y,value);
     else if(kind==1)detail::weatherBadge(x,y,value,info);

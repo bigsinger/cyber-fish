@@ -35,7 +35,7 @@ def array(b):
     return "".join(",".join(map(str,b[i:i+64]))+",\n" for i in range(0,len(b),64))
 
 
-def web_assets(work,extra):
+def web_assets(work,extra,small=False):
     web = work/"web"
     # 预览和背景选择页从 FSR 图集解码，共用同一份底图。
     files = ["index.html","pets2.png","pond-atlas.png"]
@@ -67,7 +67,8 @@ def web_assets(work,extra):
             if Image.open(BytesIO(content)).convert("RGBA").tobytes() != rgba.tobytes():
                 raise ValueError("WebP 像素不同 "+name)
             write(web/url[1:], content)
-        lines.append("static const uint8_t f%d[]={\n%s};\n"%(i,array(content)))
+        target=" PROGMEM" if small else ""
+        lines.append("static const uint8_t f%d[]%s={\n%s};\n"%(i,target,array(content)))
         pages.append('{"%s","%s",f%d,sizeof(f%d)}'%(url,mime,i,i))
         sizes[url] = len(content)
     lines.append("struct File{const char *url,*mime;const uint8_t *data;size_t size;};\n"
@@ -76,14 +77,15 @@ def web_assets(work,extra):
     return sizes
 
 
-def resources(work, local, extra):
+def resources(work, local, extra, small=False):
     web = work/"web"
     for name in ("index.html","pond-atlas.png",*EXTRAS):
         write(web/name,(S3/"web"/name).read_bytes())
     if local:
-        kit = ROOT.parent/"esp8266/private/clean-esp8266ex"
-        images = portable_art.basic(kit)
-        write(web/"pets2.png",(S3/"web/pets2.png").read_bytes())
+        from art_archive import pixel_art
+        raw, icons = pixel_art()
+        images = portable_art.basic_images(raw)
+        write(web/"pets2.png",icons)
     else:
         import public_art
         subprocess.run([sys.executable,str(S3/"art/free-art.py"),"--out",str(work)],check=True)
@@ -98,7 +100,7 @@ def resources(work, local, extra):
         additional = bytes(portable_art.encode_extra(images))
         portable_art.check_extra(additional,images)
         write(work/"extra.fsr",additional)
-    sizes = web_assets(work,extra)
+    sizes = web_assets(work,extra,small)
     raw = base+additional
     # 固件与网页的图集端点共用一份只读 Flash 数据，不再保留独立的解压副本。
     target=work/"viewer"
@@ -106,45 +108,53 @@ def resources(work, local, extra):
     header = ("#pragma once\n#include <stdint.h>\nnamespace packedArt {\n"
               "constexpr unsigned baseBytes=%d,extraBytes=%d;\n"%(len(base),len(additional)))
     write(target/"packedart.h",header+'static auto &bytes=bundle;\n}\n')
-    write(work/"src/packedart.h",header+"static const uint8_t bytes[]={\n"+array(raw)+"};\n}\n")
+    declaration="alignas(4) static const uint8_t bytes[] FISH_ROM" if small else "static const uint8_t bytes[]"
+    padding="0,0,0" if small else ""
+    write(work/"src/packedart.h",header+declaration+"={\n"+array(raw)+padding+"};\n}\n")
     flags=["-DFISH_C3=1",f"-DFISH_EXTRA={int(extra)}"]
     module, packed = compile_viewer(VIEWER,work,target,flags)
     key = hashlib.sha256(module+raw+(web/"pond-atlas.webp").read_bytes()+
                          (web/"pets2.webp").read_bytes()).hexdigest()[:16]
     write(work/"src/viewerdata.h",'#pragma once\nnamespace live {\nstatic constexpr char build[]="'+key+
-          '";\nstatic const uint8_t module[]={\n'+array(packed)+'};\n}\n')
+          '";\nstatic const uint8_t module[]'+(' PROGMEM' if small else '')+'={\n'+array(packed)+'};\n}\n')
     print(f"网页与宠物图标 {sum(sizes.values())} B，预览模块 {len(packed)} B，基础包 {len(base)} B，扩展包 {len(additional)} B",flush=True)
     return sum(sizes.values())+len(packed)+len(raw)
 
 
-def prepare(work,mode,extra,local):
+def prepare(work,mode,extra,local,other=None):
+    board=other or ROOT
+    tag=("8266-" if other else "c3-")+mode
     if ROOT.parent in work.parents or work==ROOT.parent or work in ROOT.parents:
         raise ValueError("请使用与仓库分开的构建目录")
     work.mkdir(parents=True,exist_ok=True)
     marker=work/".cyber-fish-work"
     if marker.exists():
-        if marker.read_text()!="c3-"+mode:
+        if marker.read_text()!=tag:
             raise ValueError("请分开不同版本的构建目录")
     elif any(work.iterdir()):
         raise ValueError("首次构建请指定新目录")
     else:
-        write(marker,"c3-"+mode)
+        write(marker,tag)
     for folder in ("src","viewer","web","web/themes","art",".pio","zig-cache","zig-local"):
         p=work/folder
         if work not in p.resolve().parents:
             raise ValueError("输出目录有外部链接")
         p.mkdir(exist_ok=True)
-    write(work/"platformio.ini",(ROOT/"platformio.ini").read_text("utf8").replace(
+    write(work/"platformio.ini",(board/"platformio.ini").read_text("utf8").replace(
         "-DFISH_C3=1","-DFISH_C3=1\n    -DFISH_EXTRA="+str(int(extra))))
-    write(work/"partitions.csv",(ROOT/"partitions.csv").read_bytes())
+    if not other:
+        write(work/"partitions.csv",(ROOT/"partitions.csv").read_bytes())
     # 直接取同一套源码。工作目录只用于 PlatformIO、原生回归和 WASM 构建。
     for f in [*(S3/"src").glob("*.h"),*(ROOT/"src").glob("*.h"),S3/"tools/portable/rows.h"]:
         if f.name in GENERATED or f.name=="fishdata.h":
             continue
         for path in (work/"src",work/"viewer"):
             write(path/f.name,f.read_bytes())
-    write(work/"src/main.cpp",(S3/"src/main.cpp").read_bytes())
-    return resources(work,local,extra)
+    if other:
+        for f in (board/"src").glob("*.h"):
+            write(work/"src"/f.name,f.read_bytes())
+    write(work/"src/main.cpp",((other or S3)/"src/main.cpp").read_bytes())
+    return resources(work,local,extra,bool(other))
 
 
 def memory(map_file):
@@ -198,7 +208,7 @@ def publish(work,mode,resource_size):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--extra",action="store_true",help="同时编入新增的四张场景和六种宠物")
-    p.add_argument("--local-art",action="store_true",help="使用本机原厂干净版和本地图标")
+    p.add_argument("--local-art",action="store_true",help="使用随库归档的原厂素材与图标")
     p.add_argument("--prepare-only",action="store_true",help="只生成用于测试的素材、C++ 和 WASM")
     p.add_argument("--work",type=Path,default=Path(tempfile.gettempdir())/"cyber-c3")
     a=p.parse_args()

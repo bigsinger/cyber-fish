@@ -1,15 +1,23 @@
 #pragma once
+#if defined(FISH_8266)
+#include <ESP8266WiFi.h>
+#include <ESP8266mDNS.h>
+#else
 #include <WiFi.h>
 #include <ESPmDNS.h>
 #include <Preferences.h>
 #include <lwip/sockets.h>
 #include <esp_http_server.h>
+#endif
 #include "access.h"
 
 // Station and setup network share one radio. Never wait for DHCP in setup()
 // or while the animation owns a frame. Credentials cross the queue once.
 namespace lan {
-#if defined(FISH_C3)
+#if defined(FISH_8266)
+static const char hostname[]="lagoon-8266";
+static const char localName[]="lagoon-8266.local";
+#elif defined(FISH_C3)
 static const char hostname[]="lagoon-c3";
 static const char localName[]="lagoon-c3.local";
 #else
@@ -23,7 +31,16 @@ enum Phase { IDLE, JOINING, READY, RETRY, CONFLICT, VOLATILE_ONLY };
 static Network current={0,IDLE};
 static Profile profile={};
 static Preferences store;
+#ifdef FISH_8266
+static bool pending=false;
+static Profile queued;
+inline bool request(const Profile &p){
+    if(pending)return false;
+    queued=p;pending=true;return true;
+}
+#else
 static QueueHandle_t changes;
+#endif
 static bool storage=false,dirty=false,mdns=false,joining=false;
 static uint32_t nextTry,checkAt,deadline,showUntil;
 static char label[16];
@@ -47,10 +64,15 @@ static bool valid(const Profile &p){
 static bool begin(){
     snprintf(pin,sizeof(pin),"%06u",unsigned(esp_random()%1000000));
     reveal();
+#if defined(FISH_8266)
+    WiFi.persistent(false);
+    WiFi.hostname(hostname);
+#else
     changes=xQueueCreate(1,sizeof(Profile));
     if(!changes)return false;
     WiFi.persistent(false);
     WiFi.setHostname(hostname);
+#endif
     WiFi.setAutoReconnect(false); // explicit bounded attempts below
     if(!WiFi.mode(WIFI_AP_STA) ||
        !WiFi.softAP(lagoon_ap::name,lagoon_ap::password,6,0,4) ||
@@ -58,8 +80,12 @@ static bool begin(){
     // 桌面鱼缸外接电源。缩短小包等待时间，避免错过连续位置更新。
     // 持续预览和同时联网时曾记录过欠压复位。保留硬件保护，限制无线发射峰值。
     // 此设置同时作用于直连热点和家庭网络，不改变路由器或其他设备。
+#ifdef FISH_8266
+    WiFi.setSleepMode(WIFI_NONE_SLEEP);
+#else
     if(!WiFi.setTxPower(WIFI_POWER_11dBm)&&Serial)Serial.println("WiFi power setting unavailable");
     WiFi.setSleep(false);
+#endif
     storage=store.begin("lagoonNet",false);
     if(storage && store.getBytesLength("home")==sizeof(profile) &&
        store.getBytes("home",&profile,sizeof(profile))==sizeof(profile) && valid(profile)){
@@ -69,14 +95,24 @@ static bool begin(){
     return true;
 }
 static void tick(){
-    if(!changes)return;
     uint32_t now=millis();
+#ifdef FISH_8266
+    if(mdns)MDNS.update();
+    if(pending){
+        Profile in=queued;queued={};pending=false;
+#else
+    if(!changes)return;
     Profile in;
     if(xQueueReceive(changes,&in,0)==pdTRUE){
+#endif
         if(!in.ssid[0] && in.key[0]=='s'){
             if(!joining && !scanning){
                 WiFi.scanDelete();
+#ifdef FISH_8266
+                scanning=WiFi.scanNetworks(true,false)==WIFI_SCAN_RUNNING;
+#else
                 scanning=WiFi.scanNetworks(true,false,false,160)==WIFI_SCAN_RUNNING;
+#endif
                 scanStatus=scanning?1:3;
             }else if(!scanning)scanStatus=3;
             return;
@@ -141,6 +177,7 @@ static void tick(){
         joining=false;current.phase=RETRY;nextTry=now+30000;
     }
 }
+#ifndef FISH_8266
 // IDF can return an IPv4 socket or an IPv4-mapped IPv6 socket.
 static uint32_t socketIp(httpd_req_t *r,bool peer){
     int fd=httpd_req_to_sockfd(r);
@@ -174,6 +211,7 @@ static bool localRequest(httpd_req_t *r){
     return local && (!strcmp(host,IPAddress(local).toString().c_str()) ||
                      !strcasecmp(host,localName));
 }
+#endif
 // Small transient LAN address on the TFT, rendered in the same back buffer.
 static void overlay(){
     if(pinUntil && int32_t(millis()-pinUntil)>=0)pinUntil=0;

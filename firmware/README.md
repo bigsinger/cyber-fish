@@ -1,0 +1,44 @@
+# 浅湾固件下载
+
+[项目首页](../README.md) · [美术来源](../assets/README.md) · [发布包 SHA-256](SHA256SUMS)
+
+本目录保存从项目源码生成的构建，便于按芯片和容量选择。仅在电脑上编译和验证文件，未将这些发布包写到实物板。ESP8266 和 C3 尚未实机验收。S3 有历史实测记录，当前归档版本只做了离线回归。
+
+| 芯片 | 版本 | 应用字节 | ZIP 下载 |
+| --- | --- | ---: | --- |
+| ESP8266 4 MiB | 原厂美术 · 基础 | 609,088 | [esp8266-local-base.zip](esp8266-local-base.zip) |
+| ESP8266 4 MiB | 原厂美术 · 扩展 | 779,040 | [esp8266-local-extra.zip](esp8266-local-extra.zip) |
+| ESP8266 4 MiB | 自绘美术 · 基础 | 623,056 | [esp8266-public-base.zip](esp8266-public-base.zip) |
+| ESP8266 4 MiB | 自绘美术 · 扩展 | 792,976 | [esp8266-public-extra.zip](esp8266-public-extra.zip) |
+| ESP32-C3 4 MiB | 原厂美术 · 基础 | 1,346,960 | [esp32-c3-local-base.zip](esp32-c3-local-base.zip) |
+| ESP32-C3 4 MiB | 原厂美术 · 扩展 | 1,518,336 | [esp32-c3-local-extra.zip](esp32-c3-local-extra.zip) |
+| ESP32-S3 N16R8 | 原厂美术 · 完整 | 1,717,264 | [esp32-s3-local.zip](esp32-s3-local.zip) |
+
+`local` 表示使用归档原厂素材，`public` 表示自绘版。所有应用都是浅湾项目编译的版本。`extra` 已包含基础包。S3 应用字节数不含独立的 319,844 B 主题包。此处没有店家原固件和用户的设备快照。
+
+## 如何使用
+
+1. 先核对芯片、板型、容量、屏幕和引脚。点 ZIP 文件后在 GitHub 下载原始文件。核对外层 [SHA256SUMS](SHA256SUMS)，解压后按包内同名清单核对每个文件。
+2. 打开包内中文 `使用说明.html`。上电运行后默认热点 `cyber-fish`，密码 `12345678`，浏览器访问 [直连地址](http://192.168.4.1/)。默认热点口令公开，建议在控制台中启用访问码。
+3. 各镜像名称中的十六进制数为该芯片的写入起点。请只使用同一 ZIP 内的文件，保留已有设备的完整备份。不同芯片和不同存储布局不能混用。切勿将 ESP8266 移植版当作参考板恢复包。
+
+| 目标板 | 压缩包内的镜像 |
+| --- | --- |
+| [ESP8266 D1 mini](../esp8266/portable/README.md) | 单文件，含引导、程序、网页与资源，起点 0。使用独立存档，和店家系统布局不同。 |
+| [ESP32-C3](../esp32-c3/README.md) | 引导 0、分区表 0x8000、应用 0x10000。 |
+| [ESP32-S3](../esp32-s3/docs/编译与烧录.md) | 引导 0、分区表 0x8000、应用 0x10000、主题 0x800000。已有相同布局时请参照升级章节保留引导和分区。 |
+
+## 如何重新打包
+
+在仓库根目录运行，`--work` 指向各自已完成完整编译的工作目录。脚本限定输入文件名、核对工作目录标记和镜像校验，再把说明、清单和固件打包。它不扫描设备或备份目录。
+
+```powershell
+$env:TEMP = 'E:\temp'
+$env:TMP = $env:TEMP
+python -B firmware/package.py esp8266 --work E:\temp\fish-8266
+python -B firmware/package.py esp8266 --art public --work E:\temp\fish-8266
+python -B firmware/package.py esp32-c3 --work E:\temp\cyber-fish-c3
+python -B firmware/package.py esp32-s3 --work E:\temp\cyber-fish-s3\local
+```
+
+ESP8266、C3 需要同时准备同一素材的基础版和扩展版。S3 传入单个工作目录。构建时间、路径和依赖版本可能影响二进制摘要，请使用与所选压缩包同时提交的清单。

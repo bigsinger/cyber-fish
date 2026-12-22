@@ -1,6 +1,8 @@
 # ESP8266EX · 电子鱼缸备份
 
-[双方案首页](../README.md) · [中文离线使用说明](使用说明.html) · [切换到 ESP32-S3](../esp32-s3/README.md)
+[项目首页](../README.md) · [浅湾 ESP8266 移植版](portable/README.md) · [浅湾固件下载](../firmware/README.md) · [中文离线使用说明](使用说明.html) · [切换到 ESP32-S3](../esp32-s3/README.md)
+
+本页记录原系统。使用本项目开发的浅湾版请转到 [portable](portable/README.md)，勿混用下方文件。
 
 本目录用于备份和恢复机主的 FuBoTV 电子鱼缸 2.7 中文普通版。读取时使用 CH340 串口，芯片自报 **ESP8266EX**、26 MHz 晶振、4 MiB 闪存。操作只读取、校验和重启，未写入或擦除参考板。恢复启动后，板载首页返回 HTTP 200，129,310 字节，与备份前的页面相同。
 
@@ -11,8 +13,8 @@
 这台 4 MiB 的参考板继续运行原固件。第十三阶段 S3 应用与独立背景合计约 1.94 MiB，低于 4 MiB。这个数字只计算两个文件，S3 的程序、引导、分区和外部内存依赖仍然不适用于 ESP8266。
 
 - 原板可继续用这里的加密备份恢复。同款新板优先选干净的安装包。
-- 想在 ESP8266 上运行浅湾，需要针对该芯片重新设计渲染器和存储，优先试验按行输出、分块素材及精简的网页服务。单张全屏 RGB565 缓冲就有 112.5 KiB，超过[乐鑫手册中联网时约 50 kB 的堆与数据空间](https://documentation.espressif.com/0a-ESP8266ex_datasheet_en.pdf#page=13)。
-- 完整测量、预留容量与移植取舍见 [S3 容量实测](../esp32-s3/docs/development/按需解码与移植.md)、[参考板备份的容量核算](../esp32-s3/docs/development/参考板容量.md)及[分行资源实验](../esp32-s3/docs/development/分行资源.md)。本项目尚未实现 ESP8266 版浅湾。
+- [浅湾移植版](portable/README.md)已采用条带绘制、压缩资源和板载网页服务。单张全屏 RGB565 缓冲就有 112.5 KiB，超过[乐鑫手册中联网时约 50 kB 的堆与数据空间](https://documentation.espressif.com/0a-ESP8266ex_datasheet_en.pdf#page=13)。
+- 完整测量、预留容量与移植取舍见 [S3 容量实测](../esp32-s3/docs/development/按需解码与移植.md)、[参考板备份的容量核算](../esp32-s3/docs/development/参考板容量.md)及[分行资源实验](../esp32-s3/docs/development/分行资源.md)。新移植版仅做过离线测试，未对原参考板做替换。
 
 ## 目录和用途
 

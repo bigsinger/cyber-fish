@@ -15,6 +15,7 @@ inline void glint(int x, int y, uint16_t color, int a) {
     int u = x & 15, v = y & 15;
     x >>= 4;
     y >>= 4;
+    if(frameRows!=H && (y+1<frameTop||y>=frameTop+frameRows))return;
     blend(x,   y,   color, a*(16-u)*(16-v) >> 8);
     blend(x+1, y,   color, a*u*(16-v) >> 8);
     blend(x,   y+1, color, a*(16-u)*v >> 8);
@@ -40,7 +41,10 @@ inline void shafts(unsigned clock, int scene, uint16_t color) {
         int slope = ray.slope + wave(phase+330)/36;
         int r = ray.radius;
         int inv = 256/(r*r);
-        for (int y=6; y<ray.depth; ++y) {
+        int start=frameTop>6?frameTop:6;
+        int end=frameTop+frameRows<ray.depth?frameTop+frameRows:ray.depth;
+        center+=slope*(start-6);
+        for (int y=start; y<end; ++y) {
             center += slope;
             int power = (ray.depth-y)*peak;
             if (y<24) power = power*(y-6)/18;
@@ -73,6 +77,7 @@ inline void ripples(unsigned clock, int scene, uint16_t color) {
         int peak = floorArc ? (114+brightness)/12 : (114+brightness)/5;
         y = y*16 + wave(phase/2)/12;
         x += wave(phase/2+293)/38;
+        if(frameRows!=H && ((y>>4)+5<frameTop || (y>>4)-5>=frameTop+frameRows))continue;
         int curve = wave(phase/2+709);
         for (int j=-half+1; j<half; ++j) {
             int weight = half*half-j*j;
@@ -107,9 +112,11 @@ inline void bead(int cx, int cy, int r, int alpha, uint16_t c) {
         return;
     }
     int reach = (r+30)>>4;
+    if(frameRows!=H&&((cy>>4)+reach+1<frameTop||(cy>>4)-reach-1>=frameTop+frameRows))return;
     int mid = r*r;
     int inv = 4096/(r*2+8);
     for (int j=-reach; j<=reach; ++j) {
+        if(frameRows!=H&&!inBand((cy>>4)+j))continue;
         int dy = j*16-(cy&15);
         for (int i=-reach; i<=reach; ++i) {
             int dx = i*16-(cx&15);

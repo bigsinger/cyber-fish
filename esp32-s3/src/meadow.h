@@ -10,7 +10,7 @@ inline void mill(float t) {
     // 网页静图自带风车叶片。恢复被叶片遮住的像素后再绘制当前角度。
     // 高 16 位是 RGB565，低 16 位是画面内的像素序号。
     static_assert(W == 240 && H == 240, "Meadow requires a 240 x 240 canvas");
-    static constexpr uint32_t under[] = {
+    static constexpr uint32_t under[] FISH_ROM = {
         // meadow.py begin
         0xfe710660u, 0xf472074fu, 0xf4720750u, 0xf4720751u, 0xf4720752u, 0xf4b2083fu, 0xf4920840u,
         0xf4920841u, 0xf4920842u, 0xf4920843u, 0xf4920844u, 0xf4d2092eu, 0xf4d2092fu, 0xf4d20930u,
@@ -48,7 +48,8 @@ inline void mill(float t) {
         0x51681fa5u, 0xfe302094u,
         // meadow.py end
     };
-    for (uint32_t p : under) {
+    for (auto &entry : under) {
+        uint32_t p=fishrom::aligned32(&entry);
         unsigned i=(p & 65535)-frameTop*W;
         if(i<unsigned(W*frameRows))canvas[i]=uint16_t(p>>16);
     }
@@ -57,6 +58,7 @@ inline void mill(float t) {
     const int c = int(cosf(a) * 256), s = int(sinf(a) * 256);
     const uint16_t ink = rgb(80, 39, 59);
     for (int y = -15; y <= 15; ++y) {
+        if(frameRows!=H&&!inBand(20+y))continue;
         for (int x = -15; x <= 15; ++x) {
             int d = x*x + y*y;
             if (d > 235) continue;
@@ -121,11 +123,11 @@ inline void spark(int x, int y, int a) {
 }  // namespace detail
 
 inline void animate(float seconds) {
-    detail::mill(seconds);
-    detail::smoke(seconds);
+    if(frameTop<=35)detail::mill(seconds);
+    if(frameTop<=16)detail::smoke(seconds);
 
     // 河面反光随波纹断续漂移，宝石偶尔闪一下。
-    for (int i = 0; i < 24; ++i) {
+    if(frameTop<=65 && frameTop+frameRows>49)for (int i = 0; i < 24; ++i) {
         float u = seconds * (1.1f + .17f*(i%6)) + i*12.73f;
         int a = int(180 * sinf(u));
         if (a <= 0) continue;
@@ -135,6 +137,7 @@ inline void animate(float seconds) {
             blend(x+j, y, rgb(255, 248, 185), a);
         if (x > 93 && x < 156) detail::spark(x+2, y, a*2-80);
     }
+    if(frameTop+frameRows<=209||frameTop>228)return;
     constexpr int jewels[][2] = {{60,212}, {188,212}, {125,226}};
     for (int i = 0; i < 3; ++i) {
         float t = seconds * (.84f + i*.07f) + i*3.41f;

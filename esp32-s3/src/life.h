@@ -26,6 +26,10 @@ inline void paint(int k,int color,int style,float x,float y,float len,float faci
     if(y0<0)y0=0;
     if(x1>=spriteSide())x1=spriteSide()-1;
     if(y1>=spriteSide())y1=spriteSide()-1;
+    if(frameRows!=H){
+        if(y1<frameTop||y0>=frameTop+frameRows)return;
+        if(y1>=frameTop+frameRows)y1=frameTop+frameRows-1;
+    }
     uint16_t p[16]={};paints(p,k,color,style);
     int ht=k==1?6:k==2?5:k==4?12:k==3?7:9;
     ht+=reef?3:deep?1:-1;
@@ -59,6 +63,11 @@ inline void paint(int k,int color,int style,float x,float y,float len,float faci
     int ux=int(dir*cs*256/sx),uy=int(sn*256/sx),vx=int(-dir*sn*256/sy),vy=int(cs*256/sy);
     int u0=int((x0+.5f-x)*ux+(y0+.5f-y)*uy)+128;
     int v0=int((x0+.5f-x)*vx+(y0+.5f-y)*vy)+128;
+    if(frameRows!=H&&y0<frameTop){
+        u0+=(frameTop-y0)*uy;
+        v0+=(frameTop-y0)*vy;
+        y0=frameTop;
+    }
     int glint=int(beat*9)+4,eye=reef?4:deep?3:2;
     int cheek=2+int(flutter*1.8f);
     uint16_t rim=p[Edge],stripe=k==18?p[White]:deep?p[Sky]:p[Cream];

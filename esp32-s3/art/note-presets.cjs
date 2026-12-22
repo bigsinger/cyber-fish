@@ -55,9 +55,9 @@ const groups=[
   const dict=new Map(chars.map((ch,i)=>[ch,i]));
   assert(new Set(glyphs.map(a=>a.join(','))).size>chars.length*.88,'请先安装中文字体');
   let h='// 由 art/note-presets.cjs 生成，点阵与自定义留言使用相同的绘字方法。\n#pragma once\n#include "noteart.h"\nnamespace notepresets {\n';
-  h+='static const noteart::Glyph alphabet[]={\n';
+  h+='alignas(4) static const noteart::Glyph alphabet[] FISH_ROM={\n';
   for(const [w,...bits] of glyphs)h+='{'+w+',{'+bits.join(',')+'}},\n';
-  h+='};\nstruct Phrase {const char *text;uint8_t count;uint16_t glyphs[32];};\nstatic const Phrase groups[5][8]={\n';
+  h+='};\nstruct Phrase {const char *text;uint8_t count;uint16_t glyphs[32];};\nstatic const Phrase groups[5][8] FISH_ROM={\n';
   assert.equal(groups.length,5);
   for(const group of groups){
    assert.equal(group.length,8);

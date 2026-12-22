@@ -75,10 +75,10 @@ function checkArt(wasm,sprites,bg,species){
  }
 }
 
-async function check(browser,dir){
+async function check(browser,dir,options={}){
  const read=file=>readFileSync(resolve(dir,file));
  const name=read('.cyber-fish-work').toString().trim();
- assert.match(name,/^c3-(public|local)-(base|extra)$/);
+ assert.match(name,options.state?.esp8266?/^(c3|8266)-(public|local)-(base|extra)$/:/^c3-(public|local)-(base|extra)$/);
  const extra=name.endsWith('-extra'),base=read('base.fsr');
  const sprites=extra?Buffer.concat([base,read('extra.fsr')]):base;
  const wasm=read('viewer/viewer.wasm'),bg=plate(base);
@@ -93,6 +93,7 @@ async function check(browser,dir){
   tank:(extra?[0,14,15,16,17,18,19]:[0,1,2,3,4,7,12]).map((k,i)=>[i+1,k,0,1,0,6,60,'']),
   noteUpload:8192,notes:{rev:1,folder:0,mask:0,count:0,playing:-1,index:-1,next:0,minutes:5,wait:300,writable:1}
  };
+ Object.assign(state,options.state);
  const context=await browser.newContext({serviceWorkers:'block',isMobile:true,hasTouch:true,
   viewport:{width:390,height:844},locale:'zh-CN',offline:true});
  const images=['/pond-atlas.webp','/pets2.webp'];
@@ -101,6 +102,7 @@ async function check(browser,dir){
  await context.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url()),file=url.pathname;
   try{
+   if(await options.intercept?.(route,url,state))return;
    assert.equal(url.origin,origin);
    hits[file]=(hits[file]||0)+1;
    if(req.method()==='POST'){
@@ -113,7 +115,7 @@ async function check(browser,dir){
     else throw Error('未预期指令 '+op);
     return await route.fulfill({json:state});
    }
-   if(file==='/')return await route.fulfill({path:resolve(dir,'web/index.html'),headers:{'Content-Security-Policy':policy}});
+   if(file==='/')return await route.fulfill({path:options.html||resolve(dir,'web/index.html'),headers:{'Content-Security-Policy':options.policy?.(policy)||policy}});
    if(file==='/state')return await route.fulfill({json:state});
    if(file==='/notes')return await route.fulfill({json:{rev:1,used:0,names:['我的留言'],lists:[[]],custom:[[]],defaults:[[]]}});
    if(file==='/motion')return await route.fulfill({body:sample(state,ms+=60)});
@@ -187,12 +189,14 @@ async function check(browser,dir){
   assert.equal(hits['/screen'],undefined,'有意外的全屏回退请求');
   assert.equal(hits['/plate'],undefined,'C3 应直接使用图集还原场景');
   for(const path of ['/viewer','/sprites'])assert.equal(hits[path],1,path);
+  await options.verify?.(page,state,moving);
   assert.deepEqual(errors,[]);
-  console.log(name+' 通过预览、切景、换画风和抛竿。'+(extra?20:14)+' 种宠物的 240 和 480 像素绘制均已验证，WASM '+wasm.length+' B，图集 '+sprites.length+' B');
+  console.log((options.label||name)+' 通过预览、切景、换画风和抛竿。'+(extra?20:14)+' 种宠物的 240 和 480 像素绘制均已验证，WASM '+wasm.length+' B，图集 '+sprites.length+' B');
  }catch(e){if(errors.length)console.error(errors);throw e}
  finally{await context.close()}
 }
-(async()=>{
+module.exports={check};
+if(require.main===module)(async()=>{
  assert(process.argv.length>2,'请传入构建副本路径');
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||undefined,
   args:['--no-proxy-server','--disable-background-networking','--disable-sync','--host-resolver-rules=MAP * ~NOTFOUND']});

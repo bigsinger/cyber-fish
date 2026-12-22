@@ -1,4 +1,4 @@
-// 同一份源码构建一次完整帧、一份 48 行条带。参考值经二进制流传给条带测试。
+// 同一份源码构建一次完整帧、一份 48 行或 8 行条带。参考值经二进制流传给条带测试。
 #include "swim.h"
 #include <cassert>
 #include <cstdlib>
@@ -15,6 +15,9 @@ using namespace pond;
 constexpr int full=W*H, area=W*frameRows;
 #ifdef FISH_FULL_TEST
 static_assert(frameRows==H,"reference must use a full frame");
+#elif defined(FISH_8266)
+static_assert(frameRows==8 && H%frameRows==0,"expected thirty equal strips");
+static_assert(sizeof(c3art::Reader)<=(FISH_EXTRA?2672u:364u),"unexpected RAM cost");
 #else
 static_assert(frameRows==48 && H%frameRows==0,"expected five equal strips");
 #endif

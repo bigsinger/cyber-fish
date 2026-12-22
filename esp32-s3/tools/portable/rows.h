@@ -2,6 +2,9 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
+#ifdef FISH_8266
+#include "pixels.h"
+#endif
 
 // Read(offset, data, count) 在越界或短读时返回 false。整包应在安装时校验完整性。
 namespace fsr {
@@ -40,9 +43,27 @@ uint16_t row(Read &read, uint16_t id, uint16_t variant, uint16_t y, uint8_t *out
     return width;
 }
 
+// FSR 目录、调色板和第二个包都可能跨字。输出行在普通 RAM，仍使用 u16。
+#ifdef FISH_8266
+inline uint8_t source8(const uint8_t *p){return fishrom::read8(p);}
+inline uint16_t source16(const uint8_t *p){return source8(p)|(uint16_t(source8(p+1))<<8);}
+inline uint32_t source32(const uint8_t *p){return fishrom::read32(p);}
+inline void copySource(uint8_t *dst,const uint8_t *p,size_t n){
+    if(n==1){*dst=source8(p);return;}
+    if(n==3){dst[0]=source8(p);dst[1]=source8(p+1);dst[2]=source8(p+2);return;}
+    fishrom::copy(dst,p,n);
+}
+#else
+inline uint8_t source8(const uint8_t *p){return *p;}
+inline uint16_t source16(const uint8_t *p){return u16(p);}
+inline uint32_t source32(const uint8_t *p){return u32(p);}
+inline void copySource(uint8_t *dst,const uint8_t *p,size_t n){memcpy(dst,p,n);}
+#endif
+
 // 只缓存一个八行条带。数据指针在使用期间必须指向不可变的包。
 // 交替绘制背景和宠物时可各用一个实例，避免重复解码同一背景条带。
 class Stripe {
+#if !defined(FISH_8266) || FISH_EXTRA
     uint8_t pixels[8*240];
     const uint8_t *cached=nullptr;
     size_t length=0;
@@ -51,11 +72,11 @@ class Stripe {
     bool expand(const uint8_t *p,const uint8_t *end,unsigned width,unsigned total) {
         unsigned i=0;
         while(p<end) {
-            unsigned tag=*p++, n, distance;
+            unsigned tag=source8(p++), n, distance;
             if(tag<32) {
                 n=tag+1;
                 if(n>total-i || size_t(end-p)<n)return false;
-                memcpy(pixels+i,p,n);
+                copySource(pixels+i,p,n);
                 p+=n;
                 i+=n;
                 continue;
@@ -68,11 +89,11 @@ class Stripe {
                 n=(tag&15)+2;
             } else {
                 if(p==end)return false;
-                distance=((tag&7)<<8) + (*p++) + 1;
+                distance=((tag&7)<<8) + source8(p++) + 1;
                 n=((tag>>3)&15)+3;
                 if(n==18) {
                     if(p==end)return false;
-                    n+=*p++;
+                    n+=source8(p++);
                 }
             }
             if(!distance || distance>i || n>total-i)return false;
@@ -85,31 +106,36 @@ class Stripe {
         return i==total;
     }
 
+#endif
 public:
     uint16_t row(const uint8_t *data, size_t bytes, uint16_t id, uint16_t variant,
                  uint16_t y, uint8_t *out, size_t capacity) {
         if(!data || !out || bytes<8)return 0;
-        if(u32(data)==0x31525346UL) {
+        if(source32(data)==0x31525346UL) {
             auto read=[data,bytes](uint32_t pos,uint8_t *dest,size_t n) {
                 if(pos>bytes || n>bytes-pos)return false;
-                memcpy(dest,data+pos,n);
+                copySource(dest,data+pos,n);
                 return true;
             };
             return fsr::row(read,id,variant,y,out,capacity);
         }
-        if(u32(data)!=0x32525346UL || variant || id>=u32(data+4) ||
+#if defined(FISH_8266) && !FISH_EXTRA
+        // 基础版没有 FSR2，完全省去 1920 B 条带缓存。
+        return 0;
+#else
+        if(source32(data)!=0x32525346UL || variant || id>=source32(data+4) ||
            bytes<24UL+16UL*id)return 0;
         const uint8_t *entry=data+8+16UL*id;
-        unsigned w=u16(entry),h=u16(entry+2),n=u16(entry+4);
+        unsigned w=source16(entry),h=source16(entry+2),n=source16(entry+4);
         if(!w || w>240 || !n || n>256 || h>240 || y>=h ||
-           u16(entry+6)!=1 || capacity<w*3)return 0;
-        uint32_t pal=u32(entry+8),table=u32(entry+12);
+           source16(entry+6)!=1 || capacity<w*3)return 0;
+        uint32_t pal=source32(entry+8),table=source32(entry+12);
         if(pal>bytes || 3*n>bytes-pal)return 0;
         unsigned b=y/8;
         if(data!=cached || length!=bytes || item!=id || block!=b) {
             if(table>bytes || 4*b+8>bytes-table)return 0;
             const uint8_t *index=data+table+4*b;
-            uint32_t start=u32(index),end=u32(index+4);
+            uint32_t start=source32(index),end=source32(index+4);
             if(start>=end || end>table)return 0;
             cached=nullptr;
             unsigned rows=h-8*b;
@@ -124,9 +150,10 @@ public:
             unsigned index=indices[x];
             if(index>=n)return 0;
             const uint8_t *c=data+pal+3*index;
-            *out++=c[0]; *out++=c[1]; *out++=c[2];
+            copySource(out,c,3);out+=3;
         }
         return w;
+#endif
     }
 };
 } // namespace fsr

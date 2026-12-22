@@ -3,7 +3,9 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-constexpr int W=240,H=240;
+// 此测试使用自己的 blend 检查 alpha，按整屏缓冲提供条带范围。
+constexpr int W=240,H=240,frameTop=0,frameRows=H;
+inline bool inBand(int y){return unsigned(y)<H;}
 constexpr uint16_t rgb(int r,int g,int b){return uint16_t(((r&248)<<8)|((g&252)<<3)|(b>>3));}
 uint16_t canvas[W*H],assets[W*H*18];
 inline void blend(int x,int y,uint16_t c,int a){

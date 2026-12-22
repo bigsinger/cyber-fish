@@ -23,6 +23,10 @@ def image_rows(img, size):
 def basic(kit):
     import base_assets as base
     source, _ = base.collect(*base.read_kit(kit))
+    return basic_images(source)
+
+
+def basic_images(source):
     images = []
     for i in range(9):
         with Image.open(BytesIO(source[f"themes/p{i}.png"])) as img:

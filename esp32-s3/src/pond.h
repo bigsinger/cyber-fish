@@ -108,7 +108,9 @@ static float feedX=-1, nextSurprise=17;
 inline bool classic(){return isAscii(scene);}
 inline int themeId(int i){return i<3?i:i<=12?i-4:i-10;}
 inline int themeType(int i){return i>=4&&i<=12?0:1;}
+#if !defined(FISH_C3) || defined(__wasm__)
 static uint16_t *back;
+#endif
 #if defined(FISH_C3)
 // 单缓冲渲染直接解码到目标，浏览器使用传入的底图。
 #elif defined(CONFIG_IDF_TARGET_ESP32S3)

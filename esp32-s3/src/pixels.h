@@ -3,10 +3,38 @@
 #include <math.h>
 #include <string.h>
 
+// ESP8266 IROM 只保证 4 字节对齐的整字读取。索引、字形和跨字高位单独取用。
+#if defined(FISH_8266) && defined(__XTENSA__)
+#include <sys/pgmspace.h>
+#define FISH_ROM PROGMEM
+namespace fishrom {
+inline uint8_t read8(const uint8_t *p){return pgm_read_byte(p);}
+inline uint32_t aligned32(const uint32_t *p){return *static_cast<const volatile uint32_t*>(p);}
+inline uint16_t aligned16(const uint16_t *p){return pgm_read_word_aligned(p);}
+inline uint32_t read32(const uint8_t *p){
+    return (uintptr_t(p)&3u)?pgm_read_dword_unaligned(p):pgm_read_dword_aligned(p);
+}
+inline void copy(void *dst,const void *src,size_t n){memcpy_P(dst,src,n);}
+}
+#else
+#define FISH_ROM
+namespace fishrom {
+inline uint8_t read8(const uint8_t *p){return *p;}
+inline uint32_t aligned32(const uint32_t *p){return *p;}
+inline uint16_t aligned16(const uint16_t *p){return *p;}
+inline uint32_t read32(const uint8_t *p){uint32_t value;memcpy(&value,p,4);return value;}
+inline void copy(void *dst,const void *src,size_t n){memcpy(dst,src,n);}
+}
+#endif
+
 constexpr int W=240,H=240;
 #if defined(FISH_C3) && !defined(__wasm__) && !defined(FISH_FULL_TEST)
 // 物理坐标始终是 240 × 240。仅最后写入时减去当前条带的起始行。
+#ifdef FISH_8266
+constexpr int frameRows=8;
+#else
 constexpr int frameRows=48;
+#endif
 static int frameTop=0;
 #else
 constexpr int frameRows=H,frameTop=0;

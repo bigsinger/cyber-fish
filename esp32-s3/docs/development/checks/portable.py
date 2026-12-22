@@ -15,7 +15,7 @@ import portable_art as art
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--kit", type=Path, default=art.REPO / "esp8266/private/clean-esp8266ex")
+    cli.add_argument("--kit", type=Path, help="可选，校验指定的干净安装目录")
     cli.add_argument("--work", type=Path, required=True)
     cli.add_argument("--packages", type=Path, required=True)
     cli.add_argument("--public", action="store_true", help="使用 C3 自绘版资源，不读取原厂安装输入")
@@ -27,8 +27,12 @@ def main():
         sys.path.insert(0, str(art.REPO / "esp32-c3/tools"))
         import public_art
         basic = public_art.basic(args.work)
-    else:
+    elif args.kit:
         basic = art.basic(args.kit)
+    else:
+        from art_archive import pixel_art
+        source, _ = pixel_art()
+        basic = art.basic_images(source)
     extra = art.extras(args.work)
     data = bytearray()
     for source, images in (((args.packages/"base.fsr").read_bytes(), basic),

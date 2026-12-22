@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>浅湾 · ESP8266 鱼缸使用说明</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef5f4;color:#16343f;font:16px/1.8 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:860px;margin:auto;padding:28px 18px 60px}
+header,section{border-radius:20px;background:white;padding:clamp(18px,4vw,34px);margin-bottom:16px}
+header{background:linear-gradient(120deg,#062739,#084c56);color:white}
+header b{color:#89f3df;letter-spacing:.08em}h1{font-size:clamp(28px,6vw,44px);line-height:1.28;margin:.5em 0}
+h2{font-size:22px;line-height:1.5;margin:0 0 .6em}
+p{margin:.55em 0}ol{padding-left:1.45em;margin:0}li+li{margin-top:.6em}
+table{width:100%;border-collapse:collapse;font-size:.95em}th,td{text-align:left;border-bottom:1px solid #d5e6e4;padding:9px 5px}
+th{color:#075f5b}strong,a{color:#00665f}a,code{font-weight:700;overflow-wrap:anywhere}code{color:#052d41;background:#ebf6f5;padding:2px 6px;border-radius:5px}
+aside{margin-top:16px;border-left:4px solid #faad44;background:#fff6e5;padding:10px 14px;color:#5c3c0c}
+nav{display:flex;flex-wrap:wrap;gap:16px}nav a{color:#adf8ec}
+@media print{header,header b,nav a{background:white;color:#162834}section{break-inside:avoid}main,section,header{padding:6px}}
+</style>
+</head>
+<body><main>
+<header><b>赛博鱼缸　/　ESP8266</b>
+<h1>浅湾使用说明</h1><p>ESP8266 移植版 · D1 mini</p>
+<p>4 MiB 闪存 · 无 PSRAM · 240 × 240 SPI 屏</p>
+<p>适用于 ESP8266 D1 mini 的浅湾移植版。已通过编译和桌面模拟，实屏、联网和运行时内存仍待实机验证。</p>
+<nav><a href="#edition">选择版本</a><a href="#pins">接线</a><a href="#wifi">连接控制台</a><a href="#play">日常操作</a><a href="#check">排查</a></nav></header>
+<section id="edition"><h2>先选一个版本</h2><p>首次验证建议从基础版开始。文件名中的 local 使用归档的原厂美术，public 使用自绘美术。两种美术均有基础版（base）和扩展版（extra）。</p>
+<table><thead><tr><th>版本</th><th>背景</th><th>宠物</th><th>画风</th></tr></thead>
+<tbody><tr><td>基础版</td><td>14</td><td>14</td><td>3</td></tr>
+<tr><td>扩展版</td><td>18</td><td>20</td><td>6</td></tr></tbody></table>
+<p>基础版有 9 张像素背景、5 种字符场景。宠物可切换像素、星露谷、字符画风。扩展版已包含基础包，增加星露谷、生态草缸、深海探照、珊瑚表盘背景和后三种同名画风，也能养虾米、魔鬼鱼、鲨鱼、鲸鱼、小丑鱼和美人鱼。</p>
+<p>每版都能使用全部五个控制页。扩展版的六种新增宠物在像素画风下使用原色仿真图。基础版可以显示扩展版旧存档中的宠物，使用替代画风，不能新投放这六种。</p>
+<aside>请为新板选择一个 ESP8266 压缩包。包内 aquarium-0x000000.bin 是从地址 0 开始的应用，已包含网页和美术。它和店家电子鱼缸 2.7 的分区及接线不同。请勿覆盖正在使用的参考板，也不要混刷 C3 或 S3 的镜像。</aside></section>
+<section id="pins"><h2>接线参考</h2>
+<p>假定使用 D1 mini / ESP-12F 和 8 针 ST7789。先断电，核对模块丝印与屏幕资料，按 GPIO 编号接线。其他 ESP8266 小板的排针位置和板载功能可能不同。</p>
+<table><thead><tr><th>屏幕</th><th>目标板</th><th>用途</th></tr></thead><tbody>
+<tr><td>GND、VCC</td><td>GND、3V3</td><td>共地、供电</td></tr>
+<tr><td>SCL、SDA</td><td>D5（GPIO14）、D7（GPIO13）</td><td>SPI 时钟、数据</td></tr>
+<tr><td>RST、DC</td><td>D0（GPIO16）、D2（GPIO4）</td><td>复位、指令选择</td></tr>
+<tr><td>CS</td><td>D1（GPIO5）</td><td>片选</td></tr>
+<tr><td>BL</td><td>3V3</td><td>沿用已确认支持此接法的背光模块</td></tr>
+</tbody></table><p>D3（GPIO0）留给可选按键。目标屏幕和接线确认后再使用同目录 README 中对应的编译与分区说明。此页保存到本机即可离线阅读。</p></section>
+<section id="wifi"><h2>从手机或电脑连接</h2>
+<ol><li>在已安装浅湾 ESP8266 版的设备上接通电源。控制台由板子提供，日常无需电脑。手机选择 <code>cyber-fish</code>，输入 <code>12345678</code>，出现无互联网提示时保持连接。</li>
+<li>用浏览器打开 <a href="http://192.168.4.1/">http://192.168.4.1/</a>。在帮助中核对名称包含 <strong>ESP8266</strong>。若附近还有同名热点，先确认选中目标设备。</li>
+<li>打开“设置 → 家庭网络”，选择 2.4 GHz Wi-Fi，输入密码并连接。保存页面显示的地址，手机切回同一家庭网络后访问它。也可尝试 <a href="http://lagoon-8266.local/">http://lagoon-8266.local/</a>。</li>
+<li>需要限制访问时，在设置中开启访问码。启用前请确认能看到实屏上的访问码。已接 BOOT 按键时可长按约 3 秒再次显示。只有 RST 的板子可重启后查看，RST 用来复位。默认热点密码公开，建议在共享环境中启用访问码。</li></ol></section>
+<section id="play"><h2>五个控制页</h2>
+<p><strong>宠物</strong>　缸中最多 9 只，仓库最多 20 只。缸满时先选要换入仓库的宠物。</p>
+<p><strong>布置</strong>　分别选择背景和画风，可独立开启轮换。默认间隔分别为 60、30 分钟，均可修改。亮度只调整绘制颜色，常亮背光不会熄灭。</p>
+<p><strong>组件</strong>　按需打开时间、日期星期和天气并选择位置。定位不可用时手动选城市。在 ESP8266 上，天气由打开的控制台通过浏览器向 Open-Meteo 请求，再同步至鱼缸。手机或电脑要能上网。切换到家庭网络后打开控制台，保持页面可见时约每 30 分钟更新。关掉页面后时钟照常走，上次天气最多保留 90 分钟，随后等待新数据。温馨提示可勾选多类、循环或随机播放，默认间隔 5 分钟。支持按行导入，最多 32 条自定义留言，每条最多 64 字。单次请求含文字点阵限 6 KiB，超限时分批保存。</p>
+<p><strong>互动</strong>　点预览可喂食。钓鱼从可咬钩的常驻宠物中抽选，钓起与脱钩各有 50% 机会。钓起看金色星光和游回，脱钩看挣脱下潜，全程只播动画。打氧、自动事件分别开关。</p>
+<p><strong>设置</strong>　查看地址、配置家庭网络和访问码。需要换路由器时先直连鱼缸热点。</p>
+<p>部分 D1 mini 只有复位键，全部操作可通过网页完成。若已安装 GPIO0 对地常开按键（BOOT / FLASH），运行中单击喂食，快速双击钓鱼，按住约 1 秒再松开切景。上电启动时请松开按键。</p></section>
+<section id="check"><h2>遇到问题</h2>
+<p><strong>只能看到背光</strong>　先核对控制器、供电、共地和复位。尤其核对 CS 接 D1（GPIO5）。不要照搬 S3 的片选脚。</p>
+<p><strong>页面打不开</strong>　核实连接的热点、关闭自动切换到移动数据，确认输入的是 HTTP 地址。局域网域名无法解析时改用屏幕显示的 IP。</p>
+<p><strong>预览或天气异常</strong>　先以单台手机和基础版确认动画。现代浏览器通过 WebAssembly 实时绘制，兼容回退的截图更新较慢。天气请求失败会在 5 分钟后重试。调试时可从 115200 波特率串口读取帧率（fps10 除以十）、帧尾最低采样堆、最大可分配块及剩余栈。</p></section>
+</main></body></html>

@@ -30,48 +30,7 @@ static volatile int requestedMHz=40, rotation=2;
 #include "remote.h"
 #include "weather.h"
 #include "notemanager.h"
-static bool hasNvs=false;
-static uint32_t saveAt,careSaveAt;
-static bool dirty;
-static void changed(){dirty=true;saveAt=millis()+2300;}
-static constexpr char saveKey[]="pets2";
-static care::Save previous;
-static bool tankWritable=false;
-static bool saveTank(){
-    careSaveAt=millis()+300000;
-    if(!tankWritable || !care::valid(care::data))return false;
-    if(!memcmp(&care::data,&previous,sizeof(previous)))return true;
-    if(prefs.putBytes(saveKey,&care::data,sizeof(previous))!=sizeof(previous))return false;
-    previous=care::data;return true;
-}
-// Only a missing V2 key permits migration. A damaged or newer record must not
-// be overwritten by the starter tank on the next periodic save.
-static bool loadTank(){
-    care::init();
-    careSaveAt=millis()+300000;
-    nvs_handle_t handle;
-    if(!hasNvs || nvs_open("lagoon",NVS_READONLY,&handle)!=ESP_OK)return false;
-    size_t bytes=sizeof(previous);
-    esp_err_t result=nvs_get_blob(handle,saveKey,&previous,&bytes);
-    if(result!=ESP_ERR_NVS_NOT_FOUND){
-        nvs_close(handle);
-        if(result!=ESP_OK || bytes!=sizeof(previous) || !care::valid(previous))return false;
-        care::data=previous;
-        tankWritable=true;
-        return true;
-    }
-    care::SaveV1 legacy;
-    bytes=sizeof(legacy);
-    result=nvs_get_blob(handle,"pets",&legacy,&bytes);
-    nvs_close(handle);
-    if(result==ESP_ERR_NVS_NOT_FOUND){
-        tankWritable=true;
-        return true;
-    }
-    if(result!=ESP_OK || bytes!=sizeof(legacy) || !care::migrate(legacy,care::data))return false;
-    tankWritable=true;
-    return saveTank(); // Keep pets intact for rollback. Subsequent saves use pets2.
-}
+#include "tankstore.h"
 #ifndef FISH_C3
 // 新包直接映射闪存。兼容 CFZ1 和早期裸图，旧包仍按原方案一次性展开。
 static void loadArt(){
@@ -157,113 +116,14 @@ static void displayTask(void *) {
 static void note(const char *s) {
     if(Serial)Serial.printf("pond %s\n",s);
 }
-static void changeScene(int id) {
-    pond::setScene(id);pond::rotationPlan.sceneAt=millis();changed();
-}
+#include "actions.h"
+#include "layoutsave.h"
 static void handleRemote() {
     if(!remote::online)return;
     remote::Request q;
     if(xQueueReceive(remote::requests,&q,0)!=pdTRUE)return;
-    remote::Reply reply=remote::ACCEPT;
-    bool edit=false,ok=true;
-    auto &d=care::data;
-    if(q.op<remote::NOTE_AUTO && q.op!=remote::SETTIME && q.op!=remote::DEMO)pond::showcase=0;
-    switch(q.op){
-        case remote::NOTE_AUTO:case remote::NOTE_MASK:case remote::NOTE_DIR:case remote::NOTE_PLAY:
-        case remote::NOTE_STOP:case remote::NOTE_REMOVE:case remote::NOTE_TEXT:case remote::NOTE_RUN:
-        case remote::NOTE_SHUFFLE:case remote::NOTE_MINUTES:case remote::NOTE_STEP:
-            reply=notes::handle(q);free(q.body);
-            if(notes::dirty){
-                notes::persist(prefs,hasNvs);
-                if(!notes::settingsOK&&reply==remote::ACCEPT)reply=remote::NO_SAVE;
-            }
-            break;
-        case remote::DEMO:pond::showcase=q.a?pond::demoDuration:0;break;
-        case remote::ADMIT:
-            if(pond::action!=pond::CRUISE){reply=remote::BUSY;break;}
-            if(d.stored>=care::boxLimit){reply=remote::FULL;break;}
-            edit=ok=care::admit(q.c,q.a,q.b,q.name);
-            break;
-        case remote::FEED:case remote::CAST:case remote::TAP:
-            if(pond::action!=pond::CRUISE)reply=remote::BUSY;
-            else if(!d.count)reply=remote::EMPTY;
-            else if(q.op==remote::CAST&&!pond::canCast())reply=remote::NEED_FISH;
-            else {
-                if(q.op==remote::TAP)pond::feedX=pond::mirror?239-q.a:q.a;
-                pond::start(q.op==remote::CAST?pond::FISHING:pond::FEED);
-            }
-            break;
-        case remote::CLASSIC:
-            changeScene(19);pond::style=4;ascii::design=0;pond::rotationPlan.styleAt=millis();
-            break;
-        case remote::HEARTS:pond::heartsLeft=pond::durationFx;break;
-        case remote::TREASURE:pond::treasureLeft=pond::durationFx;break;
-        case remote::WHALE:ascii::whale=0;break;
-        case remote::SCARE:
-            if(pond::action!=pond::CRUISE)reply=remote::BUSY;
-            else if(!d.count)reply=remote::EMPTY;
-            else pond::scare();
-            break;
-        case remote::NAP:
-            if(!pond::nap())reply=pond::canCast()?remote::BUSY:remote::NEED_FISH;
-            break;
-        case remote::DESIGN:
-            ascii::design=q.a;pond::style=4;pond::rotationPlan.styleAt=millis();
-            changed();break;
-        case remote::CLOCK:widgets::select(widgets::Clock,q.a?7:6);changed();break;
-        case remote::WIDGET:
-            if(!widgets::select(q.a,q.b)){reply=remote::INVALID;break;}
-            if(q.a==widgets::Weather&&q.b>=6)weather::reset();
-            changed();break;
-        case remote::PLACE:
-            if(!widgets::on(widgets::Weather)){reply=remote::INVALID;break;}
-            weather::place(int(q.a)-9000,int(q.b)-18000,q.name);changed();break;
-        case remote::FORGET_PLACE:weather::place(0,0,"");changed();break;
-        case remote::SETTIME:{
-            const int offset=int(q.b)-720;
-            const bool different=offset!=widgets::config.offset;
-            if(!weather::clock(q.a,offset)){reply=remote::INVALID;break;}
-            if(different)changed();
-            break;
-        }
-        case remote::CYCLE:ascii::cycle=q.a;pond::rotationPlan.sceneAt=millis();changed();break;
-        case remote::STYLE_CYCLE:pond::rotationPlan.styles=q.a;pond::rotationPlan.styleAt=millis();changed();break;
-        case remote::SCENE_MIN:pond::rotationPlan.sceneMinutes=q.a;pond::rotationPlan.sceneAt=millis();changed();break;
-        case remote::STYLE_MIN:pond::rotationPlan.styleMinutes=q.a;pond::rotationPlan.styleAt=millis();changed();break;
-        case remote::SYNC:
-            ascii::timeOfDay=q.a;
-            break;
-        case remote::VISIT:
-            if(pond::school.count)reply=remote::VISITING;
-            else pond::visit();
-            break;
-        case remote::MEET:
-            if(!pond::encounter())reply=d.count<2?remote::NEED_PAIR:remote::BUSY;
-            break;
-        case remote::SCENE:changeScene(q.a);break;
-        case remote::STYLE:pond::style=q.a;pond::rotationPlan.styleAt=millis();changed();break;
-        case remote::AUTO:pond::autoPlay=q.a;changed();break;
-        case remote::AIR:d.aerator=q.a;changed();break;
-        case remote::ROTATE:rotation=(q.a+2)%4;changed();break;
-        case remote::MIRROR:pond::mirror=q.a;changed();break;
-        case remote::BRIGHT:pond::brightness=q.a;changed();break;
-        case remote::LOCK:
-            lan::locked=q.a;lan::reveal();changed();break;
-        case remote::NAME:ok=care::rename(q.a,q.name);if(ok)changed();break;
-        case remote::REACT:
-            ok=care::react(q.a);
-            if(ok){auto &f=pond::group[care::slot(q.a)];f.reaction=.96f;f.boost=.62f;changed();}
-            break;
-        case remote::ADD:case remote::TAKE:case remote::STORE:case remote::RELEASE:
-            if(pond::action!=pond::CRUISE){reply=remote::BUSY;break;}
-            if(((q.op==remote::ADD||q.op==remote::TAKE)&&d.count>=care::tankLimit)||
-                (q.op==remote::STORE&&d.stored>=care::boxLimit)){reply=remote::FULL;break;}
-            ok=q.op==remote::ADD?care::add(q.a,q.b,q.name):q.op==remote::TAKE?care::retrieve(q.a):
-               q.op==remote::STORE?care::store(q.a):care::release(q.a);
-            edit=ok;break;
-    }
-    if(!ok)reply=remote::INVALID;
-    if(edit){pond::syncPets();changed();}
+    remote::Reply reply=applyControl(q);
+    free(q.body);
     remote::respond(q.id,reply);
 }
 static bool snapshot;
@@ -331,17 +191,7 @@ static void input(){
         case '?':note("a=feed h=cast v=visitors 1/2/3/4=scene e=style r=rotate s/m/f=10/20/40MHz w=network t=show-addr");break;
         }
     }
-    if(dirty && int32_t(now-saveAt)>=0){
-        // Keep the old three style bits and use the spare top bit for styles 8..15.
-        uint32_t opt=pond::scene|((pond::style&7)<<5)|(uint32_t(pond::style&8)<<28)|(rotation<<8)|(!pond::autoPlay<<10)|
-           (pond::mirror<<11)|(lan::locked<<12)|(pond::brightness<<13)|(ascii::design<<20)|
-           (ascii::cycle<<30);
-        bool settings=hasNvs && (prefs.getUInt("layout3",0)==opt || prefs.putUInt("layout3",opt)==sizeof(opt));
-        uint32_t plan=pond::rotationPlan.pack();
-        settings=settings&&(prefs.getUInt("periods",0)==plan||prefs.putUInt("periods",plan)==sizeof(plan));
-        bool components=hasNvs&&weather::save(prefs);
-        remote::saved=saveTank()&&settings&&components;dirty=false;
-    }else if(!dirty && int32_t(now-careSaveAt)>=0)remote::saved=saveTank();
+    persistLayout(now);
 }
 
 void setup() {

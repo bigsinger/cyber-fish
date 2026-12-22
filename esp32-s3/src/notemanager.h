@@ -72,7 +72,9 @@ inline bool loadLibrary(Catalog &l,Legacy *old,bool scanned,uint8_t *tmp){
         int bytes=notestore::read(slot,tmp,old?-1:int((l.bank>>slot)&1),&selected);
         if(old&&!bytes)continue;
         if(bytes<=0||!check(tmp,bytes))return false;
-#if defined(FISH_C3)
+#if defined(FISH_8266_STORE)
+        book->custom[slot]=uint16_t(bytes);
+#elif defined(FISH_C3)
         book->custom[slot]=notestore::view(slot,selected);
         if(!book->custom[slot]||memcmp(tmp,book->custom[slot],bytes))return false;
 #else
@@ -91,6 +93,10 @@ inline bool loadLibrary(Catalog &l,Legacy *old,bool scanned,uint8_t *tmp){
     }
     return true;
 }
+#if defined(FISH_8266_STORE)
+// 8266 单线程同步请求。在非绘制阶段借用全局屏幕条带，初始化与批量编辑错时使用。
+static uint8_t *scratchSpace=nullptr;
+#endif
 inline void begin(Preferences &prefs,bool hasNvs){
     settingsOK=false;catalogSaved=false;storage=&prefs;
     void *space=allocate(sizeof(Book));
@@ -110,9 +116,17 @@ inline void begin(Preferences &prefs,bool hasNvs){
         for(unsigned i=0;i<capacity;i++)old.order[i]=i;
     }
     const bool scanned=notestore::begin();
+#if defined(FISH_8266_STORE)
+    auto *tmp=scratchSpace?scratchSpace:(uint8_t*)allocate(maxBytes);
+#else
     auto *tmp=(uint8_t*)allocate(maxBytes);
+#endif
     bool ok=tmp&&loadLibrary(candidate,v2?nullptr:&old,scanned,tmp);
+#if defined(FISH_8266_STORE)
+    if(!scratchSpace)free(tmp);
+#else
     free(tmp);
+#endif
     if(!ok){
 #if defined(FISH_C3)
         memset(book->custom,0,sizeof(book->custom));
@@ -141,10 +155,16 @@ inline void persist(Preferences &prefs,bool hasNvs){
 // 解析、掉电或 NVS 提交失败时，旧目录和旧记录不动，下一次仍可重试。
 struct Edit {
     Catalog next;
+#if !defined(FISH_8266_STORE)
     uint8_t *staged[capacity];
     uint16_t lengths[capacity];
+#endif
     uint32_t reserved;
+#if defined(FISH_8266_STORE)
+    struct Row {const uint8_t *data;uint16_t length;uint8_t id;} rows[perGroup];
+#else
     struct Row {const uint8_t *data;unsigned length;uint8_t id;} rows[perGroup];
+#endif
 
 #if !defined(FISH_C3)
     ~Edit(){for(auto *p:staged)free(p);}
@@ -188,6 +208,7 @@ struct Edit {
             if(reserved==UINT32_MAX)return FULL;
             unsigned slot=0;while(reserved&(1u<<slot))++slot;
             reserve(slot);r.id=slot;
+#if !defined(FISH_8266_STORE)
             lengths[slot]=r.length;
 #if defined(FISH_C3)
             // handle 返回前请求正文一直有效。避免为每个新条目再次分配点阵。
@@ -195,6 +216,7 @@ struct Edit {
 #else
             staged[slot]=copyRecord(r.data,r.length);
             if(!staged[slot])return NO_SAVE;
+#endif
 #endif
         }
         return ACCEPT;
@@ -237,6 +259,14 @@ struct Edit {
             if(!saveIndex(book->library))return NO_SAVE;
             catalogSaved=true;
         }
+#if defined(FISH_8266_STORE)
+        // 请求正文由 HTTP 独立持有，行描述里已有指针和长度，不再保留第二份表。
+        for(const auto &row:rows)if(row.data){
+            unsigned i=row.id;
+            int chosen=0,protect=book->custom[i]?int((next.bank>>i)&1):-1;
+            if(!notestore::write(i,row.data,row.length,protect,&chosen))return NO_SAVE;
+            yield();
+#else
         for(unsigned i=0;i<capacity;i++)if(staged[i]){
             int chosen=0,protect=book->custom[i]?int((next.bank>>i)&1):-1;
             if(!notestore::write(i,staged[i],lengths[i],protect,&chosen))return NO_SAVE;
@@ -245,16 +275,22 @@ struct Edit {
             if(!view||memcmp(view,staged[i],lengths[i]))return NO_SAVE;
             staged[i]=view;
 #endif
+#endif
             next.bank=(next.bank&~(1u<<i))|(uint32_t(chosen)<<i);
         }
         if(!saveIndex(next))return NO_SAVE;
         stop();
+#if defined(FISH_8266_STORE)
+        for(unsigned i=0;i<capacity;i++)if(!(reserved&(1u<<i)))book->custom[i]=0;
+        for(const auto &row:rows)if(row.data)book->custom[row.id]=row.length;
+#else
         for(unsigned i=0;i<capacity;i++)if(staged[i]||!(reserved&(1u<<i))){
 #if !defined(FISH_C3)
             free(book->custom[i]);
 #endif
             book->custom[i]=staged[i];staged[i]=nullptr;
         }
+#endif
         book->library=next;config=next.initial;
         if(!++revision)++revision;
         rebuild();remaining=duration();dirty=false;settingsOK=true;
@@ -262,22 +298,43 @@ struct Edit {
     }
 };
 
+#if defined(FISH_8266_STORE)
+template<class Workspace> inline void begin(Preferences &prefs,bool hasNvs,Workspace &space){
+    static_assert(sizeof(space)>=maxBytes&&sizeof(space)>=sizeof(Edit)&&
+                  alignof(Workspace)>=alignof(Edit),"8266 shared workspace");
+    scratchSpace=reinterpret_cast<uint8_t*>(&space);
+    begin(prefs,hasNvs);
+}
+#endif
 inline remote::Reply edit(const remote::Request &q){
     using namespace remote;
     if(!writable)return NOTE_READONLY;
     if(q.b!=revision)return NOTE_STALE;
+#if defined(FISH_8266_STORE)
+    void *mem=scratchSpace?scratchSpace:allocate(sizeof(Edit));
+#else
     void *mem=allocate(sizeof(Edit));
+#endif
     if(!mem)return NO_SAVE;
     Edit *transaction=new(mem)Edit{};
     Reply reply=transaction->prepare(q);
     if(reply==ACCEPT){
+#if defined(FISH_8266_STORE)
+        reply=transaction->commit();
+#else
         if(xSemaphoreTake(libraryLock,pdMS_TO_TICKS(500))!=pdTRUE)reply=remote::BUSY;
         else{
             reply=transaction->commit();
             xSemaphoreGive(libraryLock);
         }
+#endif
     }
-    transaction->~Edit();free(mem);
+    transaction->~Edit();
+#if defined(FISH_8266_STORE)
+    if(!scratchSpace)free(mem);
+#else
+    free(mem);
+#endif
     return reply;
 }
 inline remote::Reply handle(const remote::Request &q){

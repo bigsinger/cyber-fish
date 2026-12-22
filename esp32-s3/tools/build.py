@@ -51,12 +51,15 @@ def prepare(work, local):
     paths += [f.relative_to(ROOT) for f in (ROOT / "src").glob("*.h")
               if f.name not in GENERATED]
     paths += [f.relative_to(ROOT) for f in (ROOT / "web/viewer").rglob("*") if f.is_file() and f.suffix in (".py", ".h", ".cpp")]
+    # 可以使用个人工作目录中已生成的素材。新检出在独立副本中直接读取压缩包。
+    bundled = {}
     if local:
-        paths += [Path("src/petdata.h"), Path("art/themes.bin")]
-        paths += [Path("web") / f"pets{i}.png" for i in range(4)]
-        paths += [Path("web/themes") / f"{kind}{i}.{ext}"
-                  for kind, ext in (("p", "png"), ("r", "webp")) for i in range(9)]
-    missing = [str(p) for p in paths if not (ROOT / p).is_file()]
+        from art_archive import s3_art
+        bundled = s3_art()
+        paths += list(bundled)
+        if all((ROOT / rel).is_file() for rel in bundled):
+            bundled = {}
+    missing = [str(p) for p in paths if p not in bundled and not (ROOT / p).is_file()]
     if missing:
         raise ValueError("缺少构建输入 " + ", ".join(missing))
     for rel in paths + [Path("src/webdata.h"), Path("src/meadowdata.h")]:
@@ -66,7 +69,10 @@ def prepare(work, local):
     for rel in paths:
         dest = work / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(ROOT / rel, dest)
+        if rel in bundled:
+            dest.write_bytes(bundled[rel])
+        else:
+            shutil.copyfile(ROOT / rel, dest)
     if not local:
         python(ROOT / "art/free-art.py", "--out", work, cwd=work)
     themes = (work / "art/themes.bin").read_bytes()
@@ -182,7 +188,7 @@ def publish(work, mode, themes):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--work", type=Path, help="独立构建目录，默认使用系统临时目录")
-    parser.add_argument("--local-art", action="store_true", help="使用本机已生成的个人素材")
+    parser.add_argument("--local-art", action="store_true", help="使用本机已生成的素材或仓库中的素材归档")
     parser.add_argument("--prepare-only", action="store_true", help="仅准备素材和预览源码")
     args = parser.parse_args()
     mode = "local" if args.local_art else "public"

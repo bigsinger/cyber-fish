@@ -1,0 +1,14 @@
+#pragma once
+static void persistLayout(uint32_t now){
+    if(dirty && int32_t(now-saveAt)>=0){
+        // Keep the old three style bits and use the spare top bit for styles 8..15.
+        uint32_t opt=pond::scene|((pond::style&7)<<5)|(uint32_t(pond::style&8)<<28)|(rotation<<8)|(!pond::autoPlay<<10)|
+           (pond::mirror<<11)|(lan::locked<<12)|(pond::brightness<<13)|(ascii::design<<20)|
+           (ascii::cycle<<30);
+        bool settings=hasNvs && (prefs.getUInt("layout3",0)==opt || prefs.putUInt("layout3",opt)==sizeof(opt));
+        uint32_t plan=pond::rotationPlan.pack();
+        settings=settings&&(prefs.getUInt("periods",0)==plan||prefs.putUInt("periods",plan)==sizeof(plan));
+        bool components=hasNvs&&weather::save(prefs);
+        remote::saved=saveTank()&&settings&&components;dirty=false;
+    }else if(!dirty && int32_t(now-careSaveAt)>=0)remote::saved=saveTank();
+}

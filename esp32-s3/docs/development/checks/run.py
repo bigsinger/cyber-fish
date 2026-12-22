@@ -48,12 +48,10 @@ def run():
         if not (root / "src/meadowdata.h").is_file():
             parser.error("Prepare the project with src/meadowdata.h before running the full suite")
         # Reuse the actual startup and save functions with an in-memory NVS.
-        main = (root / "src/main.cpp").read_text(encoding="utf-8")
-        start = main.index("static bool hasNvs=")
-        end = main.index("#ifndef FISH_C3", start)
+        main = (root / "src/tankstore.h").read_text(encoding="utf-8").replace("#pragma once", "")
         storage = Path(scratch) / "storage.cpp"
         mock = (HERE / "storage.cpp").read_text(encoding="utf-8")
-        storage.write_bytes(mock.replace("// INSERT_BOARD_STORAGE", main[start:end]).encode("utf-8"))
+        storage.write_bytes(mock.replace("// INSERT_BOARD_STORAGE", main).encode("utf-8"))
         check("storage", storage, defines=("_CRT_SECURE_NO_WARNINGS",))
         # 用实际的工作区、应答、截图函数配合可控的信号量时序。
         source = (root / "src/remote.h").read_text(encoding="utf-8")

@@ -51,6 +51,7 @@ inline char reverse(char c){
     }
 }
 inline void letter(float cx,float cy,char c,uint16_t ink,int alpha,int zoom=2){
+    if(frameRows!=H&&(cy+zoom*4+2<frameTop||cy-zoom*4-2>=frameTop+frameRows))return;
     uint32_t g=glyph(c);
     int x=int(cx+.5f)-zoom*2,y=int(cy+.5f)-zoom*3;
     for(int j=0;j<7;j++){
@@ -101,7 +102,7 @@ inline void tick(float dt){
 }
 inline void seabed(int theme,float t){
     pal=&palettes[theme];
-    for(int i=0;i<24;i++){
+    if(frameTop<20||frameTop+frameRows>224)for(int i=0;i<24;i++){
         float x=5+i*10;
         letter(x,7+sinf(t*2+i*.6f)*(shake>0?3:1),'~',pal->light,150+i%3*30,2);
         letter(x,233-i%3,'.',pal->light,78,1);
@@ -110,6 +111,7 @@ inline void seabed(int theme,float t){
         int h=3+((j*23)%8);
         float x=8+j*31+(j%3)*4;
         for(int k=0;k<=h;k++){
+            if(frameRows!=H&&(224-k*8<frameTop-5||224-k*8>=frameTop+frameRows+6))continue;
             float sway=sinf(t*1.6f-k*.51f+j)*(3+(shake>0?4:0));
             float px=x+sway*k*.36f,py=224-k*8;
             letter(px,py,k==h&&j%2?'*':sway>.8f?'\\':sway<-.8f?'/':'|',k==h&&j%2?pal->accent:pal->plant,115+k*11,1);

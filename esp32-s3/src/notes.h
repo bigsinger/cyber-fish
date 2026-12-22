@@ -1,6 +1,9 @@
 #pragma once
 #include "notepresets.h"
 #include <string.h>
+#if defined(FISH_8266_STORE)
+#include "notestore.h"
+#endif
 
 // 顺序、洗牌及定时均由板子维护。浏览器只提交分类及文字的点阵。
 namespace notes {
@@ -29,7 +32,11 @@ struct Catalog {
 };
 struct Book {
     Catalog library;
+#if defined(FISH_8266_STORE)
+    uint16_t custom[capacity]; // 仅存已验证的长度，正文和点阵按需读。
+#else
     uint8_t *custom[capacity];
+#endif
     uint8_t playlist[tracks],total;
     noteart::Glyph glyphs[limit];
     noteart::Card card;
@@ -105,8 +112,13 @@ inline uint8_t idAt(unsigned f,unsigned i){
 }
 inline const char *text(unsigned f,unsigned i){
     unsigned id=idAt(f,i);
+#if defined(FISH_8266_STORE)
+    if(id<capacity)return notestore::message(id,(book->library.bank>>id)&1,book->custom[id]);
+    return notepresets::groups[f-1][(id-capacity)%8].text;
+#else
     return id<capacity?reinterpret_cast<const char*>(book->custom[id]+1):
            notepresets::groups[f-1][(id-capacity)%8].text;
+#endif
 }
 inline uint32_t rand32(uint32_t &state){
     state^=state<<13;state^=state>>17;state^=state<<5;
@@ -178,11 +190,21 @@ inline bool play(unsigned f,unsigned i,uint32_t now,bool automatic){
     unsigned id=idAt(f,i);
     if(id>=capacity){
         auto &p=notepresets::groups[f-1][(id-capacity)%8];
-        n=p.count;
-        for(int j=0;j<n;j++)book->glyphs[j]=notepresets::alphabet[p.glyphs[j]];
+        n=fishrom::read8(&p.count);
+        for(int j=0;j<n;j++){
+            const auto *g=&notepresets::alphabet[fishrom::aligned16(p.glyphs+j)];
+            fishrom::copy(book->glyphs+j,g,sizeof(*g));
+        }
     }else{
+#if defined(FISH_8266_STORE)
+        n=chars(reinterpret_cast<const uint8_t*>(msg),strlen(msg));
+        if(n<=0||unsigned(n)>limit||!notestore::loadGlyphs(id,(book->library.bank>>id)&1,book->custom[id],n,book->glyphs)){
+            stop();return false;
+        }
+#else
         n=book->custom[id][0];
         memcpy(book->glyphs,msg+strlen(msg)+1,n*sizeof(noteart::Glyph));
+#endif
     }
     heading=config.direction==4?int(rand32(randomState)&3u):config.direction;
     playing=f;indexNow=i;started=now;automaticCard=automatic;

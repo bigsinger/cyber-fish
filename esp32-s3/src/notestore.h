@@ -2,7 +2,9 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
-#ifndef NOTESTORE_TEST
+#if defined(FISH_8266_STORE)
+#include "persist8266.h"
+#elif !defined(NOTESTORE_TEST)
 #include <esp_attr.h>
 #include <esp_flash.h>
 #include <esp_partition.h>
@@ -14,7 +16,13 @@
 namespace notestore {
 constexpr unsigned slots=32, maxBytes=3522;
 namespace detail {
-#if defined(FISH_C3)
+#if defined(FISH_8266_STORE)
+constexpr uint32_t base=persist8266::notes,sector=persist8266::sector,end=base+slots*2*sector;
+static_assert(end==persist8266::limit,"ESP8266 notes range");
+inline uint32_t esp_rom_crc32_le(uint32_t value,const uint8_t *data,size_t size){
+    return persist8266::checksum(value,data,size);
+}
+#elif defined(FISH_C3)
 constexpr uint32_t base=0x3C0000, sector=4096, end=base+slots*2*sector;
 static const void *region=nullptr;
 static spi_flash_mmap_handle_t handle;
@@ -27,12 +35,19 @@ struct Header {
 };
 static_assert(sizeof(Header)==28 && end-base==0x40000,"note storage layout");
 // 前 7 块存内容，余下 512 字节首尾分置提交标记和头，分别在独立写入页。
+#if defined(FISH_8266_STORE)
+static auto &buffer=persist8266::block;
+#else
 alignas(4) static DRAM_ATTR uint8_t buffer[512];
+#endif
 constexpr uint32_t markOffset=sector-sizeof(buffer), headerOffset=sector-sizeof(Header);
 static_assert(maxBytes<=markOffset && headerOffset>=markOffset+256,"note pages overlap");
 static bool ready=false,mapped=false;
 
 inline bool available(){
+#if defined(FISH_8266_STORE)
+    return persist8266::initialized;
+#else
     uint32_t size=0;
     if(!esp_flash_default_chip || esp_flash_get_size(esp_flash_default_chip,&size)!=ESP_OK || size<end)return false;
     auto it=esp_partition_find(ESP_PARTITION_TYPE_ANY,ESP_PARTITION_SUBTYPE_ANY,nullptr);
@@ -62,6 +77,7 @@ inline bool available(){
     if(!region&&esp_partition_mmap(notesPart,0,end-base,SPI_FLASH_MMAP_DATA,&region,&handle)!=ESP_OK)return false;
 #endif
     return true;
+#endif
 }
 inline uint32_t address(unsigned index){return base+sector*index;}
 inline bool erased(const uint8_t *p,size_t n){
@@ -72,7 +88,11 @@ inline uint32_t checksum(const Header &h){
     return esp_rom_crc32_le(0,reinterpret_cast<const uint8_t*>(&h),offsetof(Header,headerCrc));
 }
 inline bool fetch(uint32_t addr){
+#if defined(FISH_8266_STORE)
+    return addr>=base&&persist8266::read(addr,buffer,sizeof(buffer));
+#else
     return esp_flash_read(esp_flash_default_chip,buffer,addr,sizeof(buffer))==ESP_OK;
+#endif
 }
 // 写入源可能在 PSRAM。关缓存时驱动只会碰内部 RAM，末块补齐到 4 字节。
 inline bool program(uint32_t addr,const void *src,size_t n){
@@ -80,7 +100,11 @@ inline bool program(uint32_t addr,const void *src,size_t n){
     size_t aligned=(n+3)&~size_t(3);
     memcpy(buffer,src,n);
     memset(buffer+n,0xff,aligned-n);
+#if defined(FISH_8266_STORE)
+    return addr>=base&&persist8266::write(addr,buffer,aligned);
+#else
     return esp_flash_write(esp_flash_default_chip,buffer,addr,uint32_t(aligned))==ESP_OK;
+#endif
 }
 
 enum State { Empty, Pending, Valid, Damaged };
@@ -137,12 +161,50 @@ inline bool begin(){
     ready=false;
     mapped=available();if(!mapped)return false;
     Copy copy;
-    for(unsigned i=0;i<slots*2;++i)if(!inspect(i,copy))return false;
+    for(unsigned i=0;i<slots*2;++i){
+        if(!inspect(i,copy))return false;
+#if defined(FISH_8266_STORE)
+        if(i%8==7)yield();
+#endif
+    }
+#if defined(FISH_8266_STORE)
+    if(!persist8266::writable())return false;
+#endif
     ready=true;
     return true;
 }
 
-#if defined(FISH_C3)
+#if defined(FISH_8266_STORE)
+// 8266 的程序映射窗口不覆盖 0x330000。只借一块前缀缓存，下一次读取会覆盖它。
+inline const char *message(unsigned slot,unsigned bank,size_t bytes){
+    using namespace detail;
+    alignas(4) static uint8_t prefix[260];
+    if(!mapped||slot>=slots||bank>1||bytes>maxBytes||bytes<54||
+       !persist8266::read(address(slot*2+bank),prefix,sizeof(prefix)))return "";
+    const size_t n=prefix[0];
+    if(!n||n>64||bytes<2+n*52||bytes>2+n*55)return "";
+    const size_t endPos=bytes-n*51-1;
+    if(prefix[endPos]!=0||memchr(prefix+1,0,endPos-1))return "";
+    return reinterpret_cast<const char*>(prefix+1);
+}
+inline bool loadGlyphs(unsigned slot,unsigned bank,unsigned bytes,unsigned count,void *dst){
+    using namespace detail;
+    if(!mapped||slot>=slots||bank>1||!count||count>64||bytes<count*51||bytes>maxBytes)return false;
+    const unsigned index=slot*2+bank;
+    Copy copy;
+    if(!inspect(index,copy)||copy.state!=Valid||copy.header.length!=bytes)return false;
+    auto *out=static_cast<uint8_t*>(dst);
+    const unsigned start=bytes-count*51;
+    for(unsigned pos=0;pos<bytes;pos+=sizeof(buffer)){
+        if(!fetch(address(index)+pos))return false;
+        unsigned first=pos?0:start;
+        unsigned n=bytes-pos;if(n>sizeof(buffer))n=sizeof(buffer);
+        if(first>=n)return false;
+        memcpy(out,buffer+first,n-first);out+=n-first;
+    }
+    return true;
+}
+#elif defined(FISH_C3)
 // 只借用已校验的活动副本。地址在板子整个运行期间有效，不能写入或释放。
 inline uint8_t *view(unsigned slot,unsigned bank){
     using namespace detail;
@@ -192,8 +254,12 @@ inline bool write(unsigned slot,const uint8_t *data,size_t n,int protect=-1,int 
 
     // 删除也写一条带序号的空记录，绝不先擦掉当前副本。
     if(pair[target].state!=Empty){
-        if(esp_flash_erase_region(esp_flash_default_chip,addr,sector)!=ESP_OK ||
-                !inspect(index,pair[target]) || pair[target].state!=Empty)return false;
+#if defined(FISH_8266_STORE)
+        if(!persist8266::erase(addr))return false;
+#else
+        if(esp_flash_erase_region(esp_flash_default_chip,addr,sector)!=ESP_OK)return false;
+#endif
+        if(!inspect(index,pair[target]) || pair[target].state!=Empty)return false;
     }
     if(!program(addr+headerOffset,&h,sizeof(h)))return false;
     for(size_t pos=0;pos<n;pos+=sizeof(buffer)){

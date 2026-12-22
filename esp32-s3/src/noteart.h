@@ -94,6 +94,10 @@ inline void dot(int x,int y,uint16_t ink,int a=255) {
 inline void surface(int x,int y,int w,int h,uint16_t accent) {
     static constexpr uint8_t rim[]={8,5,4,3,2,1,1,1,0};
     int first=y<top?top-y:0,last=y+h+2>bottom?bottom-y:h+2;
+    if(frameRows!=H){
+        if(y+first<frameTop)first=frameTop-y;
+        if(y+last>=frameTop+frameRows)last=frameTop+frameRows-1-y;
+    }
     for(int j=first;j<=last;++j){
         int d=j<h/2?j:h-1-j;
         int pad=rim[d<0?0:d>8?8:d];
@@ -119,7 +123,7 @@ inline void surface(int x,int y,int w,int h,uint16_t accent) {
 }
 
 inline void ornament(int x,int y,int category,uint16_t accent,uint32_t ms) {
-    static const uint16_t icons[6][11]={
+    alignas(4) static const uint16_t icons[6][11] FISH_ROM={
         {0x000,0x1fc,0x3fe,0x603,0x707,0x78f,0x7df,0x6fb,0x7ff,0x3fe,0x000}, // 信笺
         {0x000,0x38e,0x7df,0x7ff,0x7ff,0x7ff,0x3fe,0x1fc,0x0f8,0x070,0x020}, // 爱心
         {0x020,0x020,0x070,0x070,0x7ff,0x3fe,0x1fc,0x1fc,0x1dc,0x38e,0x202}, // 星星
@@ -128,9 +132,11 @@ inline void ornament(int x,int y,int category,uint16_t accent,uint32_t ms) {
         {0x070,0x1e2,0x3c7,0x382,0x780,0x780,0x7c1,0x3e3,0x3fe,0x1fc,0x070}, // 月亮
     };
     for(int j=0;j<11;++j){
+        if(!inBand(y+j-5))continue;
+        unsigned mask=fishrom::aligned16(icons[category]+j);
         uint16_t ink=j<3?mix565(accent,0xffff,75):accent;
         for(int i=0;i<11;++i)
-            if(icons[category][j]&(0x400>>i))dot(x+i-5,y+j-5,ink);
+            if(mask&(0x400>>i))dot(x+i-5,y+j-5,ink);
     }
     // 短光带和呼吸星点，不改变正文的亮度。
     for(int side=-1;side<=1;side+=2){
@@ -147,11 +153,13 @@ inline void ornament(int x,int y,int category,uint16_t accent,uint32_t ms) {
 
 inline void textLine(const Card &c,const Line &line,int x,int y) {
     if(y>bottom||y+20<top)return;
+    if(frameRows!=H&&(y>=frameTop+frameRows||y+20<frameTop))return;
     for(int k=line.first;k<line.limit;++k){
         const Glyph &g=c.glyphs[k];
         if(x<W&&x+g.width>0){
             for(int j=0;j<20;++j){
                 if(y+j<top||y+j>bottom)continue;
+                if(frameRows!=H&&(y+j>=frameTop+frameRows||y+j+1<frameTop))continue;
                 for(int i=0;i<g.width;++i){
                     int p=20*j+i;
                     if(!(g.bits[p>>3]&(128>>(p&7))))continue;
@@ -193,6 +201,7 @@ inline bool draw(const Card &c,uint32_t elapsedMs) {
         else y+=shift;
     }
     if(x>=W||x+c.width+1<=0||y>detail::bottom||y+c.height+2<detail::top)return true;
+    if(frameRows!=H&&(y>=frameTop+frameRows||y+c.height+2<frameTop))return true;
     uint16_t accent=colors[c.category];
     detail::surface(x,y,c.width,c.height,accent);
     detail::ornament(x+c.width/2,y+9,c.category,accent,elapsedMs);

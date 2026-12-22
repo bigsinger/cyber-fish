@@ -194,6 +194,9 @@ void step(float dt){
 }
 inline void drawFish(int k,float x,float y,float length,float dir,float pitch,float phase,int alpha){
     y=surfaceY(y);
+#ifdef FISH_C3
+    drawResident(k,k,style,x,y,length,dir,pitch,phase,alpha,-1,50,false);
+#else
 #ifdef __wasm__
     SpritePass pass(x,y,length,style!=4);
 #endif
@@ -203,6 +206,7 @@ inline void drawFish(int k,float x,float y,float length,float dir,float pitch,fl
     else if(style==1)paintCyberFish(k,x,y,length,dir,pitch,phase,alpha);
     else if(!style)paintFish(k,x,y,length,dir,pitch,phase,alpha);
     else paintPet(k,k,style,x,y,length,dir,pitch,phase,alpha);
+#endif
 }
 void visitors() {
     for(int i=0;i<school.count;i++){
@@ -246,39 +250,6 @@ void prizeSplash(float age){
             blend(x+i-5,y+j-5,ink,alpha);
         }
         blend(x-1,y-1,0xffff,alpha);
-    }
-}
-// 只在结算后短暂显示。复用组件面板，四个候选格中最多三格被占用。
-// 选择固定屏幕坐标，避免文字被镜像、挡住温馨提示或盖住时间天气。
-inline int castBadgeSlot(){
-    static constexpr uint8_t order[]={4,1,3,5};
-    for(int pos:order){
-        bool occupied=false;
-        for(int i=0;i<widgets::Count;i++)
-            if(widgets::on(i)&&widgets::config.pos[i]==pos)occupied=true;
-        if(!occupied)return pos;
-    }
-    return 4;
-}
-inline void castBadge(){
-    if(action!=FISHING||!fight.resolved||showcase>0)return;
-    // 自绘 15 × 15 点阵，依次为对勾、钓、起、叉、脱、钩。
-    static constexpr uint16_t glyphs[][15]={
-        {0x0000,0x0000,0x0000,0x0003,0x0007,0x000e,0x001c,0x3038,0x3870,0x1ce0,0x0fc0,0x0780,0x0300,0x0000,0x0000},
-        {0x1040,0x1040,0x3e80,0x20ff,0x4101,0x3e01,0x0801,0x0841,0x7e21,0x0811,0x0801,0x0801,0x0a01,0x0c01,0x080e},
-        {0x0400,0x047e,0x3f82,0x0402,0x0402,0x7f82,0x047e,0x2440,0x2740,0x2441,0x2441,0x347e,0x2c00,0x2600,0x41ff},
-        {0x0000,0x0000,0x1806,0x1c0e,0x0e1c,0x0738,0x03f0,0x01e0,0x01e0,0x03f0,0x0738,0x0e1c,0x1c0e,0x1806,0x0000},
-        {0x0042,0x3e22,0x2224,0x22ff,0x2281,0x3e81,0x2281,0x2281,0x22ff,0x3e24,0x2224,0x2224,0x2245,0x4245,0x4e83},
-        {0x1040,0x1040,0x3e80,0x20ff,0x4101,0x3e01,0x0821,0x0821,0x7e41,0x0851,0x0889,0x08f9,0x0a05,0x0c01,0x080e}
-    };
-    int pos=castBadgeSlot(),x=5+(pos%3)*79,y=pos<3?5:H-27;
-    widgetart::detail::panel(x,y);
-    for(int k=0;k<3;k++){
-        const auto &rows=glyphs[(fight.land?0:3)+k];
-        uint16_t ink=k?widgetart::detail::white:
-            fight.land?widgetart::detail::gold:widgetart::detail::ice;
-        for(int j=0;j<15;j++)for(int i=0;i<15;i++)
-            if(rows[j]&(0x4000>>i))blend(x+9+k*19+i,y+3+j,ink,255);
     }
 }
 void effects() {
@@ -355,7 +326,11 @@ void tackle(){
 // The actual tank and its event clock are paused, never replaced or serialized.
 constexpr float demoDuration=30.f;
 inline void exhibit(float t){
+#if defined(FISH_C3) && !FISH_EXTRA
+    const int species[]={0,4,2,8,5,7};
+#else
     const int species[]={17,16,15,19,18,14};
+#endif
     const float xs[]={76,171,75,169,100,183}, ys[]={87,118,148,169,192,207};
     const float span[]={32,26,27,23,29,25};
     const float rates[]={.31f,.63f,.39f,.43f,.76f,.67f};
@@ -385,12 +360,26 @@ inline void paintWater(uint16_t *target,float t){
     if(classic()){
         ascii::pal=&ascii::palettes[scene-19];
         const uint16_t c=ascii::pal->back;
-        if(!c)memset(target,0,W*H*2);
-        else for(int i=0;i<W*H;i++)target[i]=c;
+        if(!c)memset(target,0,W*frameRows*2);
+        else for(int i=0;i<W*frameRows;i++)target[i]=c;
         ascii::seabed(scene-19,t);
         previous=scene;
     }else{
     ascii::pal=ascii::palettes;
+#if defined(FISH_C3)
+#ifdef __wasm__
+    memcpy(target,back,W*H*2);
+#else
+    if(!c3art::paint(scene,target))memset(target,0,W*frameRows*2);
+#endif
+    previous=scene;
+#if FISH_EXTRA
+    if(scene>=25)habitat::animate(scene,t,int(ascii::timeOfDay));
+    else if(inValley())meadow::animate(t);
+    else
+#endif
+    themes::light(t,themeId(scene),0);
+#else
     if(previous!=scene && fade<1){
         // 渐变帧不复用，直接写入显示缓冲，省去一次整屏的外部内存读写。
         int a=rnd(ease(fade)*256.f);
@@ -415,6 +404,7 @@ inline void paintWater(uint16_t *target,float t){
     else if(scene==3)cyber::light(t);
     else if(scene<3)water::light(t,scene);
     else themes::light(t,themeId(scene),themeType(scene));
+#endif
     }
 #ifdef __wasm__
     if(retina::enabled){
@@ -438,7 +428,7 @@ inline void dimFrame(uint16_t *target,int percent){
         green[i]=v<<5;
         if(i<32){red[i]=v<<11;blue[i]=v;}
     }
-    for(int i=0;i<spriteSide()*spriteSide();++i){
+    for(int i=0;i<spriteSide()*bufferHeight();++i){
         unsigned p=target[i];
         target[i]=red[p>>11]|green[(p>>5)&63]|blue[p&31];
     }
@@ -453,7 +443,10 @@ void frame(uint16_t *target,float elapsed) {
     heartsLeft=limit(heartsLeft-dt,0,durationFx);
     treasureLeft=limit(treasureLeft-dt,0,durationFx);
     fade=limit(fade+dt*1.45f,0,1);
-    if(showcase>0){
+    // 最后一个试映帧仍冻结养成与事件，下一帧才恢复。五段共用同一次判定。
+    static bool exhibitFrame;
+    if(frameTop==0)exhibitFrame=showcase>0;
+    if(exhibitFrame){
         showcase=limit(showcase-elapsed,0,demoDuration);
         paintWater(target,seconds+demoDuration-showcase);
         exhibit(demoDuration-showcase);
@@ -485,11 +478,10 @@ void frame(uint16_t *target,float elapsed) {
     }
     target=canvas;
     const int side=spriteSide();
-    if(mirror)for(int y=0;y<side;y++)for(int x=0;x<side/2;x++){
+    if(mirror)for(int y=0;y<bufferHeight();y++)for(int x=0;x<side/2;x++){
         uint16_t &a=target[y*side+x],&b=target[y*side+side-x-1],c=a;a=b;b=c;
     }
     notes::draw();
-    castBadge();
     widgets::draw(int(ascii::timeOfDay));
     if(brightness<100)dimFrame(target,brightness);
 }

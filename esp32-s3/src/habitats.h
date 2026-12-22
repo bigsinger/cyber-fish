@@ -74,10 +74,10 @@ inline void garden(unsigned ticks,int timeOfDay) {
         int twilight=k<128?k:256-k;
         // 在同一次遍历中压暗红绿色，叠加冷蓝或晨昏的暖色调。
         const int gain=256-k*5/8;
-        for(int y=0;y<H;++y){
+        for(int y=frameTop;y<frameTop+frameRows;++y){
             int glow=twilight*(240-y)/240;
             int r=glow*14,g=glow*16,b=k*(8-y/48);
-            uint16_t *row=canvas+y*W;
+            uint16_t *row=canvas+(y-frameTop)*W;
             for(int x=0;x<W;++x){
                 int v=row[x];
                 row[x]=uint16_t((((v>>11)*gain+r)>>8)<<11 |
@@ -105,11 +105,11 @@ inline void probe(unsigned ticks) {
         int fall=(160-i)*135/r;
         // 光锥超过屏幕边缘时按行裁剪，避免每个像素反复判断坐标。
         int py=y+i+4;
-        if((unsigned)py>=H)continue;
+        if(!inBand(py))continue;
         int left=cx-r+1,right=cx+r;
         if(left<0)left=0;
         if(right>W)right=W;
-        auto *row=canvas+py*W;
+        auto *row=canvas+(py-frameTop)*W;
         for(int px=left;px<right;++px){
             int side=px<cx?cx-px:px-cx;
             int a=((r-side)*fall)>>8;

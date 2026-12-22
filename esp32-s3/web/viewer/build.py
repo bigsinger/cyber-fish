@@ -2,12 +2,10 @@
 import gzip
 import zopfli.gzip
 import hashlib
-import os
 from pathlib import Path
 import re
 import shutil
 import struct
-import subprocess
 
 here = Path(__file__).resolve().parent
 root = here.parents[1]
@@ -96,19 +94,8 @@ write(src / 'spriteparts.h', '#pragma once\nnamespace live {\nstruct Part {const
 # 浏览器直接加载当前底图，无需将 28 个场景编入模块。
 write(target / 'meadowdata.h', '#include "scenestorage.h"\nnamespace meadow{static const uint16_t *backdrop;}\n'
       'namespace habitat{static const Plate *plates;}\n')
-zig = os.getenv('ZIG') or shutil.which('zig')
-if not zig:
-    import ziglang
-    zig = str(Path(ziglang.__file__).parent / ('zig.exe' if os.name == 'nt' else 'zig'))
-env = dict(os.environ, ZIG_GLOBAL_CACHE_DIR=str(root/'zig-cache'), ZIG_LOCAL_CACHE_DIR=str(root/'zig-local'))
-subprocess.run([zig,'c++','-target','wasm32-freestanding','-std=c++14','-Oz','-ffreestanding',
-                '-mbulk-memory','-nostdlib','-fno-exceptions','-fno-rtti','-fno-threadsafe-statics',
-                '-Wl,--no-entry','-Wl,--strip-all','-I.', '-I'+str(here/'include'), str(here/'viewer.cpp'),
-                '-o','viewer.wasm'],cwd=target,env=env,check=True)
-data = (target/'viewer.wasm').read_bytes()
-compressed = zopfli.gzip.compress(data,numiterations=8)
-assert gzip.decompress(compressed)==data
-print(f'WebAssembly {len(data)} B，压缩 {len(compressed)} B', flush=True)
+from compile_wasm import compile_viewer
+data,compressed=compile_viewer(here, root, target)
 # 版本只由静态资源决定，实时数据、用户内容和访问码不进入缓存键。
 version=hashlib.sha256(data+archive+(root/'art/themes.bin').read_bytes()+
                       (src/'meadowdata.h').read_bytes()+

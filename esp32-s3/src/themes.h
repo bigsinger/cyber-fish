@@ -11,6 +11,9 @@ constexpr uint32_t byteCount = 2u * count * frameWords * sizeof(uint16_t);
 static const uint16_t *assets = nullptr;
 static int displayedKind = 0;
 inline bool available(){
+#ifdef FISH_C3
+    return true;
+#endif
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
     if(sceneStorage::book)return true;
 #endif

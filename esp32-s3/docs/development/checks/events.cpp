@@ -83,37 +83,33 @@ void castRules() {
         assert(pond::landsThisCast()==(expected<0x80000000u));
         assert(pond::state==expected);
     }
-    // 遍历三个屏幕组件的所有排法，检查两种结算均避开常驻信息和留言区。
-    widgets::config.mask=7;
+    // 固定相同水面、时间与移出画面的钓具。脱钩后无额外覆盖，
+    // 钓起时只多出水花与星光，特效结束后整屏应与巡游完全一致。
+    reset(-2,-1,123);
+    pond::setScene(19);
+    pond::hookY=pond::topY=-100;
+    pond::hookX=pond::castX=pond::fight.resultX=120;
+    pond::reelT=3;pond::fight.resultTime=1.5f;pond::fight.resolved=true;
+    static uint16_t reference[W*H],actual[W*H];
+    pond::frame(reference,0);
     pond::action=pond::FISHING;
-    canvas=city;
-    unsigned layouts=0;
-    for(uint8_t a=0;a<6;a++)for(uint8_t b=0;b<6;b++)for(uint8_t c=0;c<6;c++){
-        if(a==b||a==c||b==c)continue;
-        auto pos=widgets::config.pos;
-        pos[0]=a;pos[1]=b;pos[2]=c;
-        int slot=pond::castBadgeSlot();
-        assert(slot>=0&&slot<6&&slot!=a&&slot!=b&&slot!=c);
-        int x=5+(slot%3)*79,y=slot<3?5:H-27;
-        for(int success=0;success<2;success++){
-            memset(city,0,sizeof(city));
-            pond::fight.land=success;
-            pond::fight.resolved=false;pond::castBadge();
-            for(auto pixel:city)assert(pixel==0);
-            pond::fight.resolved=true;pond::castBadge();
-            unsigned accent=0;
-            for(int i=0;i<W*H;i++)if(city[i]){
-                assert(i/W<29||i/W>210);
-                assert(unsigned(i%W-x)<72&&unsigned(i/W-y)<22);
-                if(city[i]==(success?widgetart::detail::gold:widgetart::detail::ice))++accent;
-            }
-            assert(accent>20);
-        }
-        layouts++;
+    pond::actionTime=pond::reelT+pond::fight.resultTime+2;
+    for(int success=0;success<2;success++){
+        pond::fight.land=success;
+        pond::frame(actual,0);
+        assert(!memcmp(reference,actual,sizeof(reference)));
     }
-    widgets::config=widgets::defaults;
-    pond::action=pond::CRUISE;
-    printf("OK 50/50 roll boundaries, rejection and result badges in %u widget layouts\n",layouts);
+    pond::actionTime=pond::reelT+pond::fight.resultTime+.5f;
+    pond::fight.land=false;
+    pond::frame(actual,0);
+    assert(!memcmp(reference,actual,sizeof(reference)));
+    pond::fight.land=true;
+    pond::frame(actual,0);
+    assert(memcmp(reference,actual,sizeof(reference)));
+    canvas=reference;
+    pond::prizeSplash(.5f);
+    assert(!memcmp(reference,actual,sizeof(reference)));
+    puts("OK 50/50 roll boundaries, rejection, splash and stars only on success");
 }
 
 void fishing() {
@@ -138,17 +134,16 @@ void fishing() {
             ++attempts[automatic];
             pond::start(pond::FEED);
             assert(pond::action==pond::FISHING && !pond::feeds);
-            int frames=0,feedback=0;
+            int frames=0;
             bool cleared=false;
             while(pond::action && frames<1200) {
                 pond::step(dt); ++frames;
                 assert(pond::fight.land==expected);
                 if(!pond::fight.resolved||!pond::action)continue;
-                ++feedback;
                 if(pond::surfaceY(pond::hookY)<-10&&
                    (!expected||pond::surfaceY(pond::fight.drawY)<-.55f*pond::group[0].length))cleared=true;
             }
-            assert(cleared&&feedback*dt>1.9f);
+            assert(cleared);
             assert(pond::action==pond::CRUISE);
             assert(pond::casts==j && pond::caught+pond::escaped==j);
             assert(pond::lastResult==(expected?1:2));

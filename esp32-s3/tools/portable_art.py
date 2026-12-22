@@ -7,7 +7,8 @@ import re
 from struct import pack, unpack_from
 
 from PIL import Image
-import base_assets as base
+
+REPO = Path(__file__).resolve().parents[2]
 
 
 def image_rows(img, size):
@@ -20,6 +21,7 @@ def image_rows(img, size):
 
 
 def basic(kit):
+    import base_assets as base
     source, _ = base.collect(*base.read_kit(kit))
     images = []
     for i in range(9):
@@ -139,23 +141,165 @@ def check(data, images):
     print(f"{len(data)} B，{len(images)} 项，逐行核对 {count} 行，{pixels} 个 RGB565 + Alpha 像素")
 
 
+STRIPE_ROWS = 8
+
+
+def near(width):
+    # 同一行重复、上一行与两个斜向、前两行右侧一列。
+    return (1, width, width-1, width+1, 2*width-1)
+
+
+def compress_stripe(data, width):
+    """动态规划选总字节数最少的指令序列。窗口只在当前八行内。"""
+    size = len(data)
+    choices = [None]*size
+    costs = [0]*(size+1)
+    short = near(width)
+    for i in reversed(range(size)):
+        # 32 个以内的原样色号。按最长匹配优先打破同价平局。
+        best, choice = size*2+1, None
+        for n in range(1, min(32, size-i)+1):
+            cost = n+1+costs[i+n]
+            if cost <= best:
+                best, choice = cost, (n, 0)
+
+        # 已知距离可用一个字节表示。
+        for distance in short:
+            if distance > i or data[i] != data[i-distance]:
+                continue
+            limit = 33 if distance == 1 else 17
+            for n in range(2, min(limit, size-i)+1):
+                if data[i+n-1] != data[i+n-1-distance]:
+                    break
+                cost = 1+costs[i+n]
+                if cost <= best:
+                    best, choice = cost, (n, distance)
+
+        # 11 位任意距离。允许重复串越过当前写指针，解码时前向逐字节复制。
+        n = 3
+        limit = min(273, size-i)
+        while n <= limit:
+            pos = data.rfind(data[i:i+n], 0, i+n-1)
+            if pos < 0:
+                break
+            while True:
+                cost = costs[i+n]+(2 if n < 18 else 3)
+                if cost < best:
+                    best, choice = cost, (n, i-pos)
+                n += 1
+                if n > limit or data[i+n-1] != data[pos+n-1]:
+                    break
+        costs[i], choices[i] = best, choice
+
+    i = 0
+    out = bytearray()
+    while i < size:
+        n, distance = choices[i]
+        if distance == 0:
+            out.append(n-1)
+            out.extend(data[i:i+n])
+        elif distance in short and n <= (33 if distance == 1 else 17):
+            out.append((32, 64, 80, 96, 112)[short.index(distance)]+n-2)
+        else:
+            out.extend([128 | ((distance-1) >> 8) | ((min(n, 18)-3) << 3), (distance-1) & 255])
+            if n >= 18:
+                out.append(n-18)
+        i += n
+    return out
+
+
+def expand_stripe(data, width, rows):
+    out = bytearray()
+    i = 0
+    while i < len(data):
+        tag = data[i]
+        i += 1
+        if tag < 32:
+            out.extend(data[i:i+tag+1])
+            i += tag+1
+            continue
+        if tag < 128:
+            distance = 1 if tag < 64 else near(width)[(tag >> 4)-3]
+            n = tag-(32 if tag < 64 else tag & 240)+2
+        else:
+            distance = ((tag & 7) << 8)+data[i]+1
+            i += 1
+            n = ((tag >> 3) & 15)+3
+            if n == 18:
+                n += data[i]
+                i += 1
+        for _ in range(n):
+            out.append(out[-distance])
+    if i != len(data) or len(out) != width*rows:
+        raise ValueError("条带长度错误")
+    return out
+
+
+def encode_extra(images):
+    """FSR2 沿用 FSR1 的目录，最后一列改为条带索引。"""
+    data = bytearray(pack("<4sI", b"FSR2", len(images)) + bytes(16*len(images)))
+    for i, (rows,) in enumerate(images):
+        w, h = len(rows[0]), len(rows)
+        if not (1 <= w <= 240 and 1 <= h <= 240):
+            raise ValueError("超出资源尺寸上限")
+        colors = {}
+        indices = bytes(colors.setdefault(c, len(colors)) for row in rows for c in row)
+        palette = len(data)
+        for c in colors:
+            data.extend(c.to_bytes(3, "little"))
+        offsets = []
+        step = STRIPE_ROWS*w
+        for pos in range(0, len(indices), step):
+            offsets.append(len(data))
+            data.extend(compress_stripe(indices[pos:pos+step], w))
+        table = len(data)
+        offsets.append(table)
+        data.extend(pack("<%dI" % len(offsets), *offsets))
+        start = 8+16*i
+        data[start:start+16] = pack("<HHHHII", w, h, len(colors), 1, palette, table)
+    return data
+
+
+def check_extra(data, images):
+    if unpack_from("<4sI", data) != (b"FSR2", len(images)):
+        raise ValueError("扩展包头不匹配")
+    count = pixels = 0
+    for i, (rows,) in enumerate(images):
+        w, h, n, v, pal, table = unpack_from("<HHHHII", data, 8+16*i)
+        if (w, h, v) != (len(rows[0]), len(rows), 1):
+            raise ValueError("扩展包目录尺寸不匹配")
+        colors = [int.from_bytes(data[p:p+3], "little") for p in range(pal, pal+3*n, 3)]
+        for y in range(0, h, STRIPE_ROWS):
+            start, end = unpack_from("<II", data, table+4*(y//STRIPE_ROWS))
+            lines = min(STRIPE_ROWS, h-y)
+            ids = expand_stripe(data[start:end], w, lines)
+            if [colors[j] for j in ids] != [c for row in rows[y:y+lines] for c in row]:
+                raise ValueError(f"扩展资源 {i} 第 {y} 行所在条带的量化像素不一致")
+            count += lines
+            pixels += w*lines
+    print(f"{len(data)} B，{len(images)} 项，逐块核对 {count} 行，{pixels} 个 RGB565 + Alpha 像素")
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--kit", type=Path, default=base.REPO / "esp8266/private/clean-esp8266ex")
+    cli.add_argument("--kit", type=Path, default=REPO / "esp8266/private/clean-esp8266ex")
     cli.add_argument("--work", type=Path, required=True, help="已完成构建的 S3 工作目录")
     cli.add_argument("--out", type=Path, required=True, help="仓库外的新目录或空目录")
+    cli.add_argument("--extra-format", choices=("fsr1", "fsr2"), default="fsr2", help="扩展包默认按八行压缩，可切回逐行版")
     args = cli.parse_args()
     dest = args.out.resolve()
-    if base.REPO == dest or base.REPO in dest.parents or (dest.exists() and any(dest.iterdir())):
+    if REPO == dest or REPO in dest.parents or (dest.exists() and any(dest.iterdir())):
         raise ValueError("请指定仓库外的新目录或空目录")
     packages = [("base.fsr", basic(args.kit)), ("extra.fsr", extras(args.work))]
     dest.mkdir(parents=True, exist_ok=True)
     for name, images in packages:
         output = dest / name
+        striped = name == "extra.fsr" and args.extra_format == "fsr2"
         with output.open("xb") as file:
-            file.write(encode(images))
+            file.write(encode_extra(images) if striped else encode(images))
         print(name, end=" ")
-        check(output.read_bytes(), images)
+        verify = check_extra if striped else check
+        verify(output.read_bytes(), images)
 
 
 if __name__ == "__main__":

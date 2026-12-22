@@ -4,6 +4,14 @@
 #include <string.h>
 
 constexpr int W=240,H=240;
+#if defined(FISH_C3) && !defined(__wasm__) && !defined(FISH_FULL_TEST)
+// 物理坐标始终是 240 × 240。仅最后写入时减去当前条带的起始行。
+constexpr int frameRows=48;
+static int frameTop=0;
+#else
+constexpr int frameRows=H,frameTop=0;
+#endif
+inline bool inBand(int y){return unsigned(y-frameTop)<unsigned(frameRows);}
 constexpr uint16_t rgb(int r,int g,int b) {
     return (uint16_t)(((r&248)<<8)|((g&252)<<3)|(b>>3));
 }
@@ -29,6 +37,7 @@ struct SpritePass {
 #else
 constexpr int spriteSide(){return W;}
 #endif
+inline int bufferHeight(){return frameRows==H?spriteSide():frameRows;}
 inline uint16_t mix565(uint16_t a,uint16_t b,int w) {
     // 红蓝相距 14 位，8 位权重的乘加与舍入不会跨分量进位。
     const uint32_t x=(a&31u)|((a&0xf800u)<<3),y=(b&31u)|((b&0xf800u)<<3);
@@ -50,7 +59,7 @@ inline void blend(int x,int y,uint16_t c,int alpha) {
         return;
     }
 #endif
-    if ((unsigned)x>=W || (unsigned)y>=H || alpha<=0) return;
-    uint16_t &d=canvas[y*W+x];
+    if ((unsigned)x>=W || !inBand(y) || alpha<=0) return;
+    uint16_t &d=canvas[(y-frameTop)*W+x];
     d=alpha>=255?c:mix565(d,c,alpha);
 }

@@ -18,7 +18,8 @@ inline void panel(int x,int y) {
         int d=j<11?j:21-j;
         int pad=inset[d<5?d:5];
         // 组件六个位置均在屏幕内。分开描边和底色，让内层只做定值混色。
-        auto *row=canvas+(y+j)*W+x;
+        if(!inBand(y+j))continue;
+        auto *row=canvas+(y+j-frameTop)*W+x;
         const uint16_t rim=rgb(28,68,87);
 #ifdef __wasm__
         if(retina::hi){

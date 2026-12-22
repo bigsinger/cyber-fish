@@ -41,11 +41,20 @@ inline bool valid(const Catalog &l){
     }
     return true;
 }
+inline void *allocate(size_t n){
+#if defined(FISH_C3)
+    return malloc(n);
+#else
+    return ps_malloc(n);
+#endif
+}
+#if !defined(FISH_C3)
 inline uint8_t *copyRecord(const uint8_t *data,size_t n){
     auto *p=(uint8_t*)ps_malloc(n);
     if(p)memcpy(p,data,n);
     return p;
 }
+#endif
 // 缺失的键与长度不符、版本未知等错误分开处理，避免以默认值覆盖原资料。
 template<class T> inline int readKey(nvs_handle_t handle,const char *key,T& item){
     size_t len=sizeof(item);
@@ -62,7 +71,13 @@ inline bool loadLibrary(Catalog &l,Legacy *old,bool scanned,uint8_t *tmp){
         int selected=0;
         int bytes=notestore::read(slot,tmp,old?-1:int((l.bank>>slot)&1),&selected);
         if(old&&!bytes)continue;
-        if(bytes<=0||!check(tmp,bytes)||!(book->custom[slot]=copyRecord(tmp,bytes)))return false;
+        if(bytes<=0||!check(tmp,bytes))return false;
+#if defined(FISH_C3)
+        book->custom[slot]=notestore::view(slot,selected);
+        if(!book->custom[slot]||memcmp(tmp,book->custom[slot],bytes))return false;
+#else
+        if(!(book->custom[slot]=copyRecord(tmp,bytes)))return false;
+#endif
         if(old){
             ids[n++]=slot;
             if(selected)l.bank|=1u<<slot;
@@ -78,7 +93,7 @@ inline bool loadLibrary(Catalog &l,Legacy *old,bool scanned,uint8_t *tmp){
 }
 inline void begin(Preferences &prefs,bool hasNvs){
     settingsOK=false;catalogSaved=false;storage=&prefs;
-    void *space=ps_malloc(sizeof(Book));
+    void *space=allocate(sizeof(Book));
     if(!space)return;
     init(new(space)Book{},defaults(),esp_random(),millis());
     nvs_handle_t h;
@@ -95,11 +110,15 @@ inline void begin(Preferences &prefs,bool hasNvs){
         for(unsigned i=0;i<capacity;i++)old.order[i]=i;
     }
     const bool scanned=notestore::begin();
-    auto *tmp=(uint8_t*)ps_malloc(maxBytes);
+    auto *tmp=(uint8_t*)allocate(maxBytes);
     bool ok=tmp&&loadLibrary(candidate,v2?nullptr:&old,scanned,tmp);
     free(tmp);
     if(!ok){
+#if defined(FISH_C3)
+        memset(book->custom,0,sizeof(book->custom));
+#else
         for(auto &ptr:book->custom){free(ptr);ptr=nullptr;}
+#endif
         return;
     }
     book->library=candidate;
@@ -127,7 +146,9 @@ struct Edit {
     uint32_t reserved;
     struct Row {const uint8_t *data;unsigned length;uint8_t id;} rows[perGroup];
 
+#if !defined(FISH_C3)
     ~Edit(){for(auto *p:staged)free(p);}
+#endif
     void reserve(unsigned id){
         if(id<capacity)reserved|=1u<<id;
     }
@@ -167,8 +188,14 @@ struct Edit {
             if(reserved==UINT32_MAX)return FULL;
             unsigned slot=0;while(reserved&(1u<<slot))++slot;
             reserve(slot);r.id=slot;
-            staged[slot]=copyRecord(r.data,r.length);lengths[slot]=r.length;
+            lengths[slot]=r.length;
+#if defined(FISH_C3)
+            // handle 返回前请求正文一直有效。避免为每个新条目再次分配点阵。
+            staged[slot]=const_cast<uint8_t*>(r.data);
+#else
+            staged[slot]=copyRecord(r.data,r.length);
             if(!staged[slot])return NO_SAVE;
+#endif
         }
         return ACCEPT;
     }
@@ -213,12 +240,20 @@ struct Edit {
         for(unsigned i=0;i<capacity;i++)if(staged[i]){
             int chosen=0,protect=book->custom[i]?int((next.bank>>i)&1):-1;
             if(!notestore::write(i,staged[i],lengths[i],protect,&chosen))return NO_SAVE;
+#if defined(FISH_C3)
+            auto *view=notestore::view(i,chosen);
+            if(!view||memcmp(view,staged[i],lengths[i]))return NO_SAVE;
+            staged[i]=view;
+#endif
             next.bank=(next.bank&~(1u<<i))|(uint32_t(chosen)<<i);
         }
         if(!saveIndex(next))return NO_SAVE;
         stop();
         for(unsigned i=0;i<capacity;i++)if(staged[i]||!(reserved&(1u<<i))){
-            free(book->custom[i]);book->custom[i]=staged[i];staged[i]=nullptr;
+#if !defined(FISH_C3)
+            free(book->custom[i]);
+#endif
+            book->custom[i]=staged[i];staged[i]=nullptr;
         }
         book->library=next;config=next.initial;
         if(!++revision)++revision;
@@ -231,7 +266,7 @@ inline remote::Reply edit(const remote::Request &q){
     using namespace remote;
     if(!writable)return NOTE_READONLY;
     if(q.b!=revision)return NOTE_STALE;
-    void *mem=ps_malloc(sizeof(Edit));
+    void *mem=allocate(sizeof(Edit));
     if(!mem)return NO_SAVE;
     Edit *transaction=new(mem)Edit{};
     Reply reply=transaction->prepare(q);

@@ -1,20 +1,26 @@
 #pragma once
 #include "pixels.h"
 #include "water.h"
+#ifndef FISH_C3
 #include "natural.h"
 #include "cyber.h"
 #include "cyberscene.h"
+#endif
 #include "care.h"
 #include "widgets.h"
-#if __has_include("petdata.h")
+#if defined(FISH_C3)
+#include "c3art.h"
+#elif __has_include("petdata.h")
 #include "petart.h"
 #else
 #include "freepets.h"
 #endif
 #include "ascii.h"
 #include "meadowpets.h"
+#ifndef FISH_C3
 #include "reef.h"
 #include "meadowdata.h"
+#endif
 #include "meadow.h"
 #include "habitats.h"
 #include "life.h"
@@ -82,10 +88,19 @@ inline void drawResident(int k,int color,int look,float x,float y,float len,floa
 #ifdef __wasm__
     SpritePass pass(x,y,len);
 #endif
+#if defined(FISH_C3)
+#if FISH_EXTRA
+    if(look>=6)life::paint(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
+    else
+#endif
+    if(look==5||k>=speciesCountC3)paintMeadowPet(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
+    else c3art::pet(k,color,x,y,len,facing,pitch,phase,alpha,bite);
+#else
     if(look>=6)life::paint(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
     else if(look==0 && k>=14)shoal::animal(k,color,x,y,len,facing,pitch,phase,alpha,bite);
     else if(look==5 || k>=14)paintMeadowPet(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
     else paintPet(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
+#endif
     }
     if(asleep)ascii::row(x+6,y-21,"zZ",0xffff);
 }
@@ -94,7 +109,9 @@ inline bool classic(){return isAscii(scene);}
 inline int themeId(int i){return i<3?i:i<=12?i-4:i-10;}
 inline int themeType(int i){return i>=4&&i<=12?0:1;}
 static uint16_t *back;
-#if defined(CONFIG_IDF_TARGET_ESP32S3)
+#if defined(FISH_C3)
+// 单缓冲渲染直接解码到目标，浏览器使用传入的底图。
+#elif defined(CONFIG_IDF_TARGET_ESP32S3)
 // 渐变只读出发景和目标景。两个槽位交替，第二次查找绝不淘汰刚返回的第一张。
 // HTTP 使用调用方的独立输出，不能读取或置换渲染线程的缓存。
 static uint16_t *slots[2];
@@ -197,6 +214,9 @@ void ripple(float x,float y){
     currentBurst=(currentBurst+1)%10;
 }
 void setScene(int id){
+#ifdef FISH_C3
+    if(!supportsScene(id))return;
+#endif
     if(!extrasReady&&id>=valley&&id<sceneCount)id=3;
     if(scene==id||id<0||id>=sceneCount) return;
     previous=scene;
@@ -231,6 +251,9 @@ struct Rotation {
             constexpr uint8_t next[]={1,2,5,4,6,3,7,8,0};
             static_assert(sizeof(next)==styleCount,"missing style");
             styleAt=now;style=next[style];
+#ifdef FISH_C3
+            while(!supportsStyle(style))style=next[style];
+#endif
         }
     }
 };
@@ -317,7 +340,9 @@ void syncPets(){
 }
 void init(uint16_t *bg,uint32_t seed,uint16_t *neonBackground){
     showcase=0;
-#if defined(CONFIG_IDF_TARGET_ESP32S3)
+#if defined(FISH_C3)
+    (void)bg;(void)neonBackground;
+#elif defined(CONFIG_IDF_TARGET_ESP32S3)
     slots[0]=bg;slots[1]=neonBackground;tags[0]=tags[1]=-1;
 #else
     neon=neonBackground;
@@ -329,7 +354,9 @@ void init(uint16_t *bg,uint32_t seed,uint16_t *neonBackground){
     seconds=0;actionTime=0;action=CRUISE;nextAction=range(10,16);nextSwim=range(3,6);
     school.count=0;currentBurst=0;jump=pick(2);lastEvent=0;biting=-1;fade=1.f;
     scene=0;previous=0;
-#if !defined(CONFIG_IDF_TARGET_ESP32S3)
+#if defined(FISH_C3)
+    scene=previous=4;style=2;
+#elif !defined(CONFIG_IDF_TARGET_ESP32S3)
     back=bg;memcpy(back,background(0),W*H*2);
 #endif
     airTail=0;recentPair=0;nextSurprise=range(14,24);ascii::whale=-1;ascii::shake=0;

@@ -9,7 +9,13 @@
 // Station and setup network share one radio. Never wait for DHCP in setup()
 // or while the animation owns a frame. Credentials cross the queue once.
 namespace lan {
+#if defined(FISH_C3)
+static const char hostname[]="lagoon-c3";
+static const char localName[]="lagoon-c3.local";
+#else
 static const char hostname[]="lagoon-ab4c";
+static const char localName[]="lagoon-ab4c.local";
+#endif
 static const IPAddress ap(192,168,4,1);
 struct Profile { char ssid[33],key[65]; };
 struct Network { uint32_t ip; int phase; };
@@ -166,7 +172,7 @@ static bool localRequest(httpd_req_t *r){
     if(port){if(strcmp(port,":80"))return false;*port=0;}
     uint32_t local=socketIp(r,false);
     return local && (!strcmp(host,IPAddress(local).toString().c_str()) ||
-                     !strcasecmp(host,"lagoon-ab4c.local"));
+                     !strcasecmp(host,localName));
 }
 // Small transient LAN address on the TFT, rendered in the same back buffer.
 static void overlay(){

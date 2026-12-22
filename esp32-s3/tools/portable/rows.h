@@ -1,6 +1,7 @@
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
+#include <string.h>
 
 // Read(offset, data, count) 在越界或短读时返回 false。整包应在安装时校验完整性。
 namespace fsr {
@@ -38,4 +39,94 @@ uint16_t row(Read &read, uint16_t id, uint16_t variant, uint16_t y, uint8_t *out
     }
     return width;
 }
+
+// 只缓存一个八行条带。数据指针在使用期间必须指向不可变的包。
+// 交替绘制背景和宠物时可各用一个实例，避免重复解码同一背景条带。
+class Stripe {
+    uint8_t pixels[8*240];
+    const uint8_t *cached=nullptr;
+    size_t length=0;
+    uint16_t item=0, block=0;
+
+    bool expand(const uint8_t *p,const uint8_t *end,unsigned width,unsigned total) {
+        unsigned i=0;
+        while(p<end) {
+            unsigned tag=*p++, n, distance;
+            if(tag<32) {
+                n=tag+1;
+                if(n>total-i || size_t(end-p)<n)return false;
+                memcpy(pixels+i,p,n);
+                p+=n;
+                i+=n;
+                continue;
+            }
+            if(tag<64) {
+                distance=1;
+                n=tag-30;
+            } else if(tag<128) {
+                distance=tag<80?width:tag<96?width-1:tag<112?width+1:2*width-1;
+                n=(tag&15)+2;
+            } else {
+                if(p==end)return false;
+                distance=((tag&7)<<8) + (*p++) + 1;
+                n=((tag>>3)&15)+3;
+                if(n==18) {
+                    if(p==end)return false;
+                    n+=*p++;
+                }
+            }
+            if(!distance || distance>i || n>total-i)return false;
+            // 回溯区间允许重叠，因此按前向复制。
+            while(n--) {
+                pixels[i]=pixels[i-distance];
+                ++i;
+            }
+        }
+        return i==total;
+    }
+
+public:
+    uint16_t row(const uint8_t *data, size_t bytes, uint16_t id, uint16_t variant,
+                 uint16_t y, uint8_t *out, size_t capacity) {
+        if(!data || !out || bytes<8)return 0;
+        if(u32(data)==0x31525346UL) {
+            auto read=[data,bytes](uint32_t pos,uint8_t *dest,size_t n) {
+                if(pos>bytes || n>bytes-pos)return false;
+                memcpy(dest,data+pos,n);
+                return true;
+            };
+            return fsr::row(read,id,variant,y,out,capacity);
+        }
+        if(u32(data)!=0x32525346UL || variant || id>=u32(data+4) ||
+           bytes<24UL+16UL*id)return 0;
+        const uint8_t *entry=data+8+16UL*id;
+        unsigned w=u16(entry),h=u16(entry+2),n=u16(entry+4);
+        if(!w || w>240 || !n || n>256 || h>240 || y>=h ||
+           u16(entry+6)!=1 || capacity<w*3)return 0;
+        uint32_t pal=u32(entry+8),table=u32(entry+12);
+        if(pal>bytes || 3*n>bytes-pal)return 0;
+        unsigned b=y/8;
+        if(data!=cached || length!=bytes || item!=id || block!=b) {
+            if(table>bytes || 4*b+8>bytes-table)return 0;
+            const uint8_t *index=data+table+4*b;
+            uint32_t start=u32(index),end=u32(index+4);
+            if(start>=end || end>table)return 0;
+            cached=nullptr;
+            unsigned rows=h-8*b;
+            if(!expand(data+start,data+end,w,w*(rows<8?rows:8)))return 0;
+            cached=data;
+            length=bytes;
+            item=id;
+            block=b;
+        }
+        const uint8_t *indices=pixels+(y%8)*w;
+        for(unsigned x=0;x<w;++x) {
+            unsigned index=indices[x];
+            if(index>=n)return 0;
+            const uint8_t *c=data+pal+3*index;
+            *out++=c[0]; *out++=c[1]; *out++=c[2];
+        }
+        return w;
+    }
+};
 } // namespace fsr

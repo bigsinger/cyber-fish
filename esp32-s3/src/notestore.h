@@ -14,12 +14,18 @@
 namespace notestore {
 constexpr unsigned slots=32, maxBytes=3522;
 namespace detail {
+#if defined(FISH_C3)
+constexpr uint32_t base=0x3C0000, sector=4096, end=base+slots*2*sector;
+static const void *region=nullptr;
+static spi_flash_mmap_handle_t handle;
+#else
 constexpr uint32_t base=0xA00000, sector=4096, end=base+slots*2*sector;
+#endif
 constexpr uint32_t magic=0x45544f4e, version=1, seal=0x54494d43;
 struct Header {
     uint32_t signature, format, index, sequence, length, crc, headerCrc;
 };
-static_assert(sizeof(Header)==28 && end==0xA40000,"note storage layout");
+static_assert(sizeof(Header)==28 && end-base==0x40000,"note storage layout");
 // 前 7 块存内容，余下 512 字节首尾分置提交标记和头，分别在独立写入页。
 alignas(4) static DRAM_ATTR uint8_t buffer[512];
 constexpr uint32_t markOffset=sector-sizeof(buffer), headerOffset=sector-sizeof(Header);
@@ -31,8 +37,19 @@ inline bool available(){
     if(!esp_flash_default_chip || esp_flash_get_size(esp_flash_default_chip,&size)!=ESP_OK || size<end)return false;
     auto it=esp_partition_find(ESP_PARTITION_TYPE_ANY,ESP_PARTITION_SUBTYPE_ANY,nullptr);
     if(!it)return false;
+#if defined(FISH_C3)
+    const esp_partition_t *notesPart=nullptr;
+#endif
     while(it){
         const auto *p=esp_partition_get(it);
+#if defined(FISH_C3)
+        // C3 的留言区必须在分区表中有唯一、精确、未加密的声明。
+        if(p&&!notesPart&&p->flash_chip==esp_flash_default_chip&&p->type==ESP_PARTITION_TYPE_DATA&&
+           int(p->subtype)==0x40&&!strcmp(p->label,"fishnotes")&&!p->encrypted&&
+           p->address==base&&p->size==end-base){
+            notesPart=p;it=esp_partition_next(it);continue;
+        }
+#endif
         if(!p || !p->size || uint64_t(p->address)+p->size>size ||
                 (p->address<end && uint64_t(p->address)+p->size>base)){
             esp_partition_iterator_release(it);
@@ -40,6 +57,10 @@ inline bool available(){
         }
         it=esp_partition_next(it);
     }
+#if defined(FISH_C3)
+    if(!notesPart)return false;
+    if(!region&&esp_partition_mmap(notesPart,0,end-base,SPI_FLASH_MMAP_DATA,&region,&handle)!=ESP_OK)return false;
+#endif
     return true;
 }
 inline uint32_t address(unsigned index){return base+sector*index;}
@@ -120,6 +141,15 @@ inline bool begin(){
     ready=true;
     return true;
 }
+
+#if defined(FISH_C3)
+// 只借用已校验的活动副本。地址在板子整个运行期间有效，不能写入或释放。
+inline uint8_t *view(unsigned slot,unsigned bank){
+    using namespace detail;
+    if(!mapped||!region||slot>=slots||bank>1)return nullptr;
+    return const_cast<uint8_t*>(static_cast<const uint8_t*>(region)+(slot*2+bank)*sector);
+}
+#endif
 
 // 旧格式从最新有效版本迁移。新格式只读取目录引用的副本。
 // 未提交的另一副本即使已有完整 CRC，也不能混进上次的整组记录。

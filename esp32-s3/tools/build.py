@@ -81,12 +81,12 @@ def prepare(work, local):
     return themes
 
 
-def validate_app(image):
+def validate_app(image, chip=9, maximum=APP_SIZE):
     # ESP image header, segment headers, 16-byte aligned checksum and SHA-256.
-    if not 56 <= len(image) <= APP_SIZE:
-        raise ValueError("应用长度异常或超出 0x1F0000 字节的应用分区。")
-    if image[0] != 0xE9 or image[12:14] != b"\x09\x00" or not 1 <= image[1] <= 16:
-        raise ValueError("镜像头或芯片类型不符，期望 ESP32-S3。")
+    if not 56 <= len(image) <= maximum:
+        raise ValueError("应用长度异常或超出指定应用分区。")
+    if image[0] != 0xE9 or image[12:14] != struct.pack("<H",chip) or not 1 <= image[1] <= 16:
+        raise ValueError("镜像头或芯片类型不符。")
     offset, checksum = 24, 0xEF
     for _ in range(image[1]):
         if offset + 8 > len(image):

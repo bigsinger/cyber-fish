@@ -1,6 +1,7 @@
 #pragma once
 #include <math.h>
 #include "smallpet.h"
+#include "petpose.h"
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
 #include <esp_heap_caps.h>
 #include "packedart.h"
@@ -13,7 +14,6 @@
 // paddling and for feeding. The high-resolution atlas has a separate index.
 namespace petatlas {
 constexpr int stride=132, plane=stride*66, pets=14;
-static constexpr uint8_t hdFirst[]={0,8,16,24,32,40,58,61,79,82,88,94,100,118,124};
 struct Cache {
     uint8_t atlas[pets*plane];
     uint32_t visible[hdFirst[pets]][16];
@@ -83,50 +83,6 @@ inline bool prepare(){
     }
     for(int k=0;k<pets;++k)for(int i=hdFirst[k];i<hdFirst[k+1];++i)buildMask(k,i);
     return true;
-}
-
-struct Pose {
-    int pixel, hd, next, fraction;
-    float pulse;
-};
-inline float unit(float n){return n-floorf(n);}
-inline Pose selectPose(int k,float phase,float meal){
-    static constexpr uint8_t stroke[]={0,0,0,0,0,14,0,22,0,0,0,0,18,0};
-    static constexpr uint8_t feeding[]={0,0,0,0,0,26,0,27,0,28,29,30,31,32};
-    static constexpr float rate[]={1.52f,1.52f,1.4f,1.12f,1.12f,.76f,1.48f,.72f,.84f,.36f,.52f,.88f,.88f,.64f};
-    const float beat=unit(phase*(rate[k]*.159154943f));
-    const float wave=beat<.5f ? 4*beat : 4-4*beat;
-    int root=k*3;
-    float frame=wave,pulse=0;
-    int hd=hdFirst[k], count=3;
-    bool eating=meal>=0 && meal<1;
-    if(eating && feeding[k]){
-        root=3*feeding[k];hd+=stroke[k]?15:3;
-        frame=meal*2;
-    }else if(k<5){
-        root+=int(wave+.5f);
-        count=8;frame=beat*8;
-    }else if(stroke[k]){
-        const float rest=k==5?.53f:.16f;
-        if(beat>=rest){
-            root=3*stroke[k];hd+=3;count=12;
-            frame=11.f*(beat-rest)/(1.f-rest);
-        }else frame=wave;
-    }else if(k==9 && !eating){
-        frame=beat<.65f?0:(beat<.825f?beat-.65f:1-beat)*11.42857f;
-    }else if(k==6 && eating)frame=meal>.15f && meal<.8f?2.f:0.f;
-    else if(k==8 || k==11){
-        const float t=eating?meal:beat;
-        float u=t<.28f?t/.28f:(1.f-t)/.72f;
-        pulse=u*u*(3.f-2.f*u);
-        frame=2*pulse;
-    }
-    int n=int(frame),next=(n+1)%count;
-    if(n>=count)n=0;
-    int f=int(frame+.5f);
-    if(f>=count)f=0;
-    if(k>=5)root+=f;
-    return {root,hd+n,hd+next,int((frame-floorf(frame))*256),pulse};
 }
 
 // Each photo pose has 45 UV offsets, measured in eighths of a texel. Blend
@@ -253,16 +209,10 @@ struct Photo {
 
 // Keep the mouth of each swimming fish near x + .4 * length. Some HD pets
 // have a much taller profile than the others, with wide transparent margins.
-struct Scale { uint8_t cx,cy,span; };
 static constexpr Scale hdMetrics[]={
     {76,32,124},{76,32,124},{76,32,124},{72,32,78},{68,30,52},
     {55,36,100},{64,35,115},{64,32,124},{64,32,83},{64,33,117},
     {64,32,63},{64,32,105},{64,32,120},{64,32,106}
-};
-static constexpr Scale pixelMetrics[]={
-    {19,9,30},{19,9,30},{19,9,30},{19,9,30},{20,10,27},
-    {17,10,30},{16,10,31},{16,11,29},{16,10,27},{16,12,27},
-    {16,10,27},{16,10,31},{16,10,30},{17,10,30}
 };
 static constexpr Scale lineMetrics[]={
     {19,9,28},{16,9,25},{19,9,27},{17,9,29},{18,9,22},

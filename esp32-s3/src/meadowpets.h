@@ -874,7 +874,8 @@ inline void paintMeadowPet(int k,int color,int style,float x,float y,float len,
         }
         const int kick=(k==16||k==17)?step:0;
         for(int py=y0;py<=y1;py++,u0+=uy,v0+=vy){
-            auto *row=canvas+py*spriteSide();
+            if(frameRows!=H&&!inBand(py))continue;
+            auto *row=canvas+(py-frameTop)*spriteSide();
             int u=u0,v=v0;
             for(int px=x0;px<=x1;px++,u+=ux,v+=vx){
                 int j=u>>8;
@@ -891,6 +892,7 @@ inline void paintMeadowPet(int k,int color,int style,float x,float y,float len,
         return;
     }
     for(int py=y0;py<=y1;py++,u0+=uy,v0+=vy){
+        if(frameRows!=H && (py<frameTop-1 || py>frameTop+frameRows))continue;
         int u=u0,v=v0;
         for(int px=x0;px<=x1;px++,u+=ux,v+=vx){
             int j=u>>8;

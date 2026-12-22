@@ -10,12 +10,23 @@ static SemaphoreHandle_t lock;
 static motion::Sample *latest,*copy;
 static size_t bytes;
 
+#if defined(FISH_C3)
+// 单一 HTTP 工作线程复用 JSON 缓冲区，位置副本和每次读取的 8 行底图不会同时使用。
+inline bool begin(uint16_t *scratch){
+    auto *p=static_cast<motion::Sample*>(calloc(1,sizeof(motion::Sample)));
+#else
 inline bool begin(){
     auto *p=static_cast<motion::Sample*>(ps_calloc(2,sizeof(motion::Sample)));
+#endif
     if(!p)return false;
     lock=xSemaphoreCreateMutex();
     if(!lock){free(p);return false;}
-    latest=p;copy=p+1;
+    latest=p;
+#if defined(FISH_C3)
+    copy=reinterpret_cast<motion::Sample*>(scratch);
+#else
+    copy=p+1;
+#endif
     return true;
 }
 inline void publish(){
@@ -53,6 +64,25 @@ inline esp_err_t plate(httpd_req_t *r){
     long id=strtol(index,&end,10);
     if(*end||id<0||id>=pond::sceneCount||pond::isAscii(id)||
        (!pond::extrasReady&&id>=pond::valley))return httpd_resp_send_404(r);
+#if defined(FISH_C3)
+    if(!pond::supportsScene(id))return httpd_resp_send_404(r);
+    if(!copy)return httpd_resp_send_500(r);
+    binary(r,true);
+    char option[4];
+    bool thumb=httpd_query_key_value(query,"thumb",option,sizeof(option))==ESP_OK&&!strcmp(option,"1");
+    auto *stripe=reinterpret_cast<uint16_t*>(copy);
+    for(int y=0;y<H;y+=8){
+        if(!pond::readRows(id,y,8,stripe))return ESP_FAIL;
+        // 旧浏览器的布置页只取 60 × 60，不传九张整幅底图。
+        int pixels=0;
+        if(thumb){
+            for(int row=2;row<8;row+=4)
+                for(int x=2;x<W;x+=4)stripe[pixels++]=stripe[row*W+x];
+        }else pixels=W*8;
+        if(httpd_resp_send_chunk(r,(const char*)stripe,pixels*2)!=ESP_OK)return ESP_FAIL;
+    }
+    return httpd_resp_send_chunk(r,nullptr,0);
+#else
     binary(r,true);
     // 仅访问上电后不再写入的只读资源，不能借用正在翻页的屏幕缓存。
     constexpr int n=W*H;
@@ -62,6 +92,7 @@ inline esp_err_t plate(httpd_req_t *r){
     auto result=httpd_resp_send(r,(const char*)buffer,n*2);
     free(buffer);
     return result;
+#endif
 }
 inline esp_err_t serve(httpd_req_t *r){
     if(!strncmp(r->uri,"/plate?",7))return plate(r);
@@ -74,7 +105,11 @@ inline esp_err_t serve(httpd_req_t *r){
     }
     if(strcmp(r->uri,"/sprites")&&strncmp(r->uri,"/sprites?",9))return httpd_resp_send_404(r);
     binary(r,true);
+#if defined(FISH_C3)
+    return httpd_resp_send(r,(const char*)packedArt::bytes,sizeof(packedArt::bytes));
+#else
     httpd_resp_set_hdr(r,"Content-Encoding","gzip");
     return httpd_resp_send(r,(const char*)packedArt::gzip,sizeof(packedArt::gzip));
+#endif
 }
 } // namespace live

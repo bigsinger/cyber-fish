@@ -48,7 +48,10 @@ inline void mill(float t) {
         0x51681fa5u, 0xfe302094u,
         // meadow.py end
     };
-    for (uint32_t p : under) canvas[p & 65535] = uint16_t(p >> 16);
+    for (uint32_t p : under) {
+        unsigned i=(p & 65535)-frameTop*W;
+        if(i<unsigned(W*frameRows))canvas[i]=uint16_t(p>>16);
+    }
 
     const float a = t * .32f + .56549f;
     const int c = int(cosf(a) * 256), s = int(sinf(a) * 256);

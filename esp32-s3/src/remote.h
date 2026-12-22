@@ -32,20 +32,63 @@ struct Response {uint32_t id; Reply reply; State state;};
 // 读状态和等应答可共用同一块空间，不把 29 只宠物的快照放到任务栈上。
 struct Workspace {
     Response render,http;
+#if defined(FISH_C3)
+    union {
+        char payload[6144];
+        uint16_t rows[3072];
+    };
+#else
     char payload[6144]; // 宠物名、12 个附近网络及转义字符。
+#endif
 };
 static Workspace *work;
 static QueueHandle_t requests,answers,snapshots;
 static httpd_handle_t server=nullptr;
 static bool online=false,saved=true;
 static uint32_t sequence,reads,updates;
-static SemaphoreHandle_t needFrame,ready,libraryLock;
+static SemaphoreHandle_t ready,libraryLock;
+#if defined(FISH_C3)
+static_assert(sizeof(Workspace::payload)>=sizeof(motion::Sample)&&
+              sizeof(Workspace::rows)>=W*8*2,"HTTP scratch size");
+constexpr unsigned noteUpload=8192;
+static SemaphoreHandle_t frameLock,resumeFrame;
+constexpr int captureRows=48;
+static_assert(H%captureRows==0&&captureRows%16==0&&captureRows%24==0,"snapshot stripe size");
+static int nextTop=-1;
+static const uint16_t *borrowed;
+#else
+static SemaphoreHandle_t needFrame;
 static uint16_t *photo;
-static void capture(const uint16_t* p){
+#endif
+static void capture(const uint16_t* p
+#if defined(FISH_C3)
+                    ,int top
+#endif
+){
+#if defined(FISH_C3)
+    if(online&&top==0)live::publish();
+    if(!online||!xSemaphoreTake(frameLock,0))return;
+    if(top!=nextTop){
+        // 跨帧前不能跳段。丢失中间段时中止本次传输，不等待下一帧的同位置。
+        if(nextTop>0){nextTop=-1;xSemaphoreGive(ready);}
+        xSemaphoreGive(frameLock);
+        return;
+    }
+    // 截图按五段借用绘制缓冲。超时后渲染可继续，HTTP 只会发送已复制的行。
+    nextTop=-1;borrowed=p;
+    xSemaphoreTake(resumeFrame,0);
+    xSemaphoreGive(ready);
+    xSemaphoreGive(frameLock);
+    xSemaphoreTake(resumeFrame,pdMS_TO_TICKS(750));
+    xSemaphoreTake(frameLock,portMAX_DELAY);
+    borrowed=nullptr;
+    xSemaphoreGive(frameLock);
+#else
     if(online)live::publish();
     if(online && xSemaphoreTake(needFrame,0)){
         memcpy(photo,p,W*H*2);xSemaphoreGive(ready);
     }
+#endif
 }
 static void live(State& s){
     s.pets=care::data;s.network=lan::current;s.caught=pond::caught;s.escaped=pond::escaped;
@@ -127,6 +170,13 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
     j.append("{\"scene\":%d,\"style\":%d,\"activity\":%d,\"automatic\":%s,\"visiting\":%s,\"caught\":%u,\"escaped\":%u,\"result\":%d,\"kind\":%d,\"reply\":%d,",
         s.scene,s.style,s.activity,s.automatic?"true":"false",s.visiting?"true":"false",s.caught,s.escaped,s.result,s.kind,int(result));
     j.append("\"demo\":%d,\"tankLimit\":%d,\"boxLimit\":%d,",s.showcase,care::tankLimit,care::boxLimit);
+#if defined(FISH_C3)
+  #if FISH_EXTRA
+    j.append("\"c3\":2,\"noteUpload\":%u,",noteUpload);
+  #else
+    j.append("\"c3\":1,\"noteUpload\":%u,",noteUpload);
+  #endif
+#endif
     j.append("\"build\":\"%s\",\"live\":%d,\"dma\":%d,\"fps10\":%u,",::live::build,::live::lock?1:0,int(panelDma),unsigned(panelFps10));
     const auto &a=s.tips;
     j.append("\"notes\":{\"rev\":%u,\"wait\":%u,\"enabled\":%d,\"folder\":%d,\"direction\":%d,\"count\":%d,\"next\":%d,\"playing\":%d,\"index\":%d,\"heading\":%d,\"writable\":%d,\"mask\":%u,\"shuffle\":%d,\"minutes\":%d,\"running\":%d},",
@@ -158,6 +208,47 @@ static esp_err_t getState(httpd_req_t *r){
 static esp_err_t screen(httpd_req_t *r){
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");
     constexpr TickType_t wait=pdMS_TO_TICKS(900);
+#if defined(FISH_C3)
+    const int step=!strcmp(r->uri,"/fast")?3:!strcmp(r->uri,"/medium")?2:1;
+    auto *out=work->rows;
+    xSemaphoreTake(frameLock,portMAX_DELAY);
+    xSemaphoreTake(ready,0);
+    nextTop=0;
+    xSemaphoreGive(frameLock);
+    bool ok=true,started=false;
+    for(int top=0;ok&&top<H;top+=captureRows){
+        ok=xSemaphoreTake(ready,wait)==pdTRUE;
+        if(ok&&!top){
+            httpd_resp_set_type(r,"application/octet-stream");
+            httpd_resp_set_hdr(r,"Cache-Control","no-store");
+        }
+        for(int row=0;ok&&row<captureRows;row+=8*step){
+            xSemaphoreTake(frameLock,portMAX_DELAY);
+            if(!borrowed)ok=false;
+            else if(step==1)memcpy(out,borrowed+row*W,W*8*2);
+            else{
+                int n=0;
+                for(int y=row+step/2;y<row+8*step;y+=step)
+                    for(int x=step/2;x<W;x+=step)out[n++]=borrowed[y*W+x];
+            }
+            xSemaphoreGive(frameLock);
+            if(!ok)break;
+            started=true;
+            ok=httpd_resp_send_chunk(r,(const char*)out,W*8*2/step)==ESP_OK;
+        }
+        // 不在网络发送期间持锁。交还本段、预约下一段必须在同一临界区中完成。
+        xSemaphoreTake(frameLock,portMAX_DELAY);
+        if(!borrowed)ok=false;
+        nextTop=ok&&top+captureRows<H?top+captureRows:-1;
+        if(borrowed){
+            borrowed=nullptr;
+            xSemaphoreGive(resumeFrame);
+        }
+        xSemaphoreGive(frameLock);
+    }
+    if(!started)return fail(r,"503 Service Unavailable","busy");
+    return ok?httpd_resp_send_chunk(r,nullptr,0):ESP_FAIL;
+#else
     if(photo){
         // 上次超时且渲染线程已经领取任务。等它写完，丢弃旧帧再申请新帧。
         if(!xSemaphoreTake(ready,wait))return fail(r,"503 Service Unavailable","busy");
@@ -183,6 +274,7 @@ static esp_err_t screen(httpd_req_t *r){
     auto sent=httpd_resp_send(r,(const char*)photo,W*H*2/(step*step));
     free(photo);photo=nullptr;
     return sent;
+#endif
 }
 static bool readBody(httpd_req_t *r,char *p,size_t size){
     size_t n=0;
@@ -249,9 +341,15 @@ static bool parse(char *body,Request &q){
     if(q.op==WIDGET)return q.a<widgets::Count&&q.b<=7;
     if(q.op==PLACE)return q.a<=18000&&q.b<=36000&&q.name[0];
     if(q.op==SETTIME)return q.a>=1577836800&&q.a<2147397247U&&q.b<=1560;
+#if defined(FISH_C3)
+    if(q.op==SCENE)return q.a<pond::sceneCount&&pond::supportsScene(q.a);
+    if(q.op==STYLE)return q.a<pond::styleCount&&pond::supportsStyle(q.a);
+    if((q.op==ADD||q.op==ADMIT)&&q.a>=pond::speciesCountC3)return false;
+#else
     if(q.op==SCENE)return q.a<pond::sceneCount;
-    if(q.op==ROTATE)return q.a<=3;
     if(q.op==STYLE)return q.a<pond::styleCount;
+#endif
+    if(q.op==ROTATE)return q.a<=3;
     if(q.op==TAP)return q.a<W;
     if(q.op==DESIGN)return q.a<=256;
     if(q.op==SCENE_MIN||q.op==STYLE_MIN)return pond::Rotation::valid(q.a);
@@ -269,12 +367,19 @@ static esp_err_t listNotes(httpd_req_t *r){
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");
     if(!notes::book||!libraryLock)return fail(r,"503 Service Unavailable","storage");
     Json j;
+#if defined(FISH_C3)
+    if(xSemaphoreTake(libraryLock,pdMS_TO_TICKS(600))!=pdTRUE)
+        return fail(r,"503 Service Unavailable","busy");
+    httpd_resp_set_type(r,"application/json; charset=utf-8");
+    httpd_resp_set_hdr(r,"Cache-Control","no-store");
+#else
     j.limit=20*1024;
     j.buffer=(char*)ps_malloc(j.limit);
     if(!j.buffer)return fail(r,"503 Service Unavailable","memory");
     if(xSemaphoreTake(libraryLock,pdMS_TO_TICKS(600))!=pdTRUE){
         free(j.buffer);return fail(r,"503 Service Unavailable","busy");
     }
+#endif
     auto &l=notes::book->library;
     j.append("{\"rev\":%u,\"names\":[",unsigned(notes::revision));
     for(unsigned f=0;f<l.folders;f++){
@@ -289,6 +394,16 @@ static esp_err_t listNotes(httpd_req_t *r){
             j.append(f?",[":"[");
             unsigned total=k==2?notes::presets(f):notes::count(f);
             for(unsigned i=0;i<total;i++){
+#if defined(FISH_C3)
+                // 一个条目最多 64 个 Unicode 字符。预留转义与空分类的标点。
+                if(j.n+1024>=j.limit){
+                    if(j.n>=j.limit||httpd_resp_send_chunk(r,j.buffer,j.n)!=ESP_OK){
+                        xSemaphoreGive(libraryLock);
+                        return ESP_FAIL;
+                    }
+                    j.n=0;
+                }
+#endif
                 if(i)j.append(",");
                 if(!k)j.string(notes::text(f,i));
                 else if(k==2)j.string(notepresets::groups[f-1][i].text);
@@ -303,10 +418,15 @@ static esp_err_t listNotes(httpd_req_t *r){
     }
     xSemaphoreGive(libraryLock);
     j.append("],\"used\":%u}",used);
+#if defined(FISH_C3)
+    if(j.n>=j.limit||httpd_resp_send_chunk(r,j.buffer,j.n)!=ESP_OK)return ESP_FAIL;
+    return httpd_resp_send_chunk(r,nullptr,0);
+#else
     httpd_resp_set_type(r,"application/json; charset=utf-8");
     httpd_resp_set_hdr(r,"Cache-Control","no-store");
     esp_err_t rc=j.n<j.limit?httpd_resp_send(r,j.buffer,j.n):ESP_FAIL;
     free(j.buffer);return rc;
+#endif
 }
 static esp_err_t post(httpd_req_t *r){
     if(!lan::localRequest(r))return fail(r,"403 Forbidden","local controls only");
@@ -314,7 +434,13 @@ static esp_err_t post(httpd_req_t *r){
     char body[72];Request item={};
     if(!strcmp(r->uri,"/notes")){
         if(r->content_len<7||r->content_len>notes::maxPacket)return fail(r,"400 Bad Request","invalid size");
+#if defined(FISH_C3)
+        if(r->content_len>noteUpload)return fail(r,"413 Payload Too Large","batch");
+        if(ESP.getFreeHeap()<r->content_len+16384)return fail(r,"503 Service Unavailable","memory");
+        item.body=(uint8_t*)malloc(r->content_len);
+#else
         item.body=(uint8_t*)ps_malloc(r->content_len);
+#endif
         if(!item.body)return fail(r,"503 Service Unavailable","memory");
         size_t done=0;
         while(done<r->content_len){
@@ -365,20 +491,35 @@ static esp_err_t connected(httpd_handle_t,int fd){
     return ESP_OK;
 }
 bool begin(){
+#if defined(FISH_C3)
+    void *mem=malloc(sizeof(Workspace));
+#else
     void *mem=ps_malloc(sizeof(Workspace));
+#endif
     if(!mem)return false;
     work=new(mem)Workspace{};
     requests=xQueueCreate(1,sizeof(Request));answers=xQueueCreate(1,sizeof(Response));
     libraryLock=xSemaphoreCreateMutex();
     snapshots=xQueueCreate(1,sizeof(State));
+#if defined(FISH_C3)
+    ready=xSemaphoreCreateBinary();resumeFrame=xSemaphoreCreateBinary();frameLock=xSemaphoreCreateMutex();
+    if(!libraryLock||!requests||!answers||!snapshots||!ready||!resumeFrame||!frameLock||!lan::begin())return false;
+    ::live::begin(work->rows);::live::publish();
+#else
     needFrame=xSemaphoreCreateBinary();ready=xSemaphoreCreateBinary();
     if(!libraryLock||!requests||!answers||!snapshots||!needFrame||!ready||!lan::begin())return false;
     ::live::begin();::live::publish();
+#endif
     publish();
     httpd_config_t cfg=HTTPD_DEFAULT_CONFIG();
-    cfg.stack_size=12288;cfg.core_id=0;cfg.lru_purge_enable=true;
+#if defined(FISH_C3)
+    cfg.stack_size=8192;cfg.max_open_sockets=5;
+    cfg.max_uri_handlers=sizeof(webdata::files)/sizeof(webdata::files[0])+12;
+#else
+    cfg.stack_size=12288;cfg.max_open_sockets=9;cfg.max_uri_handlers=44;
+#endif
+    cfg.core_id=0;cfg.lru_purge_enable=true;
     cfg.open_fn=connected;
-    cfg.max_uri_handlers=44;cfg.max_open_sockets=9;
     cfg.recv_wait_timeout=3;cfg.send_wait_timeout=4;
     if(httpd_start(&server,&cfg)!=ESP_OK)return false;
     for(const auto &f:webdata::files)if(!route(f.url,HTTP_GET,serve,(void*)&f))return false;

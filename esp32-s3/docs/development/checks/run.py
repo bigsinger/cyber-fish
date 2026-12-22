@@ -50,7 +50,7 @@ def run():
         # Reuse the actual startup and save functions with an in-memory NVS.
         main = (root / "src/main.cpp").read_text(encoding="utf-8")
         start = main.index("static bool hasNvs=")
-        end = main.index("static void loadArt()", start)
+        end = main.index("#ifndef FISH_C3", start)
         storage = Path(scratch) / "storage.cpp"
         mock = (HERE / "storage.cpp").read_text(encoding="utf-8")
         storage.write_bytes(mock.replace("// INSERT_BOARD_STORAGE", main[start:end]).encode("utf-8"))

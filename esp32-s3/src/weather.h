@@ -1,6 +1,9 @@
 #pragma once
 #include "widgets.h"
 #include <esp_http_client.h>
+#if defined(FISH_C3)
+#include <esp_heap_caps.h>
+#endif
 // Arduino exports another esp_crt_bundle.h with an application-supplied bundle.
 // Use the ESP-IDF implementation and its bundled roots from libmbedtls.
 extern "C" esp_err_t esp_crt_bundle_attach(void *conf);
@@ -12,7 +15,13 @@ namespace weather {
 struct Query {uint32_t ticket;int lat,lon;};
 struct Result {uint32_t ticket;int code,temp;};
 struct Body {char text[1536];size_t used;bool overflow;};
-static QueueHandle_t requests,results;
+static QueueHandle_t results;
+#if defined(FISH_C3)
+static Query pending;
+static bool inFlight=false;
+#else
+static QueueHandle_t requests;
+#endif
 static uint32_t ticket=0,nextTry=0,measured=0;
 static bool running=false,connected=false,ntp=false;
 static widgets::Config savedConfig=widgets::defaults;
@@ -58,6 +67,30 @@ inline Result retrieve(Query q){
     }
     return value;
 }
+#if defined(FISH_C3)
+// 单核不长期占用 HTTPS 任务栈。内存紧张或 TLS 失败时保留缓存并延时重试。
+inline bool roomForTls(size_t stack){
+    constexpr auto caps=MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT;
+    return heap_caps_get_free_size(caps)>=stack+44*1024&&heap_caps_get_largest_free_block(caps)>=17*1024;
+}
+inline void worker(void*){
+    const uint32_t start=millis();
+    const Query q=pending;
+    Result r=roomForTls(0)?retrieve(q):Result{q.ticket,-1,0};
+    if(Serial)Serial.printf("forecast ok=%d ms=%u spare=%u\n",r.code>=0,millis()-start,
+                            uxTaskGetStackHighWaterMark(nullptr));
+    xQueueOverwrite(results,&r);
+    vTaskDelete(nullptr);
+}
+inline bool launch(Query q){
+    constexpr size_t stack=12288;
+    if(!results)results=xQueueCreate(1,sizeof(Result));
+    if(!results||inFlight||!roomForTls(stack))return false;
+    pending=q;
+    inFlight=xTaskCreate(worker,"forecast",stack,nullptr,tskIDLE_PRIORITY,nullptr)==pdPASS;
+    return inFlight;
+}
+#else
 inline void worker(void*){
     Query q;
     for(;;)if(xQueueReceive(requests,&q,portMAX_DELAY)==pdTRUE){
@@ -77,9 +110,12 @@ inline bool launch(bool dma){
     if(!started)started=xTaskCreatePinnedToCore(worker,"forecast",12288,nullptr,tskIDLE_PRIORITY,nullptr,dma?0:1)==pdPASS;
     return started;
 }
+#endif
 inline void reset(){
     ++ticket;running=false;nextTry=millis();widgets::reading=widgets::Reading{};
+#if !defined(FISH_C3)
     if(requests)xQueueReset(requests);
+#endif
 }
 inline void place(int lat,int lon,const char *name){
     auto &c=widgets::config;c.lat=lat;c.lon=lon;
@@ -107,7 +143,11 @@ inline void tick(bool online,bool dma){
     if(online&&!connected)nextTry=now;
     connected=online;
     Result value;
-    if(results&&xQueueReceive(results,&value,0)==pdTRUE&&value.ticket==ticket){
+    bool finished=results&&xQueueReceive(results,&value,0)==pdTRUE;
+#if defined(FISH_C3)
+    if(finished)inFlight=false;
+#endif
+    if(finished&&value.ticket==ticket){
         running=false;
         if(value.code>=0){
             reading.temp=value.temp;reading.code=value.code;
@@ -126,8 +166,15 @@ inline void tick(bool online,bool dma){
     if(utc<1577836800){reading.status=WAIT_CLOCK;return;}
     if(running){reading.status=FETCHING;return;}
     if(int32_t(now-nextTry)<0)return;
+#if defined(FISH_C3)
+    // 修改地点时，等待旧请求退出才复用 pending。ticket 隔离过期结果。
+    if(inFlight){reading.status=FETCHING;return;}
+    Query q={++ticket,config.lat,config.lon};
+    if(launch(q)){running=true;reading.status=FETCHING;}
+#else
     Query q={++ticket,config.lat,config.lon};
     if(launch(dma)&&xQueueOverwrite(requests,&q)==pdTRUE){running=true;reading.status=FETCHING;}
+#endif
     else {reading.status=FAILED;nextTry=now+300000u;}
 }
 inline void load(Preferences &prefs){

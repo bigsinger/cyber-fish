@@ -2,7 +2,12 @@
 #include <SPI.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_ST7789.h>
+#ifdef FISH_C3
+#include "c3board.h"
+#else
 #include "panel.h"
+static constexpr uint8_t bootButton=0;
+#endif
 #include <Preferences.h>
 #include <nvs.h>
 #include "swim.h"
@@ -11,7 +16,9 @@
 
 static Adafruit_ST7789 tft(&SPI,panel::cs,panel::dc,6);
 static Preferences prefs;
+#ifndef FISH_C3
 static QueueHandle_t availableFrames, finishedFrames;
+#endif
 static uint32_t lastUs, lastReport, lastCount, drawn;
 static uint32_t renderTotal, renderHigh;
 static uint16_t *internalFrame;
@@ -65,6 +72,7 @@ static bool loadTank(){
     tankWritable=true;
     return saveTank(); // Keep pets intact for rollback. Subsequent saves use pets2.
 }
+#ifndef FISH_C3
 // 新包直接映射闪存。兼容 CFZ1 和早期裸图，旧包仍按原方案一次性展开。
 static void loadArt(){
     constexpr uint32_t base=0x800000;
@@ -145,6 +153,7 @@ static void displayTask(void *) {
         if(!panelDma)vTaskDelay(1);
     }
 }
+#endif
 static void note(const char *s) {
     if(Serial)Serial.printf("pond %s\n",s);
 }
@@ -262,12 +271,18 @@ static void input(){
     static uint32_t pressMs, pendingAt, stableSince;
     static bool pressed=false, last=false, pending=false, held=false, shown=false;
     uint32_t now=millis();
-    bool key=digitalRead(0)==LOW;
+    bool key=digitalRead(bootButton)==LOW;
     if(key!=last){last=key;stableSince=now;}
     if(key!=pressed && now-stableSince>=20) {
         pressed=key;
         if(pressed) {pond::showcase=0;pressMs=now;held=shown=false;}
-        else if(held){if(!shown)changeScene((pond::scene+1)%pond::sceneCount);}
+        else if(held){
+#ifdef FISH_C3
+            if(!shown)changeScene(pond::nextScene(pond::scene));
+#else
+            if(!shown)changeScene((pond::scene+1)%pond::sceneCount);
+#endif
+        }
         else {
             if(pending && now-pendingAt<430) {
                 pond::start(pond::FISHING);pending=false;
@@ -287,8 +302,15 @@ static void input(){
         case 'a':pond::start(pond::FEED); break;
         case 'h':pond::start(pond::FISHING);break;
         case 'v':pond::visit();break;
+#ifdef FISH_C3
+        case '1':case '2':case '3':case '4':changeScene(c-'1'+4);break;
+        case 'e':
+            do{pond::style=(pond::style+1)%pond::styleCount;}while(!pond::supportsStyle(pond::style));
+            pond::rotationPlan.styleAt=millis();changed();break;
+#else
         case '1':case '2':case '3':case '4':changeScene(c-'1');break;
         case 'e':pond::style=(pond::style+1)%pond::styleCount;pond::rotationPlan.styleAt=millis();changed();break;
+#endif
         case 'r':rotation=(rotation+1)%4;changed();break;
         case 's':requestedMHz=10;break;
         case 'm':requestedMHz=20;break;
@@ -324,15 +346,19 @@ static void input(){
 
 void setup() {
     Serial.begin(115200);
-    pinMode(0,INPUT_PULLUP);
+    pinMode(bootButton,INPUT_PULLUP);
     delay(450);
     SPI.begin(panel::sck,-1,panel::mosi,panel::cs);
     tft.init(240,240,SPI_MODE0);
     tft.setSPISpeed(10000000);
     tft.setRotation(2);
+#ifdef FISH_C3
+    internalFrame=panel::pixels;
+#else
     // 在零散的 NVS、素材解码和网络分配前，优先保留一块连续内部帧。
     constexpr int bytes=W*H*2;
     internalFrame=(uint16_t*)heap_caps_malloc(bytes,MALLOC_CAP_8BIT|MALLOC_CAP_INTERNAL);
+#endif
     hasNvs=prefs.begin("lagoon",false);
     uint8_t view=hasNvs?prefs.getUChar("view",8):8;
     rotation=(view>>2)&3;
@@ -355,12 +381,22 @@ void setup() {
         pond::brightness=level;ascii::design=(next>>20)&511;
         ascii::cycle=next&(1u<<30);
     }else{
+#ifdef FISH_C3
+        scene=4;pond::style=2;changed();
+#else
         scene=19;pond::style=4;changed();
+#endif
     }
     if(hasNvs)weather::load(prefs);
     notes::begin(prefs,hasNvs);
     remote::saved=loadTank();
     if(!remote::saved)note("pet storage unavailable");
+#ifdef FISH_C3
+    if(!pond::supportsScene(scene))scene=4;
+    const int look=pond::supportsStyle(pond::style)?pond::style:2;
+    pond::init(nullptr,esp_random()^micros(),nullptr);
+    pond::style=look;
+#else
     if(!sceneStorage::sprites()){note("sprite decode failed");delay(2500);ESP.restart();}
 #if __has_include("petdata.h")
     if(!petatlas::prepare())note("compact pet atlas");
@@ -378,23 +414,30 @@ void setup() {
         xQueueSend(availableFrames,&frame,0);
     }
     pond::init(background,esp_random()^micros(),city);
+#endif
     pond::setScene(scene);
     if(hasNvs)pond::rotationPlan.restore(prefs.getUInt("periods",0));
     pond::rotationPlan.sceneAt=pond::rotationPlan.styleAt=millis();
     pond::fade=1;
     if(!remote::begin())note("Hotspot startup failed");
+#ifndef FISH_C3
     if(xTaskCreatePinnedToCore(displayTask,"panel",4096,nullptr,2,nullptr,0)!=pdPASS){
         note("display task error");delay(2500);ESP.restart();
     }
+#endif
     lastUs=micros();lastReport=millis();
 }
 void loop() {
+#ifdef FISH_C3
+    uint16_t *pixels=internalFrame;
+#else
     Packet frame;
     if(xQueueReceive(availableFrames,&frame,pdMS_TO_TICKS(400))!=pdTRUE){note("panel timeout");return;}
     uint16_t *pixels=frame.pixels;
     if(frame.spiUs>spiHigh)spiHigh=frame.spiUs;
     if(frame.gapUs>gapHigh)gapHigh=frame.gapUs;
     if(frame.gapUs>40000)++lateFrames;
+#endif
     input();
     lan::tick();
     handleRemote();
@@ -407,14 +450,38 @@ void loop() {
     pond::rotationPlan.tick(millis());
     notes::tick(millis(),pond::autoPlay);
     notes::persist(prefs,hasNvs);
+#ifdef FISH_C3
+    static_assert(frameRows==remote::captureRows,"HTTP and panel must use the same rows");
+    uint32_t spiTime=0;
+    bool dump=snapshot;snapshot=false;
+    if(dump)Serial.println("RGB565LE 240 240");
+    for(int top=0;top<H;top+=frameRows){
+        frameTop=top;
+        // 动画时间及物理只推进一次。截屏先于配网访问码叠加。
+        pond::frame(pixels,top?0.f:elapsed);
+        remote::capture(pixels,top);
+        if(dump&&Serial.write((uint8_t*)pixels,frameRows*W*2)!=frameRows*W*2)dump=false;
+        if(top+frameRows==H)lan::overlay();
+        uint32_t spiStart=micros();
+        panel::present(tft,rotation,requestedMHz,top);
+        spiTime+=micros()-spiStart;
+    }
+    if(dump)Serial.println();
+    remote::publish();
+    uint32_t usec=micros()-now-spiTime;
+    if(spiTime>spiHigh)spiHigh=spiTime;
+    ++sent;
+#else
     pond::frame(pixels,elapsed);
     remote::capture(pixels);
     lan::overlay();
     remote::publish();
     uint32_t usec=micros()-now;
+#endif
     renderTotal+=usec; if(usec>renderHigh)renderHigh=usec;
     if(pixels==internalFrame){internalTotal+=usec;++internalCount;}
     ++drawn;
+#ifndef FISH_C3
     if(snapshot){
         snapshot=false;
         Serial.println("RGB565LE 240 240");
@@ -422,10 +489,16 @@ void loop() {
         Serial.println();
     }
     xQueueSend(finishedFrames,&frame,portMAX_DELAY);
+#endif
     uint32_t span=millis()-lastReport;
     if(span>=2600) {
         uint32_t n=sent;
         panelFps10=((n-lastCount)*10000u+span/2)/span;
+#ifdef FISH_C3
+        if(Serial)Serial.printf("Lagoon C3 | fps=%.1f render=%u/%uus SPImax=%u heap=%u min=%u maxblock=%u stack=%u online=%d\n",
+            panelFps10*.1f,renderTotal/drawn,renderHigh,spiHigh,ESP.getFreeHeap(),ESP.getMinFreeHeap(),
+            ESP.getMaxAllocHeap(),uxTaskGetStackHighWaterMark(nullptr),int(remote::online));
+#else
         if(Serial)Serial.printf("Lagoon S3 | fps=%.1f frame=%u render=%u/%uus SPI=%u us %dMHz heap=%u dma=%d "
             "scene=%d event=%d visits=%u feed=%u bites=%u cast=%u caught=%u escaped=%u last=%d kind=%d auto=%d style=%d clients=%d "
             "ramUs=%u psUs=%u spiMax=%u gapMax=%u over40=%u\n",
@@ -434,6 +507,7 @@ void loop() {
             pond::caught,pond::escaped,pond::lastResult,pond::lastKind,(int)pond::autoPlay,pond::style,WiFi.softAPgetStationNum(),
             internalCount?internalTotal/internalCount:0,drawn>internalCount?(renderTotal-internalTotal)/(drawn-internalCount):0,
             spiHigh,gapHigh,lateFrames);
+#endif
         internalTotal=internalCount=spiHigh=gapHigh=lateFrames=0;
         renderHigh=renderTotal=drawn=0; lastCount=n;lastReport=millis();
     }

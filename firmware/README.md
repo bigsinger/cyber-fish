@@ -6,29 +6,56 @@
 
 | 芯片 | 版本 | 应用字节 | ZIP 下载 |
 | --- | --- | ---: | --- |
+| ESP32-S3 N16R8 | 赛博盒子 · 原厂美术 · 全天 88 星座、无损增量预览与组合轮换 | 1,993,168 | [esp32-s3-local.zip](esp32-s3-local.zip) |
 | ESP8266 4 MiB | 原厂美术 · 基础 | 608,112 | [esp8266-local-base.zip](esp8266-local-base.zip) |
 | ESP8266 4 MiB | 原厂美术 · 扩展 | 778,064 | [esp8266-local-extra.zip](esp8266-local-extra.zip) |
 | ESP8266 4 MiB | 自绘美术 · 基础 | 622,096 | [esp8266-public-base.zip](esp8266-public-base.zip) |
 | ESP8266 4 MiB | 自绘美术 · 扩展 | 792,000 | [esp8266-public-extra.zip](esp8266-public-extra.zip) |
 | ESP32-C3 4 MiB | 原厂美术 · 基础 | 1,346,432 | [esp32-c3-local-base.zip](esp32-c3-local-base.zip) |
 | ESP32-C3 4 MiB | 原厂美术 · 扩展 | 1,517,808 | [esp32-c3-local-extra.zip](esp32-c3-local-extra.zip) |
-| ESP32-S3 N16R8 | 赛博盒子 · 原厂美术 · 全天 88 星座、无损增量预览与组合轮换 | 1,993,168 | [esp32-s3-local.zip](esp32-s3-local.zip) |
 
 `local` 表示使用归档原厂素材，`public` 表示自绘版。S3 使用赛博盒子，低配移植版沿用浅湾。`extra` 已包含基础包。S3 应用字节数不含独立的 319,844 B 鱼缸主题包和 575,054 B 多玩法美术包。此处没有店家原固件和用户的设备快照。
 
 **天气支持**　ESP8266 两档均停用天气，控制台提示“设备资源有限，天气暂不可用”。S3 与 C3 均可联网自主查询，支持关闭网页后继续更新。详见[组件与测试](../esp32-s3/docs/development/屏幕组件.md)。
 
-## 如何使用
+## 下载与校验
 
-1. 先核对芯片、板型、容量、屏幕和引脚。点 ZIP 文件后在 GitHub 下载原始文件。核对外层 [SHA256SUMS](SHA256SUMS)，解压后按包内同名清单核对每个文件。
-2. 打开包内中文 `使用说明.html`。上电运行后默认热点 `cyber-fish`，密码 `12345678`，浏览器访问 [直连地址](http://192.168.4.1/)。默认热点口令公开，建议在控制台中启用访问码。
-3. 各镜像名称中的十六进制数为该芯片的写入起点。请只使用同一 ZIP 内的文件，保留已有设备的完整备份。不同芯片和不同存储布局不能混用。切勿将 ESP8266 移植版当作参考板恢复包。
+1. 按芯片选择一个 ZIP。GitHub 文件页显示二进制文件时，点右上角的下载按钮保存原始文件。4 MiB 移植版的 `base` 有 14 个背景、14 种宠物和 3 种画风，`extra` 有 18 个背景、20 种宠物和 6 种画风。选扩展版时只要下载这一个文件。
+2. 下载与 ZIP **同一次提交**的 [SHA256SUMS](SHA256SUMS)。下例在下载目录执行，以 S3 为例。把输出的 SHA-256 与清单中同名文件的一行比对，忽略大小写。如果不一致，请重新下载和核对版本。
+3. 解压后保留包内清单，在解压目录核对每个镜像和离线帮助。出现任何错误时先暂停烧录。两层清单分别对应整个压缩包和里面的文件，核对时请使用对应清单。
+
+~~~powershell
+Get-FileHash -LiteralPath '.\esp32-s3-local.zip' -Algorithm SHA256
+Get-Content -LiteralPath '.\SHA256SUMS' | Select-String '  esp32-s3-local\.zip$'
+~~~
+
+在**解压目录**打开 PowerShell，运行下列命令。包内文件名含中文，读取清单要使用 UTF-8。
+
+~~~powershell
+Get-Content -LiteralPath '.\SHA256SUMS' -Encoding UTF8 | ForEach-Object {
+    $expected, $name = $_ -split '  ', 2
+    if ($expected -notmatch '^[0-9a-f]{64}$' -or $name -notmatch '^[^\\/:]+$') { throw '清单格式错误' }
+    $actual = (Get-FileHash -LiteralPath $name -Algorithm SHA256 -ErrorAction Stop).Hash
+    if ($actual -ne $expected) { throw "校验失败 $name" }
+    Write-Output "通过 $name"
+}
+~~~
+
+## 选择安装方式
+
+先核对板型、闪存、屏幕和引脚。文件名中的十六进制数是镜像写入起点。每个包只适用于对应芯片和存储布局，ESP8266 移植包不能恢复店家系统。已有设备请先保留完整备份。
+
+**S3 下载后从[烧录指南](../esp32-s3/docs/编译与烧录.md)的「使用预编译 ZIP」开始。** 同分区且素材一致时只需写入应用。分区迁移、资源更新、空白板首次写入各有独立步骤。命令要使用解压后的文件名，例如应用为 `app-0x010000.bin`。
 
 | 目标板 | 压缩包内的镜像 |
 | --- | --- |
 | [ESP8266 D1 mini](../esp8266/portable/README.md) | 单文件，含引导、程序、网页与资源，起点 0。使用独立存档，和店家系统布局不同。 |
 | [ESP32-C3](../esp32-c3/README.md) | 引导 0、分区表 0x8000、应用 0x10000。 |
-| [ESP32-S3](../esp32-s3/docs/编译与烧录.md) | 引导 0、分区表 0x8000、应用 0x10000、主题 0x800000、多玩法美术 0xB00000。从旧 1.94 MiB 应用槽迁移时，备份后更新分区表与应用。新槽为 7.94 MiB，原 VFS 空间已并入。相同新布局可保留分区表。 |
+| [ESP32-S3](../esp32-s3/docs/编译与烧录.md) | 引导 0、分区表 0x8000、应用 0x10000、主题 0x800000、多玩法美术 0xB00000。从旧 1.94 MiB 应用槽迁移时，备份后更新分区表与应用。新槽为 7.94 MiB，旧文件区已并入。相同新布局可保留分区表。 |
+
+## 第一次连接
+
+通电后连接热点 `cyber-fish`，密码 `12345678`，打开 [http://192.168.4.1/](http://192.168.4.1/)。建议在「设置」启用访问码。每个 ZIP 内的 `使用说明.html` 均可独立离线阅读。S3 帮助还包含配网二维码、店家接线图和实机样片。这些说明图片不会写入开发板。
 
 ## 如何重新打包
 

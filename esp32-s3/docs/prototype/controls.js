@@ -32,6 +32,43 @@ function fxPanel(art,sendMask){
   $('fxPlay').disabled=$('clearFx').disabled=!mask
  }
 }
+// 原型和 S3 控制台共享互动反馈。倒计时只更新当前按钮，不额外请求设备。
+const fireCue=(()=>{
+ const tip=$('care'),buttons=all('.actions button'),label=document.createElement('span');
+ const tips=['点亮选中的花型','两翼依次升空，中央接力','五发同时绽放','三颗爱心一起跳动','彩色流星划过夜空','蓝粉双环环绕金色花心','金色星光倾泻而下','火树银花、彩虹与锦冠'];
+ const times=[3100,3800,3300,3750,3850,3650,4350,6100];
+ let active=-1,end=0,timer,total;
+ function hint(text){
+  if(active<0)tip.textContent=text;
+  else tip.dataset.idle=text
+ }
+ function stop(){
+  if(active<0)return;
+  clearTimeout(timer);
+  const b=buttons[active];
+  b.removeAttribute('aria-current');b.style.removeProperty('--left');
+  tip.textContent=tip.dataset.idle;delete tip.dataset.idle;
+  active=-1
+ }
+ function progress(){
+  const left=end-performance.now();
+  if(left<=0)return stop();
+  buttons[active].style.setProperty('--left',Math.min(1,left/total).toFixed(3));
+  timer=setTimeout(progress,Math.min(140,Math.ceil(left)))
+ }
+ function play(i,remain,duration=times[i]){
+  if(!duration||!(remain>0))return stop();
+  clearTimeout(timer);
+  if(active!==i){
+   stop();active=i;tip.dataset.idle=tip.textContent;
+   buttons[i].setAttribute('aria-current','true');
+   label.textContent='正在播放'+modes.fireworks.act[i]+' · '+tips[i];
+   tip.replaceChildren(label)
+  }
+  total=duration;end=performance.now()+remain;progress()
+ }
+ return {hint,play,stop}
+})();
 const holidays=split('原景 春节 圣诞 中秋 生日 国庆'),tabs=split('pets layout interact components global settings');
 let profile='s3',key='fish',V,M,P,tab='pets',toastId,storeKey='cyberbox.prototype.2.',model,category=0;
 function builtInNotes(){return 6+(profile==='s3'?noteThemes.length:0)}
@@ -147,6 +184,7 @@ $('switcher').onkeydown=e=>{
 const dockIcon=document.querySelector('.dock>svg path').getAttribute('d');
 const fishIcon=$('tab-pets').querySelector('svg').outerHTML,fishActions=all('.actions button').map(b=>b.querySelector('svg').outerHTML);
 function switchMode(id){
+ fireCue.stop();
  const changed=model.key!==id;
  model.key=key=id;M=modes[id];V=model.games[id];P=shoal[id];
  resetTour(!changed);resetFx();
@@ -183,7 +221,7 @@ function stats(){
  const value=key==='farm'?'成熟 '+(s.ripe||0)+' / 12　·　已收获 '+(s.harvest||0)+' 份':(key==='cats'||key==='dogs')?'已抚摸 '+(s.pats||0)+' 次':key==='space'?(s.quiz?'猜猜这是哪个星座？':M.list[s.current]||''):'已选 '+V.items.length+' 种花型';
  if(key==='space'&&tab==='pets')skyActive();
  if($('progress'))$('progress').textContent=value;
- if(tab==='interact')$('care').textContent=M.hint+'　'+value+(key==='fireworks'&&V.bg>=3?'。素色背景不显示水面倒影。':'')
+ if(tab==='interact')fireCue.hint(M.hint+'　'+value+(key==='fireworks'&&V.bg>=3?'。素色背景不显示水面倒影。':''))
 }
 function pets(){
  const fish=key==='fish',s=V.state;
@@ -327,10 +365,15 @@ $('specimen').textContent=shape();
 listen('random',()=>{parts.forEach(id=>$(id).selectedIndex=Math.floor(Math.random()*4));$('specimen').textContent=shape()});
 listen('apply',()=>{V.state.shape=shape();persist();toast('已应用造型')});
 document.querySelector('[data-op="classic"]').onclick=()=>{V.state.shape='';apply(0,19)};
+function previewCue(i){
+ if(key!=='fireworks')return;
+ const ms=[3080,3860,3240,3550,4550,3160,5850,6350][i];
+ fireCue.play(i,ms,ms)
+}
 function interact(){
  all('.actions button').forEach((b,i)=>{
   b.innerHTML=(key==='fish'?fishActions[i]:modeIcons[key][i])+M.act[i];b.title=M.act[i];
-  b.onclick=()=>{b.classList.add('fired');setTimeout(()=>b.classList.remove('fired'),480);toast(P.action(i,V));stats();persist()}
+  b.onclick=()=>{b.classList.add('fired');setTimeout(()=>b.classList.remove('fired'),480);toast(P.action(i,V));previewCue(i);stats();persist()}
  });
  const b=$('air'),h=b.previousElementSibling;
  if(!h.dataset.icon)h.dataset.icon=h.querySelector('svg').outerHTML;
@@ -338,7 +381,7 @@ function interact(){
  b.setAttribute('aria-label',M.extra);check(b,V.extra);
  b.disabled=key==='fireworks'&&V.bg>=3;
  b.onclick=()=>{check(b,V.extra=!V.extra);persist()};
- $('care').textContent=M.hint;stats()
+ fireCue.hint(M.hint);stats()
 }
 let skyPage=1;
 function skyActive(){

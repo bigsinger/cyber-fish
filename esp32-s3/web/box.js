@@ -27,7 +27,7 @@ const box=(()=>{
   $('modes').hidden=!open;$('play').setAttribute('aria-expanded',open);
   if(open)$('modes').querySelector('[aria-selected=true]')?.focus({preventScroll:true})
  }
- function hide(){menu(false);$('play').disabled=true}
+ function hide(){fireCue.stop();menu(false);$('play').disabled=true}
  games.forEach((d,i)=>{
   const b=add($('modes'),'<div>'+d.name+'<small>'+d.desc+'</small></div>',()=>{
    menu(false);$('play').focus();if(n!==i)send(0,i)
@@ -136,6 +136,7 @@ const box=(()=>{
  function enter(s,reset){
   const g=s.game;
   if(!reset&&n===g.mode)return;
+  fireCue.stop();
   n=g.mode;m=games[n];group=g.quiz?1:g.star>=12?1:0;
   if(reset||!n)catalog(); // 直接启动在其他玩法时也需初始化设备地址和鱼缸目录。
   menu(false);stopPreview();cancelDrag();if(['pets','layout','interact'].includes(tab))$('pane').scrollTop=0;$('sheet').close();
@@ -190,7 +191,8 @@ const box=(()=>{
    all('#themes button').forEach((b,i)=>choose(b,g.bg===i));
    all('#styles button').forEach((b,i)=>choose(b,g.style===i));
    $('air').setAttribute('aria-checked',String(!!g.extra));
-   $('care').textContent=m.hint+(n===1&&g.bg>=3?' 素色背景不显示水面倒影。':'');
+   fireCue.hint(m.hint+(n===1&&g.bg>=3?' 素色背景不显示水面倒影。':''));
+   if(n===1)fireCue.play(g.show,g.remain);
    $('activity').textContent=m.name;
    selection()
   }

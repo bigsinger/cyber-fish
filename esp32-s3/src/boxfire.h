@@ -4,28 +4,62 @@ struct Burst {
     float born;
     uint8_t x,y,kind,radius;
     uint16_t seed;
+    uint8_t fast;
 };
 static Burst shells[12];
 static unsigned fireIndex;
 static void fire(int x,int y,int kind,int size,float delay=0){
     auto &f=shells[fireIndex++%12];
-    f={t()+delay,uint8_t(x),uint8_t(y),uint8_t(kind),uint8_t(size),uint16_t(rnd(4096))};
+    f={t()+delay,uint8_t(x),uint8_t(y),uint8_t(kind),uint8_t(size),uint16_t(rnd(4096)),0};
+}
+static float showStart;
+static void resetShow(){
+    for(auto &s:shells)s.radius=0;
+    fireIndex=0;showAction=-1;showEnd=0;
+}
+// 手动表演抢占专场，停掉旧弹道，组件队列仍可叠放。
+// 单发和点夜空采用短引信，点击后立即在目标处标记落点。
+static void autoFire(){
+    fire(46+rnd(149),52+rnd(55),pick(view().mask),54);
+    nextAuto[Fireworks]=t()+1.1f;
 }
 static void showFire(int op,int x,int y){
-    int n=op==1?3:op==2||op==6||op==7?5:op==4?4:op==5?2:1;
-    for(int i=0;i<n;i++){
-        int X=n==1?x:35+i*170/(n-1);
-        int Y=n==1?y:47+int(rnd(54));
-        int kind=op==3?3:op==4?4:op==5?2:op==6?0:pick(view().mask);
-        fire(X,Y,kind,n==1?54:28+rnd(17),i*(op==1?.22f:op==6?.13f:op==7?.24f:.034f));
+    static constexpr int duration[]={3100,3800,3300,3750,3850,3650,4350,6100};
+    resetShow();
+    showAction=op;showStart=t();showEnd=t()+duration[op]*.001f;
+    nextAuto[Fireworks]=showEnd+.12f;
+    unsigned mask=view().mask,unused=mask;
+    auto selected=[&](){
+        if(!unused)unused=mask;
+        int kind=pick(unused);unused&=~(1u<<kind);
+        return kind;
+    };
+    auto cue=[&](int X,int Y,int kind,int r,float delay,int tint){
+        fire(X,Y,kind,r,delay);
+        auto &s=shells[(fireIndex-1)%12];
+        s.fast=1;
+        s.seed=(s.seed&~3u)|(tint&3);
+    };
+    switch(op){
+        case 0:cue(x,y,selected(),64,0,rnd(4));break;
+        case 1:
+            cue(53,88,selected(),41,0,0);cue(187,88,selected(),41,.4f,1);
+            cue(120,68,selected(),57,.81f,3);break;
+        case 2:
+            for(int i=-2;i<=2;i++)
+                cue(120+i*46,48+abs(i)*29,selected(),i?31:42,0,i+2);
+            break;
+        case 3:
+            cue(120,79,3,57,0,0);cue(36,94,3,23,.42f,0);cue(204,94,3,23,.42f,0);
+            break;
+        case 4:case 6:break; // 星雨与瀑布由连续粒子流绘制
+        case 5:cue(120,78,12,72,0,1);break;
+        case 7:
+            cue(45,89,6,44,0,1);cue(195,89,6,44,0,1);
+            cue(120,64,7,57,.59f,0);
+            cue(67,70,10,48,1.53f,0);cue(173,70,10,48,1.82f,1);
+            cue(120,59,8,80,2.88f,3);break;
     }
-    if(op==7){
-        fire(52,81,6,42,1.39f);
-        fire(188,81,6,42,1.39f);
-        fire(120,83,7,49,1.56f);
-        fire(120,64,8,61,2.32f);
-    }
-    nextAuto[Fireworks]=t()+(op==7?4.3f:1.1f);
 }
 
 struct FireLight {
@@ -137,59 +171,6 @@ static void silverTree(const Burst &f,const FireLight &light,float age){
     }
 }
 
-// 用单位向量递推整圈，不为每颗火星调用三角函数。第二级小花沿第一级弹道开花。
-static void petals(const Burst &f,const FireLight &light,int cx,int cy,float u,int kind,int radius,int count,float angle){
-    if(u<0)return;
-    const bool crown=kind==8;
-    const float speed=crown?.97f:kind==7?2.6f:1.24f;
-    float r=radius*(1-squareF(1-unit(u*speed)));
-    const float tail=unit((u-(crown?.46f:kind==0?.29f:.14f))/3)*3;
-    float r0=radius*(1-squareF(1-unit(tail*speed)));
-    float gravity=crown?25:kind==0||kind==4?18:9;
-    float fall=gravity*u*u,fall0=gravity*tail*tail;
-    float dx=cosf(angle),dy=sinf(angle);
-    const float co=cosf(tau/count),si=sinf(tau/count);
-    for(int k=0;k<count;k++){
-        float vx=dx,vy=dy;
-        dx=vx*co-vy*si;dy=vy*co+vx*si;
-        float noise=((k*37+f.seed)%71)/70.f;
-        if(kind<=1){
-            float z=kind==1?.87f+.13f*noise:.39f+.61f*noise;
-            vx*=z;vy*=z;
-        }else if(kind==2){
-            vy=vy*.55f+vx*.29f;
-        }else if(kind==3){
-            float c=vx,c2=2*c*c-1;
-            vx=vy*vy*vy;
-            vy=-(13*c-5*c2-2*(4*c*c-3)*c-(2*c2*c2-1))/17;
-        }else if(kind==4){
-            vx=2.f*k/(count-1)-1;
-            vy=(-.74f+.47f*vx*vx)*(.63f+.45f*noise);
-        }else if(kind==5){
-            float z=.27f+1.6f*fabsf(vx*vy);
-            vx*=z;vy*=z;
-        }else if(crown){
-            vx*=.84f+.27f*noise;vy=vy*(.52f+.35f*noise)-.28f;
-        }
-        const float life=(kind==7?1.15f:crown?2.32f:1.94f)+noise*.34f;
-        int alpha=int(255*unit((life-u)*1.66f));
-        if(!alpha)continue;
-        int x=cx+vx*r,y=cy+vy*r+fall;
-        if(light.water&&y>=168)continue;
-        uint16_t ink=(k&3)?light.color:light.accent;
-        if(crown&&!light.white)ink=k%4?rgb(255,185,55):rgb(255,242,151);
-        int X=cx+vx*r0,Y=cy+vy*r0+fall0;
-        if(crown){
-            // 锦冠的长金丝在最高点弯折，末端碎金垂落。
-            float m=(tail+u)*.5f,b=radius*(1-squareF(1-unit(m*speed)));
-            int mx=cx+vx*b,my=cy+vy*b+gravity*m*m;
-            line(X,Y,mx,my,ink,alpha/4);
-            line(mx,my,x,y,ink,alpha/2);
-            light.spark(mx+1,my,ink,alpha/2,false);
-        }else line(X,Y,x,y,ink,alpha/2);
-        light.spark(x,y,ink,alpha,((k+light.flicker/2)&7)==0);
-    }
-}
 // 新花型只存发射参数。每帧按同一时钟重建光迹，不为粒子单独分配内存。
 struct FireAxis {
     float x,y,c,s;
@@ -235,12 +216,16 @@ struct Bloom {
         uint16_t invert=light.white?0xffff:0;
         c^=invert;
         const int red=c>>11,green=(c>>5)&63,blue=c&31;
-        for(int j=-size;j<=size;j++){
+        // k <= 2 时连绿色最大分量也不会产生进位。按有效半径裁掉恒为零的边缘。
+        static const uint8_t wide[]={6,6,6,5,5,4,2},small[]={3,3,3,2};
+        const auto *extent=power==3?wide:small;
+        const int radius=extent[0],scale=power==3?1:3;
+        for(int j=-radius;j<=radius;j++){
             uint16_t *dst=canvas+(y+j)*W+x;
-            for(int i=-size;i<=size;i++){
-                int z=power==3?i*i+j*j:3*(i*i+j*j);
-                if(z>48)continue;
-                int d=49-z,k=d*d*a>>12;
+            const int half=extent[abs(j)],peak=49-scale*j*j;
+            for(int i=-half;i<=half;i++){
+                int d=peak-scale*i*i,k=d*d*a>>12;
+                if(k<3)continue;
                 uint16_t base=dst[i]^invert;
                 int r=min(31,int(base>>11)+((red*k+128)>>8));
                 int g=min(63,int((base>>5)&63)+((green*k+128)>>8));
@@ -481,6 +466,85 @@ struct Bloom {
         heart(t-.52f,r*.56f,39,-1);
     }
 };
+// 用单位向量递推整圈，不为每颗火星调用三角函数。第二级小花沿第一级弹道开花。
+static void petals(const Burst &f,const FireLight &light,int cx,int cy,float u,int kind,int radius,int count,float angle){
+    if(u<0)return;
+    const bool crown=kind==8;
+    const Bloom b(f,light);
+    const bool hero=f.fast&&radius>=38;
+    const bool rich=hero||crown;
+    // 持续的内焰照亮主弹。外圈达到最大半径后仍有第二波火星。
+    if(rich&&kind!=3&&kind!=7){
+        b.heart(u-.12f,radius*.51f,crown?52:32,-1);
+        if(crown)b.heart(u-.74f,radius*.69f,49,-1);
+    }
+    const float speed=crown?.97f:kind==7?2.6f:1.24f;
+    float r=radius*(1-squareF(1-unit(u*speed)));
+    const float tail=unit((u-(crown?.46f:kind==0?.29f:.14f))/3)*3;
+    float r0=radius*(1-squareF(1-unit(tail*speed)));
+    float gravity=crown?25:kind==0||kind==4?18:9;
+    float fall=gravity*u*u,fall0=gravity*tail*tail;
+    float dx=cosf(angle),dy=sinf(angle);
+    const float co=cosf(tau/count),si=sinf(tau/count);
+    for(int k=0;k<count;k++){
+        float vx=dx,vy=dy;
+        dx=vx*co-vy*si;dy=vy*co+vx*si;
+        float noise=((k*37+f.seed)%71)/70.f;
+        if(kind<=1){
+            float z=kind==1?.87f+.13f*noise:.39f+.61f*noise;
+            vx*=z;vy*=z;
+        }else if(kind==2){
+            vy=vy*.55f+vx*.29f;
+        }else if(kind==3){
+            float c=vx,c2=2*c*c-1;
+            vx=vy*vy*vy;
+            vy=-(13*c-5*c2-2*(4*c*c-3)*c-(2*c2*c2-1))/17;
+        }else if(kind==4){
+            vx=2.f*k/(count-1)-1;
+            vy=(-.74f+.47f*vx*vx)*(.63f+.45f*noise);
+        }else if(kind==5){
+            float z=.27f+1.6f*fabsf(vx*vy);
+            vx*=z;vy*=z;
+        }else if(crown){
+            vx*=.84f+.27f*noise;vy=vy*(.52f+.35f*noise)-.28f;
+        }
+        const float life=(kind==7?1.15f:crown?2.32f:1.94f)+noise*.34f;
+        int alpha=int(255*unit((life-u)*1.66f));
+        if(!alpha)continue;
+        int x=cx+vx*r,y=cy+vy*r+fall;
+        if(light.water&&y>=168)continue;
+        uint16_t ink=(k&3)?light.color:light.accent;
+        if(crown&&!light.white)ink=k%4?rgb(255,185,55):rgb(255,242,151);
+        int X=cx+vx*r0,Y=cy+vy*r0+fall0;
+        if(crown){
+            // 锦冠的长金丝在最高点弯折，末端碎金垂落。
+            float m=(tail+u)*.5f,mid=radius*(1-squareF(1-unit(m*speed)));
+            int mx=cx+vx*mid,my=cy+vy*mid+gravity*m*m;
+            b.ray(X,Y,mx,my,ink,alpha*2/3,false);
+            b.ray(mx,my,x,y,ink,alpha,true);
+            b.star(mx+1,my,b.warm,alpha*b.flick(k)/255,k%3==0);
+            for(int j=1;j<5;j++){
+                int dx=int(b.noise(k*7+j)*5)-2;
+                int sy=Y+(y-Y)*j/5+int(b.noise(j*31+k)*6);
+                b.star(X+(x-X)*j/5+dx,sy,j%2?b.warm:ink,alpha*b.flick(k+j)/255,j==3);
+            }
+        }else{
+            // 尾端与花心分开，防止速度降为零时长光迹缩成一个暗点。
+            float z=rich?.72f:.83f;
+            if(kind==7)z=.64f;
+            int x0=cx+vx*r0*z,y0=cy+vy*r0*z+fall0;
+            b.ray(x0,y0,x,y,ink,alpha*3/4,hero&&k%3==0);
+            if(rich){
+                int a=alpha*b.flick(k)/255;
+                b.star((x0+x)/2,(y0+y)/2,k%3?ink:b.warm,a,0);
+            }
+        }
+        int power=(k%4==0&&rich)?2:1;
+        if(rich&&k%13==0)power=3;
+        b.star(x,y,ink,alpha,power);
+        if(power<2&&(k+light.flicker/2)%6==0)light.spark(x,y,ink,alpha,true);
+    }
+}
 static void artFire(const Burst &f,const FireLight &light,float age){
     Bloom b(f,light);
     switch(f.kind){
@@ -490,6 +554,129 @@ static void artFire(const Burst &f,const FireLight &light,float age){
         case 12:b.orbit(age);break;
         case 13:b.palm(age);break;
         case 14:b.cascade(age);break;
+    }
+}
+
+// 同一组粒子在不同帧保持速度、位置和颜色连续。用种子推导参数，循环不分配内存。
+static void specialShow(const FireLight &light,float age){
+    const int op=showAction;
+    if(op<0||age<0||showEnd<=t())return;
+    Burst shell={0,120,77,0,60,763,0};
+    const Bloom b(shell,light);
+    const int bottom=light.water?165:232;
+    auto rose=light.white?rgb(203,10,81):rgb(255,56,130);
+    auto blush=light.white?rgb(130,16,111):rgb(255,146,209);
+    if(op==4){
+        // 五个星群分波斜穿全屏，各自拖出渐变彗尾与偏离弹道的闪烁余粒。
+        for(int i=0;i<53;i++){
+            float k=age-(i%11)*.232f-.22f*b.noise(i);
+            if(i==0)k=age+.19f;
+            float u=k*(.84f+.44f*b.noise(i+55));
+            if(u<0||u>1.24f)continue;
+            float start=i?343*b.noise(i+29):159;
+            float len=66+74*b.noise(i+16),height=bottom+21;
+            int x=start-len*u,y=height*u-19;
+            if(x<-40||x>244)continue;
+            int a=int(255*unit((1.16f-u)*6));
+            auto c=i%5==0?b.warm:b.ink(4+(i%4));
+            float h=.16f+.16f*b.noise(i+19);
+            int X=x+len*h,Y=y-height*h;
+            b.ray(X,Y,(X+x)/2,(Y+y)/2,c,a/3,false);
+            b.ray((X+x)/2,(Y+y)/2,x,y,c,a,true);
+            b.star(x,y,c,a,(i%5==0)?3:2);
+            for(int j=1;j<=6;j++){
+                int xx=x+(X-x)*j/6+int(8*b.noise(i+j))-4;
+                b.star(xx,y+(Y-y)*j/6,c,(7-j)*b.flick(7*i+j)/7,0);
+            }
+        }
+    }else if(op==6){
+        // 一道由中央向两侧引燃的帘幕。每束冷焰按不同速度落下，在水边溅起火星。
+        for(int i=0;i<65;++i){
+            float delay=.46f*abs(i-32)/32;
+            float k=age-delay;if(k<0)continue;
+            float span=1.06f+.31f*b.noise(i);
+            int x=8+(i*7)/2;
+            int y=26+(i-32)*(i-32)/84;
+            int fade=int(255*unit((3.96f-k)*1.32f));if(!fade)continue;
+            auto c=i%4?b.gold:b.warm;
+            int a=fade*(140+b.flick(i)/3)/225;
+            if(i%3==0)b.star(x,y,c,a,2);else b.star(x,y,c,a,1);
+            for(int j=0;j<2;j++){
+                float u=k/span-(j*.49f+.31f*b.noise(i+50));
+                if(u<0)continue;
+                u-=int(u);
+                float start=max(0.f,u-.32f);
+                int X=x+int((b.noise(i+4)-.5f)*u*10);
+                int Y=y+(bottom-y)*u*u;
+                int trail=y+(bottom-y)*start*start;
+                b.ray(x,trail,X,Y,c,a*3/4,i%4==0);
+                for(int m=1;m<6;m++){
+                    int id=65*j+i*7+m;
+                    b.star(X+int(7*b.noise(id))-3,Y-(Y-trail)*m/6,c,a*b.flick(id)/255,m==1);
+                }
+                b.star(X,Y,b.warm,a,i%4==0?2:1);
+                if(u>.86f){
+                    float v=(u-.86f)*7;
+                    b.star(X+int((i&1?1:-1)*v*8),bottom-int(v*(1-v)*30),b.warm,int(a*v),1);
+                }
+            }
+        }
+    }else if(op==3&&age>.49f){
+        // 形状按心形参数方程取样。双层脉搏与向外脱落的星星分开计时。
+        float q=age-.49f;
+        float pulse=.94f+.064f*sinf(q*9.f);
+        float d=70*pulse*fireSpread(q*2.6f);
+        float fade=unit((3.26f-q)*1.6f);
+        for(int j=0;j<2;j++){
+            FireAxis v(0,tau/130);
+            int px=120,py=75;
+            for(int i=0;i<=130;++i,v.rotate()){
+                float cp=v.x,c2=2*cp*cp-1;
+                float ky=-(13*cp-5*c2-2*(4*cp*cp-3)*cp-(2*c2*c2-1))/17.f;
+                float kx=v.y*v.y*v.y;
+                float s=d*(j?.76f:1.f);
+                int x=120+kx*s,y=77+ky*s;
+                auto c=j?blush:rose;
+                if(i)b.ray(px,py,x,y,c,int(238*fade),true);
+                int a=int(fade*(161+b.flick(i)/3));
+                b.star(x,y,c,a,i%13==0?3:i%5==0?2:1);
+                if(!j&&i%2==0){
+                    float cloud=d+q*(3+11*b.noise(i));
+                    b.star(120+kx*cloud,77+ky*cloud+6*q*q,blush,int(fade*b.flick(i)),i%4==0);
+                }
+                px=x;py=y;
+            }
+        }
+    }else if(op==7&&age>3.38f){
+        // 锦冠主弹之后升起第二层金焰，较晚进入的观众仍可看到清晰的中心亮点。
+        b.heart(age-3.85f,46,48,-1);
+        b.heart(age-4.39f,33,33,-1);
+        // 压轴金冠在两侧的低空喷泉之上绽放。
+        for(int i=0;i<34;i++){
+            float u=age-3.38f-.63f*b.noise(i);
+            if(u<0)continue;
+            int a=int(255*unit((5.85f-age)*1.5f));u-=int(u);
+            float dx=((i%17)-8)*5.f,dy=150+173*b.noise(i);
+            int origin=i<17?32:208;
+            float p=max(0.f,u-.16f);
+            int x=origin+dx*u,y=bottom-dy*u*(1-u);
+            b.ray(origin+dx*p,bottom-dy*p*(1-p),x,y,b.gold,a,false);
+            b.star(x,y,b.warm,a,i%5==0?2:1);
+        }
+    }
+    // 发射前在目标位置画一圈迅速展开的星芒，触屏立刻有反馈。
+    if(age<.56f&&op!=4&&op!=6){
+        for(const auto &s:shells){
+            float q=t()-s.born;if(!s.radius||q<0||q>.51f)continue;
+            int a=int(255*unit((.51f-q)*3));
+            auto c=op==3?rose:(op==5?b.ink(5):b.warm);
+            FireAxis v(q*1.33f,tau/8);
+            for(int i=0;i<8;i++,v.rotate()){
+                float d=3+(i%2==0?28:18)*q;
+                b.star(s.x+v.x*d,s.y+v.y*d,c,a,i%2==0?1:0);
+            }
+            b.star(s.x,s.y,c,a,3);
+        }
     }
 }
 
@@ -506,13 +693,24 @@ static void renderFire(const Burst *queue,int count,float now,bool white,bool wa
         if(!f.radius||u<0||u>3.61f)continue;
         uint16_t c=colors[f.seed%4];
         FireLight light{c,colors[(f.seed+1)%4],white?c:uint16_t(65535),white,water,reflection,int(u*24)};
-        if(u<.94f){launchFire(f,light,u);continue;}
-        u-=.94f;
+        const float ignition=f.fast?.51f:.94f;
+        if(u<ignition){launchFire(f,light,f.fast?(.21f+u*(.73f/.51f)):u);continue;}
+        u-=ignition;
+        if(u>2.67f)continue;
+        if(f.fast&&f.kind==3){
+            light.color=white?rgb(206,7,67):rgb(255,66,115);
+            light.accent=white?rgb(145,20,104):rgb(255,169,220);
+        }
         light.flash(f.x,f.y,u,7);
+        if(f.fast&&f.kind==6){
+            Bloom b(f,light);
+            b.heart(u-.19f,.52f*f.radius,32,5);
+        }
         if(f.kind>=9){artFire(f,light,u);continue;}
         if(f.kind==6){silverTree(f,light,u);continue;}
         float angle=f.seed*.17f;
         if(f.kind==7){
+            if(f.fast){Bloom b(f,light);b.heart(u-.86f,f.radius*.6f,38,-1);}
             petals(f,light,f.x,f.y,u,7,f.radius/2,28,angle);
             for(int j=0;j<5;j++){
                 float age=u-.41f-j*.063f;
@@ -530,6 +728,12 @@ static void renderFire(const Burst *queue,int count,float now,bool white,bool wa
 static void fireworks(){
     const auto &g=view();
     renderFire(shells,12,t(),g.bg==4,g.bg<3,g.extra&&g.bg<3,g.style);
+    if(showAction>=0&&t()<showEnd){
+        bool white=g.bg==4,water=g.bg<3;
+        FireLight light{rgb(252,185,65),rgb(20,198,255),white?rgb(112,38,97):uint16_t(65535),
+                        white,water,water&&g.extra,int((t()-showStart)*24)};
+        specialShow(light,t()-showStart);
+    }
 }
 
 // 跨玩法烟花不占烟花专场的队列，也不借用鱼缸、农场或星海的计时。
@@ -540,7 +744,7 @@ static void clearGlobalFire(){globalNext=globalSize=0;globalTime=0;}
 static void globalFire(unsigned kind,int x,int y){
     if(kind>=15)return;
     x=bounded(x,0,W-1);y=bounded(y,0,H-1);
-    globalShells[globalNext]={globalTime,uint8_t(x),uint8_t(y),uint8_t(kind),54,uint16_t(rnd(4096))};
+    globalShells[globalNext]={globalTime,uint8_t(x),uint8_t(y),uint8_t(kind),54,uint16_t(rnd(4096)),0};
     globalNext=(globalNext+1)%8;
     if(globalSize<8)++globalSize;
 }

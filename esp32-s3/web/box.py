@@ -55,6 +55,7 @@ def enhance(html):
     change('End:4,ArrowLeft:(i+4)%5,ArrowRight:(i+1)%5',
            'End:tabs.length-1,ArrowLeft:(i+tabs.length-1)%tabs.length,ArrowRight:(i+1)%tabs.length')
     change('if(modelChanged)catalog();', 'box.enter(s,modelChanged);')
+    change("$('care').textContent=s.oxygen", "if(!s.game.mode)$('care').textContent=s.oxygen")
     change(" $('tcount').textContent='缸中宠物 ", " if(!s.game.mode){\n $('tcount').textContent='缸中宠物 ")
     change(" all('#angles button')", " }\n all('#angles button')")
     change(' watchPreview(changed);', ' box.paint(s);\n watchPreview(changed);')

@@ -257,10 +257,10 @@ function localPoint(e){
 wireProps(cv);
 cv.onclick=e=>{
  const [x,y]=localPoint(e);if(touchedProp(x,y))return;
- toast(P.hit(x,y,V));
+ toast(P.hit(x,y,V));previewCue(0);
  if(tab==='pets'&&key==='fish')pets();stats();persist()
 };
-cv.tabIndex=0;cv.onkeydown=e=>{if(e.key==='Enter'){toast(P.hit(240,240,V));persist()}};
+cv.tabIndex=0;cv.onkeydown=e=>{if(e.key==='Enter'){toast(P.hit(240,240,V));previewCue(0);persist()}};
 listen('capture',()=>{const a=document.createElement('a');a.href=cv.toDataURL('image/webp',.92);a.download=M.name+'-'+M.bg[V.bg]+'.webp';a.click()});
 listen('expand',()=>{$('cinema').append(cv);$('cinema').showModal();document.documentElement.classList.add('enlarged')});
 listen('shrink',()=>$('cinema').close());$('cinema').onclose=()=>{$('stage').append(cv);document.documentElement.classList.remove('enlarged')};

@@ -28,13 +28,18 @@ const harness=String.raw`#include <stdint.h>
 #define CYBERBOX_S3 1
 constexpr int W=240,H=240;
 using esp_err_t=int;
+constexpr int ESP_OK=0;
 using TickType_t=int;
 #define pdMS_TO_TICKS(t) (t)
 struct httpd_req_t{char uri[80];};
 static int fault;
-static int allocs;
+static int attempts,allocs,allocated;
 static uint32_t esp_random(){return 0xfffffffdU;}
-static void* ps_malloc(size_t n){return ++allocs==fault ? nullptr : calloc(1,n);}
+static void* ps_malloc(size_t n){
+ ++attempts;
+ if(fault==1||fault==3||(fault==2&&attempts==2))return nullptr;
+ ++allocs;allocated+=n;return calloc(1,n);
+}
 static int status(unsigned code){fwrite(&code,4,1,stdout);return 0;}
 static int fail(httpd_req_t*,const char* s,const char*){return status(atoi(s));}
 static bool permitted(httpd_req_t*){return fault!=6;}
@@ -42,10 +47,17 @@ static void httpd_resp_set_type(httpd_req_t*,const char*){}
 static void httpd_resp_set_hdr(httpd_req_t*,const char*,const char*){}
 static int httpd_resp_send_500(httpd_req_t*){return status(500);}
 static int httpd_resp_send(httpd_req_t*,const char *p,unsigned n){
+ if(fault==7){status(502);return -1;}
  status(200);status(n);fwrite(p,1,n,stdout);return 0;
 }
 #include "boxdelta.h"
-namespace boxgame {struct { int mode,fest; } data={1,0};}
+#include "paneltone.h"
+namespace boxgame {
+ struct { int mode,fest; } data={1,0};
+ struct Props{int num,extra;};
+ static Props decor(){return {};}
+ static bool burstActive;
+}
 namespace live {static void publish(){}}
 namespace remote {
 static bool online=true,ready=false,needFrame=false;
@@ -57,7 +69,7 @@ static void signal(bool &flag) {
  xSemaphoreGive(flag);
  if(fault==4)return; // 超时前未领取请求
  if(fault==5){needFrame=false;return;} // 超时前已领取，稍后完成复制
- capture(frame);
+ capture(frame,fault==8?35:100);
 }
 ${source('static esp_err_t screen(').replace('xSemaphoreGive(needFrame);','signal(needFrame);')}
 }
@@ -68,9 +80,10 @@ int main(){
  httpd_req_t req;
  while(fread(&req,1,sizeof(req),stdin)==sizeof(req)){
   if(fread(&fault,4,1,stdin)!=1||fread(remote::frame,2,W*H,stdin)!=W*H)return 1;
-  allocs=0;remote::screen(&req);
+  attempts=0;remote::screen(&req);
   if(fault==5)remote::ready=true;
  }
+ status(allocs);status(allocated);
  return ferror(stdout)?2:0;
 }
 `;
@@ -81,7 +94,7 @@ function execute(cwd,cmd,args,options={}){
  return r.stdout;
 }
 function encode(cwd,requests){
- fs.copyFileSync(path.join(root,'src/boxdelta.h'),path.join(cwd,'boxdelta.h'));
+ for(const f of ['boxdelta.h','paneltone.h'])fs.copyFileSync(path.join(root,'src',f),path.join(cwd,f));
  fs.writeFileSync(path.join(cwd,'main.cpp'),harness);
  const exe=path.join(cwd,win?'test.exe':'test');
  const compiler=process.env.CXX||(win?'cl':'c++');
@@ -103,15 +116,17 @@ function plan(){
   const ref=client.expected||0;
   const q={client,uri:uri||'/screen?delta='+ref,frame:pixels.slice(),size,drop,fault};
   requests.push(q);
-  if(!fault&&!uri){
+  if([0,2,3,7,8].includes(fault)&&!uri){
    seq=((seq+1)>>>0)||1;q.id=seq;
-   if(!drop)client.expected=seq;
+   if(!drop&&fault!==7)client.expected=seq;
   }
  }
- for(let f=1;f<=6;f++)next(a,0,false,f);
+ for(const f of [1,4,5,6])next(a,0,false,f);
  next(a,FULL); // 首次访问，即使误撞设备初始随机数也不可读未初始化的基准帧
- next(a,8); // 静止，序号到 0xffffffff
- pixels[N-1]=0xfffe;next(a,14); // 末像素，序号回绕，跳过 0
+ next(a,FULL,false,2); // 差分缓冲分配失败时仍可直接发送完整帧
+ next(a,8); // 静止，序号回绕，跳过 0
+ pixels[N-1]=0xfffe;next(a,14);
+ pixels[13]=9;next(a,0,false,7);next(a,14); // 发送失败，上一基准可重试
  pixels[0]=7;next(a,14);
  pixels[1]=2;pixels[4]=3;next(a,20); // 间隔 2 个相同像素，合并为 4 像素
  pixels[1]=7;pixels[5]=8;next(a,20); // 间隔 3，拆为两段
@@ -120,9 +135,25 @@ function plan(){
   next(a,Math.min(FULL,8+2*n+4*Math.ceil(n/32767)));
  }
  next(a,8,true);next(a,FULL); // 客户端漏收
- next(b,FULL);next(a,FULL);next(b,FULL);next(b,8);
+ next(b,FULL,false,3); // 无法分配新的采集帧时，淘汰较旧的基准
+ next(a,8);next(b,8);next(b,8);
+ for(let j=0;j<60;j++){
+  pixels[(j*317)%N]^=0x3fef;
+  next(a,14);next(b,14); // 两台手机各自引用上一帧，异步交替仍为单像素增量
+ }
+ for(let j=0;j<4;j++){
+  pixels[1200+j]^=17;
+  next(b,14)
+ }
+ next(a,20); // 慢客户端不被快客户端挤掉
+ for(const f of [4,5])next(a,0,false,f);
+ next(b,8);next(a,8);
+ for(const uri of ['/screen','/medium','/fast'])next(a,0,false,8,uri);
  for(const [uri,size] of [['/screen',N*2],['/medium',N/2],['/fast',N*2/9]])next(b,size,false,0,uri);
  next(b,8);
+ const c={};
+ next(c,FULL);next(b,8);next(a,FULL); // 第三客户端替换最旧基准
+ pixels[0]=0x1191;next(b,14);next(a,14);
  for(let n=0;n<80;n++){
   const changes=[1,11,128,400,3500,30000,70000,0][n%8];
   for(let j=0;j<changes;j++)pixels[(random()>>>8)%N]^=random()>>>16;
@@ -138,12 +169,25 @@ async function replay(requests,output){
  const code=()=>{const n=output.readUInt32LE(cursor);cursor+=4;return n};
  for(const [i,q] of requests.entries()){
   const status=code();
-  if(q.fault){assert.equal(status,[0,503,500,500,503,503,401][q.fault]);continue}
+  if([1,4,5,6,7].includes(q.fault)){
+   assert.equal(status,{1:503,4:503,5:503,6:401,7:502}[q.fault]);continue
+  }
   assert.equal(status,200);
   const n=code(),packet=output.subarray(cursor,cursor+n);
   cursor+=n;
   if(q.size)assert.equal(n,q.size,'请求 '+i+' 长度');
-  if(!q.id)continue;
+  if(!q.id){
+   const step=q.uri==='/fast'?3:q.uri==='/medium'?2:1;
+   assert.equal(n,N*2/(step*step));
+   const gain=q.fault===8?89:256,scale=v=>(v*gain+128)>>8;
+   let j=0;
+   for(let y=step>>1;y<240;y+=step)for(let x=step>>1;x<240;x+=step){
+    const color=q.frame[y*240+x];
+    assert.equal(packet.readUInt16LE(j),scale(color>>11)<<11|scale(color>>5&63)<<5|scale(color&31));
+    j+=2
+   }
+   continue
+  }
   assert.ok(n>=8&&n<=FULL&&!(n%2));
   assert.equal(packet.readUInt32LE(0),q.id);
   if(n===FULL){++full;assert.equal(packet.readUInt32LE(4),0)}
@@ -160,7 +204,10 @@ async function replay(requests,output){
   assert.equal(rgb.length,N);
   assert.equal(rgb.findIndex((x,j)=>x!==q.frame[j]),-1,'像素不符，请求 '+i);
  }
+ const allocs=code(),bytes=code();
+ assert.equal(allocs,4);assert.equal(bytes,4*FULL);
  assert.equal(cursor,output.length);
+ console.log('PSRAM 分配 '+allocs+' 次，共 '+bytes+' 字节。');
  // 短包、奇数长度、残缺首帧、错误基准、差分越界、长度零、尾部截断、跳过缺少长度。
  for(const bad of [new Uint8Array(7),new Uint8Array(9),...[ [1,0,0,0], [2,0,9,0], [2,0,1,0,57599,2,3,4],
   [2,0,1,0,0,0], [2,0,1,0,0,2,7], [2,0,1,0,0] ].map(a=>new Uint16Array(a))]){

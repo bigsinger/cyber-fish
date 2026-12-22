@@ -12,7 +12,7 @@
 | ESP8266 4 MiB | 自绘美术 · 扩展 | 792,000 | [esp8266-public-extra.zip](esp8266-public-extra.zip) |
 | ESP32-C3 4 MiB | 原厂美术 · 基础 | 1,346,432 | [esp32-c3-local-base.zip](esp32-c3-local-base.zip) |
 | ESP32-C3 4 MiB | 原厂美术 · 扩展 | 1,517,808 | [esp32-c3-local-extra.zip](esp32-c3-local-extra.zip) |
-| ESP32-S3 N16R8 | 赛博盒子 · 原厂美术 · 全局烟花和组合轮换 | 1,846,976 | [esp32-s3-local.zip](esp32-s3-local.zip) |
+| ESP32-S3 N16R8 | 赛博盒子 · 原厂美术 · 烟花互动、双端增量预览与组合轮换 | 1,865,776 | [esp32-s3-local.zip](esp32-s3-local.zip) |
 
 `local` 表示使用归档原厂素材，`public` 表示自绘版。S3 使用赛博盒子，低配移植版沿用浅湾。`extra` 已包含基础包。S3 应用字节数不含独立的 319,844 B 鱼缸主题包和 575,054 B 多玩法美术包。此处没有店家原固件和用户的设备快照。
 

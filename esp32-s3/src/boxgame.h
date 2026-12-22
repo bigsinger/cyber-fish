@@ -205,15 +205,21 @@ static void beginEffects(){
     clearGlobalFire();burstActive=false;
     if(decor().extra)fireOne(millis());
 }
+static int showAction=-1;
+static float showEnd;
+static void resetShow();
 struct Snapshot {
     Selection sel;
     uint32_t pats,harvest;
     uint8_t mode,fest,star,ripe,tour,step,total;
     bool quiz,ready,fx,burst;
-    uint16_t fxMask;
+    uint16_t fxMask,remain;
+    int8_t show;
 };
 static void capture(Snapshot &s){
     s.sel=view();s.mode=data.mode;s.fest=data.fest;
+    s.remain=s.mode==Fireworks&&showAction>=0&&showEnd>t()?uint16_t((showEnd-t())*1000):0;
+    s.show=s.remain?showAction:-1;
     s.fx=decor().extra;s.fxMask=decor().mask;s.burst=burstActive;
     if(s.mode==Fish){s.sel.mask=0;s.sel.extra=0;}
     s.sel.num=decor().num;memcpy(s.sel.props,decor().props,sizeof(s.sel.props));
@@ -225,6 +231,7 @@ static void capture(Snapshot &s){
 template<class Json> static void json(Json &j,const Snapshot &s){
     const auto &g=s.sel;
     j.append("\"game\":{\"tour\":%d,\"step\":%d,\"total\":%d,",s.tour,s.step,s.total);
+    j.append("\"show\":%d,\"remain\":%d,",s.show,s.remain);
     j.append("\"fx\":%d,\"fxMask\":%u,\"burst\":%d,",s.fx,unsigned(s.fxMask),s.burst);
     j.append("\"mode\":%d,\"bg\":%d,\"style\":%d,\"mask\":%u,\"extra\":%d,\"fest\":%d,\"star\":%d,\"quiz\":%d,\"pats\":%u,\"harvest\":%u,\"ripe\":%d,\"ready\":%d,\"props\":[",
         s.mode,g.bg,g.style,unsigned(g.mask),g.extra,s.fest,s.star,s.quiz,unsigned(s.pats),unsigned(s.harvest),s.ripe,s.ready);
@@ -274,7 +281,7 @@ static bool command(unsigned op,unsigned a,unsigned b){
     if(!op){
         if(a>Space)return false;
         if(a!=m){
-            clear();data.mode=a;quiz=false;lit=-1;
+            resetShow();clear();data.mode=a;quiz=false;lit=-1;
             if(a==Space)starAt=t()+12;
             notes::setMode(a);beginEffects();
             resetTour(millis());

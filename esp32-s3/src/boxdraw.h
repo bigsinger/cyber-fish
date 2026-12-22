@@ -1,5 +1,9 @@
 #pragma once
 namespace boxgame {
+#if defined(__GNUC__) && defined(__XTENSA__)
+#pragma GCC push_options
+#pragma GCC optimize ("O2")
+#endif
 static constexpr float tau=6.2831853f;
 static float squareF(float x){return x*x;}
 static int bounded(int x,int lo,int hi){return x<lo?lo:x>hi?hi:x;}
@@ -9,8 +13,14 @@ static void dot(int x,int y,int radius,uint16_t color,int alpha=255){
         if(i*i+j*j<=radius*radius)blend(x+i,y+j,color,alpha);
 }
 static void line(int x,int y,int X,int Y,uint16_t c,int a=255){
-    int dx=X-x,dy=Y-y,n=max(abs(dx),abs(dy));if(n==0){blend(x,y,c,a);return;}
-    for(int k=0;k<=n;k++)blend(x+k*dx/n,y+k*dy/n,c,a);
+    int dx=abs(X-x),dy=abs(Y-y),n=max(dx,dy);
+    const int sx=x<X?1:-1,sy=y<Y?1:-1;
+    int u=0,v=0;
+    for(int k=0;k<=n;k++){
+        blend(x,y,c,a);
+        if((u+=dx)>=n){u-=n;x+=sx;}
+        if((v+=dy)>=n){v-=n;y+=sy;}
+    }
 }
 // 静态底图直接整帧拷贝。角色采用定点采样，点阵风、粉彩风共用动作图。
 static void sprite(unsigned id,int cx,int cy,int w=0,int h=0,int style=0,bool flip=false,int turn=0,int alpha=255,int reveal=100){
@@ -23,6 +33,19 @@ static void sprite(unsigned id,int cx,int cy,int w=0,int h=0,int style=0,bool fl
     const int xs=im.w*65536/w,ys=im.h*65536/h;
     const int stride=a*xs,step=a*ys;
     const int left=cx-w/2,top=cy-h/2;
+    // 普通缩放点缀直接写不透明像素，保留旋转、镜像和半透明的通用路径。
+    if(!turn&&!flip&&!style&&alpha==255&&reveal==100){
+        int x0=max(0,-left),x1=min(w,W-left);
+        if(x0>=x1)return;
+        for(int y=max(0,-top);y<min(h,H-top);++y){
+            const uint16_t *row=src+((ys/2+y*ys)>>16)*im.w;
+            uint16_t *dst=canvas+(top+y)*W+(left+x0);
+            for(int x=x0,xf=xs/2+x0*xs;x<x1;++x,xf+=xs,++dst){
+                auto c=row[xf>>16];if(c!=0xf81f)*dst=c;
+            }
+        }
+        return;
+    }
     const float si=turn?sinf(turn*.01745329f):0,co=turn?cosf(turn*.01745329f):1;
     const int spin=int(si*65536),cosine=int(co*65536);
     for(int y=0,yf=ys/2;y<h;y+=a,yf+=step){
@@ -69,8 +92,16 @@ static bool tapProp(int x,int y){
     }
     return false;
 }
+#include "festspan.h"
 static void festival(float time,bool sky){
-    sprite(43+data.fest,120,120,0,0,0,false,0,sky?125:255);
+    // 图包在本次开机期间只读。缓存只含偏移，不持有解码图指针，换玩法可安全释放图片。
+    static FestivalSpans *spans=nullptr;
+    const unsigned id=43+data.fest;
+    const auto &im=art->images[id];
+    auto *src=picture(id);
+    if(!spans)spans=(FestivalSpans*)ps_calloc(1,sizeof(FestivalSpans));
+    if(!src||!spans||im.w!=W||im.h!=H||!spans->draw(id,src,sky))
+        sprite(id,120,120,0,0,0,false,0,sky?125:255);
     for(int i=0;i<16;i++){
         int x=(i*131+int(6*sinf(i+time))+W)%W;
         int y=int(time*(7+i%8)+i*121)%H;
@@ -330,7 +361,7 @@ static void draw(uint16_t *pixels,float elapsed){
     const int m=data.mode;canvas=pixels;const float dt=pond::limit(elapsed,0,.16f);
     clockAt[m]+=dt;
     if(pond::autoPlay&&m!=Space&&t()>=nextAuto[m]){
-        if(m==Fireworks)start(0,40+rnd(160),42+rnd(74));
+        if(m==Fireworks)autoFire();
         if(m==Farm)start(4+rnd(4));
         if(m==Cats||m==Dogs)start(2+rnd(5));
     }
@@ -349,4 +380,7 @@ static void draw(uint16_t *pixels,float elapsed){
     notes::draw();
     widgets::draw(int(ascii::timeOfDay));
 }
+#if defined(__GNUC__) && defined(__XTENSA__)
+#pragma GCC pop_options
+#endif
 } // namespace boxgame

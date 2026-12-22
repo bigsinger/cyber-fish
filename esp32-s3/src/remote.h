@@ -295,17 +295,29 @@ static esp_err_t screen(httpd_req_t *r){
     if(!started)return fail(r,"503 Service Unavailable","busy");
     return ok?httpd_resp_send_chunk(r,nullptr,0):ESP_FAIL;
 #else
+    auto releasePhoto=[](){
+#ifdef CYBERBOX_S3
+        boxdelta::recycle(photo);
+#else
+        free(photo);
+#endif
+        photo=nullptr;
+    };
     if(photo){
         // 上次超时且渲染线程已经领取任务。等它写完，丢弃旧帧再申请新帧。
         if(!xSemaphoreTake(ready,wait))return fail(r,"503 Service Unavailable","busy");
     }else{
+#ifdef CYBERBOX_S3
+        photo=boxdelta::acquire();
+#else
         photo=(uint16_t*)ps_malloc(W*H*2);
+#endif
         if(!photo)return fail(r,"503 Service Unavailable","memory");
     }
     xSemaphoreGive(needFrame);
     if(!xSemaphoreTake(ready,wait)){
         // 只能回收尚未被领取的请求。复制进行中时缓冲留到下一次请求。
-        if(xSemaphoreTake(needFrame,0)){free(photo);photo=nullptr;}
+        if(xSemaphoreTake(needFrame,0))releasePhoto();
         return fail(r,"503 Service Unavailable","busy");
     }
     httpd_resp_set_type(r,"application/octet-stream");
@@ -322,7 +334,7 @@ static esp_err_t screen(httpd_req_t *r){
         !strncmp(r->uri,"/screen?delta=",14)?boxdelta::send(r,photo):
 #endif
         httpd_resp_send(r,(const char*)photo,W*H*2/(step*step));
-    free(photo);photo=nullptr;
+    releasePhoto();
     return sent;
 #endif
 }

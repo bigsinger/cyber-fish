@@ -19,6 +19,8 @@ struct GameData{Game game[6];int mode;}data;
 static Game& view(){return g;}
 static int rnd(int n){return rand()%n;}
 static int pick(unsigned n){for(int i=0;i<15;i++)if(n&(1<<i))return i; return 0;}
+static int showAction=-1;
+static float showEnd=0;
 static float tick=0, nextAuto[6];static float t(){return tick;}
 static void blend(int x,int y,uint16_t c,int alpha){
   assert(alpha>=0&&alpha<=255);if(x>=0&&x<W&&y>=0&&y<H&&alpha) writes++;screenBlend(x,y,c,alpha);
@@ -45,11 +47,29 @@ int main(){
     showFire(op,120,85);
     for(int j=0;j<300;j++){
       writes=0;tick=now+j/50.f;fireworks();
-      if(op==0&&(j==3||j==24||j==59))assert(writes>0);
+      if(j==3||j==24||j==59)assert(writes>0);
       mx=max(mx,unsigned(writes));frames++;
     }
  }
 
+ // 验证手动动作替换、目标坐标和时间。自动燃放不能覆盖手动演出。
+ g={0,1,1,0x7fff};tick=0;
+ for(int op=0;op<8;op++){
+    const int shots[]={1,3,5,3,0,1,0,6};
+    showFire(op,42,85);
+    assert(showAction==op&&showEnd>tick+3&&nextAuto[Fireworks]>=showEnd);
+    assert(fireIndex==shots[op]);
+    if(op==0)assert(shells[0].x==42&&shells[0].y==85);
+    if(op==1)assert(shells[0].born<shells[1].born&&shells[1].born<shells[2].born);
+    if(op==2)for(int i=0;i<5;i++)assert(shells[i].born==tick);
+    for(int j=0;j<130;j++){
+        tick=showStart+j*.02f;
+        writes=0;fireworks();
+        if(j>=2&&j<120)assert(writes>0);
+    }
+ }
+ resetShow();assert(showAction<0&&!fireIndex);
+ autoFire();assert(fireIndex==1&&!shells[0].fast);
  // 共享组件必须能在每个玩法独立播放，包括同屏有专场烟花的情况。
  for(int mode=0;mode<6;mode++)for(int kind=0;kind<15;kind++)for(int bg:{0,4,5}){
     data.mode=mode;g.bg=bg;clearGlobalFire();

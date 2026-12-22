@@ -553,10 +553,123 @@ function artFire(g,f,age,white){
     }
     g.restore();
 }
+// 专场提示光和引信同步出现，不往舞台上写字。按下当帧就能看到目标位置。
+function targetLight(g,f,u,white,skin){
+    const a=1-u,core=white?skin:'#fff7c7';
+    g.save();g.translate(f.x,f.y);
+    g.globalAlpha=a;
+    glow(g,skin,0,0,49);star(g,0,0,13+4*cos(u*12),core);
+    for(let j=0;j<7;j++){
+        const z=TAU*j/7+u*1.35,r=13+u*32;
+        g.globalAlpha=a*(.7+.3*cos(j*3+u*9));
+        star(g,r*cos(z),r*sin(z),6*min(1,f.size/80),j%2?skin:core);
+    }
+    g.restore();
+}
+function beatingHeart(g,f,t,white){
+    const fade=min(1,(2.65-t)*1.74),skin=white?'#c72065':'#ff3689';
+    const beat=z=>exp(-70*(z-.81)**2)+.63*exp(-95*(z-1.06)**2)+.88*exp(-68*(z-1.69)**2);
+    const size=z=>(1-exp(-5.5*max(0,z)))*(1+.102*beat(z));
+    const power=beat(t),k=size(t),k0=size(t-.19);
+    g.save();g.translate(f.x,f.y-10*t+9*t*t);
+    g.globalAlpha=fade*(.4+.42*power);glow(g,skin,0,0,1.39*f.size);
+    if(t<.32){g.globalAlpha=1-t/.32;star(g,0,0,29,white?skin:'#ffecab')}
+    for(let j=0;j<2;j++){
+        const tint=j?(white?'#b9299d':'#ffa8ca'):skin;
+        const {points}=f.groups[j];
+        for(let i=0;i<points.length;i++){
+            const p=points[i];
+            const x=p.dx*k,y=p.dy*k;
+            g.globalAlpha=fade*(.68+.32*sin(t*17+p.phase));
+            line(g,tint,1.32,x,y,p.dx*k0,p.dy*k0);
+            if(f.size>80){
+                const mx=(p.dx+points[(i+1)%points.length].dx)*k*.5;
+                const my=(p.dy+points[(i+1)%points.length].dy)*k*.5;
+                glow(g,tint,mx,my,8);disk(g,white?tint:'#ffcee8',mx,my,1.1);
+            }
+            glow(g,tint,x,y,(j?9:13)*(1+.23*power));
+            disk(g,white?tint:'#fff6fe',x,y,1.34);
+            const dust=(p.phase+t*1.6)%1;
+            g.globalAlpha=fade*(1-dust)*.8;
+            star(g,x+sin(p.phase*18)*dust*11,y+dust*dust*37,4,j?tint:skin);
+        }
+    }
+    g.restore();
+}
+// 星雨和瀑布各自保留一套定时粒子，不依赖普通单发烟花的间隔。
+function skyEffect(kind,seed,time){
+    const rand=rng(seed),rain=kind===4;
+    const particles=Array.from({length:rain?136:380},(_,i)=>{
+        const x=rain?rand()*654-222:5+(i%95)*4.98+rand()*3;
+        const delay=rain?i*.028-.48:.0011*Math.abs(x-240)+Math.floor(i/95)*1.04+rand()*.41-.22;
+        return {x,delay,speed:rain?1.06+rand()*.63:.48+rand()*.31,phase:rand()*TAU,
+            hue:rain?[4,5,6,7,8,10][i%6]:[8,1,2,2][i%4],large:i%5===0};
+    });
+    return {time,rain,particles};
+}
+function paintSky(g,fx,t,white,solid){
+    const {rain,particles}=fx,age=t-fx.time,h=solid?476:waterline;
+    const colors=white?dayPalette:burstPalette,core=white?colors[2]:'#fff5cc';
+    g.save();g.lineCap='round';
+    if(rain){
+        for(const p of particles){
+            const u=(age-p.delay)*p.speed;
+            if(u<0||u>1.27)continue;
+            const dx=280+70*cos(p.phase),dy=h+40;
+            const x=p.x+u*dx,y=-18+u*dy,c=colors[p.hue];
+            const fade=min(1,u*8,(1.27-u)*4);
+            for(let j=0;j<8;j++){
+                const b=j*.033;
+                g.globalAlpha=fade*(1-j/8)**2;
+                line(g,c,p.large?3.7:2.2,x-dx*b,y-dy*b,x-dx*(b+.034),y-dy*(b+.034));
+                if(j%2===0)glow(g,c,x-dx*b,y-dy*b,10);
+                rect(g,core,x-dx*b+sin(j*21+p.phase)*j,y-dy*b,1.8,1.8);
+            }
+            g.globalAlpha=fade;
+            glow(g,c,x,y,p.large?31:21);star(g,x,y,p.large?13:5,white?c:core);
+        }
+    }else{
+        // 金色瀑布从中央向两翼点燃。多批金丝错开坠落，后方保留细小余烬。
+        for(const p of particles){
+            const u=(age-p.delay)*p.speed;
+            if(u<0||u>1.12)continue;
+            const roof=32+9*sin(p.phase)+.048*Math.abs(p.x-240);
+            const drift=7*sin(p.phase),c=colors[p.hue];
+            const alpha=min(1,(1.12-u)*4.4)*(.72+.28*cos(p.phase*3+age*17));
+            const x=p.x+u*drift,y=roof+u*u*h;
+            const tail=max(0,u-.31),mid=(tail+u)*.5;
+            g.globalAlpha=alpha*.37;
+            line(g,c,p.large?2.58:1.47,p.x+tail*drift,roof+tail*tail*h,x,y);
+            g.globalAlpha=alpha*.8;
+            line(g,c,1,p.x+mid*drift,roof+mid*mid*h,x,y);
+            g.globalAlpha=alpha;
+            glow(g,c,x,y,p.large?17:10);
+            if(p.large)star(g,x,y,6,core);else rect(g,core,x,y,1.4,2.2);
+            for(let j=1;j<=5;j++){
+                const k=u-j*.058;if(k<0)break;
+                g.globalAlpha=alpha*(1-j*.14);
+                const sx=p.x+drift*k+sin(j*18+p.phase)*j,sy=roof+k*k*h+cos(j*9+p.phase)*5;
+                rect(g,j%2?c:core,sx,sy,1.64,1.64);
+                if(j===2&&p.large)glow(g,c,sx,sy,8);
+            }
+        }
+    }
+    g.restore();
+}
 function paint(g,f,age,solid=false,white=false){
     const skin=white?onPaper(f.skin):f.skin;
-    if(age<0){if(age>=-.94)launch(g,f,.94+age,solid,white,skin);return}
+    if(age<0){
+        if(f.flight){
+            const u=1+age/f.flight;
+            if(u<-.00001)return;
+            targetLight(g,f,u,white,skin);
+            launch(g,f,.22+.72*u,solid,white,skin);
+            if(f.twin)launch(g,f.twin,.22+.72*u,solid,white,white?onPaper(f.twin.skin):f.twin.skin);
+        }else if(age>=-.94)launch(g,f,.94+age,solid,white,skin);
+        return;
+    }
     if(age>=2.65)return;
+    if(f.heart){beatingHeart(g,f,age,white);return}
     if(f.kind>=9){artFire(g,f,age,white);return}
     if(f.children){
         for(const {s,delay} of f.children)if(age>=delay)paint(g,s,age-delay,solid,white);
@@ -574,7 +687,7 @@ function paint(g,f,age,solid=false,white=false){
         const color=white?onPaper(tint):tint;
         const tail=max(0,age-(slow?.58:.17));
         let k0=1-exp(-tail*speed),mid=(age+tail)*.5,km=1-exp(-mid*speed);
-        g.globalAlpha=.62*max(0,1-age/(slow?2.2:1.58));
+        g.globalAlpha=(f.flight?.84:.62)*max(0,1-age/(slow?2.2:1.58));
         g.strokeStyle=color;g.lineWidth=slow?1.03:.9;
         g.beginPath();
         for(const p of points){
@@ -591,7 +704,7 @@ function paint(g,f,age,solid=false,white=false){
             let shimmer=.78+.22*sin(p.phase*18+age*32);
             let fade=min(1,(p.life-age)*2.4)*shimmer;
             g.globalAlpha=fade;
-            const r=(i%4?6:10)*shimmer;
+            const r=(i%4?6:10)*shimmer*(f.flight?1.36:1);
             glow(g,color,x,y,r);
             rect(g,white?color:'#fff6ce',x-.75,y-.8,1.55,1.55);
             if(i%8===0)star(g,x,y,3*shimmer,white?color:'#fff8e0');
@@ -629,7 +742,9 @@ function queue(v){
 }
 function add(v,s,k,x,y,r,delay=.94){
     if(s.bursts.length>=18)s.bursts.shift();
-    s.bursts.push(shell(k,v.t+delay,x,y,r,v.style,++s.seed*1543,v.fest));
+    const f=shell(k,v.t+delay,x,y,r,v.style,++s.seed*1543,v.fest);
+    s.bursts.push(f);
+    return f;
 }
 function pick(v,s){
     return v.items.length?v.items[s.step++%v.items.length]:s.step++%15;
@@ -652,6 +767,10 @@ function draw(ctx,v){
     }
     if(bg===2)beacon(g,t);
     g.globalCompositeOperation=white?'source-over':'lighter';
+    if(s.effect){
+        if(t>=s.effect.end)s.effect=null;
+        else paintSky(g,s.effect,t,white,solid);
+    }
     for(let i=s.bursts.length-1;i>=0;i--){
         const f=s.bursts[i],age=t-f.when;
         if(age>2.65){s.bursts.splice(i,1);continue}
@@ -672,26 +791,58 @@ function draw(ctx,v){
     if(bg!==1){boat(ctx,t,0);if(bg===0)boat(ctx,t,1)}
     ctx.restore();
 }
-function action(i,v){
-    const s=queue(v),fire=(x,y,r,d=0,k=pick(v,s))=>add(v,s,k,x,y,r,.94+d);
-    if(i===0)fire(240,150,121);
-    if(i===1)for(let n=0;n<3;n++)fire(116+n*124,n===1?95:176,86,n*.25);
-    if(i===2)for(let n=0;n<5;n++)fire(68+n*86,102+20*Math.abs(2-n),65);
-    if(i===3)fire(240,141,116,0,3);
-    if(i===4)for(let n=0;n<4;n++)fire(89+n*99,132+42*sin(n*7),81,.28*n,4);
-    if(i===5){fire(178,133,92,0,2);fire(302,133,92,.12,2)}
-    if(i===6)for(let n=0;n<5;n++)fire(79+n*80,95,74,.18*n,0);
-    if(i===7){
-        for(let n=0;n<5;n++)fire(60+n*90,175-47*sin(n*.75),62,n*.24);
-        fire(104,162,84,1.39,6);fire(376,162,84,1.39,6);
-        fire(240,166,98,1.56,7);fire(240,128,122,2.32,8);
+// 手动演出独占烟花专场，结束后恢复原有勾选和自动节奏。组件队列保持独立。
+function perform(i,v,x=240,y=v.bg>=3?193:143,kind){
+    const s=queue(v),floor=v.bg>=3?52:0;
+    s.bursts.length=0;s.effect=null;
+    const fire=(k,X,Y,r,at=0,flight=.53,hue,origin=X)=>{
+        const f=add(v,s,k,X,Y,r,flight+at);
+        f.flight=flight;f.origin=origin;
+        if(hue!==undefined){
+            f.skin=burstPalette[hue];
+            f.groups.forEach((group,j)=>{
+                group.color=j===0?f.skin:burstPalette[j===1?(hue+1)%8:8];
+                for(const p of group.points)p.life=min(2.65,p.life+.33);
+            });
+        }
+        s.next=max(s.next,f.when+2.65);
+        return f;
+    };
+    s.next=v.t;
+    if(i===0){
+        fire(kind??pick(v,s),x,y,136,0,.43,undefined,240+(x-240)*.45);
+    }else if(i===1){
+        fire(1,103,151+floor,85,0,.48,5,174);
+        fire(1,377,142+floor,93,.33,.48,7,306);
+        fire(0,240,122+floor,128,.67,.54,2);
+    }else if(i===2){
+        for(let n=-2;n<=2;n++){
+            const z=Math.abs(n);
+            fire(1,240+n*91,91+z*z*22+floor,81-z*9,0,.59,[7,5,2,4,0][n+2],240+n*13);
+        }
+    }else if(i===3){
+        for(const side of [0,-1,1]){
+            const f=fire(3,240+side*174,(side?133:144)+floor,side?44:126,side?.42:0,.48,undefined,240+side*91);
+            f.skin='#ff3894';f.heart=true;
+        }
+    }else if(i===4||i===6){
+        s.effect=skyEffect(i,++s.seed*1543,v.t);
+        s.effect.end=s.next=v.t+(i===4?4.55:5.85);
+    }else if(i===5){
+        const f=fire(12,240,144+floor,163,0,.51,undefined,140);
+        f.skin='#3acaff';f.twin={...f,origin:340,skin:'#ff52bd'};
+    }else if(i===7){
+        fire(6,98,179+floor,96,0,.44,undefined,75);
+        fire(6,382,179+floor,96,0,.44,undefined,405);
+        fire(7,240,112+floor,99,.6,.55);
+        fire(10,157,135+floor,104,1.61,.57,undefined,109);
+        fire(10,323,130+floor,104,1.97,.57,undefined,371);
+        fire(8,240,112+floor,174,3.12,.58);
     }
-    s.next=v.t+(i===7?4.3:1.28);
 }
+function action(i,v){perform(i,v)}
 function hit(x,y,v,k){
-    const s=queue(v);
-    add(v,s,k??pick(v,s),max(26,min(454,x)),max(35,min(v.bg>=3?450:275,y)),82);
-    s.next=v.t+.85;
+    perform(0,v,max(20,min(460,x)),max(24,min(v.bg>=3?450:275,y)),k);
 }
 function icon(ctx,i){
     if(i>=9){

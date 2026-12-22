@@ -2,7 +2,7 @@
 
 [下载预编译固件](firmware/README.md) · [原厂美术及转换资源](assets/README.md) · [ESP8266 新版使用帮助](esp8266/portable/使用说明.html)
 
-**多玩法设计预览**　[离线控制台原型](esp32-s3/docs/prototype/index.html) · [使用说明](esp32-s3/docs/prototype/使用说明.html) · [玩法与容量规划](esp32-s3/docs/prototype/README.md)。下载完整原型目录后打开 index.html 试玩鱼缸、烟花、农场、猫屋和星海。当前固件仍为单鱼缸版。
+**赛博盒子 · 多玩法设计预览**　[离线控制台原型](esp32-s3/docs/prototype/index.html) · [使用说明](esp32-s3/docs/prototype/使用说明.html) · [玩法与容量规划](esp32-s3/docs/prototype/README.md)。下载完整原型目录后打开 index.html 试玩鱼缸、烟花、农场、猫屋、汪队和星海。六种玩法共用「全局」「组件」「设置」。当前固件仍为单鱼缸版。
 
 日常只需 USB 供电，网页服务由鱼缸自身提供。手机或电脑通过浏览器控制。先看芯片型号，再选对应目录。
 

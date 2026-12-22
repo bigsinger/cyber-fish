@@ -11,8 +11,14 @@ function settings(){
  $('guide').textContent='这里仅演示地址样式，原型不会连接设备。';
  check($('lock'),model.lock);listen('lock',()=>{check($('lock'),model.lock=!model.lock);persist();toast('仅更改本地演示状态')})
 }
+const labels=split('赛博盒子 方寸乐园 像素星球 小小万象 掌心世界 一方小宇宙');
+options($('nameDemo'),labels,0);
+$('nameDemo').onchange=e=>{
+ const label=labels[+e.target.value];$('brand').textContent=label;$('board').textContent=label+' · '+M.name;
+ document.title=label+' · 多玩法控制台原型'
+};
 function hardwareInfo(){
- sw.value=profile;$('profileHint').textContent=profile==='s3'?'S3 提供五种玩法。各机型的演示进度分别保存。':profile==='c3'?'C3 仅提供赛博鱼缸，保留天气组件。':'8266 仅提供赛博鱼缸，天气组件暂不可用。'
+ sw.value=profile;$('profileHint').textContent=profile==='s3'?'S3 提供六种玩法。各机型的演示进度分别保存。':profile==='c3'?'C3 仅提供赛博鱼缸，保留天气组件。':'8266 仅提供赛博鱼缸，天气组件暂不可用。'
 }
 listen('help',()=>{hardwareInfo();$('helpBox').showModal()});listen('closeHelp',()=>$('helpBox').close());
 sw.onchange=()=>{persist();restore(sw.value);resetQueue();hardwareInfo();switchMode(model.key);$('helpBox').close()};
@@ -129,23 +135,36 @@ function overlay(c){
  }
  c.restore()
 }
+function tickRotation(){
+ model.cycles.forEach((on,n)=>{
+  if(!on||now-lastChange[n]<model.mins[n]*60)return;
+  const a=n?looks():key==='fish'?allowed():M.bg.map((_,i)=>i);
+  if(a.length<2){lastChange[n]=now;return}
+  apply(n,a[(a.indexOf(n?V.style:V.bg)+1)%a.length])
+ })
+}
 function animate(time){
  const dt=Math.min(.08,(time-(animate.last||time))/1000);
  if(time-animate.last<1000/50){requestAnimationFrame(animate);return}
  animate.last=time;now+=dt;V.t+=dt;V.dt=dt;
- V.cycles.forEach((on,n)=>{if(on&&V.t-V.start[n]>=V.mins[n]*60){
-  const a=n?looks():key==='fish'?allowed():[0,1,2];apply(n,a[(a.indexOf(n?V.style:V.bg)+1)%a.length])
- }});
+ tickRotation();
  ctx.save();ctx.translate(240,240);ctx.rotate(model.angle*Math.PI/180);ctx.scale(model.mirror?-1:1,1);ctx.translate(-240,-240);
  ctx.save();P.draw(ctx,V);ctx.restore();
- if(model.fest)drawFestival(ctx,model.fest,now);
+ if(V.fest)drawFestival(ctx,V.fest,now);
+ if(V.props.length)drawProps(ctx,V);
+ if(model.mirror){ctx.translate(480,0);ctx.scale(-1,1)}
  overlay(ctx);ctx.restore();
  if(model.bright<100){ctx.fillStyle='rgba(0,0,0,'+(1-model.bright/100)+')';ctx.fillRect(0,0,480,480)}
  requestAnimationFrame(animate)
 }
-cv.onclick=e=>{
+function localPoint(e){
  const r=cv.getBoundingClientRect(),dx=(e.clientX-r.left)*480/r.width-240,dy=(e.clientY-r.top)*480/r.height-240,a=model.angle*Math.PI/180;
- toast(P.hit(240+(model.mirror?-1:1)*(Math.cos(a)*dx+Math.sin(a)*dy),240+Math.cos(a)*dy-Math.sin(a)*dx,V));
+ return [240+(model.mirror?-1:1)*(Math.cos(a)*dx+Math.sin(a)*dy),240+Math.cos(a)*dy-Math.sin(a)*dx]
+}
+wireProps(cv);
+cv.onclick=e=>{
+ const [x,y]=localPoint(e);if(touchedProp(x,y))return;
+ toast(P.hit(x,y,V));
  if(tab==='pets'&&key==='fish')pets();stats();persist()
 };
 cv.tabIndex=0;cv.onkeydown=e=>{if(e.key==='Enter'){toast(P.hit(240,240,V));persist()}};
@@ -156,5 +175,9 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)persist()})
 window.addEventListener('pagehide',persist);
 window.addEventListener('load',()=>{
  restore('s3');if(location.hash==='#c3')restore('c3');if(location.hash==='#8266')restore('8266');
- resetQueue();switchMode(model.key);if(location.hash==='#choose')showMenu(true);requestAnimationFrame(animate);setInterval(stats,450);setInterval(persist,8000)
+ resetQueue();
+ const show=location.hash.slice(1);
+ // 评审直达链接仅指定打开的玩法，沿用该玩法已有存档。
+ switchMode(profile==='s3'&&Object.hasOwn(modes,show)?show:model.key);
+ if(location.hash==='#choose')showMenu(true);requestAnimationFrame(animate);setInterval(stats,450);setInterval(persist,8000)
 })

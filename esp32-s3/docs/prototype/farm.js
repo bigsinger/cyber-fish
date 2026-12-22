@@ -204,14 +204,17 @@ function terrain(bg){
   for(let j=-2;j<=2;j++)line(x,y-1,x+j*1.5,y-5+cos(j+i)*2,'b3d53b');
   disk(x,y-6,2,['ff8fb5','fff1ab','ee5625'][i%3]);rect(x,y-7,1,2,butter);
  }
+ bush(1,233,9);bush(237,226,10);bush(224,237,10);
+}
+function plots(solid){
  for(let i=0;i<12;i++){
   const x=30+(i%4)*46,y=125+floor(i/4)*32;
-  rect(x-2,y,43,28,'648635');rect(x,y-1,39,29,'774328');
+  if(!solid)rect(x-2,y,43,28,'648635');
+  rect(x,y-1,39,29,'774328');
   rect(x-1,y,41,25,'774328');rect(x,y,39,24,'bc6d39');
   rect(x,y,39,2,'e49c55');rect(x+2,y+3,35,19,'a6562e');
   for(let j=0;j<20;j++)rect(x+3+rand(i+j)*31,y+4+rand(i+33+j)*16,1+rand(j)*3,1,j%3?'864525':'d9863e');
  }
- bush(1,233,9);bush(237,226,10);bush(224,237,10);
 }
 function crop(k,s){
  function art(rows,colors,x,y,z=1){
@@ -262,7 +265,7 @@ function sprite(k,s){
 function hen(x,y,t,dir){
  g.save();g.translate(round(x),round(y));g.scale(dir,1);
  const step=sin(t*12);
- disk(0,0,7,'709538',1);
+ if(back.bg<3)disk(0,0,7,'709538',1);
  line(1,-3,1+step,0,ink);line(-2,-3,-2-step,0,ink);
  const h=(sin(t*4)>.65?2:0);
  rect(-7,-8,3,4,ink);rect(-6,-8,2,4,light);disk(-1,-5,5,ink,4);
@@ -282,11 +285,17 @@ function scenery(v){
  if(!back||back.bg!==bg||back.style!==v.style){
   back={bg,style:v.style};
   color=palette(bg,v.style);
-  g=canvas();terrain(bg);back.ground=g.canvas;
+  g=canvas();
+  if(bg>=3){
+   // 素底跳过天空、山谷与建筑物，颜色也不经过作物画风的调色板。
+   g.fillStyle=window.plainColors[v.bg-3];g.fillRect(0,0,240,240);
+  }else terrain(bg);
+  plots(bg>=3);back.ground=g.canvas;
   back.sprites=pad(6,k=>pad(3,s=>sprite(k,s)));
   back.frame=canvas();
  }
  g=back.frame;g.imageSmoothingEnabled=false;
+ if(bg>=3){g.drawImage(back.ground,0,0);return}
  sky(bg,t);
  g.drawImage(back.ground,0,0);blades(t);
  for(let i=0;i<4;i++){
@@ -416,10 +425,11 @@ function draw(ctx,v){
   flower(127+72*cos(a)+22*sin(a*2.8),125+40*sin(a*1.6)+14*cos(t*2.1),t+i,['ff92bc','ffc134','fff1bf','72e7f6'][i%4]);
  }
  if(f.rain){
-  g.globalAlpha=.18;rect(0,0,240,240,'27417e');g.globalAlpha=.68;
+  if(v.bg<3){g.globalAlpha=.18;rect(0,0,240,240,'27417e')}
+  g.globalAlpha=.68;
   for(let i=0;i<110;i++){
    const x=(rand(i)*240+t*37)%240,y=(rand(i+11)*240+t*125)%240;
-   line(x,y,x+1,y+4,'c0eeff');
+   line(x,y,x+1,y+4,v.bg===4?'428bcc':'c0eeff');
   }
  }
  if(f.spark){

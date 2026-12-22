@@ -152,10 +152,15 @@ const fur=[
  ['#f4debb','#966856','#755049','#fff4df','#57a3d9','#7289cb'],
  ['#434055','#262639','#363248','#626072','#e9af43','#d24450']
 ];
+// 素底粉彩只调整猫咪毛色，保证背景不被蒙层染色。
+const pastel=fur.map(row=>row.map(hex=>'#'+[1,3,5].map((off,i)=>{
+ const channel=parseInt(hex.slice(off,off+2),16);
+ return Math.round(channel*.77+[255,193,220][i]*.23).toString(16).padStart(2,'0')
+}).join('')));
 const patch='M-12-40Q6-7-20-3Q-39 2-47 14V-44Z';
 const face='M-39-15Q-41-45-36-46Q-32-48-15-32Q-2-36 15-32Q31-48 36-46Q41-44 39-15Q53 9 33 22Q22 30 0 30Q-27 30-37 19Q-51 8-39-15Z';
-function cat(i,t,look,blink,sit,stretch,salute,jump,cheer){
- const [base,stripe,ear,chest,iris,ribbon]=fur[i], dark=i===5;
+function cat(i,t,look,blink,sit,stretch,salute,jump,cheer,colors=fur){
+ const [base,stripe,ear,chest,iris,ribbon]=colors[i], dark=i===5;
  const breath=sin(t*2.1+i),outline=dark?'#282335':ink;
  // 尾巴与身形
  start(0,-9,1+sit*.32+stretch*.25,0,1-sit*.42-stretch*.38);
@@ -281,8 +286,8 @@ function hit(x,y,v){
  h=a.reduce((l,k)=>abs(x-k.x)+abs(y-k.y)<abs(x-l.x)+abs(y-l.y)?k:l);
  play(v,8,h.id,clamp(x,62,410),clamp(y,262,423));return names[h.id]+'跑过来啦'
 }
-function scene(v){
- g.lineJoin=g.lineCap='round';
+function interior(v){
+ if(v.bg>=3){box(0,0,480,480,window.plainColors[v.bg-3]);return}
  if(v.bg!==last||!room){
   const c=g;
   room=canvas(480);g=room.getContext('2d');g.lineJoin=g.lineCap='round';
@@ -301,6 +306,11 @@ function scene(v){
    oval(130+((i*41+9*t)%260),20+(t*24+i*59)%151,4,2,'#ffe2d3',null,1,i+t)
   }
  }
+}
+function scene(v){
+ g.lineJoin=g.lineCap='round';
+ const t=v.t;
+ interior(v);
  if(v.extra)chime(t);
  let {op=-1,id=-1,start:since=0,x:px=0,y:py=0}=v.state.move||{};
  let age=t-since;
@@ -345,7 +355,7 @@ function scene(v){
  for(const k of poses){
   const {id:key,x,y,s,pose,lift,fx}=k;
   oval(x,y-1,41*s,8*s,'#53233c47');start(x,y-lift,s);
-  cat(...pose);end();
+  cat(...pose,v.bg>=3&&v.style===2?pastel:fur);end();
   if(op===1&&fx){
    for(let j=-1;j<=1;j++)heart(x+j*23*s,y-(116+age*17-j*j*10)*s,(j?.83:1.2)*fx*s)
   }
@@ -367,7 +377,7 @@ function scene(v){
  const bx=op===3?mix(378,focusX,ease):378,by=op===3?mix(391,focusY,ease):391;
  line('M414 435C352 418 469 410 '+bx+' '+by,'#9c354e',2.3);
  yarn(bx,by,20,op===3?age*5:.33);
- if(v.style===2){box(0,0,480,480,'#ffbddd22');for(let j=0;j<15;j++)star((j*133+20)%480,70+(j*81+t*9)%355,3+2*sin(t*2+j),milk)}
+ if(v.style===2&&v.bg<3){box(0,0,480,480,'#ffbddd22');for(let j=0;j<15;j++)star((j*133+20)%480,70+(j*81+t*9)%355,3+2*sin(t*2+j),milk)}
 }
 function draw(ctx,v){
  if(v.style===1){

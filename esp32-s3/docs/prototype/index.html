@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#071928">
 <meta name="referrer" content="same-origin">
 <link rel="icon" href="data:,">
-<title>浅湾 · 多玩法控制台原型</title>
+<title>赛博盒子 · 多玩法控制台原型</title>
 <!-- 独立交互原型，复用 S3 版控制台页面结构，禁止发起网络连接。 -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 
@@ -365,13 +365,13 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 
 </style>
 <link rel="stylesheet" href="prototype.css">
-<header><h1><svg viewBox="0 0 54 32" aria-hidden="true"><path d="M1 11 8 16Q24-1 40 18Q24 37 8 20L1 25Z"/><circle cx="30" cy="17" r="2.6" fill="#071520"/><circle cx="43" cy="8" r="3.5"/><circle cx="50" cy="2.8" r="2.4"/></svg>浅湾</h1>
+<header><h1><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 2 37 11 20 20 3 11Z" fill="#87ffe3"/><path d="M3 14 18.5 22V38L3 29Z" fill="#36caaf"/><path d="M21.5 22 37 14V29L21.5 38Z" fill="#5be7d6"/><path d="M20 6l1.7 3.5 5.4 1.4-5.4 1.5L20 16l-1.7-3.6-5.4-1.5 5.4-1.4Z" fill="#0b4c50"/><path d="M7 21l7.3 3.9v4L7 25Z" fill="#0d474e"/></svg><b id="brand">赛博盒子</b></h1>
 <div id="switcher"><button id="play" aria-haspopup="listbox" aria-expanded="false" aria-controls="modes"><b>赛博鱼缸</b><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button>
 <div id="modes" hidden role="listbox" aria-label="切换玩法"></div></div><div class="row"><span id="status" role="status">本地原型</span><button id="help" aria-label="玩法帮助与机型预览"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0M9.4 9a2.65 2.65 0 1 1 4 2.25Q12 12 12 13.5M12 17v.2"/></svg></button></div></header>
 <main>
 <section id="home">
 <div class="camera"><div id="stage"><canvas id="frame" width="480" height="480" aria-label="鱼缸预览，点画面喂食"></canvas></div>
-<div class="dock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q5-5 10 0t10 0M2 16q5-5 10 0t10 0"/></svg><h2 id="caption">浅湾</h2><div class="tools">
+<div class="dock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q5-5 10 0t10 0M2 16q5-5 10 0t10 0"/></svg><h2 id="caption">赛博盒子</h2><div class="tools">
 <button id="capture" aria-label="截图" title="保存预览图"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6.5h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg></button>
 <button id="expand" aria-label="放大" title="放大预览" aria-haspopup="dialog" aria-controls="cinema"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6"/></svg></button>
 </div></div></div>
@@ -379,6 +379,7 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 <button id="tab-pets" role="tab" aria-controls="pets" data-tab="pets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 7v10l4-5-4-5zm4 5c5-7.7 12-7.4 18 0-6 7.4-13 7.7-18 0Z M16.5 11h.5"/></svg>宠物</button>
 <button id="tab-layout" role="tab" aria-controls="layout" data-tab="layout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2Z M3 16l6-6 11 10 M15 8a1 1 0 1 0 2 0 1 1 0 1 0-2 0"/></svg>布置</button>
 <button id="tab-interact" role="tab" aria-controls="interact" data-tab="interact"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12V4a1.65 1.65 0 1 1 3.3 0v7-3a1.6 1.6 0 0 1 3.2 0v3-2a1.6 1.6 0 0 1 3.2 0v2.5-1a1.6 1.6 0 0 1 3.2 0v4.3c0 4-2.6 7.2-6.7 7.2h-2c-2.7 0-4.3-1.3-5.5-3.3l-3.6-6.3a1.7 1.7 0 0 1 2.8-1.9L8 13.4V12"/></svg>互动</button>
+<button id="tab-global" role="tab" aria-controls="global" data-tab="global"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3m5 0h10M3 18h10m5 0h3M6 6a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M13 18a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0"/></svg>全局</button>
 <button id="tab-components" role="tab" aria-controls="components" data-tab="components"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z"/></svg>组件</button>
 <button id="tab-settings" role="tab" aria-controls="settings" data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 3.8 10.4 2h3.2l.8 1.8 2.6 1.5 2-.2 1.7 2.8-1.3 1.8v4.6l1.3 1.8-1.7 2.8-2-.2-2.6 1.5-.8 1.8h-3.2l-.8-1.8L7 18.7l-2 .2-1.7-2.8 1.3-1.8V9.7L3.3 8 5 5.1l2 .2zM8.5 12a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0"/></svg>设置</button>
 </nav><div id="pane">
@@ -396,18 +397,33 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 <div class="grid" style="margin-top:14px"><button id="random">随机造型</button><button id="apply" class="primary">应用造型</button></div>
 <p class="note">造型应用于金鱼、孔雀鱼、灯鱼、斗鱼<span id="clownTip">、神仙鱼和小丑鱼</span>，沿用各自的颜色。点“经典模式”可恢复荧光海和按品种变化的字符鱼。</p>
 </details>
-<div id="festBox" class="div"><div class="row"><h3>节日背景</h3><small>所有玩法共用</small></div><div id="fests"></div></div>
-<div class="row div timing"><h3>自动换景</h3><label><input id="sceneMinutes" aria-label="自动换景间隔" type="number" inputmode="numeric" min="1" max="32767" step="1" required> 分钟</label><button class="wSwitch" id="cycle" role="switch" aria-label="自动换景" aria-checked="false" data-flip="cycle"></button></div>
+<small hidden id="skyHint">只显示黑色星空。自动换景和节日背景在其他玩法中仍生效。</small>
+<div id="friends" class="div" hidden>
+<div class="row"><h3>场景点缀</h3><button id="clearProps">清空</button></div>
+<div class="grid" id="props"></div>
+<small>可同时选三种。拖动画面中的点缀可以摆放，轻点看反应。</small>
 </div>
-<div class="right"><div class="panel"><h2>宠物画风</h2>
-<div class="grid" id="styles" style="margin-top:11px"></div>
-<div class="row div timing"><h3>自动换画风</h3><label><input id="styleMinutes" aria-label="自动换画风间隔" type="number" inputmode="numeric" min="1" max="32767" step="1" required> 分钟</label><button class="wSwitch" id="styleCycle" role="switch" aria-label="自动换画风" aria-checked="false" data-flip="styleCycle"></button></div></div>
+<div id="festBox" class="div"><div class="row"><h3>节日背景</h3><small>除星海外共用</small></div><div id="fests"></div></div>
+</div>
+<div class="right"><div class="panel" id="stylesBox"><h2>宠物画风</h2>
+<div class="grid" id="styles" style="margin-top:11px"></div></div></div>
+</section>
+<section id="global" hidden>
+<div class="row paneTitle"><h2>自动播放</h2><small>所有玩法共用</small></div>
+<div class="panel" id="timers">
+<div class="row"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/></svg>自动事件</h3><button class="wSwitch" id="auto" role="switch" aria-label="自动事件" aria-checked="false" data-flip="automatic"></button></div>
+<small id="autoHelp"></small>
+<div class="row div timing"><h3>自动换景</h3><label><input id="sceneMinutes" aria-label="自动换景间隔" type="number" inputmode="numeric" min="1" max="32767" step="1" required> 分钟</label><button class="wSwitch" id="cycle" role="switch" aria-label="自动换景" aria-checked="false" data-flip="cycle"></button></div>
+<div class="row div timing"><h3>自动换画风</h3><label><input id="styleMinutes" aria-label="自动换画风间隔" type="number" inputmode="numeric" min="1" max="32767" step="1" required> 分钟</label><button class="wSwitch" id="styleCycle" role="switch" aria-label="自动换画风" aria-checked="false" data-flip="styleCycle"></button></div>
+<small id="clockHint">只轮换当前玩法的背景和画风，不切换玩法。</small></div>
+<h2 class="div screenTitle">屏幕显示</h2>
 <div class="panel"><div class="row"><h3>画面亮度</h3><span id="percent"></span></div><input aria-label="画面亮度" type="range" min="20" max="100" step="5" id="bright">
 <small>调节画面明暗，背光保持常亮。</small>
 <h3 class="div">屏幕旋转</h3><div class="grid four" id="angles" style="margin-top:10px"></div>
-<div class="row div"><h3>左右镜像</h3><button class="wSwitch" id="mirror" role="switch" aria-label="左右镜像" aria-checked="false" data-flip="mirror"></button></div><p class="note">亮度、旋转和镜像对所有玩法生效。</p></div></div></section>
+<div class="row div"><h3>左右镜像</h3><button class="wSwitch" id="mirror" role="switch" aria-label="左右镜像" aria-checked="false" data-flip="mirror"></button></div></div>
+</section>
 <section id="components" hidden>
-<div class="panel" id="widgets">
+<div class="shared">组件和留言在所有玩法中同步显示</div><div class="panel" id="widgets">
 <div class="widgetRow"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></svg>时间</h3>
 <select aria-label="时间位置" disabled></select><button class="wSwitch" id="clock" role="switch" aria-label="时间" aria-checked="false"></button></div>
 <div class="widgetRow"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a5 5 0 1 1 10-3M8 3V1m-6 4L1 4m13 0 2-2M7 20a4 4 0 1 1 .8-7.9 5.6 5.6 0 0 1 10.9 1A3.5 3.5 0 1 1 19 20Z"/></svg>天气<button id="weatherFold" aria-controls="weatherOptions" aria-label="更改天气地点" hidden></button></h3>
@@ -435,8 +451,9 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 <button id="whale" data-op="whale"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 13l4-4-1 5Q20 22 10 21 2 20 2 15q0-5 5-5c5 0 5 4 11 3Zm-10 1v.1M8 7q0-4-4-4m6 4q0-4 4-4"/></svg>鲸鱼</button>
 <button id="treasure" data-op="treasure"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12v8h18v-8M3 12Q3 6 8 6h8q5 0 5 6H3Zm4-5v13m10-13v13m-6-8h2v3h-2ZM4 2v3M2.5 3.5h3M18 1v3m-1.5-1.5h3"/></svg>寻宝</button>
 </div><div class="separate"><div class="row"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15a5 5 0 1 0 10 0 5 5 0 1 0-10 0M13 6a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0m3 11a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg>打氧</h3><button class="wSwitch" id="air" role="switch" aria-label="打氧" aria-checked="false" data-flip="air"></button></div>
-<div class="row"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/></svg>自动事件</h3><button class="wSwitch" id="auto" role="switch" aria-label="自动事件" aria-checked="false" data-flip="automatic"></button></div><small id="care"></small></div></section>
+<small id="care"></small></div></section>
 <section id="settings" hidden>
+<div class="shared">网络与访问码由所有玩法共用</div>
 <div class="panel"><div class="row"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-7 9 7M5 9v11h5v-6h4v6h5V9"/></svg>家庭网络</h2><small id="mode"></small></div><p class="note" id="net"></p>
 <a class="address" id="address"></a><a class="address" id="alias" hidden></a><p class="note" id="guide"></p>
 </div>
@@ -450,11 +467,12 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 <dialog id="cinema" aria-label="放大当前画面">
 <button id="shrink" aria-label="退出放大" autofocus><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6"/></svg><span>退出放大</span></button>
 </dialog>
-<dialog id="helpBox"><div class="row"><h2 id="board">浅湾</h2><button id="closeHelp" aria-label="关闭帮助">×</button></div>
-<div id="helpInfo"></div><p>点顶部玩法名称切换。各玩法分别保存进度，切换后沿用节日背景、组件和设备设置。点击左侧画面即可互动。</p>
+<dialog id="helpBox"><div class="row"><h2 id="board">赛博盒子</h2><button id="closeHelp" aria-label="关闭帮助">×</button></div>
+<div id="helpInfo"></div><p>点顶部玩法名称切换。各玩法分别保存进度，切换后沿用全局选项、组件和设备设置。点击左侧画面即可互动。</p>
 <p>原型数据仅保存在当前浏览器。页面不连接开发板，设备地址与天气均为示例。</p>
 <label for="hardware">模拟机型</label><select id="hardware"><option value="s3">ESP32-S3 · 完整版</option><option value="c3">ESP32-C3 · 鱼缸基础版</option><option value="8266">ESP8266 · 鱼缸基础版</option></select>
-<p id="profileHint"></p><a href="使用说明.html" target="_blank" rel="noopener">打开玩法说明 ↗</a>
+<p id="profileHint"></p>
+<label for="nameDemo">名称试选（仅本次预览）</label><select id="nameDemo"></select><a href="使用说明.html" target="_blank" rel="noopener">打开玩法说明 ↗</a>
 </dialog>
 <dialog id="noteEditor" aria-labelledby="noteTitle">
 <div class="row noteHead"><h2 id="noteTitle">管理类型</h2><small id="noteSize"></small><button id="noteClose" aria-label="关闭">×</button></div>
@@ -490,9 +508,11 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 <script src="fireworks.js"></script>
 <script src="farm.js"></script>
 <script src="cats.js"></script>
+<script src="dogs.js"></script>
 <script src="space.js"></script>
 <script src="festivals.js"></script>
 <script src="icons.js"></script>
 <script src="controls.js"></script>
+<script src="decor.js"></script>
 <script src="common.js"></script>
 </html>

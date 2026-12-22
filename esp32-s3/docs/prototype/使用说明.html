@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';img-src data:;form-action 'none';base-uri 'none'">
 <link rel="icon" href="data:,">
-<title>浅湾 · 多玩法原型使用说明</title>
+<title>赛博盒子 · 本地原型使用说明</title>
 <style>
 :root{color-scheme:dark;--mint:#67efd4;--line:#284353;--text:#faf6ec;--muted:#afc6cf;font:16px/1.77 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--text);background:#061520}
 *{box-sizing:border-box}
@@ -20,7 +20,7 @@ a:focus-visible{outline:2px solid currentColor;outline-offset:4px;border-radius:
 header,footer,header b,.back{display:flex;justify-content:space-between;align-items:center;gap:10px}
 header{padding:23px 0;border-bottom:1px solid var(--line)}
 header b{font-size:21px;letter-spacing:.06em}
-header svg{fill:var(--mint);width:38px;height:26px}
+header b svg{width:31px;height:31px}
 .back{min-height:42px;padding:0 17px;font-weight:600;border:1px solid #408680;background:#10373b;border-radius:12px;text-decoration:none;font-size:14px}
 .back svg{fill:none;stroke:currentColor;width:18px;height:18px;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .back:hover{color:#061520;background:var(--mint)}
@@ -50,7 +50,11 @@ aside{padding:12px 15px;color:#b7dadb;border-left:3px solid var(--mint);backgrou
 .game:nth-of-type(2){color:#ffac82}
 .game:nth-of-type(3){color:#b5df83}
 .game:nth-of-type(4){color:#ffce8f}
-.game:nth-of-type(5){color:#b5b3ff}
+.game:nth-of-type(5){color:#ffb4ab}
+.game:nth-of-type(6){color:#a6cfff}
+#shared tbody th{width:8em}
+#shared aside{margin-top:18px}
+#ideas a{overflow-wrap:anywhere}
 .game h3{color:var(--text)}
 .game span{display:block;font-size:14px;font-weight:600;margin-top:7px}
 table{width:100%;border-collapse:collapse;margin:16px 0;line-height:1.55;font-size:15px}
@@ -72,6 +76,8 @@ footer{border-top:1px solid var(--line);padding:24px 0 48px;font-size:14px}
 }
 @media(max-width:390px){
  header,footer,main{width:calc(100% - 30px)}
+ header b{font-size:18px;gap:7px}
+ .back{font-size:13px;padding:0 9px;gap:5px}
  nav{gap:0 10px}
  nav a{font-size:13px}
  body{font-size:15px}
@@ -88,38 +94,40 @@ footer{border-top:1px solid var(--line);padding:24px 0 48px;font-size:14px}
 </head>
 <body id="top">
 <header>
-<b><svg viewBox="0 0 54 32" aria-hidden="true"><path d="M1 11 8 16Q24-1 40 18Q24 37 8 20L1 25Z"/><circle cx="30" cy="17" r="2.6" fill="#061520"/><circle cx="43" cy="8" r="3.5"/><circle cx="50" cy="2.8" r="2.4"/></svg>浅湾</b>
+<b><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 2 37 11 20 20 3 11Z" fill="#87ffe3"/><path d="M3 14 18.5 22V38L3 29Z" fill="#36caaf"/><path d="M21.5 22 37 14V29L21.5 38Z" fill="#5be7d6"/><path d="M20 6l1.7 3.5 5.4 1.4-5.4 1.5L20 16l-1.7-3.6-5.4-1.5 5.4-1.4Z" fill="#0b4c50"/><path d="M7 21l7.3 3.9v4L7 25Z" fill="#0d474e"/></svg>赛博盒子</b>
 <a class="back" href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 2 12l7 7M3 12h18"/></svg>返回控制台</a>
 </header>
 <main>
 <nav aria-label="目录">
-<a href="#start"><span>01</span>上手</a>
-<a href="#games"><span>02</span>五种玩法</a>
-<a href="#shared"><span>03</span>节日与存档</a>
-<a href="#boards"><span>04</span>机型</a>
-<a href="#ideas"><span>05</span>参考</a>
+<a href="#start"><span>01</span>快速上手</a>
+<a href="#games"><span>02</span>六种玩法</a>
+<a href="#decor"><span>03</span>布置与点缀</a>
+<a href="#sky"><span>04</span>学认星座</a>
+<a href="#shared"><span>05</span>全局与存档</a>
+<a href="#boards"><span>06</span>机型与名称</a>
+<a href="#ideas"><span>07</span>参考资料</a>
 </nav>
 <article>
 <section id="start">
-<h1>多玩法原型使用说明</h1>
-<p>想试试把水面变成烟花夜景？从控制台左上角开始，选好玩法就可以直接点画面。</p>
+<h1>赛博盒子使用说明</h1>
+<p>试着在圣诞树旁放一场烟花。</p>
 <ol>
-<li>打开<a href="index.html">浅湾控制台</a>，点“浅湾”旁的<strong>赛博鱼缸</strong>下拉按钮，选择<strong>赛博烟花</strong>。若看不到下拉按钮，先把<a href="#boards">模拟机型</a>切回 S3。</li>
-<li>点夜空的不同位置，试着排出一串烟花。打开<strong>互动</strong>，选一个组合效果。</li>
-<li>在<strong>布置 → 节日背景</strong>选“中秋”，再从顶部切换到“赛博农场”。节日装饰会跟着你来到田边。</li>
+<li>打开<a href="index.html">本地控制台</a>，点顶部“赛博盒子”旁的玩法名称，选择<strong>赛博烟花</strong>。如果只看到鱼缸，先<a href="#boards">切回 ESP32-S3</a>。</li>
+<li>打开<strong>布置</strong>，选“纯黑”背景，在“场景点缀”里选“圣诞树”，把树拖到画面一侧。</li>
+<li>点树旁的夜空放烟花，或打开<strong>互动</strong>，选“爱心”。想让烟花自己绽放，就在<strong>全局</strong>里开启“自动事件”。</li>
 </ol>
-<aside>这是本地浏览器原型。无需接线、供电或连接鱼缸热点，页面不会读写开发板、获取真实位置或修改家庭网络。天气和设备地址均为示例。</aside>
+<aside>这是本地离线原型。保留整个原型目录，用浏览器打开 index.html 即可试玩。无需连接热点或开发板。页面不会读写设备、获取真实位置或修改家庭网络，天气和设备地址均为示例。</aside>
 </section>
 <section id="games">
-<h2>五种玩法</h2>
-<p>电脑上左侧是预览，右侧是工具栏。手机上先看画面，往下滑即可操作。右下角的放大按钮适合专心看动画。</p>
+<h2>六种玩法</h2>
+<p>电脑上左侧是预览，右侧是工具栏。手机上先看画面，往下滑即可操作。第一个页签随玩法变化，后面依次是<strong>布置、互动、全局、组件、设置</strong>。</p>
 <div class="game">
 <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 25C21 12 34 13 44 25 34 37 21 38 12 25ZM12 25 4 18v14zM25 16l-5-6q9-1 14 7M25 34l-5 5q7 1 12-5M31 18q-6 7 0 14"/><circle cx="36" cy="24" r="1.5" fill="currentColor"/><circle cx="39" cy="10" r="2"/><circle cx="31" cy="5" r="1"/></svg>
 <div><h3>赛博鱼缸</h3><p>在“宠物”里安排缸中和仓库里的伙伴，去“布置”挑背景和画风。点水面喂食，或在“互动”里抛竿，观察鱼上钩后被钓起还是挣扎逃走。打开打氧可让气泡更密。</p><span>试试在鱼群经过时点“爱心泡泡”。</span></div>
 </div>
 <div class="game">
 <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M16 42Q30 27 22 21M22 13V5M15 16 9 10M13 22H4M16 28l-5 5M29 16l7-7M30 22h11M29 28l7 7M39 31v9M35 35h8M5 34v6M2 37h6"/><circle cx="22" cy="21" r="2"/></svg>
-<div><h3>赛博烟花</h3><p>选择喜欢的花型和夜景。点天空左侧或右侧，烟花就朝对应的位置升空。点到水面时，绽放位置会移回夜空。开启“自动燃放”，选中的花型会轮流登场。</p><span>试试连点三次，安排高低错落的绽放顺序。</span></div>
+<div><h3>赛博烟花</h3><p>选择喜欢的花型和夜景。点天空左侧或右侧，烟花就朝对应的位置升空。点到水面时，绽放位置会移回夜空。开启“全局 → 自动事件”，就能看到所选花型自动绽放。</p><span>试试连点三次，安排高低错落的绽放顺序。</span></div>
 </div>
 <div class="game">
 <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 37V22C24 10 36 6 43 6c0 9-4 19-19 19ZM24 30C22 15 11 14 4 14c0 12 9 16 20 16ZM5 41q18-10 38 0M24 25l11-11M24 30 12 21"/></svg>
@@ -127,35 +135,70 @@ footer{border-top:1px solid var(--line);padding:24px 0 48px;font-size:14px}
 </div>
 <div class="game">
 <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 25 7 6l11 8a22 22 0 0 1 12 0l11-8 1 19q1 15-18 15T6 25ZM14 25q3-5 6 0M28 25q3-5 6 0M22 29h4l-2 2ZM24 31q-2 4-5 1M24 31q2 4 5 1M3 28l9 1M36 29l9-1M4 34l8-2M36 32l8 2"/></svg>
-<div><h3>赛博猫屋</h3><p>在“猫咪”里挑选伙伴，点猫咪就能摸摸头，点空地把它唤过来。想看它们自己玩就开启自由活动，想一起玩就用逗猫棒或毛线球。</p><span>试试把猫咪唤到身旁，再点“合影”。</span></div>
+<div><h3>赛博猫屋</h3><p>在“猫咪”里挑选伙伴，点猫咪就能摸摸头，点空地把它唤过来。打开“全局 → 自动事件”，猫咪会自己玩。想陪它们玩时，点“互动”里的“逗猫”或“毛线球”。</p><span>试试把猫咪唤到身旁，再点“合影”。</span></div>
 </div>
 <div class="game">
-<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="23" cy="25" r="14"/><ellipse cx="23" cy="25" rx="23" ry="5" transform="rotate(-26 23 25)"/><path d="M17 20q1-3 6-4M39 3v9M35 7h8M8 10v4m-2-2h4M39 34v6m-3-3h6"/></svg>
-<div><h3>赛博星海</h3><p>在“星体”里选几颗行星，打开星轨连线。点一下预览，让流星划过夜空。切到“互动”看极光、流星雨或卫星，点“集星尘”可增加收藏数量。</p><span>试试用线框画风连起三颗行星，再点“跃迁”。</span></div>
+<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M14 12Q24 4 34 12L40 24Q48 27 44 16L40 9Q38 6 34 12M14 12 8 24Q0 27 4 16L8 9Q10 6 14 12M10 21V28Q10 39 24 40Q38 39 38 28V21M17 21V24M31 21V24M20 29H28L24 32ZM24 32Q22 36 19 33M24 32Q26 36 29 33"/></svg>
+<div><h3>赛博汪队</h3><p>在“狗狗”里从柴犬、金毛、边牧等八种狗狗中挑选队员。点狗狗摸摸头，点空地召唤它们。在“互动”里试试接飞盘、捡球、握手或翻滚。</p><span>试试在阳光草坪上打开“追蝴蝶”，点“合影”让狗狗站好，再点预览区的相机图标保存照片。</span></div>
+</div>
+<div class="game">
+<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 16 16 34 26 20 34 31 42 11M5 6h7m-3.5-3.5v7M36 41h6m-3-3v6"/><g fill="currentColor"><circle cx="8" cy="16" r="2"/><circle cx="16" cy="34" r="2.4"/><circle cx="26" cy="20" r="2"/><circle cx="34" cy="31" r="2.4"/><circle cx="42" cy="11" r="2"/></g></svg>
+<div><h3>赛博星海</h3><p>在黑色星空里认识 24 个星座。点星图看连线，点空处看流星。想换一种星光，在“布置”里选银蓝、琥珀或薄荷。</p><span>试试“互动 → 流星雨”，再<a href="#sky">挑战认星</a>。</span></div>
 </div>
 </section>
+<section id="decor">
+<h2>布置背景与点缀</h2>
+<p><strong>烟花、农场、猫屋、汪队</strong>都能在普通场景上摆放点缀。喜欢干净的底色时，可在“布置 → 场景背景”选择<strong>空白</strong>（深青色）、<strong>纯白</strong>或<strong>纯黑</strong>。烟花的纯色背景不显示水面倒影。</p>
+<ol>
+<li>在<strong>场景点缀</strong>里点选圣诞树、雪人、小企鹅、垂耳兔、小狐狸或水豚，每个玩法最多同时摆放三种。</li>
+<li>直接在预览画面上拖动点缀，松开即可摆好。轻点它，看看有什么反应。</li>
+<li>想换一个，先在列表中再点一次已选的点缀将它移除。点“清空”能移除当前玩法的全部点缀。</li>
+</ol>
+<p><strong>节日背景</strong>由星海以外的五种玩法共用。春节、圣诞、中秋、生日、国庆任选其一，切换玩法后节日装饰依然保留。选“原景”即可关闭。想只留一棵圣诞树，就选“原景”，再单独添加树。</p>
+</section>
+<section id="sky">
+<h2>学认星座</h2>
+<ol>
+<li><strong>挑选星座。</strong>打开“星座”，在“黄道十二”和“常见星座”两组中勾选想看的星座，至少保留一个。点星图卡片可立即查看，也会将它加入轮播。</li>
+<li><strong>记住形状。</strong>在“互动”里打开“星座讲解”，阅读中文名、拉丁名和辨认口诀。点“描星”重画连线，用“上一座”“下一座”或“随机”换一张星图。</li>
+<li><strong>自己猜一猜。</strong>点“认星”隐藏答案并暂停轮播。认出星形后，轻点画面或再点“认星”揭晓答案。</li>
+<li><strong>放松看星空。</strong>打开“全局 → 自动事件”，每隔约 12 秒随机换一座，偶尔有流星划过。只想看一个星座时，只勾选它即可。也可以手动触发流星雨、火流星或双流星。</li>
+</ol>
+<aside>星海只用黑色星空，自动换景和节日背景会在切回其他玩法时继续生效。星图选取有代表性的亮星，分别缩放、连线方便辨认，无法用来判断此刻当地的星空方位。</aside>
+</section>
+
 <section id="shared">
 <h2>哪些选择会带到下个玩法？</h2>
-<p>第一个页签随玩法显示“宠物、烟花、作物、猫咪、星体”之一。其后依次是<strong>布置、互动、组件、设置</strong>，操作位置始终一致。</p>
-<ul>
-<li><strong>单独保存</strong>　每个玩法记住自己的伙伴或选项、普通背景、画风和互动进度。切回鱼缸，依然可以找到原来的宠物。</li>
-<li><strong>共用节日背景</strong>　进入“布置 → 节日背景”，任选春节、圣诞、中秋、生日或国庆。同一机型的五个玩法共用这一层装饰。选“原景”即可关闭，各自的背景会保留。</li>
-<li><strong>共用组件</strong>　打开时间、天气或日期星期，从上下两排的六个位置中选择显示位置。还可以在“温馨提示”勾选文案类型，添加自己的内容，一行一条。</li>
-<li><strong>共用显示与设置</strong>　亮度、旋转、左右镜像跟随当前机型。家庭网络、直连设备和访问码入口也在各玩法的同一位置。</li>
-</ul>
-<aside>原型将进度保存在当前浏览器中，不会同步到其他手机或电脑。请保留完整的原型目录，以同一浏览器打开同一个 index.html。清理站点数据、禁用本地存储或结束隐私浏览后，进度可能丢失。</aside>
+<p>同一模拟机型下，<strong>全局、组件、设置</strong>三个页签由所有玩法共用。改一次就能沿用。进入“全局”，可以调整以下六项。</p>
+<table>
+<thead><tr><th scope="col">全局选项</th><th scope="col">使用方法</th></tr></thead>
+<tbody>
+<tr><th scope="row">自动事件</th><td>默认开启。鱼缸会随机喂食、钓鱼或迎来鱼群，烟花会自动燃放，农场会有晴雨变化和小动物来访，猫狗会自己玩，星海会轮播星座并出现流星。关闭后仍可手动互动。</td></tr>
+<tr><th scope="row">自动换景</th><td>默认关闭，预设 60 分钟。打开后按设定的分钟数轮换当前玩法的背景，星海除外。</td></tr>
+<tr><th scope="row">自动换画风</th><td>默认关闭，预设 30 分钟。可以单独修改间隔，只轮换当前玩法的画风。</td></tr>
+<tr><th scope="row">画面亮度</th><td>拖动滑块，在 20% 到 100% 之间调节画面明暗。</td></tr>
+<tr><th scope="row">屏幕旋转</th><td>按摆放方向选择 0°、90°、180° 或 270°。</td></tr>
+<tr><th scope="row">左右镜像</th><td>打开后左右翻转场景，再点一次恢复。星座讲解和组件文字保持正向。</td></tr>
+</tbody>
+</table>
+<p><strong>组件</strong>　时间、天气、日期星期默认关闭。开启后可选左上、上中、右上、左下、下中或右下。选择已占用的位置时，两个组件会交换位置。</p>
+<p><strong>温馨提示</strong>　在“组件”中勾选文案类型，选循环或随机播放。点类型名称可编辑内容，点“添加类型”可批量录入，一行一条。开启自动温馨提示后，默认每 5 分钟播放一条，间隔和方向都能调整。</p>
+<p><strong>设置</strong>　这里可查看家庭网络和直连设备的示例地址，试用六位访问码开关。</p>
+<p><strong>各自保存</strong>　每个玩法单独记住自己的伙伴或选项、场景背景、点缀位置、画风和进度。“互动”里还有各自的开关，如打氧、自动浇水和星座讲解。</p>
+<aside>进度只保存在当前浏览器中，不会同步到其他手机或电脑。请用同一浏览器打开原位置的 index.html。清理站点数据、禁用本地存储或结束隐私浏览后，进度可能丢失。</aside>
 </section>
 <section id="boards">
-<h2>切换模拟机型</h2>
+<h2>切换模拟机型与试选名称</h2>
 <p>点控制台右上角的<strong>问号</strong>，在“模拟机型”中切换。不同机型分别保存进度。只看到鱼缸时，切回 ESP32-S3 即可继续试玩全部玩法。</p>
 <table>
 <thead><tr><th scope="col">模拟机型</th><th scope="col">可选玩法</th><th scope="col">天气组件</th></tr></thead>
 <tbody>
-<tr><th scope="row">ESP32-S3</th><td>五种玩法</td><td>可选示例城市</td></tr>
+<tr><th scope="row">ESP32-S3</th><td>六种玩法</td><td>可选示例城市</td></tr>
 <tr><th scope="row">ESP32-C3</th><td>仅赛博鱼缸</td><td>可选示例城市</td></tr>
 <tr><th scope="row">ESP8266</th><td>仅赛博鱼缸</td><td>灰色，提示资源有限</td></tr>
 </tbody>
 </table>
+<p>想换个名字看看？打开同一个问号帮助窗口，点<strong>名称试选（仅本次预览）</strong>，在赛博盒子、方寸乐园、像素星球、小小万象、掌心世界、一方小宇宙之间切换。名称只在本次预览中生效，刷新页面后恢复“赛博盒子”。</p>
 <small>模拟机型用于查看功能差异。浏览器里的画质、动画速度和切换耗时不能用于判断开发板的实机性能。</small>
 </section>
 <section id="ideas">
@@ -164,10 +207,11 @@ footer{border-top:1px solid var(--line);padding:24px 0 48px;font-size:14px}
 <ul>
 <li>烟花的绽放和下落参考 <a href="https://kno.wled.ge/features/particle-system/" target="_blank" rel="noopener noreferrer">WLED 粒子系统</a>的速度、重力和亮度衰减。</li>
 <li>农场把<a href="https://github.com/dongyu-games/godot-farming" target="_blank" rel="noopener noreferrer">像素农场</a>的播种、浇水与生长循环放进十二块田。</li>
-<li>猫屋借鉴 <a href="https://github.com/AyhanSh/Tamagochi-ESP32" target="_blank" rel="noopener noreferrer">ESP32 电子宠物</a>的触摸陪伴和房间切换。</li>
+<li>猫屋借鉴 <a href="https://github.com/AyhanSh/Tamagochi-ESP32" target="_blank" rel="noopener noreferrer">ESP32 电子宠物</a>的触摸反馈。</li>
 <li>星海参考 <a href="https://github.com/scarolan/cores3se-arduino" target="_blank" rel="noopener noreferrer">CoreS3 SE 动画实验</a>中的星空与流星效果。</li>
+<li>星图的亮星位置取自<a href="https://github.com/brettonw/YaleBrightStarCatalog" target="_blank" rel="noopener noreferrer">《耶鲁亮星星表》第五修订版</a>。可对照<a href="https://iauarchive.eso.org/public/themes/constellations/" target="_blank" rel="noopener noreferrer">国际天文学联合会的星座资料</a>查看拉丁名，或读 <a href="https://science.nasa.gov/solar-system/skywatching/night-sky-network/connecting-the-dots-with-asterisms/" target="_blank" rel="noopener noreferrer">NASA 亮星连线指南</a>学习如何辨认星群。</li>
 </ul>
-<small>本页可离线阅读。打开上述参考项目需要联网。</small>
+<small>本页可离线阅读。打开上述参考资料需要联网。</small>
 </section>
 </article>
 </main>

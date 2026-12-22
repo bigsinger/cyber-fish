@@ -42,3 +42,4 @@ window.presets=[
   '窗外的月亮，今晚归你。',
   '今天就到这里。明天见。']
 ];
+window.plainColors=['#092334','#ffffff','#000000'];

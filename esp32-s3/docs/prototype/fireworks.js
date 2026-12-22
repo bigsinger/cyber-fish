@@ -298,31 +298,44 @@ function shell(kind,when,x,y,size,style,seed,fest=0){
     }
     return body;
 }
-function launch(g,f,start){
+// 白底采用高饱和度的彩色火星。改变底色时只换色盘，保留在途烟花的轨迹。
+const inks=new Map();
+function onPaper(hex){
+    if(!inks.has(hex)){
+        const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+        const lo=min(...rgb),span=max(1,max(...rgb)-lo);
+        const ink=rgb.map(c=>Math.round(23+179*(c-lo)/span).toString(16));
+        inks.set(hex,'#'+ink.join(''));
+    }
+    return inks.get(hex);
+}
+function launch(g,f,start,solid,white,skin){
     const u=min(1,max(0,start/.72));
     const path=t=>{
-        const x=f.origin+(f.x-f.origin)*t,y=waterline+(f.y-waterline)*(1.7*t-.7*t*t);
+        const y0=solid?480:waterline,x=f.origin+(f.x-f.origin)*t,y=y0+(f.y-y0)*(1.7*t-.7*t*t);
         return [x,y];
     };
     let [x,y]=path(u);
     for(let j=0;j<24&&j*.009<u;j++){
         const [sx,sy]=path(u-j*.009);
         g.globalAlpha=1-j/24;
-        rect(g,f.skin,sx+sin(j*2+u*5)*j*.14,sy,1.6,1.7);
-        if(j%4===0)glow(g,f.skin,sx,sy,5);
+        rect(g,skin,sx+sin(j*2+u*5)*j*.14,sy,1.6,1.7);
+        if(j%4===0)glow(g,skin,sx,sy,5);
     }
-    g.globalAlpha=1;glow(g,f.skin,x,y,13);disk(g,'#ffffec',x,y,1.6);
+    g.globalAlpha=1;glow(g,skin,x,y,13);disk(g,white?skin:'#ffffec',x,y,1.6);
 }
-function paint(g,f,age){
-    if(age<0){if(age>-.72)launch(g,f,.72+age);return}
+function paint(g,f,age,solid=false,white=false){
+    const skin=white?onPaper(f.skin):f.skin;
+    if(age<0){if(age>-.72)launch(g,f,.72+age,solid,white,skin);return}
     if(age>=2.65)return;
     let k=1-exp(-age*2.75);
     const cx=f.x+1.2*age*age,cy=f.y-age*13,slow=f.kind===0||f.kind===4;
-    g.globalAlpha=max(0,.48-.28*age);glow(g,f.skin,cx,cy,f.size*(.8+k*.7));
+    g.globalAlpha=max(0,.48-.28*age);glow(g,skin,cx,cy,f.size*(.8+k*.7));
     if(age<.5){
-        g.globalAlpha=1-age*2;glow(g,'#ffceae',cx,cy,60);star(g,cx,cy,24*(1-2*age),'#fffdef');
+        g.globalAlpha=1-age*2;glow(g,white?skin:'#ffceae',cx,cy,60);star(g,cx,cy,24*(1-2*age),white?skin:'#fffdef');
     }
-    for(const {points,color} of f.groups){
+    for(const {points,color:tint} of f.groups){
+        const color=white?onPaper(tint):tint;
         const tail=max(0,age-(slow?.58:.17));
         let k0=1-exp(-tail*2.75),mid=(age+tail)*.5,km=1-exp(-mid*2.75);
         g.globalAlpha=.62*max(0,1-age/(slow?2.2:1.58));
@@ -344,8 +357,8 @@ function paint(g,f,age){
             g.globalAlpha=fade;
             const r=(i%4?6:10)*shimmer;
             glow(g,color,x,y,r);
-            rect(g,'#fff6ce',x-.75,y-.8,1.55,1.55);
-            if(i%8===0)star(g,x,y,3*shimmer,'#fff8e0');
+            rect(g,white?color:'#fff6ce',x-.75,y-.8,1.55,1.55);
+            if(i%8===0)star(g,x,y,3*shimmer,white?color:'#fff8e0');
             // 柳条上的独立坠火，保留暗间隙。
             if(slow||i%2===0){
                 for(let j=1;j<4;j++){
@@ -353,7 +366,7 @@ function paint(g,f,age){
                     if(t<0)break;
                     const s=1-exp(-t*2.75);
                     g.globalAlpha=fade*(1-.2*j);
-                    rect(g,j===1?'#ffefc8':color,f.x+p.dx*s+sin(p.phase+j)*1.2,f.y+p.dy*s-13*t+p.pull*t*t+1.5*j,1.08,1.4);
+                    rect(g,!white&&j===1?'#ffefc8':color,f.x+p.dx*s+sin(p.phase+j)*1.2,f.y+p.dy*s-13*t+p.pull*t*t+1.5*j,1.08,1.4);
                 }
             }
         }
@@ -367,7 +380,7 @@ function queue(v){
     if(!s||s.last>v.t||s.style!==v.style||s.fest!==v.fest){
         s={last:v.t,bursts:[],step:0,next:v.t+.08,seed:509,style:v.style,fest:v.fest};
         shows.set(key,s);
-        if(v.items.length){
+        if(v.auto&&v.items.length){
             const choose=i=>v.items[i%v.items.length];
             add(v,s,choose(0),151,124,117,-1.02);
             add(v,s,choose(1),333,184,92,-.55);
@@ -387,25 +400,30 @@ function pick(v,s){
 }
 function draw(ctx,v){
     const t=v.t||0,bg=v.bg||0,s=queue(v);
-    const back=backgrounds[bg]||(backgrounds[bg]=landscape(bg));
-    if(!s.layer)s.layer=surface();
-    const g=s.layer;
-    g.drawImage(back.sky,0,0);display(g,t,back);
+    const solid=bg>=3,white=bg===4;
+    // 纯色直接绘入当前画布，不申请夜景和倒影缓冲。
+    const back=solid?null:(backgrounds[bg]||(backgrounds[bg]=landscape(bg)));
+    const g=solid?ctx:(s.layer||(s.layer=surface()));
+    g.save();
+    if(solid)rect(g,window.plainColors[v.bg-3],0,0,480,480);
+    else{g.drawImage(back.sky,0,0);display(g,t,back)}
     if(v.auto&&v.items.length&&t>=s.next){
         const index=s.step,kind=pick(v,s);
-        let x=239+119*sin(2.51*index+1.05),y=143+55*cos(1.73*index+1.4),size=84+24*cos(index*1.4);
+        let x=239+119*sin(2.51*index+1.05),y=solid?191+92*cos(1.73*index+1.4):143+55*cos(1.73*index+1.4),size=84+24*cos(index*1.4);
         add(v,s,kind,x,y,size);
         if(index%5===3)add(v,s,pick(v,s),480-x,212-y*.34,57,.91);
         s.next=t+.77+.08*cos(index);
     }
     if(bg===2)beacon(g,t);
-    g.save();g.globalCompositeOperation='lighter';
+    g.globalCompositeOperation=white?'source-over':'lighter';
     for(let i=s.bursts.length-1;i>=0;i--){
         const f=s.bursts[i],age=t-f.when;
         if(age>2.65){s.bursts.splice(i,1);continue}
-        paint(g,f,age);
+        paint(g,f,age,solid,white);
     }
-    g.restore();g.drawImage(back.shore,0,0);
+    g.restore();
+    if(solid)return;
+    g.drawImage(back.shore,0,0);
     if(bg===2)glow(g,'#ffd279',345,222,23);
     if(bg===0){
         if(sin(t*4)>0)bulb(g,'#ff4045',112,199,9);
@@ -436,7 +454,7 @@ function action(i,v){
 }
 function hit(x,y,v){
     const s=queue(v);
-    add(v,s,pick(v,s),max(26,min(454,x)),max(35,min(275,y)),82);
+    add(v,s,pick(v,s),max(26,min(454,x)),max(35,min(v.bg>=3?450:275,y)),82);
     s.next=v.t+.85;
 }
 function icon(ctx,i){

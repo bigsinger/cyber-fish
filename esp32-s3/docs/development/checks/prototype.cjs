@@ -10,44 +10,105 @@ const path=resolve(__dirname,'../../prototype/index.html');
  p.on('console',m=>{if(['error','warning'].includes(m.type())){console.log(m.text().slice(0,195));errors.push(m.type())}});
  p.on('request',r=>{if(!r.url().startsWith('file:')&&!r.url().startsWith('data:'))errors.push(r.url())});
  const $=s=>p.locator(s),click=s=>$(s).click(),tab=t=>click('#tab-'+t);
- const mode=async i=>{await click('#play');await $('#modes button').nth(i).click();await p.waitForTimeout(100);assert.equal(await $('#play b').innerText(),['赛博鱼缸','赛博烟花','赛博农场','赛博猫屋','赛博星海'][i])};
+ const mode=async i=>{await click('#play');await $('#modes button').nth(i).click();await p.waitForTimeout(100);assert.equal(await $('#play b').innerText(),['赛博鱼缸','赛博烟花','赛博农场','赛博猫屋','赛博汪队','赛博星海'][i])};
  await p.goto(pathToFileURL(path).href);await p.waitForTimeout(300);assert.match(await p.title(),/多玩法控制台/);assert.equal(await p.url(),pathToFileURL(path).href);
  assert.equal(await $('#tank .pet').count(),8);
- assert.deepEqual(await $('#nav button').allTextContents(),['宠物','布置','互动','组件','设置']);
+ assert.deepEqual(await $('#nav button').allTextContents(),['宠物','布置','互动','全局','组件','设置']);
  await click('#add');await $('#species').selectOption('3');await $('#name').fill('试验');await click('#save');assert.equal(await $('#tank .pet').count(),9);
  await tab('components');await click('#clock');await click('#calendar');await click('#weather');await $('#clock').evaluate(e=>e.parentNode.querySelector('select').value='3');await $('[aria-label="时间位置"]').selectOption('4');
  await click('#noteAdd');await $('#noteName').fill('试播');await $('#noteText').fill('第一句\n第二句');await click('#notePrimary');assert.match(await $('#noteGroups').innerText(),/试播/);
  await click('#notePlay');await click('#noteNext');await click('#notePlay');await tab('settings');await click('#lock');
- for(let i=0;i<5;i++){
+ assert.equal(await $('#brand').innerText(),'赛博盒子');
+ await tab('global');
+ assert.deepEqual(await p.evaluate(()=>model.mins),[60,30]);
+ assert.equal(await $('#global [role="switch"]').count(),4);
+ await click('#auto');
+ for(const [i,id] of ['scene','style'].entries()){
+  await $('#'+id+'Minutes').fill(String(i+2));await p.keyboard.press('Tab');
+  await click(i?'#styleCycle':'#cycle')
+ }
+ await $('#bright').press('ArrowLeft');await $('#angles button').nth(1).click();await click('#mirror');
+ await mode(1);
+ assert.deepEqual(await p.evaluate(()=>[V.auto,model.mins,model.cycles,model.mirror,model.angle,model.bright]),[false,[2,3],[true,true],true,90,95]);
+ assert.equal(await $('#auto').getAttribute('aria-checked'),'false');
+ assert.deepEqual(await p.evaluate(()=>{lastChange=[now-121,now-181];tickRotation();return [V.bg,V.style]}),[1,2]);
+ await click('#auto');await click('#mirror');await $('#angles button').first().click();await $('#bright').press('ArrowRight');
+ await mode(0);
+ for(let i=0;i<6;i++){
   if(i)await mode(i);
   await tab('pets');console.log(await $('#play').innerText(),await $('#tcount').innerText());
-  if(i){await $('#tank button').first().click();await $('#tank button').first().click()}
+  if(i===4)assert.equal(await $('#tank .pet').count(),8);
+  if(i===5){
+   assert.equal(await $('#tank .skyPick').count(),12);
+   await click('#skyTools .groupLink');assert.equal(await p.evaluate(()=>V.items.length),12);
+   await click('#skyTools .groupLink');assert.equal(await p.evaluate(()=>V.items.length),24);
+   await $('#skyTools button').first().click();
+   await $('#tank .skyPick').first().click();assert.equal(await p.evaluate(()=>V.state.current),0);
+   await $('#tank input').first().uncheck();assert.notEqual(await p.evaluate(()=>V.state.current),0);
+   await $('#tank .skyPick').first().click();assert.equal(await $('#tank input').first().isChecked(),true);
+   await p.evaluate(()=>{V.t+=12.1});await p.waitForFunction(()=>V.state.current!==0);
+   assert.equal(await p.evaluate(()=>V.lower),true)
+  }else if(i){await $('#tank button').first().click();await $('#tank button').first().click()}
   await click('#frame');await tab('interact');assert.equal(await $('.actions button').count(),8);
   for(let j=0;j<8;j++)await $('.actions button').nth(j).click();
   if(i===2)assert.ok(await p.evaluate(()=>V.state.harvest>0),'农场没有收获');
   if(i===3)assert.ok(await p.evaluate(()=>V.state.pats>0),'猫屋未响应抚摸');
-  if(i===4)assert.ok(await p.evaluate(()=>V.state.found>0),'星尘未收集');
-  await click('#auto');await click('#air');await tab('layout');
-  assert.equal(await $('#fests button').count(),6);
-  if(i)assert.equal(await $('#fests .sel').innerText(),'国庆');
+  if(i===4)assert.ok(await p.evaluate(()=>V.state.pats>0),'汪队未响应抚摸');
+  if(i===5){
+   assert.equal(await p.evaluate(()=>V.state.quiz),true);
+   await click('#frame');assert.equal(await p.evaluate(()=>V.state.quiz),false)
+  }
+  assert.equal(await $('#auto').isVisible(),false);await click('#air');await click('#air');await tab('layout');
+  assert.equal(await $('#fests button').count(),i===5?0:6);
+  if(i===5){
+   assert.equal(await $('#themes button').count(),1);assert.equal(await $('#themes button').innerText(),'黑色星空');
+   assert.deepEqual(await p.evaluate(()=>{lastChange=[now-121,now-181];tickRotation();return [V.bg,V.style,V.fest,model.fest]}),[0,1,0,5]);
+   assert.equal(await $('#friends').isVisible(),false);
+   assert.equal(await $('#skyHint').isVisible(),true)
+  }else if(i)assert.equal(await $('#fests .sel').innerText(),'国庆');
   if(!i){
    assert.equal(await $('#styles button').count(),9);
    for(const x of await $('#categories button').all())await x.click();
    await $('#categories button').first().click();
   }
-  for(let j=0;j<6;j++)await $('#fests button').nth(j).click();
-  await $('#themes button').nth(1).click();await $('#styles button').nth(1).click();
+  if(i!==5){
+   for(let j=0;j<6;j++)await $('#fests button').nth(j).click();
+   if(i){
+    assert.deepEqual((await $('#themes button').allTextContents()).slice(-3),['空白','纯白','纯黑']);
+    for(let k=3;k<=5;k++){await $('#themes button').nth(k).click();assert.equal(await p.evaluate(()=>V.bg),k)}
+    assert.equal(await $('#props button').count(),6);
+    await $('#props button').first().click();
+    if(i===1){
+     const {x,y,width}=await $('#frame').boundingBox(),u=width/480;
+     await p.mouse.move(x+240*u,y+342*u);await p.mouse.down();await p.mouse.move(x+126*u,y+190*u,{steps:8});await p.mouse.up();
+     assert.ok(await p.evaluate(()=>Math.abs(V.props[0].x-126)<2&&Math.abs(V.props[0].y-190)<2));
+     await mode(2);assert.equal(await p.evaluate(()=>V.props.length),0);await mode(1);
+     assert.ok(await p.evaluate(()=>Math.abs(V.props[0].x-126)<2))
+    }
+    for(let k=1;k<=3;k++)await $('#props button').nth(k).click();
+    assert.equal(await $('#props .sel').count(),3);await click('#clearProps');assert.equal(await $('#props .sel').count(),0)
+   }
+   await $('#themes button').nth(1).click()
+  }
+  await $('#styles button').nth(1).click();
   await tab('components');assert.equal(await $('#clock').getAttribute('aria-checked'),'true');
   await tab('settings');assert.equal(await $('#lock').getAttribute('aria-checked'),'true');
   assert.ok(await p.evaluate(()=>{const a=document.createElement('canvas');a.width=a.height=480;const ctx=a.getContext('2d',{willReadFrequently:true});ctx.drawImage(document.querySelector('#frame'),0,0);let d=ctx.getImageData(0,0,480,480);return new Set(new Uint32Array(d.data.buffer)).size>140}))
  }
- await mode(0);await tab('pets');assert.equal(await $('#tank .pet').count(),9);
+ await mode(0);assert.equal(await p.evaluate(()=>V.fest),5);await tab('pets');assert.equal(await $('#tank .pet').count(),9);
  await click('#expand');await p.keyboard.press('Escape');await p.waitForTimeout(200);assert.equal(await $('#stage canvas').count(),1);
- await p.reload();await p.waitForTimeout(200);assert.match(await $('#tank').innerText(),/试验/);
+ await p.reload();await p.waitForTimeout(200);
+ assert.deepEqual(await p.evaluate(()=>[model.mins,model.cycles,model.auto,model.notes.groups.at(-1).name]),[[2,3],[true,true],true,'试播']);
+ assert.match(await $('#tank').innerText(),/试验/);
  for(const [width,height] of [[320,680],[390,844],[430,932],[768,1024],[844,390],[1200,800],[1440,900]]){
-  await p.setViewportSize({width,height});await mode(2);for(const id of ['pets','layout','interact','components','settings']){
+  await p.setViewportSize({width,height});await mode(2);for(const id of ['pets','layout','interact','global','components','settings']){
    await tab(id);const dims=await p.evaluate(()=>{let d=id=>document.getElementById(id),r=d('stage').getBoundingClientRect(),s=d('rail').getBoundingClientRect();return [document.documentElement.scrollWidth-innerWidth,d('pane').scrollWidth-d('pane').clientWidth,r.left,r.width,s.top-r.bottom]});
    if(dims[0]>1||dims[1]>2||width<=430&&(dims[2]!==0||dims[3]!==width||Math.abs(dims[4])>1))errors.push([width,id,dims])
+  }
+  for(const i of [4,5]){
+   await mode(i);await tab('pets');await click('#play');
+   const dims=await p.evaluate(()=>{const b=$('modes').getBoundingClientRect();return [Math.max(0,-b.left,b.right-innerWidth),document.documentElement.scrollWidth-innerWidth,$('pane').scrollWidth-$('pane').clientWidth]});
+   if(dims.some(x=>x>1))errors.push([width,i,dims]);await p.keyboard.press('Escape')
   }
   console.log(width,'ok')
  }
@@ -62,7 +123,34 @@ const path=resolve(__dirname,'../../prototype/index.html');
  assert.equal(await touch.locator('#play b').innerText(),'赛博烟花');await touch.tap('#frame');
  await touch.tap('#tab-layout');await touch.locator('#fests button').nth(2).tap();
  assert.equal(await touch.locator('#fests .sel').innerText(),'圣诞');
+ await touch.locator('#props button').first().tap();assert.equal(await touch.locator('#props .sel').count(),1);
  await touch.close();
+ // 在单独的演示存储中模拟上一版的存档。旧版按玩法保存自动化参数。
+ const saved=await b.newPage({offline:true});
+ saved.on('pageerror',e=>errors.push(e.message));
+ await saved.goto(pathToFileURL(path).href);
+ const migration=await saved.evaluate(()=>{
+  const old=init();delete old.games.dogs;old.key='cats';
+  delete old.auto;delete old.cycles;delete old.mins;
+  for(const v of Object.values(old.games)){
+   delete v.props;Object.assign(v,{auto:true,cycles:[false,false],mins:[60,30],start:[0,0],fest:0})
+  }
+  old.games.cats.auto=false;old.games.cats.mins=[7,8];old.games.cats.cycles=[true,false];
+  old.games.fish.state.tank[0].name='老朋友';old.games.space.bg=2;
+  localStorage.setItem('shoal.prototype.1s3',JSON.stringify(old));
+  localStorage.removeItem(storeKey+'s3');restore('s3');switchMode(model.key);
+  const first=[key,V.auto,model.cycles,model.mins,model.games.fish.state.tank[0].name];
+  switchMode('space');return [first,V.auto,V.bg,V.items.length,model.games.dogs.props.length]
+ });
+ assert.deepEqual(migration,[['cats',false,[true,false],[7,8],'老朋友'],false,0,24,0]);
+ await saved.close();
+ await p.goto(pathToFileURL(resolve(__dirname,'../../prototype/使用说明.html')).href);
+ assert.equal(await $('article section').count(),7);
+ for(const width of [320,390,768,1200]){
+  await p.setViewportSize({width,height:824});
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'使用说明超出 '+width)
+ }
+ console.log('触屏、旧版存档迁移和使用说明通过');
  console.log('issues',errors.slice(0,20));assert.equal(errors.length,0)
  }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

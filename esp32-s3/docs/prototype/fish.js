@@ -35,7 +35,10 @@ function draw(c,v){
   for(let i=0;i<6;i++){const a=60+i*96+20*sin(t*.3+i);c.beginPath();c.moveTo(a,0);c.lineTo(a+13+i*3,0);c.lineTo(a-12,385);c.lineTo(a-146,385);c.fill()}
  }
  if(fx?.owner!==s){fx={owner:s,born:-100};last=t}
- if(v.auto&&t-last>21)start([0,2,3,5,6,7][Math.floor(Math.random()*6)],v);
+ if(v.auto&&t-last>21){
+  const event=Math.floor(Math.random()*7);
+  if(start([0,1,2,3,5,6,7][event],v))start(2,v)
+ }
  const d=fx?t-fx.born:100,m=d<5?fx.i:-1;
  const oval=(x,y,r,color,stroke=false)=>{c.beginPath();c.arc(x,y,r,0,PI*2);if(stroke){c.strokeStyle=color;c.stroke()}else{c.fillStyle=color;c.fill()}};
  const fish=(k,x,y,n,right,st=style,hue=0)=>{

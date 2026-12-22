@@ -3,27 +3,53 @@
 const $=id=>document.getElementById(id),all=q=>[...document.querySelectorAll(q)];
 const F=shoal.fish,split=s=>s.split(' '),clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x));
 const modes={
- fish:{name:'赛博鱼缸',desc:'养鱼、喂食和钓鱼',noun:'宠物',section:'缸中宠物',bg:F.scenes,look:split('仿真 电子鱼 像素 Q版 字符 星露谷 生态草缸 深海探照 珊瑚表盘'),act:split('喂食 钓鱼 鱼群 相遇 惊鱼 爱心泡泡 鲸鱼 寻宝'),extra:'打氧',auto:'自动事件',hint:'轻点水面投喂，或抛竿等鱼咬钩。',list:F.kinds,items:[18,1,4,15,0,8,2,7]},
- fireworks:{name:'赛博烟花',desc:'点亮夜空，自编烟花秀',noun:'烟花',section:'烟花编排',bg:split('霓虹江湾 雪山月湖 海上灯塔'),look:split('鎏金 霓彩 冰晶'),act:split('单发 三连发 齐射 爱心 星雨 双环 瀑布 压轴'),extra:'水面倒影',auto:'自动燃放',hint:'点击夜空指定绽放位置。选中的花型会参加自动燃放。',list:split('金柳 牡丹 星环 爱心 流星 彩蝶'),items:[0,1,2,3],style:1,glyph:'M12 1v7m0 8v7M1 12h7m8 0h7M4 4l5 5m6 6 5 5m0-16-5 5m-6 6-5 5',color:['#fca13e #fc6 #fff2a1','#907bff #ff75a6 #6bf0ff','#537ceb #6be6fa #ecffff']},
- farm:{name:'赛博农场',desc:'播种、浇水，收获一季',noun:'作物',section:'种子袋',bg:split('风车谷 落日牧场 月光农庄'),look:split('经典像素 粉彩 复古掌机'),act:split('播种 浇水 施肥 收获 唤鸡 晴雨 蝴蝶 丰收节'),extra:'自动浇水',auto:'随机事件',hint:'点击地块收获、播种或浇水。种子袋只影响下一轮播种。',list:split('番茄 胡萝卜 玉米 草莓 南瓜 向日葵'),items:[0,1,2,3,4,5],glyph:'M12 22v-8Q2 14 2 5q10 0 10 9M12 11Q12 2 22 2q0 9-10 9M6 22h12',color:['#549e32 #ecc064 #cf6434','#94d7ad #ffd2b0 #ff93a9','#293e24 #90a34c #d3dd83']},
- cats:{name:'赛博猫屋',desc:'陪玩、撸猫和午后小憩',noun:'猫咪',section:'在家猫咪',bg:split('晨光书房 暮色花园 雨夜阁楼'),look:split('绘本 像素 粉彩'),act:split('喂食 抚摸 逗猫 毛线球 打盹 伸懒腰 追光 合影'),extra:'窗边风铃',auto:'自由活动',hint:'轻点猫咪摸摸头，点空地把猫唤到身边。',list:split('橘猫 奶牛猫 三花猫 蓝猫 布偶猫 黑猫'),items:[0,1,2],glyph:'M3 12V3l6 4q3-1 6 0l6-4v10a9 7 0 1 1-18 0zM8 12v1m8-1v1m-5 3h2',color:['#ffae69 #ffe2a1 #9ac4ae','#c49250 #da7960 #80bdaa','#e4a6bb #e8dfda #aacadf']},
- space:{name:'赛博星海',desc:'观星、追逐流星和收集星尘',noun:'星体',section:'行星图鉴',bg:split('暮星山脉 极光雪原 赤霞峡谷'),look:split('星云 线框 琥珀'),act:split('流星 流星雨 极光 跃迁 连星 卫星 星爆 集星尘'),extra:'星轨连线',auto:'随机天象',hint:'点击夜空召唤流星。开启星轨连线，连接选中的行星。',list:split('蓝湾星 金环星 赤岩星 翡翠星 紫晶星 月球'),items:[0,1,2,3,4],glyph:'M5 11a7 7 0 1 1 14 2M6 16a7 7 0 0 0 12 0M5 11C-9 26 31 9 19 7',color:['#5376ff #b5a2f7 #feb47c','#59f #73f8ee #fff','#84563b #ecc984 #eceacc']}
+ fish:{name:'赛博鱼缸',desc:'养鱼、喂食和钓鱼',noun:'宠物',section:'缸中宠物',bg:F.scenes,look:split('仿真 电子鱼 像素 Q版 字符 星露谷 生态草缸 深海探照 珊瑚表盘'),act:split('喂食 钓鱼 鱼群 相遇 惊鱼 爱心泡泡 鲸鱼 寻宝'),extra:'打氧',hint:'轻点水面投喂，或抛竿等鱼咬钩。',list:F.kinds,items:[18,1,4,15,0,8,2,7]},
+ fireworks:{name:'赛博烟花',desc:'点亮夜空，自编烟花秀',noun:'烟花',section:'烟花编排',bg:split('霓虹江湾 雪山月湖 海上灯塔'),look:split('鎏金 霓彩 冰晶'),act:split('单发 三连发 齐射 爱心 星雨 双环 瀑布 压轴'),extra:'水面倒影',hint:'点击夜空指定绽放位置。选中的花型会参加自动燃放。',list:split('金柳 牡丹 星环 爱心 流星 彩蝶'),items:[0,1,2,3],style:1,glyph:'M12 1v7m0 8v7M1 12h7m8 0h7M4 4l5 5m6 6 5 5m0-16-5 5m-6 6-5 5',color:['#fca13e #fc6 #fff2a1','#907bff #ff75a6 #6bf0ff','#537ceb #6be6fa #ecffff']},
+ farm:{name:'赛博农场',desc:'播种、浇水，收获一季',noun:'作物',section:'种子袋',bg:split('风车谷 落日牧场 月光农庄'),look:split('经典像素 粉彩 复古掌机'),act:split('播种 浇水 施肥 收获 唤鸡 晴雨 蝴蝶 丰收节'),extra:'自动浇水',hint:'点击地块收获、播种或浇水。种子袋只影响下一轮播种。',list:split('番茄 胡萝卜 玉米 草莓 南瓜 向日葵'),items:[0,1,2,3,4,5],glyph:'M12 22v-8Q2 14 2 5q10 0 10 9M12 11Q12 2 22 2q0 9-10 9M6 22h12',color:['#549e32 #ecc064 #cf6434','#94d7ad #ffd2b0 #ff93a9','#293e24 #90a34c #d3dd83']},
+ cats:{name:'赛博猫屋',desc:'陪玩、撸猫和午后小憩',noun:'猫咪',section:'在家猫咪',bg:split('晨光书房 暮色花园 雨夜阁楼'),look:split('绘本 像素 粉彩'),act:split('喂食 抚摸 逗猫 毛线球 打盹 伸懒腰 追光 合影'),extra:'窗边风铃',hint:'轻点猫咪摸摸头，点空地把猫唤到身边。',list:split('橘猫 奶牛猫 三花猫 蓝猫 布偶猫 黑猫'),items:[0,1,2],glyph:'M3 12V3l6 4q3-1 6 0l6-4v10a9 7 0 1 1-18 0zM8 12v1m8-1v1m-5 3h2',color:['#ffae69 #ffe2a1 #9ac4ae','#c49250 #da7960 #80bdaa','#e4a6bb #e8dfda #aacadf']},
+ dogs:{name:'赛博汪队',desc:'摸摸头、接飞盘，和狗狗玩耍',noun:'狗狗',section:'汪队成员',bg:split('阳光草坪 落日海滩 星夜营地'),look:split('绘本 像素 粉彩'),act:split('喂零食 摸摸头 接飞盘 捡球 握手 翻滚 打盹 合影'),extra:'追蝴蝶',hint:'点狗狗摸摸头，点空地召唤它们。',list:split('柴犬 金毛 边牧 柯基 哈士奇 贵宾犬 斑点狗 萨摩耶'),items:[0,1,2],glyph:'M7 5Q12 2 17 5L21 6Q24 12 21 14L18 13Q18 21 12 21Q6 21 6 13L3 14Q0 12 3 6L7 5 6 13M17 5l1 8M9 11v1m6-1v1m-4 3h2l-1 1z',color:['#e39852 #f7d480 #a2daba','#c59257 #df8159 #76b8cb','#e7aac6 #ffe8d0 #8bc2e9']},
+ space:{name:'赛博星海',desc:'学认星座，看流星划过黑夜',noun:'星座',section:'星座图鉴',bg:['黑色星空'],look:split('银蓝 琥珀 薄荷'),act:split('上一座 下一座 随机 流星雨 火流星 双流星 描星 认星'),extra:'星座讲解',hint:'轻点星座描线，点别处划过流星。认星时，轻点画面揭晓答案。',list:shoal.space.names,items:shoal.space.names.map((_,i)=>i),glyph:'M5 7l4 9 7-5 4 7M5 5a2 2 0 1 0 .1 0M9 15a2 2 0 1 0 .1 0M16 9a2 2 0 1 0 .1 0M20 17a2 2 0 1 0 .1 0',color:['#5676d4 #abd6ff #fff','#995925 #ffca67 #fff5c0','#147d82 #66f6d8 #e0ffec']}
 };
-const holidays=split('原景 春节 圣诞 中秋 生日 国庆'),tabs=split('pets layout interact components settings');
-let profile='s3',key='fish',V,M,P,tab='pets',toastId,storeKey='shoal.prototype.1',model,category=0;
+const plainModes=['fireworks','farm','cats','dogs'];
+for(const id of plainModes)modes[id].bg.push('空白','纯白','纯黑');
+const holidays=split('原景 春节 圣诞 中秋 生日 国庆'),tabs=split('pets layout interact global components settings');
+let profile='s3',key='fish',V,M,P,tab='pets',toastId,storeKey='cyberbox.prototype.2.',model,category=0;
 function init(){
  const games={};
  for(const [id,m] of Object.entries(modes)){
-  games[id]={bg:id==='fish'?1:0,style:m.style||0,items:[...m.items],auto:true,extra:id!=='space',t:0,dt:0,fest:0,state:{},cycles:[false,false],mins:[60,30],start:[0,0]};
+  games[id]={bg:id==='fish'?1:0,style:m.style||0,items:[...m.items],extra:true,t:0,dt:0,state:{},props:[]};
  }
  const pet=(k,i)=>({id:i+1,k,xp:2*i,hue:0,name:''});
  games.fish.state={tank:modes.fish.items.map(pet),box:[pet(6,8),pet(12,9)],id:11};
- return {games,key:'fish',fest:0,bright:100,angle:0,mirror:false,lock:false,city:0,slots:[0,1,2],open:[false,false,false],
+ return {games,key:'fish',auto:true,cycles:[false,false],mins:[60,30],fest:0,bright:100,angle:0,mirror:false,lock:false,city:0,slots:[0,1,2],open:[false,false,false],
  notes:{enabled:false,minutes:5,dir:4,random:false,groups:['我的留言','爱人表白','为自己加油','英语单词','生活关怀','晚安好梦'].map((name,i)=>({name,yes:i>0&&i<3,lines:i?[...presets[i-1]]:[]}))}}
 }
+// 玩法只消费全局自动化设定。运行时属性不写入各玩法的存档。
+let lastChange=[0,0];
 function restore(id){
  profile=id;model=init();
- try{const s=JSON.parse(localStorage.getItem(storeKey+id));if(s?.games?.space)model=s}catch{}
+ try{
+  const saved=JSON.parse(localStorage.getItem(storeKey+id));
+  if(saved?.games?.dogs)model=saved;
+  else{
+   const old=JSON.parse(localStorage.getItem('shoal.prototype.1'+id));
+   if(old?.games?.fish){
+    const current=old.games[old.key]||old.games.fish;
+    const {games,...shared}=old;
+    Object.assign(model,shared,{auto:current.auto,cycles:current.cycles,mins:current.mins});
+    for(const k of ['fish','cats','farm','fireworks']){
+     const {auto,cycles,mins,start,fest,...data}=games[k];
+     Object.assign(model.games[k],data)
+    }
+   }
+  }
+ }catch{}
+ if(!Object.hasOwn(modes,model.key))model.key='fish';
+ for(const [id,v] of Object.entries(model.games)){
+  Object.defineProperties(v,{auto:{get:()=>model.auto},fest:{get:()=>id==='space'?0:model.fest},
+   lower:{get:()=>model.slots.some((x,i)=>x>=3&&model.open[i])},mirror:{get:()=>model.mirror}})
+ }
+ model.games.space.bg=0;lastChange=[now,now];
  if(id!=='s3'){model.key='fish';const f=model.games.fish;f.bg=f.bg>=4&&f.bg<=12||f.bg>=19&&f.bg<=23?f.bg:4;f.style=[2,4,5].includes(f.style)?f.style:2;
   if(!f.state.lite){f.state.lite=1;f.state.tank=f.state.tank.filter(x=>x.k<14)}}
  if(id==='8266')model.open[1]=false;
@@ -74,25 +100,29 @@ $('switcher').onkeydown=e=>{
  if($('modes').hidden)return showMenu(true);
  const a=all('#modes button');a[(a.indexOf(document.activeElement)+(e.key==='ArrowUp'?-1:1)+a.length)%a.length].focus()
 };
+const dockIcon=document.querySelector('.dock>svg path').getAttribute('d');
 const fishIcon=$('tab-pets').querySelector('svg').outerHTML,fishActions=all('.actions button').map(b=>b.querySelector('svg').outerHTML);
 function switchMode(id){
- model.key=key=id;M=modes[id];V=model.games[id];P=shoal[id];V.fest=model.fest;
+ model.key=key=id;M=modes[id];V=model.games[id];P=shoal[id];
+ if(id==='space')skyPage=Math.floor((V.state.current??12)/12);
  $('play').disabled=profile!=='s3';$('play').querySelector('b').textContent=M.name;
+ document.body.dataset.mode=id;
+ document.querySelector('.dock>svg path').setAttribute('d',M.glyph||dockIcon);
  $('status').textContent=profile==='s3'?'本地原型':profile==='c3'?'C3 原型':'8266 原型';
  $('tab-pets').innerHTML=(M.glyph?svg(M.glyph):fishIcon)+M.noun;
  $('frame').setAttribute('aria-label',M.name+'预览，'+M.hint);
- $('frame').title=M.hint;$('board').textContent='浅湾 · '+M.name;
+ $('frame').title=M.hint;$('board').textContent=$('brand').textContent+' · '+M.name;
  $('helpInfo').innerHTML='<p>'+M.hint+'</p>';
  category=family(V.bg);$('toast').hidden=true;caption();page(tab);persist()
 }
 function caption(){
- $('caption').innerHTML=(model.fest?holidays[model.fest]+' · ':'')+M.bg[V.bg]+'<span>'+M.look[V.style]+'</span>';
- $('home').classList.toggle('bottomWidgets',model.slots.some((x,i)=>x>=3&&model.open[i]))
+ $('caption').innerHTML=(V.fest?holidays[V.fest]+' · ':'')+M.bg[V.bg]+'<span>'+M.look[V.style]+'</span>';
+ $('home').classList.toggle('bottomWidgets',V.lower)
 }
 function page(n){
  tab=n;for(const t of tabs){$(t).hidden=t!==n;const b=$('tab-'+t);b.classList.toggle('sel',t===n);b.setAttribute('aria-selected',t===n)}
  $('pane').scrollTop=0;$('player').hidden=tab!=='components';
- ({pets,layout,interact,components,settings})[n]()
+ ({pets,layout,interact,global:globalPanel,components,settings})[n]()
 }
 tabs.forEach(t=>listen('tab-'+t,()=>page(t)));
 function icon(b,i){
@@ -101,17 +131,20 @@ function icon(b,i){
 }
 function stats(){
  if(key==='fish')return;const s=V.state;
- const value=key==='farm'?'成熟 '+(s.ripe||0)+' / 12　·　已收获 '+(s.harvest||0)+' 份':key==='cats'?'已抚摸 '+(s.pats||0)+' 次':key==='space'?'收集星尘 '+(s.found||0)+' 粒':'已选 '+V.items.length+' 种花型';
+ const value=key==='farm'?'成熟 '+(s.ripe||0)+' / 12　·　已收获 '+(s.harvest||0)+' 份':(key==='cats'||key==='dogs')?'已抚摸 '+(s.pats||0)+' 次':key==='space'?(s.quiz?'猜猜这是哪个星座？':M.list[s.current]||''):'已选 '+V.items.length+' 种花型';
+ if(key==='space'&&tab==='pets')skyActive();
  if($('progress'))$('progress').textContent=value;
- if(tab==='interact')$('care').textContent=M.hint+'　'+value
+ if(tab==='interact')$('care').textContent=M.hint+'　'+value+(key==='fireworks'&&V.bg>=3?'。素色背景不显示水面倒影。':'')
 }
 function pets(){
  const fish=key==='fish',s=V.state;
  $('add').hidden=$('bcount').hidden=$('box').hidden=!fish;$('bcount').nextElementSibling.hidden=!fish;
  $('tank').classList.toggle('collection',!fish);
+ $('skyTools')?.remove();$('tank').classList.toggle('skyList',key==='space');$('tank').classList.toggle('pack',key==='dogs');
  $('tank').replaceChildren();$('box').replaceChildren();$('progress')?.remove();$('quick')?.remove();
- $('tcount').textContent=M.section+'　'+(fish?s.tank.length+' / 9':V.items.length+' / 6');
+ $('tcount').textContent=M.section+'　'+(fish?s.tank.length+' / 9':V.items.length+' / '+M.list.length);
  $('tip').textContent=fish?'点击宠物可改名、互动或移入仓库。':M.hint;
+ if(key==='space')return skyCards();
  if(fish){
   $('bcount').textContent='仓库　'+s.box.length+' / 20';
   for(const id of ['tank','box'])for(const f of s[id]){
@@ -165,12 +198,15 @@ const family=i=>key==='fish'?fishGroups.findIndex(row=>row.includes(i)):0;
 const allowed=()=>profile==='s3'?fishGroups.flat():[...fishGroups[2],...fishGroups[7]];
 const looks=()=>profile==='s3'?M.look.map((_,i)=>i):[2,5,4];
 function apply(n,i){
- V[n?'style':'bg']=i;V.start[n]=V.t;category=family(V.bg);persist();caption();if(tab==='layout')layout()
+ V[n?'style':'bg']=i;lastChange[n]=now;category=family(V.bg);persist();caption();if(tab==='layout')layout()
 }
 function layout(){
- const fish=key==='fish';$('workshop').hidden=!fish||V.style!==4;
+ const fish=key==='fish',sky=key==='space';$('workshop').hidden=!fish||V.style!==4;
  $('layout').querySelector('h2').textContent=fish?'鱼缸背景':'场景背景';
  $('where').textContent=M.bg[V.bg];
+ $('festBox').hidden=sky;$('skyHint').hidden=!sky;
+ $('friends').hidden=!plainModes.includes(key);if(!$('friends').hidden)decorMenu();
+ $('themes').classList.toggle('sky',sky);
  $('layout').querySelector('.right h2').textContent=(key==='fireworks'?'烟花色彩':M.noun+'画风');
  $('categories').replaceChildren();$('categories').hidden=!fish;
  if(fish)split('仿真 赛博 像素 星露谷 生态草缸 深海探照 珊瑚表盘 字符').forEach((name,i)=>{
@@ -178,12 +214,14 @@ function layout(){
   btn($('categories'),name,()=>{category=i;layout();if(fishGroups[i].length===1)apply(0,fishGroups[i][0])},'',i===category)
  });
  $('themes').replaceChildren();
- for(const i of fish?fishGroups[category]:[0,1,2]){
-  let b=btn($('themes'),M.bg[i],()=>apply(0,i),'scene',i===V.bg);b.prepend(thumb(key,i))
+ for(const i of fish?fishGroups[category]:M.bg.keys()){
+  let b=btn($('themes'),M.bg[i],()=>apply(0,i),'scene',i===V.bg);b.prepend(thumb(key,i));
+  if(!fish&&!sky&&i>=3){let c=b.firstChild.getContext('2d');c.fillStyle=plainColors[i-3];c.fillRect(0,0,192,192)}
+  if(sky){b.disabled=true;b.style.opacity=1}
  }
  $('fests').replaceChildren();
- holidays.forEach((name,i)=>{
-  const b=btn($('fests'),name,()=>{model.fest=V.fest=i;caption();layout();persist()},'scene',model.fest===i);
+ if(!sky)holidays.forEach((name,i)=>{
+  const b=btn($('fests'),name,()=>{model.fest=i;caption();layout();persist()},'scene',model.fest===i);
   const a=document.createElement('canvas');a.width=120;a.height=72;b.prepend(a);
   if(i===0)a.getContext('2d').drawImage(thumb(key,V.bg),0,-24,120,120);else festThumb(a.getContext('2d'),i)
  });
@@ -193,15 +231,22 @@ function layout(){
   if(fish){let a=document.createElement('canvas');a.width=a.height=80;b.prepend(a);F.icon(a.getContext('2d'),i>=5?18:0,i)}
   else b.insertAdjacentHTML('afterbegin','<i class="swatch" style="background:linear-gradient(105deg,'+M.color[i].split(' ').join(',')+')"></i>')
  }
+}
+function globalPanel(){
+ const tips={fish:'随机喂食、钓鱼和鱼群来访',farm:'随机触发晴雨、蝴蝶和小鸡来访',cats:'猫咪自由活动',dogs:'狗狗自主玩耍',fireworks:'按选中的花型自动燃放烟花',space:'随机轮播选中的星座，流星不时划过'};
+ $('autoHelp').textContent=M.name+' · '+tips[key];
+ $('clockHint').textContent=key==='space'?'星海只使用黑色星空。换景开关在其他玩法中生效。':'定时轮换当前玩法的背景或画风，不切换玩法。';
+ check($('auto'),model.auto);
  for(const [n,id] of ['scene','style'].entries()){
   const input=$(id+'Minutes'),b=$(n?'styleCycle':'cycle');
-  input.value=V.mins[n];input.onchange=()=>{input.value=V.mins[n]=clamp(Math.round(+input.value)||1,1,32767);V.start[n]=V.t;persist()};
-  check(b,V.cycles[n]);b.onclick=()=>{V.start[n]=V.t;check(b,V.cycles[n]=!V.cycles[n]);persist()}
+  input.value=model.mins[n];input.onchange=()=>{input.value=model.mins[n]=clamp(Math.round(+input.value)||1,1,32767);lastChange[n]=now;persist()};
+  check(b,model.cycles[n]);b.onclick=()=>{lastChange[n]=now;check(b,model.cycles[n]=!model.cycles[n]);persist()}
  }
  $('percent').textContent=model.bright+'%';$('bright').value=model.bright;
- $('angles').replaceChildren();[0,90,180,270].forEach(n=>btn($('angles'),n+'°',()=>{model.angle=n;layout();persist()},'',model.angle===n));
+ $('angles').replaceChildren();[0,90,180,270].forEach(n=>btn($('angles'),n+'°',()=>{model.angle=n;globalPanel();persist()},'',model.angle===n));
  check($('mirror'),model.mirror)
 }
+listen('auto',()=>{check($('auto'),model.auto=!model.auto);persist()});
 $('bright').oninput=e=>{$('percent').textContent=(model.bright=+e.target.value)+'%';persist()};
 listen('mirror',()=>{check($('mirror'),model.mirror=!model.mirror);persist()});
 const parts=['tail','spine','eye','size'];
@@ -216,11 +261,50 @@ function interact(){
   b.innerHTML=(key==='fish'?fishActions[i]:modeIcons[key][i])+M.act[i];b.title=M.act[i];
   b.onclick=()=>{b.classList.add('fired');setTimeout(()=>b.classList.remove('fired'),480);toast(P.action(i,V));stats();persist()}
  });
- [['air','extra'],['auto','auto']].forEach(([id,k])=>{
-  let b=$(id),h=b.previousElementSibling;
-  if(!h.dataset.icon)h.dataset.icon=h.querySelector('svg').outerHTML;
-  h.innerHTML=(k==='extra'&&M.glyph?svg(M.glyph):h.dataset.icon)+M[k];
-  b.setAttribute('aria-label',M[k]);check(b,V[k]);b.onclick=()=>{check(b,V[k]=!V[k]);persist()}
- });
+ const b=$('air'),h=b.previousElementSibling;
+ if(!h.dataset.icon)h.dataset.icon=h.querySelector('svg').outerHTML;
+ h.innerHTML=(M.glyph?svg(M.glyph):h.dataset.icon)+M.extra;
+ b.setAttribute('aria-label',M.extra);check(b,V.extra);
+ b.disabled=key==='fireworks'&&V.bg>=3;
+ b.onclick=()=>{check(b,V.extra=!V.extra);persist()};
  $('care').textContent=M.hint;stats()
+}
+let skyPage=1;
+function skyActive(){
+ for(const b of all('#tank .skyPick')){
+  const current=!V.state.quiz&&V.state.current===+b.dataset.star;
+  b.classList.toggle('current',current);b.setAttribute('aria-current',String(current));
+ }
+}
+function skyCards(){
+ $('tip').textContent='点星图查看，勾选后轮播。可在「全局」暂停。';
+ const tools=document.createElement('div');tools.id='skyTools';$('tank').before(tools);
+ const members=M.items.slice(skyPage*12,skyPage*12+12),groupOn=members.every(i=>V.items.includes(i));
+ ['黄道十二','常见星座'].forEach((n,i)=>btn(tools,n,()=>{skyPage=i;pets()},'choice',skyPage===i));
+ btn(tools,groupOn?'取消本组':'选中本组',()=>{
+  let a=members.every(k=>V.items.includes(k))?V.items.filter(i=>!members.includes(i)):[...new Set([...V.items,...members])];
+  if(!a.length)return toast('至少保留一个星座');
+  V.items=a.sort((a,b)=>a-b);if(!V.items.includes(V.state.current))P.select(V.items[0],V);persist();pets()
+ },'groupLink');
+ for(const i of members){
+  const card=P.cards[i],row=document.createElement('div');row.className='skyItem';
+  const b=btn(row,'<span><b>'+html(card.name)+'</b><small>'+html(card.en)+'</small></span>',()=>{
+   if(!V.items.includes(i)){V.items.push(i);V.items.sort((a,b)=>a-b);toggle.checked=true;update()}
+   P.select(i,V);skyActive();persist()
+  },'skyPick');icon(b,i);b.dataset.star=i;
+  const toggle=document.createElement('input');toggle.type='checkbox';toggle.checked=V.items.includes(i);
+  toggle.setAttribute('aria-label','轮播'+card.name);
+  function update(){
+   $('tcount').textContent=M.section+'　'+V.items.length+' / '+M.list.length;
+   tools.lastElementChild.textContent=members.every(k=>V.items.includes(k))?'取消本组':'选中本组';
+  }
+  toggle.onchange=()=>{
+   if(!toggle.checked&&V.items.length===1){toggle.checked=true;return toast('至少保留一个星座')}
+   V.items=toggle.checked?[...V.items,i].sort((a,b)=>a-b):V.items.filter(k=>k!==i);
+   if(!V.items.includes(V.state.current))P.select(V.items[0],V);
+   persist();update();skyActive()
+  };
+  row.append(toggle);$('tank').append(row)
+ }
+ skyActive()
 }

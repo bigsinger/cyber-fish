@@ -103,10 +103,24 @@ header>.row{margin-left:auto}
 /* 玩法工具与设备共用工具分为两组。 */
 header h1{gap:9px;white-space:nowrap;font-size:23px}
 header h1 svg{height:36px;width:36px}
-#tab-global:before{content:"";position:absolute;left:0;top:25%;height:50%;width:1px;background:#426171}
+#tab-components:before{content:"";position:absolute;left:0;top:25%;height:50%;width:1px;background:#426171}
 #global h2,.shared,.paneTitle small,#percent{color:var(--glow)}
 .shared{font-size:13px;border-bottom:1px solid var(--rim);padding:2px 0 10px}
 #global h3{font-weight:500}
+#tourStep{color:var(--glow);margin-left:auto;font-size:13px;font-variant-numeric:tabular-nums}
+#timers .timing button:disabled[aria-checked=true]{opacity:.74;cursor:default}
+#timers .timing button:disabled[aria-checked=true]:before{background:#419a90}
+#fxBox .row{gap:8px}
+#fxCount{margin-right:auto;font-variant-numeric:tabular-nums}
+#fxPlay{padding:4px 11px;min-height:33px;color:var(--glow);background:#113e46;border-color:#31716f;font-size:14px}
+#fxPlay:active{background:#1b575b}
+#fxBox>small{margin-top:6px}
+#fxList{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-top:8px}
+#fxList button{padding:1px 0 5px;font-size:12px;border-radius:9px}
+#fxList canvas,#fxList .tile{display:block;width:min(92%,40px);height:auto;aspect-ratio:1;background:none;margin:2px auto}
+@media(max-width:355px){#fxList{gap:3px}#fxList button{font-size:11px}#fxBox .row{gap:5px}#fxPlay{padding-inline:7px}}
+#decor{padding-bottom:14px}
+#decor #friends{margin-top:0;padding-top:8px}
 #timers h3{display:flex;gap:7px;align-items:center}
 #timers h3 svg{width:20px;height:20px;stroke:var(--glow);stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
 #timers .timing{padding-top:9px;margin-top:9px}
@@ -119,7 +133,7 @@ header h1 svg{height:36px;width:36px}
 #pane .pack .sel:after{right:6px;top:5px}
 #skyTools{display:grid;grid-template-columns:1fr 1fr .93fr;align-items:center;gap:6px;margin-top:12px}
 #skyTools button{padding:5px 2px;min-height:36px;font-size:14px}
-#skyTools .groupLink,#clearProps{background:none;border:0;color:var(--glow);font-weight:500}
+#skyTools .groupLink,#clearProps,#clearFx{background:none;border:0;color:var(--glow);font-weight:500}
 #pane #tank.skyList{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .skyItem{display:flex;align-items:center;border:1px solid var(--rim);background:#0a1e2c;border-radius:11px;padding-right:9px}
 .skyItem:has(.current){border-color:var(--glow);background:#103d43}
@@ -135,7 +149,7 @@ header h1 svg{height:36px;width:36px}
 #themes.sky button{display:flex;align-items:center;gap:16px;font-size:15px;padding:7px}
 #themes.sky canvas{width:40%;margin:0}
 #themes.sky .scene.sel:after{right:14px;top:calc(50% - 9px)}
-#clearProps{padding:2px 4px;min-height:28px}
+#clearProps,#clearFx{padding:2px 4px;min-height:28px}
 #props{grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-top:8px}
 #props button{padding:1px 0 5px;font-size:13px;border-radius:9px}
 #props canvas{background:none;width:95%;max-width:61px}

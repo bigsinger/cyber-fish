@@ -11,7 +11,15 @@
 constexpr int ESP_OK=0, ESP_PARTITION_TYPE_ANY=255, ESP_PARTITION_SUBTYPE_ANY=255;
 static int chip;
 static int *esp_flash_default_chip=&chip;
-struct Partition {uint32_t address,size;};
+constexpr int ESP_PARTITION_TYPE_DATA=1;
+struct Partition {
+    uint32_t address,size;
+    int *flash_chip=esp_flash_default_chip;
+    int type=ESP_PARTITION_TYPE_DATA,subtype=0;
+    const char *label="other";
+    bool encrypted=false;
+};
+using esp_partition_t=Partition;
 static std::vector<Partition> partitions={{0x10000,0x1f0000},{0x200000,0x600000}};
 static size_t esp_partition_find(int,int,const char*){return partitions.empty()?0:1;}
 static const Partition *esp_partition_get(size_t it){return &partitions.at(it-1);}

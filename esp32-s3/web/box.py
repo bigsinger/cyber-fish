@@ -25,6 +25,8 @@ def enhance(html):
                  ('<section id="layout"', '<section id="components"'),
                  ('<section id="interact"', '<section id="settings"')):
         change(between(html, a, b), between(page, a, b))
+    decor = '<div id="noteBox">'
+    change(decor, between(page, '<div id="decor">', decor) + decor)
     change('本地原型', '连接中')
     change('玩法帮助与机型预览', '玩法帮助、帧率与资源')
     change('<section id="components" hidden>', '<section id="components" hidden><div class="shared">组件和留言在所有玩法中同步显示</div>')
@@ -41,14 +43,14 @@ def enhance(html):
 <div><span>可用 PSRAM</span><strong id="psramLeft"></strong></div>
 <small>最低值为本次启动以来的可用空间低点</small></section>
 <p>点顶部玩法名称切换。点画面互动，右下角可截图或放大。设置自动保存，请等 3 秒再断电。</p>
-<p>「全局」中配置自动事件、定时换景、换画风、亮度、旋转和镜像。组件和设置由所有玩法共用。</p>
+<p>在「全局」开启自动切换主题，依次体验各玩法。关闭后可分别设置换景和换画风。点缀、烟花效果和节日背景在「组件」中设置，所有玩法共用。点选烟花花型即可燃放，可多选。点「放一朵」立即试放，清空后停止。</p>
 <p>在「组件」勾选提示类型，点名称查看、试播或批量编辑。开启「跟随当前玩法」，玩法提示语会随玩法切换，已选通用类型一起参与轮播。要定时播放，请打开「温馨提示」右侧的独立开关。</p>""")
     css = (proto / 'prototype.css').read_text('utf8')
     css = '\n'.join(row for row in css.splitlines() if not row.startswith((
         '#noteList', '#status:before', '#categories button', '#settings .address', '#helpBox #profileHint')))
     change('</style>', css + '\n' + (here / 'box.css').read_text('utf8') + '\n</style>')
 
-    change("['pets','layout','components','interact','settings']", "['pets','layout','interact','global','components','settings']")
+    change("['pets','layout','components','interact','settings']", "['pets','layout','interact','components','global','settings']")
     change("let S,tab='components'", "let S,tab='pets'")
     change('End:4,ArrowLeft:(i+4)%5,ArrowRight:(i+1)%5',
            'End:tabs.length-1,ArrowLeft:(i+tabs.length-1)%tabs.length,ArrowRight:(i+1)%tabs.length')
@@ -87,7 +89,7 @@ def enhance(html):
   $('shot').textContent='实屏同步 · '+frame.title;""")
     change('s.live?520:S.esp8266?480:240', 's.live?520:box.direct()?44:240')
     change("$('frame').onclick=e=>{",
-           "$('frame').onclick=e=>{\n if(S?.game.mode)return box.tap(e);")
+           "$('frame').onclick=e=>{\n if(box.tap(e))return;")
     change("a.download='cyber-fish-'", "a.download='赛博盒子-'")
     change(between(html, " const data=await binary(s,'/screen'", " if(save){"),
            """ const data=!save&&box.direct()&&typeof boxFrame==='function'?await boxFrame(s):

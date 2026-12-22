@@ -1,11 +1,13 @@
 #pragma once
 #include "boxversion.h"
+#include "boxtour.h"
+#include <string.h>
 #include <esp_spi_flash.h>
 
 // 只有动画线程修改这些状态。网络线程只读取快照。
 // 各玩法按需解码活动图片，不把四兆像素常驻在 PSRAM。
 namespace boxgame {
-constexpr uint32_t address=0xb00000,limit=0x400000;
+constexpr uint32_t address=0xb00000,limit=0x500000;
 constexpr int count=180;
 struct Block {uint32_t offset,bytes;uint16_t w,h;};
 struct Archive {uint32_t magic,size,crc,total;Block images[count];};
@@ -50,7 +52,7 @@ static void drop(unsigned id){
 }
 static void clear(){for(int i=0;i<count;i++)drop(i);}
 enum Mode {Fish,Fireworks,Farm,Cats,Dogs,Space};
-constexpr unsigned sizes[]={0,9,6,6,8,24};
+constexpr unsigned sizes[]={0,15,6,6,8,24};
 struct Prop {uint8_t k,x,y;};
 struct Selection {
     uint32_t mask;
@@ -65,15 +67,22 @@ struct Save {
     Selection game[6];
     uint32_t pats[2],harvest;
     Plot plots[12];
-    uint8_t star,pad[3];
+    uint8_t star,tour,pad[2];
 };
-static Save data,previous;
+// 保持原 box1 结构尺寸。box2 另存轮换进度，允许断电后从上次组合继续。
+struct Record {Save state;boxtour::Round route;};
+static Record current,previous;
+static Save &data=current.state;
+static boxtour::Round &route=current.route;
+static_assert(pond::sceneCount*pond::styleCount<=255,"tour bitmap capacity");
 static bool writable,dirty,quiz;
 static uint32_t saveAfter,starPool;
 static float clockAt[6],nextAuto[6],effectAt[6],meteorAt,starAt,flashAt=-8,water[12],rainUntil,glowUntil;
 static int action[6],focus[6],aimX[6],aimY[6],lit=-1;
 static unsigned rnd(unsigned n){return n?esp_random()%n:0;}
 static unsigned choices(unsigned i){return (1u<<sizes[i])-1;}
+// 原来鱼缸的角色由宠物仓库管理，空出的第 0 组统一保存全局点缀。
+static Selection &decor(){return data.game[Fish];}
 static Selection &view(){return data.game[data.mode];}
 static float t(){return clockAt[data.mode];}
 static int pick(uint32_t mask){
@@ -86,7 +95,17 @@ static unsigned ripe(){
     unsigned n=0;for(auto &p:data.plots)n+=p.crop&&p.age>=100;return n;
 }
 static bool valid(const Save &v){
-    if(v.version!=1||v.mode>Space||v.fest>5||v.star>=24||!(v.game[Space].mask&(1u<<v.star)))return false;
+    if((v.version!=1&&v.version!=2)||v.mode>Space||v.fest>5||v.star>=24||!(v.game[Space].mask&(1u<<v.star)))return false;
+    if(v.version==2){
+        const auto &d=v.game[Fish];
+        if(v.tour>1||d.num>3||d.extra>1||d.mask>choices(Fireworks))return false;
+        unsigned seen=0;
+        for(unsigned j=0;j<d.num;++j){
+            const auto &p=d.props[j];
+            if(p.k>=6||p.x>=W||p.y>=H||(seen&(1u<<p.k)))return false;
+            seen|=1u<<p.k;
+        }
+    }
     for(int i=1;i<=Space;i++){
         const auto &g=v.game[i];
         if(!g.mask||g.mask>choices(i)||g.style>=3||g.bg>=(i==Space?1:6)||g.extra>1||g.num>3||(i==Space&&g.num))return false;
@@ -96,46 +115,118 @@ static bool valid(const Save &v){
     return true;
 }
 static void begin(Preferences &prefs,bool nvs){
-    data.version=1;
+    data.version=2;
     for(int i=1;i<=Space;i++){
         auto &g=data.game[i];g.extra=1;g.mask=choices(i);
         effectAt[i]=-100;action[i]=-1;nextAuto[i]=3;
     }
-    data.game[1].style=1;data.game[1].mask=0x1cf; // 原先四种及银树、多级、锦冠
+    data.game[1].style=1;data.game[1].mask=0x7fcf; // 前四种与九种特效
     data.game[3].mask=data.game[4].mask=7;
     data.star=12;
     for(int i=0;i<12;i++)data.plots[i]={uint8_t(1+i%6),uint8_t(i%4?15+i*6:100)};
     if(!mount()){Serial.println("CBX1 missing, aquarium only");return;}
-    Save saved={};
-    if(nvs&&!prefs.isKey("box1"))writable=true;
-    else if(nvs&&prefs.getBytesLength("box1")==sizeof(saved)&&
-       prefs.getBytes("box1",&saved,sizeof(saved))==sizeof(saved)&&valid(saved)){
-        data=saved;writable=true;
-    }
-    previous=data;starAt=12;meteorAt=.75f;
+    data.tour=1;
+    Record saved={};
+    if(nvs&&prefs.isKey("box2")){
+        if(prefs.getBytesLength("box2")==sizeof(saved)&&
+           prefs.getBytes("box2",&saved,sizeof(saved))==sizeof(saved)&&
+           saved.state.version==2&&valid(saved.state)){
+            current=saved;writable=true;
+        }
+    }else if(nvs&&prefs.isKey("box1")){
+        auto &old=saved.state;
+        if(prefs.getBytesLength("box1")==sizeof(old)&&
+           prefs.getBytes("box1",&old,sizeof(old))==sizeof(old)&&old.version==1&&valid(old)){
+            data=old;data.version=2;data.tour=1;writable=true;
+            // 当前主题已摆放的优先，其他主题依次补齐，保留坐标并按种类去重。
+            decor()={};
+            unsigned used=0;
+            for(unsigned i=0;i<=Space;++i){
+                const auto &g=old.game[i?i:old.mode];
+                for(unsigned j=0;j<g.num&&decor().num<3;++j){
+                    const auto &p=g.props[j];
+                    if(!(used&(1u<<p.k)))decor().props[decor().num++]=p;
+                    used|=1u<<p.k;
+                }
+            }
+            for(unsigned i=1;i<=Space;++i)data.game[i].num=0;
+        }
+    }else writable=nvs;
+    // 不修改烟花主题单独设置的演出列表。公共烟花复用图形、色彩与算法。
+    // 兼容早期 box2 的独立开关。关闭时旧花型仅是预选，不能在升级后自动燃放。
+    if(!decor().extra)decor().mask=0;
+    decor().extra=decor().mask!=0;
+    previous=current;starAt=12;meteorAt=.75f;
 }
 static void change(){if(!dirty)saveAfter=millis()+2400;dirty=true;}
 static bool persist(Preferences &p,uint32_t now){
     if(!dirty||int32_t(now-saveAfter)<0)return true;
-    if(!memcmp(&data,&previous,sizeof(data))){dirty=false;return true;}
-    if(writable&&p.putBytes("box1",&data,sizeof(data))==sizeof(data)){previous=data;dirty=false;return true;}
+    if(!memcmp(&current,&previous,sizeof(current))){dirty=false;return true;}
+    if(writable&&p.putBytes("box2",&current,sizeof(current))==sizeof(current)){previous=current;dirty=false;return true;}
     saveAfter=now+60000;return false;
+}
+// 鱼缸画风按照控制台的显示顺序遍历。
+constexpr uint8_t looks[]={0,1,2,5,3,4,6,7,8};
+static_assert(sizeof(looks)==pond::styleCount,"fish tour styles");
+static unsigned backgrounds(){return data.mode==Fish?(pond::extrasReady?pond::sceneCount:pond::valley):data.mode==Space?1:6;}
+static unsigned styles(){return data.mode==Fish?pond::styleCount:3;}
+static unsigned backgroundId(){return data.mode==Fish?pond::scene:view().bg;}
+static unsigned styleId(){
+    if(data.mode!=Fish)return view().style;
+    for(unsigned i=0;i<sizeof(looks);++i)if(looks[i]==pond::style)return i;
+    return 0;
+}
+static void resetTour(uint32_t now){
+    if(!data.tour)return;
+    route.begin(data.mode,backgroundId(),styleId(),styles());
+    pond::rotationPlan.sceneAt=pond::rotationPlan.styleAt=now;
+    change();
+}
+static void resume(uint32_t now){
+    if(!art||!data.tour)return;
+    ascii::cycle=pond::rotationPlan.styles=true;
+    if(!route.valid(data.mode,backgroundId(),styleId(),backgrounds(),styles()))resetTour(now);
+}
+static void globalFire(unsigned kind,int x,int y);
+static void drawGlobalFire(float elapsed);
+static void clearGlobalFire();
+static bool burstActive;
+static uint32_t lastBurst;
+static int lastKind=-1;
+static void fireOne(uint32_t now){
+    unsigned mask=decor().mask;
+    if(!mask)return;
+    if(lastKind>=0&&(mask&(mask-1)))mask&=~(1u<<lastKind);
+    lastKind=pick(mask);
+    globalFire(lastKind,64+rnd(113),65+rnd(35));
+    burstActive=true;lastBurst=now;
+}
+static void beginEffects(){
+    clearGlobalFire();burstActive=false;
+    if(decor().extra)fireOne(millis());
 }
 struct Snapshot {
     Selection sel;
     uint32_t pats,harvest;
-    uint8_t mode,fest,star,ripe;
-    bool quiz,ready;
+    uint8_t mode,fest,star,ripe,tour,step,total;
+    bool quiz,ready,fx,burst;
+    uint16_t fxMask;
 };
 static void capture(Snapshot &s){
-    s.sel=view();s.mode=data.mode;s.fest=data.mode==Space?0:data.fest;
+    s.sel=view();s.mode=data.mode;s.fest=data.fest;
+    s.fx=decor().extra;s.fxMask=decor().mask;s.burst=burstActive;
+    if(s.mode==Fish){s.sel.mask=0;s.sel.extra=0;}
+    s.sel.num=decor().num;memcpy(s.sel.props,decor().props,sizeof(s.sel.props));
+    s.tour=data.tour;s.step=data.tour?route.step:0;s.total=backgrounds()*styles();
     s.star=quiz?255:data.star;s.quiz=quiz;s.ready=art!=nullptr;
     s.pats=(data.mode==Cats||data.mode==Dogs)?data.pats[data.mode-Cats]:0;
     s.harvest=data.harvest;s.ripe=ripe();
 }
 template<class Json> static void json(Json &j,const Snapshot &s){
     const auto &g=s.sel;
-    j.append("\"game\":{\"mode\":%d,\"bg\":%d,\"style\":%d,\"mask\":%u,\"extra\":%d,\"fest\":%d,\"star\":%d,\"quiz\":%d,\"pats\":%u,\"harvest\":%u,\"ripe\":%d,\"ready\":%d,\"props\":[",
+    j.append("\"game\":{\"tour\":%d,\"step\":%d,\"total\":%d,",s.tour,s.step,s.total);
+    j.append("\"fx\":%d,\"fxMask\":%u,\"burst\":%d,",s.fx,unsigned(s.fxMask),s.burst);
+    j.append("\"mode\":%d,\"bg\":%d,\"style\":%d,\"mask\":%u,\"extra\":%d,\"fest\":%d,\"star\":%d,\"quiz\":%d,\"pats\":%u,\"harvest\":%u,\"ripe\":%d,\"ready\":%d,\"props\":[",
         s.mode,g.bg,g.style,unsigned(g.mask),g.extra,s.fest,s.star,s.quiz,unsigned(s.pats),unsigned(s.harvest),s.ripe,s.ready);
     for(int i=0;i<g.num;i++){
         const auto &p=g.props[i];j.append("%s[%u,%u,%u]",i?",":"",p.k,p.x,p.y);
@@ -171,12 +262,13 @@ static void farmOp(int op,int target){
 }
 static void start(int op,int x=120,int y=76,int target=-1);
 static void tap(int x,int y);
+static bool tapProp(int x,int y);
 static void changeBg(int i){
     auto &g=view();if(g.bg<3)drop((data.mode-1)*3+g.bg);
-    g.bg=i;pond::rotationPlan.sceneAt=millis();
+    g.bg=i;
 }
 static bool command(unsigned op,unsigned a,unsigned b){
-    if(!art||op>10)return false;
+    if(!art||op>14)return false;
     const int m=data.mode;
     auto &g=view();
     if(!op){
@@ -184,15 +276,37 @@ static bool command(unsigned op,unsigned a,unsigned b){
         if(a!=m){
             clear();data.mode=a;quiz=false;lit=-1;
             if(a==Space)starAt=t()+12;
+            notes::setMode(a);beginEffects();
+            resetTour(millis());
         }
     }else if(op==5){
-        if(m==Space||a>5)return false;
+        if(a>5)return false;
         if(data.fest)drop(43+data.fest);
         data.fest=a;
-    }else if(!m)return false;
+    }else if(op==11){
+        if(a>1||b)return false;
+        if(data.tour!=a){
+            data.tour=a;
+            if(a){
+                ascii::cycle=pond::rotationPlan.styles=true;
+                resetTour(millis());
+            }
+            ::changed();
+        }
+    }else if(op==13){
+        if(b||a>choices(Fireworks))return false;
+        bool startOrStop=!a||!decor().mask;
+        decor().mask=a;
+        decor().extra=a!=0;
+        if(startOrStop)beginEffects();
+    }else if(op==14){
+        if(a||b||!decor().mask)return false;
+        fireOne(millis());
+        return true; // 单次试放不写存档
+    }else if(op==12||(!m&&op!=7&&op!=8&&op!=9))return false;
     else switch(op){
-        case 1:if(a>=6||m==Space)return false;changeBg(a);break;
-        case 2:if(a>=3)return false;g.style=a;pond::rotationPlan.styleAt=millis();break;
+        case 1:if(a>=6||m==Space)return false;changeBg(a);pond::rotationPlan.sceneAt=millis();resetTour(millis());break;
+        case 2:if(a>=3)return false;g.style=a;pond::rotationPlan.styleAt=millis();resetTour(millis());break;
         case 3:
             if(!a||a>choices(m))return false;
             g.mask=a;
@@ -203,9 +317,14 @@ static bool command(unsigned op,unsigned a,unsigned b){
             break;
         case 4:if(a>1)return false;g.extra=a;break;
         case 6:if(a>7)return false;start(a);break;
-        case 7:if(a>=W||b>=H)return false;tap(a,b);break;
+        case 7:
+            if(a>=W||b>=H)return false;
+            if(!m){if(!tapProp(a,b))return false;}
+            else tap(a,b);
+            break;
         case 8:case 9:{
-            if(m==Space||a>=6)return false;
+            if(a>=6)return false;
+            auto &g=decor();
             int j=0;while(j<g.num&&g.props[j].k!=a)++j;
             if(op==9){
                 if(j==g.num||(b&255)>=W||(b>>8)>=H)return false;
@@ -214,8 +333,8 @@ static bool command(unsigned op,unsigned a,unsigned b){
             else if(b==0&&j<g.num){
                 --g.num;for(;j<g.num;j++)g.props[j]=g.props[j+1];
             }else if(b==1&&j==g.num&&j<3){
-                const uint8_t x[]={120,47,193};
-                const int cy=m==Farm?63:m==Fireworks?171:175;
+                const uint8_t x[]={uint8_t(m==Space?26:120),uint8_t(m==Space?211:47),uint8_t(m==Space?119:193)};
+                const int cy=m==Farm?63:m==Fireworks?171:m==Space?125:175;
                 int slot=0;
                 for(;slot<3;slot++){
                     bool used=false;
@@ -232,6 +351,27 @@ static bool command(unsigned op,unsigned a,unsigned b){
     change();return true;
 }
 static void tick(uint32_t now){
+    if(burstActive&&now-lastBurst>=4000u)burstActive=false;
+    if(decor().extra&&now-lastBurst>=6000u)fireOne(now);
+    if(data.tour){
+        auto &p=pond::rotationPlan;
+        if(route.mode!=data.mode||route.scene!=backgroundId()||route.style!=styleId())resetTour(now);
+        const auto due=boxtour::due(now,p.sceneAt,p.styleAt,p.sceneMinutes,p.styleMinutes,data.mode==Space);
+        if(!due.scene&&!due.style)return;
+        if(!route.advance(backgrounds(),styles(),due.scene,due.style)){
+            // 与手选共用一条切换路径，释放旧图块并切换跟随提示。
+            pond::showcase=0;
+            command(0,(data.mode+1)%(Space+1),0);
+            return;
+        }
+        if(data.mode==Fish){
+            pond::setScene(route.scene);pond::style=looks[route.style];::changed();
+        }else{
+            if(view().bg!=route.scene)changeBg(route.scene);
+            view().style=route.style;
+        }
+        change();return;
+    }
     if(!data.mode){pond::rotationPlan.tick(now);return;}
     auto &p=pond::rotationPlan;auto &g=view();
     if(ascii::cycle&&now-p.sceneAt>=p.sceneMinutes*60000u){

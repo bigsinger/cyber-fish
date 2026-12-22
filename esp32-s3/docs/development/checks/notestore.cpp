@@ -34,6 +34,20 @@ static void geometry(){
             {start-0x1000,span+0x2000},{0x1000,0xffffffff}}){
         partitions.push_back(p);rejected();partitions.pop_back();
     }
+#ifdef CYBERBOX_S3
+    partitions={{0x10000,0x7f0000},{0x800000,0x200000},{0xb00000,0x500000}};
+    Partition own={start,span,esp_flash_default_chip,ESP_PARTITION_TYPE_DATA,0x40,"fishnotes",false};
+    partitions.push_back(own);
+    assert(notestore::begin()&&!mutations);
+    partitions.push_back(own);rejected();partitions.pop_back();
+    auto &v=partitions.back();
+    v.encrypted=true;rejected();v=own;
+    v.subtype=0x41;rejected();v=own;
+    v.label="unrelated";rejected();v=own;
+    v.size-=4096;rejected();v=own;
+    v.flash_chip=nullptr;rejected();v=own;
+    partitions=original;
+#endif
     partitions.push_back({start-0x1000,0x1000});
     partitions.push_back({start+span,0x1000});
     readFault=512;rejected();

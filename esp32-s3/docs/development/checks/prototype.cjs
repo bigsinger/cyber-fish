@@ -13,22 +13,47 @@ const path=resolve(__dirname,'../../prototype/index.html');
  const mode=async i=>{await click('#play');await $('#modes button').nth(i).click();await p.waitForTimeout(100);assert.equal(await $('#play b').innerText(),['赛博鱼缸','赛博烟花','赛博农场','赛博猫屋','赛博汪队','赛博星海'][i])};
  await p.goto(pathToFileURL(path).href);await p.waitForTimeout(300);assert.match(await p.title(),/多玩法控制台/);assert.equal(await p.url(),pathToFileURL(path).href);
  assert.equal(await $('#tank .pet').count(),8);
- assert.deepEqual(await $('#nav button').allTextContents(),['宠物','布置','互动','全局','组件','设置']);
+ assert.deepEqual(await $('#nav button').allTextContents(),['宠物','布置','互动','组件','全局','设置']);
  await click('#add');await $('#species').selectOption('3');await $('#name').fill('试验');await click('#save');assert.equal(await $('#tank .pet').count(),9);
  await tab('components');await click('#clock');await click('#calendar');await click('#weather');await $('#clock').evaluate(e=>e.parentNode.querySelector('select').value='3');await $('[aria-label="时间位置"]').selectOption('4');
+ const effects=$('#fxList button.scene'),selectedFx=$('#fxList .sel[aria-pressed=true]');
+ assert.equal(await effects.count(),15);assert.equal(await $('#fxList canvas').count(),15);
+ assert.equal(await $('#fxBox input,#fxBox [role=switch]').count(),0);
+ assert.equal(await selectedFx.count(),0);
+ assert.deepEqual(await p.evaluate(()=>[model.fxMask,lastFx]),[0,-1]);
+ assert.ok(await $('#fxPlay').isDisabled()&&await $('#clearFx').isDisabled());
+ await effects.last().click();assert.deepEqual(await p.evaluate(()=>[model.fxMask,lastFx]),[0x4000,14]);
+ await effects.last().click();assert.equal(await selectedFx.count(),0);
+ await p.reload();await tab('components');assert.equal(await selectedFx.count(),0);
+ assert.ok(await $('#fxPlay').isDisabled()&&await $('#clearFx').isDisabled());
+ await effects.first().click();await effects.last().click();assert.equal(await selectedFx.count(),2);
+ assert.equal(await p.evaluate(()=>model.fxMask),0x4001);
  await click('#noteAdd');await $('#noteName').fill('试播');await $('#noteText').fill('第一句\n第二句');await click('#notePrimary');assert.match(await $('#noteGroups').innerText(),/试播/);
  await click('#notePlay');await click('#noteNext');await click('#notePlay');await tab('settings');await click('#lock');
  assert.equal(await $('#brand').innerText(),'赛博盒子');
  await tab('global');
  assert.deepEqual(await p.evaluate(()=>model.mins),[60,30]);
- assert.equal(await $('#global [role="switch"]').count(),4);
+ assert.equal(await $('#global [role="switch"]').count(),5);
+ assert.equal(await $('#tour').getAttribute('aria-checked'),'true');
+ assert.equal(await $('#tourStep').innerText(),'1 / 252 组');
+ assert.ok(await $('#cycle').isDisabled()&&await $('#styleCycle').isDisabled());
+ await click('#tour');
+ assert.deepEqual(await p.evaluate(()=>model.cycles),[true,true]);
+ await click('#cycle');await click('#styleCycle');
  await click('#auto');
  for(const [i,id] of ['scene','style'].entries()){
   await $('#'+id+'Minutes').fill(String(i+2));await p.keyboard.press('Tab');
   await click(i?'#styleCycle':'#cycle')
  }
  await $('#bright').press('ArrowLeft');await $('#angles button').nth(1).click();await click('#mirror');
+ await tab('components');
+ assert.ok(await p.evaluate(()=>model.fxMask&&!model.auto&&lastFx>=0));
+ await p.evaluate(()=>{now=nextFx});
+ await p.waitForFunction(()=>nextFx-now>4);
  await mode(1);
+ assert.deepEqual(await p.evaluate(()=>[model.fxMask,V.items.length]),[0x4001,13]);
+ assert.equal(await selectedFx.count(),2);
+ await click('#fxPlay');await tab('global');
  assert.deepEqual(await p.evaluate(()=>[V.auto,model.mins,model.cycles,model.mirror,model.angle,model.bright]),[false,[2,3],[true,true],true,90,95]);
  assert.equal(await $('#auto').getAttribute('aria-checked'),'false');
  assert.deepEqual(await p.evaluate(()=>{lastChange=[now-121,now-181];tickRotation();return [V.bg,V.style]}),[1,2]);
@@ -38,6 +63,10 @@ const path=resolve(__dirname,'../../prototype/index.html');
   if(i)await mode(i);
   await tab('pets');console.log(await $('#play').innerText(),await $('#tcount').innerText());
   if(i===4)assert.equal(await $('#tank .pet').count(),8);
+  if(i===1){
+   assert.deepEqual(await $('#tank .pet').allTextContents(),await effects.allTextContents());
+   assert.equal(await $('#tank .pet').count(),15)
+  }
   if(i===5){
    assert.equal(await $('#tank .skyPick').count(),12);
    await click('#skyTools .groupLink');assert.equal(await p.evaluate(()=>V.items.length),12);
@@ -59,39 +88,42 @@ const path=resolve(__dirname,'../../prototype/index.html');
    await click('#frame');assert.equal(await p.evaluate(()=>V.state.quiz),false)
   }
   assert.equal(await $('#auto').isVisible(),false);await click('#air');await click('#air');await tab('layout');
-  assert.equal(await $('#fests button').count(),i===5?0:6);
+  assert.equal(await $('#layout #friends,#layout #festBox').count(),0);
   if(i===5){
    assert.equal(await $('#themes button').count(),1);assert.equal(await $('#themes button').innerText(),'黑色星空');
-   assert.deepEqual(await p.evaluate(()=>{lastChange=[now-121,now-181];tickRotation();return [V.bg,V.style,V.fest,model.fest]}),[0,1,0,5]);
-   assert.equal(await $('#friends').isVisible(),false);
+   assert.deepEqual(await p.evaluate(()=>{lastChange=[now-121,now-181];tickRotation();return [V.bg,V.style,V.fest,model.fest]}),[0,1,5,5]);
    assert.equal(await $('#skyHint').isVisible(),true)
-  }else if(i)assert.equal(await $('#fests .sel').innerText(),'国庆');
-  if(!i){
-   assert.equal(await $('#styles button').count(),9);
-   for(const x of await $('#categories button').all())await x.click();
-   await $('#categories button').first().click();
-  }
-  if(i!==5){
-   for(let j=0;j<6;j++)await $('#fests button').nth(j).click();
-   if(i){
+  }else{
+   if(!i){
+    assert.equal(await $('#styles button').count(),9);
+    for(const x of await $('#categories button').all())await x.click();
+    await $('#categories button').first().click()
+   }else{
     assert.deepEqual((await $('#themes button').allTextContents()).slice(-3),['空白','纯白','纯黑']);
     for(let k=3;k<=5;k++){await $('#themes button').nth(k).click();assert.equal(await p.evaluate(()=>V.bg),k)}
-    assert.equal(await $('#props button').count(),6);
-    await $('#props button').first().click();
-    if(i===1){
-     const {x,y,width}=await $('#frame').boundingBox(),u=width/480;
-     await p.mouse.move(x+240*u,y+342*u);await p.mouse.down();await p.mouse.move(x+126*u,y+190*u,{steps:8});await p.mouse.up();
-     assert.ok(await p.evaluate(()=>Math.abs(V.props[0].x-126)<2&&Math.abs(V.props[0].y-190)<2));
-     await mode(2);assert.equal(await p.evaluate(()=>V.props.length),0);await mode(1);
-     assert.ok(await p.evaluate(()=>Math.abs(V.props[0].x-126)<2))
-    }
-    for(let k=1;k<=3;k++)await $('#props button').nth(k).click();
-    assert.equal(await $('#props .sel').count(),3);await click('#clearProps');assert.equal(await $('#props .sel').count(),0)
    }
    await $('#themes button').nth(1).click()
   }
   await $('#styles button').nth(1).click();
   await tab('components');assert.equal(await $('#clock').getAttribute('aria-checked'),'true');
+  assert.equal(await $('#fests button').count(),6);
+  await click('#fxPlay');assert.ok(await p.evaluate(()=>!!(model.fxMask&(1<<lastFx))));
+  assert.equal(await p.evaluate(()=>model.fxMask),0x4001);
+  if(i===5){await click('#clearFx');assert.equal(await selectedFx.count(),0)}
+  assert.equal(await $('#fests .sel').innerText(),i?'国庆':'原景');
+  for(let j=0;j<6;j++)await $('#fests button').nth(j).click();
+  assert.equal(await $('#props button').count(),6);
+  await $('#props button').first().click();
+  if(!i){
+   const {x,y,width}=await $('#frame').boundingBox(),u=width/480;
+   const at=await p.evaluate(()=>model.props[0]);
+   await p.mouse.move(x+at.x*u,y+at.y*u);await p.mouse.down();await p.mouse.move(x+126*u,y+190*u,{steps:8});await p.mouse.up();
+   await mode(5);assert.equal(await $('#props .sel').innerText(),'圣诞树');
+   assert.ok(await p.evaluate(()=>Math.abs(model.props[0].x-126)<2&&Math.abs(model.props[0].y-190)<2));
+   await mode(0);assert.equal(await p.evaluate(()=>model.props.length),1)
+  }
+  for(let k=1;k<=3;k++)await $('#props button').nth(k).click();
+  assert.equal(await $('#props .sel').count(),3);await click('#clearProps');assert.equal(await $('#props .sel').count(),0);
   await tab('settings');assert.equal(await $('#lock').getAttribute('aria-checked'),'true');
   assert.ok(await p.evaluate(()=>{const a=document.createElement('canvas');a.width=a.height=480;const ctx=a.getContext('2d',{willReadFrequently:true});ctx.drawImage(document.querySelector('#frame'),0,0);let d=ctx.getImageData(0,0,480,480);return new Set(new Uint32Array(d.data.buffer)).size>140}))
  }
@@ -100,8 +132,41 @@ const path=resolve(__dirname,'../../prototype/index.html');
  await p.reload();await p.waitForTimeout(200);
  assert.deepEqual(await p.evaluate(()=>[model.mins,model.cycles,model.auto,model.notes.groups.at(-1).name]),[[2,3],[true,true],true,'试播']);
  assert.match(await $('#tank').innerText(),/试验/);
+ await tab('global');await click('#tour');
+ // 模拟同周期和异周期定时，遍历 327 种组合，验证最后一组完整展示且不重复。
+ const rounds=await p.evaluate(()=>{
+  const runs=[];
+  for(const [scene,style] of [[1,1],[2,3],[5,1]]){
+   model.mins=[scene,style];switchMode('fish');
+   const totals=[];
+   for(const id of Object.keys(modes)){
+    if(key!==id)throw Error('玩法顺序错误 '+key);
+    const names=new Set(),total=M.bg.length*M.look.length;
+    for(let n=0;n<total;n++){
+     if(key!==id)throw Error('提前换玩法 '+key);
+     names.add(V.bg+' '+V.style);
+     if(visited.size!==n+1)throw Error('组合进度不一致 '+[key,scene,style,visited.size,n+1]);
+     const wait=Math.min(key==='space'?Infinity:lastChange[0]+60*scene,lastChange[1]+60*style);
+     now=wait;tickRotation()
+    }
+    totals.push(names.size)
+   }
+   if(key!=='fish')throw Error('没有回到鱼缸');
+   runs.push(totals)
+  }
+  return runs
+ });
+ assert.deepEqual(rounds,Array(3).fill([252,18,18,18,18,3]));
+ await mode(5);await p.evaluate(()=>{model.mins=[1,2];now+=60;tickRotation()});
+ assert.equal(await $('#tourStep').innerText(),'1 / 3 组');
+ await p.evaluate(()=>{now+=60;tickRotation()});assert.equal(await $('#tourStep').innerText(),'2 / 3 组');
+ await p.reload();await tab('global');
+ assert.equal(await $('#tourStep').innerText(),'2 / 3 组');
+ await tab('layout');await $('#styles button').first().click();await tab('global');
+ assert.equal(await $('#tourStep').innerText(),'1 / 3 组');
+ await click('#tour');assert.ok(await $('#cycle').isEnabled()&&await $('#styleCycle').isEnabled());
  for(const [width,height] of [[320,680],[390,844],[430,932],[768,1024],[844,390],[1200,800],[1440,900]]){
-  await p.setViewportSize({width,height});await mode(2);for(const id of ['pets','layout','interact','global','components','settings']){
+  await p.setViewportSize({width,height});await mode(2);for(const id of ['pets','layout','interact','components','global','settings']){
    await tab(id);const dims=await p.evaluate(()=>{let d=id=>document.getElementById(id),r=d('stage').getBoundingClientRect(),s=d('rail').getBoundingClientRect();return [document.documentElement.scrollWidth-innerWidth,d('pane').scrollWidth-d('pane').clientWidth,r.left,r.width,s.top-r.bottom]});
    if(dims[0]>1||dims[1]>2||width<=430&&(dims[2]!==0||dims[3]!==width||Math.abs(dims[4])>1))errors.push([width,id,dims])
   }
@@ -115,13 +180,19 @@ const path=resolve(__dirname,'../../prototype/index.html');
  for(const m of ['8266','c3','s3']){
   await click('#help');await $('#hardware').selectOption(m);await tab('components');
   assert.equal(await $('#weather').isDisabled(),m==='8266');assert.equal(await $('#play').isDisabled(),m!=='s3');
+  assert.equal(await $('#decor').isVisible(),m==='s3');await tab('global');assert.equal(await $('#tour').isVisible(),m==='s3');
   console.log(m,await $('#play').innerText(),await $('#weatherUnavailable').isVisible())
  }
  const touch=await b.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,offline:true});
  await touch.goto(pathToFileURL(path).href);
  await touch.tap('#play');await touch.locator('#modes button').nth(1).tap();
  assert.equal(await touch.locator('#play b').innerText(),'赛博烟花');await touch.tap('#frame');
- await touch.tap('#tab-layout');await touch.locator('#fests button').nth(2).tap();
+ await touch.tap('#tab-components');
+ const firstFx=touch.locator('#fxList button').first();
+ await firstFx.tap();assert.equal(await firstFx.getAttribute('aria-pressed'),'true');
+ await firstFx.tap();assert.equal(await firstFx.getAttribute('aria-pressed'),'false');
+ assert.ok(await touch.locator('#fxPlay').isDisabled());
+ await touch.locator('#fests button').nth(2).tap();
  assert.equal(await touch.locator('#fests .sel').innerText(),'圣诞');
  await touch.locator('#props button').first().tap();assert.equal(await touch.locator('#props .sel').count(),1);
  await touch.close();
@@ -140,9 +211,18 @@ const path=resolve(__dirname,'../../prototype/index.html');
   localStorage.setItem('shoal.prototype.1s3',JSON.stringify(old));
   localStorage.removeItem(storeKey+'s3');restore('s3');switchMode(model.key);
   const first=[key,V.auto,model.cycles,model.mins,model.games.fish.state.tank[0].name];
-  switchMode('space');return [first,V.auto,V.bg,V.items.length,model.games.dogs.props.length]
+  switchMode('space');return [first,V.auto,V.bg,V.items.length,model.props.length]
  });
- assert.deepEqual(migration,[['cats',false,[true,false],[7,8],'老朋友'],false,0,24,0]);
+ assert.deepEqual(migration,[['cats',false,[true,true],[7,8],'老朋友'],false,0,24,0]);
+ const effectsMigration=await saved.evaluate(()=>{
+  const old=init(),masks=[];
+  for(const fx of [true,false]){
+   localStorage.setItem(storeKey+'s3',JSON.stringify({...old,fx,fxMask:0x7fc0}));
+   restore('s3');switchMode(model.key);masks.push(model.fxMask)
+  }
+  restore('s3');masks.push(model.fxMask);return masks
+ });
+ assert.deepEqual(effectsMigration,[0x7fc0,0,0]);
  await saved.close();
  await p.goto(pathToFileURL(resolve(__dirname,'../../prototype/使用说明.html')).href);
  assert.equal(await $('article section').count(),7);

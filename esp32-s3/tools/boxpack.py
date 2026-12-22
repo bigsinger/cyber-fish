@@ -5,7 +5,7 @@ import zlib
 
 BASE = 0xB00000
 COUNT = 180
-LIMIT = 0x400000
+LIMIT = 0x500000
 HEADER = 16 + COUNT * 12
 
 

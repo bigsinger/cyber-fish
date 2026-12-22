@@ -56,27 +56,61 @@ static void background(){
     for(int i=0;i<W*H;i++)canvas[i]=c;
     if(m==Farm)for(int i=0;i<12;i++)sprite(134,49+i%4*46,138+i/4*32);
 }
-static void festival(float time){
-    if(!art||!data.fest||data.mode==Space)return;
-    sprite(43+data.fest,120,120);
+// 装饰共享同一套位置。与网页拖动使用相同的未镜像场景坐标，后绘制的点缀优先命中。
+static bool tapProp(int x,int y){
+    const auto &g=decor();
+    for(int j=g.num-1;j>=0;j--){
+        const auto &p=g.props[j];
+        int dx=p.x-x,dy=p.y-y,r=p.k?22:36;
+        if(dx*dx+dy*dy<r*r){
+            lit=p.k;flashAt=t();
+            return true;
+        }
+    }
+    return false;
+}
+static void festival(float time,bool sky){
+    sprite(43+data.fest,120,120,0,0,0,false,0,sky?125:255);
     for(int i=0;i<16;i++){
-        int x=(i*131+int(6*sinf(i+time)))%240;
-        int y=int(time*(7+i%8)+i*121)%240;
-        dot(x,y,i%3==0,data.fest==2?65535:rgb(255,211,90),152);
+        int x=(i*131+int(6*sinf(i+time))+W)%W;
+        int y=int(time*(7+i%8)+i*121)%H;
+        dot(x,y,i%3==0,data.fest==2?65535:rgb(255,211,90),sky?76:152);
     }
 }
-static void props(){
-    auto &g=view();
+static void props(float time,bool sky){
+    const auto &g=decor();
+    float progress=unit((time-flashAt)*1.2f);
+    if(progress>=1)lit=-1;
     for(int i=0;i<g.num;i++){
-        auto p=g.props[i];int k=p.k;
-        float u=lit==k?unit((t()-flashAt)*1.2f):1;
-        int y=p.y-int(10*fabsf(sinf(u*tau)))+int(1.7f*sinf(t()*2+i));
+        const auto &p=g.props[i];int k=p.k;
+        float u=lit==k?progress:1;
+        float sway=sinf(time*2+i);
+        int y=p.y-int(10*fabsf(sinf(u*tau)))+int(1.7f*sway);
         const int widths[]={78,45,39,42,45,42};
-        sprite(38+k,p.x,y,widths[k],0,0,false,k==0?0:int(3*sinf(2*t()+i)));
+        sprite(38+k,p.x,y,widths[k],0,0,false,k==0?0:int(3*sway),sky?174:255);
         if(k==0)for(int a=0;a<6;a++)
-            dot(p.x+int(sinf(a*12.2f)*(5+3*a)),y-15+8*a,1,65535,int(139+107*sinf(t()*4+a)));
+            dot(p.x+int(sinf(a*12.2f)*(5+3*a)),y-15+8*a,1,65535,int(139+107*sinf(time*4+a)));
         if(u<1)sprite(140,p.x+16,y-16-int(16*u),13);
     }
+}
+static bool hasDecor(){return data.fest||decor().num;}
+static void drawDecor(){
+    if(!art)return;
+    const bool sky=data.mode==Space;
+    if(data.fest)festival(t(),sky);
+    if(decor().num)props(t(),sky);
+}
+// 鱼缸换景会重置自身计时，试映也会暂停鱼群。点缀单独用帧间隔推进。
+static void fishOverlay(float elapsed){
+    if(burstActive)drawGlobalFire(elapsed);
+    if(!hasDecor())return;
+    float &now=clockAt[Fish];
+    now+=pond::limit(elapsed,0,.16f);
+    if(now>=7200){
+        now-=7200;
+        if(lit>=0)flashAt-=7200;
+    }
+    drawDecor();
 }
 #include "boxfire.h"
 struct Meteor {float born;int x,y,dir;bool huge;};
@@ -129,7 +163,10 @@ static void starText(){
     if(quiz||view().extra||t()<glowUntil){
         bool low=false;
         for(int k=0;k<3;k++)if(widgets::on(k)&&widgets::config.pos[k]>=3)low=true;
-        sprite(quiz?98:74+data.star,120,low?171:184);
+        const int y=low?171:184;
+        // 只有选了节日或点缀才压暗字幕底色。RGB565 三个通道各自减半。
+        if(hasDecor())for(int i=(y-23)*W;i<(y+23)*W;i++)canvas[i]=(canvas[i]&0xf7de)>>1;
+        sprite(quiz?98:74+data.star,120,y);
     }
 }
 static void farm(float dt){
@@ -266,11 +303,8 @@ static void start(int op,int x,int y,int target){
     }
 }
 static void tap(int x,int y){
+    if(tapProp(x,y))return;
     auto &g=view();
-    for(int j=g.num-1;j>=0;j--){
-        auto p=g.props[j];
-        if(squareF(p.x-x)+squareF(p.y-y)<squareF(p.k?22:36)){lit=p.k;flashAt=t();return;}
-    }
     switch(data.mode){
         case Fireworks:start(0,bounded(x,10,230),bounded(y,15,g.bg<3?137:223));break;
         case Farm:{
@@ -304,15 +338,15 @@ static void draw(uint16_t *pixels,float elapsed){
     if(m==Fireworks)fireworks();
     if(m==Farm)farm(dt);
     if(m==Cats||m==Dogs)pets();
+    // 星图与流星始终压在点缀上方。镜像只处理画面，文字、组件保持正向。
+    if(burstActive)drawGlobalFire(dt);
+    if(hasDecor())drawDecor();
     if(m==Space)stars();
-    festival(t());
-    if(m!=Space)props();
     if(pond::mirror)for(int y=0;y<H;y++)for(int x=0;x<W/2;x++){
         uint16_t &a=pixels[y*W+x],&b=pixels[y*W+W-x-1];uint16_t tmp=a;a=b;b=tmp;
     }
     if(m==Space)starText();
     notes::draw();
     widgets::draw(int(ascii::timeOfDay));
-    if(pond::brightness<100)pond::dimFrame(pixels,pond::brightness);
 }
 } // namespace boxgame

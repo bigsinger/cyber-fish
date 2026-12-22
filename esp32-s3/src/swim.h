@@ -8,7 +8,7 @@
 #include "notes.h"
 #include "celebrate.h"
 #ifdef CYBERBOX_S3
-namespace boxgame { static void festival(float); }
+namespace boxgame { static void fishOverlay(float); }
 #endif
 
 namespace pond {
@@ -480,7 +480,7 @@ void frame(uint16_t *target,float elapsed) {
     celebrate::draw();
     }
 #ifdef CYBERBOX_S3
-    boxgame::festival(seconds);
+    boxgame::fishOverlay(elapsed);
 #endif
     target=canvas;
     const int side=spriteSide();
@@ -489,7 +489,9 @@ void frame(uint16_t *target,float elapsed) {
     }
     notes::draw();
     widgets::draw(int(ascii::timeOfDay));
+#ifndef CYBERBOX_S3
     if(brightness<100)dimFrame(target,brightness);
+#endif
 }
 } // namespace pond
 #if defined(CONFIG_IDF_TARGET_ESP32S3)

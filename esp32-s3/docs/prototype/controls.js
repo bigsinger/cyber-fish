@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id),all=q=>[...document.querySelectorAll(q)]
 const F=shoal.fish,split=s=>s.split(' '),clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x));
 const modes={
  fish:{name:'赛博鱼缸',desc:'养鱼、喂食和钓鱼',noun:'宠物',section:'缸中宠物',bg:F.scenes,look:split('仿真 电子鱼 像素 Q版 字符 星露谷 生态草缸 深海探照 珊瑚表盘'),act:split('喂食 钓鱼 鱼群 相遇 惊鱼 爱心泡泡 鲸鱼 寻宝'),extra:'打氧',hint:'轻点水面投喂，或抛竿等鱼咬钩。',list:F.kinds,items:[18,1,4,15,0,8,2,7]},
- fireworks:{name:'赛博烟花',desc:'点亮夜空，自编烟花秀',noun:'烟花',section:'烟花编排',bg:split('霓虹江湾 雪山月湖 海上灯塔'),look:split('鎏金 霓彩 冰晶'),act:split('单发 三连发 齐射 爱心 星雨 双环 瀑布 压轴'),extra:'水面倒影',hint:'点夜空指定位置，勾选花型参与自动燃放。「压轴」可一次看完火树银花、多级礼花和锦冠。',list:split('金柳 牡丹 星环 爱心 流星 彩蝶 火树银花 多级礼花 锦冠'),items:[0,1,2,3,6,7,8],style:1,glyph:'M12 1v7m0 8v7M1 12h7m8 0h7M4 4l5 5m6 6 5 5m0-16-5 5m-6 6-5 5',color:['#fca13e #fc6 #fff2a1','#907bff #ff75a6 #6bf0ff','#537ceb #6be6fa #ecffff']},
+ fireworks:{name:'赛博烟花',desc:'点亮夜空，自编烟花秀',noun:'烟花',section:'烟花编排',bg:split('霓虹江湾 雪山月湖 海上灯塔'),look:split('鎏金 霓彩 冰晶'),act:split('单发 三连发 齐射 爱心 星雨 双环 瀑布 压轴'),extra:'水面倒影',hint:'点夜空指定位置，勾选花型参与自动燃放。「压轴」可一次看完火树银花、多级礼花和锦冠。',list:split('金柳 牡丹 星环 爱心 流星 彩蝶 火树银花 多级礼花 锦冠 十字裂星 彩虹花球 螺旋星河 幻影双环 金棕榈 萤火星瀑'),items:[0,1,2,3,6,7,8,9,10,11,12,13,14],style:1,glyph:'M12 1v7m0 8v7M1 12h7m8 0h7M4 4l5 5m6 6 5 5m0-16-5 5m-6 6-5 5',color:['#fca13e #fc6 #fff2a1','#907bff #ff75a6 #6bf0ff','#537ceb #6be6fa #ecffff']},
  farm:{name:'赛博农场',desc:'播种、浇水，收获一季',noun:'作物',section:'种子袋',bg:split('风车谷 落日牧场 月光农庄'),look:split('经典像素 粉彩 复古掌机'),act:split('播种 浇水 施肥 收获 唤鸡 晴雨 蝴蝶 丰收节'),extra:'自动浇水',hint:'点击地块收获、播种或浇水。种子袋只影响下一轮播种。',list:split('番茄 胡萝卜 玉米 草莓 南瓜 向日葵'),items:[0,1,2,3,4,5],glyph:'M12 22v-8Q2 14 2 5q10 0 10 9M12 11Q12 2 22 2q0 9-10 9M6 22h12',color:['#549e32 #ecc064 #cf6434','#94d7ad #ffd2b0 #ff93a9','#293e24 #90a34c #d3dd83']},
  cats:{name:'赛博猫屋',desc:'陪玩、撸猫和午后小憩',noun:'猫咪',section:'在家猫咪',bg:split('晨光书房 暮色花园 雨夜阁楼'),look:split('绘本 像素 粉彩'),act:split('喂食 抚摸 逗猫 毛线球 打盹 伸懒腰 追光 合影'),extra:'窗边风铃',hint:'轻点猫咪摸摸头，点空地把猫唤到身边。',list:split('橘猫 奶牛猫 三花猫 蓝猫 布偶猫 黑猫'),items:[0,1,2],glyph:'M3 12V3l6 4q3-1 6 0l6-4v10a9 7 0 1 1-18 0zM8 12v1m8-1v1m-5 3h2',color:['#ffae69 #ffe2a1 #9ac4ae','#c49250 #da7960 #80bdaa','#e4a6bb #e8dfda #aacadf']},
  dogs:{name:'赛博汪队',desc:'摸摸头、接飞盘，和狗狗玩耍',noun:'狗狗',section:'汪队成员',bg:split('阳光草坪 落日海滩 星夜营地'),look:split('绘本 像素 粉彩'),act:split('喂零食 摸摸头 接飞盘 捡球 握手 翻滚 打盹 合影'),extra:'追蝴蝶',hint:'点狗狗摸摸头，点空地召唤它们。',list:split('柴犬 金毛 边牧 柯基 哈士奇 贵宾犬 斑点狗 萨摩耶'),items:[0,1,2],glyph:'M7 5Q12 2 17 5L21 6Q24 12 21 14L18 13Q18 21 12 21Q6 21 6 13L3 14Q0 12 3 6L7 5 6 13M17 5l1 8M9 11v1m6-1v1m-4 3h2l-1 1z',color:['#e39852 #f7d480 #a2daba','#c59257 #df8159 #76b8cb','#e7aac6 #ffe8d0 #8bc2e9']},
@@ -12,7 +12,27 @@ const modes={
 };
 const plainModes=['fireworks','farm','cats','dogs'];
 for(const id of plainModes)modes[id].bg.push('空白','纯白','纯黑');
-const holidays=split('原景 春节 圣诞 中秋 生日 国庆'),tabs=split('pets layout interact global components settings');
+// 同一份花型目录，两套勾选互不影响。实机以 /control 回传的掩码为准。
+function fxPanel(art,sendMask){
+ let mask=0;
+ const cards=modes.fireworks.list.map((name,i)=>{
+  const b=document.createElement('button');
+  b.type='button';b.className='scene';b.onclick=()=>sendMask(mask^(1<<i));
+  b.append(art(i),name);$('fxList').append(b);return b
+ });
+ return g=>{
+  mask=g.fxMask;
+  let count=0;
+  cards.forEach((b,i)=>{
+   const on=!!(mask&(1<<i));
+   b.classList.toggle('sel',on);b.setAttribute('aria-pressed',String(on));
+   count+=+on
+  });
+  $('fxCount').textContent='已选 '+count+' / '+cards.length;
+  $('fxPlay').disabled=$('clearFx').disabled=!mask
+ }
+}
+const holidays=split('原景 春节 圣诞 中秋 生日 国庆'),tabs=split('pets layout interact components global settings');
 let profile='s3',key='fish',V,M,P,tab='pets',toastId,storeKey='cyberbox.prototype.2.',model,category=0;
 function builtInNotes(){return 6+(profile==='s3'?noteThemes.length:0)}
 function expandNotes(notes){
@@ -28,11 +48,11 @@ function expandNotes(notes){
 function init(){
  const games={};
  for(const [id,m] of Object.entries(modes)){
-  games[id]={bg:id==='fish'?1:0,style:m.style||0,items:[...m.items],extra:true,t:0,dt:0,state:{},props:[]};
+  games[id]={bg:id==='fish'?1:0,style:m.style||0,items:[...m.items],extra:true,t:0,dt:0,state:{}};
  }
  const pet=(k,i)=>({id:i+1,k,xp:2*i,hue:0,name:''});
  games.fish.state={tank:modes.fish.items.map(pet),box:[pet(6,8),pet(12,9)],id:11};
- return {games,key:'fish',auto:true,cycles:[false,false],mins:[60,30],fest:0,bright:100,angle:0,mirror:false,lock:false,city:0,slots:[0,1,2],open:[false,false,false],
+ return {games,key:'fish',auto:true,tour:profile==='s3',cycles:[false,false],mins:[60,30],fest:0,props:[],bright:100,angle:0,mirror:false,lock:false,city:0,slots:[0,1,2],open:[false,false,false],
  notes:{enabled:false,follow:false,minutes:5,dir:4,random:false,groups:['我的留言','爱人表白','为自己加油','英语单词','生活关怀','晚安好梦'].map((name,i)=>({name,yes:i>0&&i<3,lines:i?[...presets[i-1]]:[]}))}}
 }
 // 玩法只消费全局自动化设定。运行时属性不写入各玩法的存档。
@@ -57,8 +77,20 @@ function restore(id){
  }catch{}
  expandNotes(model.notes);
  if(!Object.hasOwn(modes,model.key))model.key='fish';
- for(const [id,v] of Object.entries(model.games)){
-  Object.defineProperties(v,{auto:{get:()=>model.auto},fest:{get:()=>id==='space'?0:model.fest},
+ // 兼容旧存档。当前玩法的点缀优先，按种类去重，保留原坐标。
+ if(!model.props){
+  model.props=[];
+  for(const g of [model.games[model.key],...Object.values(model.games)])
+   for(const p of g.props||[])if(model.props.length<3&&!model.props.some(item=>item.k===p.k))model.props.push(p)
+ }
+ model.tour=id==='s3'&&(model.tour??true);
+ model.fxMask=id==='s3'&&model.fx!==false?model.fxMask&0x7fff:0;
+ delete model.fx;
+ if(model.tour)model.cycles=[true,true];
+ if(id!=='s3'){model.fest=0;model.props=[]}
+ for(const v of Object.values(model.games)){
+  delete v.props;
+  Object.defineProperties(v,{auto:{get:()=>model.auto},fest:{get:()=>model.fest},
    lower:{get:()=>model.slots.some((x,i)=>x>=3&&model.open[i])},mirror:{get:()=>model.mirror}})
  }
  model.games.space.bg=0;lastChange=[now,now];
@@ -115,9 +147,10 @@ $('switcher').onkeydown=e=>{
 const dockIcon=document.querySelector('.dock>svg path').getAttribute('d');
 const fishIcon=$('tab-pets').querySelector('svg').outerHTML,fishActions=all('.actions button').map(b=>b.querySelector('svg').outerHTML);
 function switchMode(id){
- const changeNotes=model.key!==id&&model.notes.follow;
+ const changed=model.key!==id;
  model.key=key=id;M=modes[id];V=model.games[id];P=shoal[id];
- if(changeNotes)refreshPlaylist();
+ resetTour(!changed);resetFx();
+ if(changed&&model.notes.follow)refreshPlaylist();
  if(id==='space')skyPage=Math.floor((V.state.current??12)/12);
  $('play').disabled=profile!=='s3';$('play').querySelector('b').textContent=M.name;
  document.body.dataset.mode=id;
@@ -127,7 +160,9 @@ function switchMode(id){
  $('frame').setAttribute('aria-label',M.name+'预览，'+M.hint);
  $('frame').title=M.hint;$('board').textContent=$('brand').textContent+' · '+M.name;
  $('helpInfo').innerHTML='<p>'+M.hint+'</p>';
- category=family(V.bg);$('toast').hidden=true;caption();page(tab);persist()
+ const top=$('pane').scrollTop;
+ category=family(V.bg);$('toast').hidden=true;caption();page(tab);persist();
+ if(['components','global','settings'].includes(tab))$('pane').scrollTop=top
 }
 function caption(){
  $('caption').innerHTML=(V.fest?holidays[V.fest]+' · ':'')+M.bg[V.bg]+'<span>'+M.look[V.style]+'</span>';
@@ -210,16 +245,23 @@ listen('add',()=>editFish());listen('close',()=>$('sheet').close());
 const fishGroups=[[0,1,2,13,14,15,16,17,18],[3],[4,5,6,7,8,9,10,11,12],[24],[25],[26],[27],[19,20,21,22,23]];
 const family=i=>key==='fish'?fishGroups.findIndex(row=>row.includes(i)):0;
 const allowed=()=>profile==='s3'?fishGroups.flat():[...fishGroups[2],...fishGroups[7]];
-const looks=()=>profile==='s3'?M.look.map((_,i)=>i):[2,5,4];
+const looks=()=>profile!=='s3'?[2,5,4]:key==='fish'?[0,1,2,5,3,4,6,7,8]:M.look.map((_,i)=>i);
 function apply(n,i){
- V[n?'style':'bg']=i;lastChange[n]=now;category=family(V.bg);persist();caption();if(tab==='layout')layout()
+ V[n?'style':'bg']=i;lastChange[n]=now;resetTour();refreshLook()
+}
+function refreshLook(){
+ category=family(V.bg);persist();caption();
+ if(tab==='layout')layout();
+ else if(tab==='global')tourStatus();
+ else if(tab==='components')festivals();
+ else if(tab==='interact')interact();
+ else if(tab==='pets'&&key==='fish')pets()
 }
 function layout(){
  const fish=key==='fish',sky=key==='space';$('workshop').hidden=!fish||V.style!==4;
  $('layout').querySelector('h2').textContent=fish?'鱼缸背景':'场景背景';
  $('where').textContent=M.bg[V.bg];
- $('festBox').hidden=sky;$('skyHint').hidden=!sky;
- $('friends').hidden=!plainModes.includes(key);if(!$('friends').hidden)decorMenu();
+ $('skyHint').hidden=!sky;
  $('themes').classList.toggle('sky',sky);
  $('layout').querySelector('.right h2').textContent=(key==='fireworks'?'烟花色彩':M.noun+'画风');
  $('categories').replaceChildren();$('categories').hidden=!fish;
@@ -233,12 +275,6 @@ function layout(){
   if(!fish&&!sky&&i>=3){let c=b.firstChild.getContext('2d');c.fillStyle=plainColors[i-3];c.fillRect(0,0,192,192)}
   if(sky){b.disabled=true;b.style.opacity=1}
  }
- $('fests').replaceChildren();
- if(!sky)holidays.forEach((name,i)=>{
-  const b=btn($('fests'),name,()=>{model.fest=i;caption();layout();persist()},'scene',model.fest===i);
-  const a=document.createElement('canvas');a.width=120;a.height=72;b.prepend(a);
-  if(i===0)a.getContext('2d').drawImage(thumb(key,V.bg),0,-24,120,120);else festThumb(a.getContext('2d'),i)
- });
  $('styles').replaceChildren();
  for(const i of looks()){
   const b=btn($('styles'),M.look[i],()=>apply(1,i),'choice',V.style===i);
@@ -246,15 +282,36 @@ function layout(){
   else b.insertAdjacentHTML('afterbegin','<i class="swatch" style="background:linear-gradient(105deg,'+M.color[i].split(' ').join(',')+')"></i>')
  }
 }
+function festivals(){
+ if(profile!=='s3')return;
+ $('fests').replaceChildren();
+ holidays.forEach((name,i)=>{
+  const b=btn($('fests'),name,()=>{model.fest=i;caption();festivals();persist()},'scene',model.fest===i);
+  const a=document.createElement('canvas');a.width=120;a.height=72;b.prepend(a);
+  if(i===0)a.getContext('2d').drawImage(thumb(key,V.bg),0,-24,120,120);else festThumb(a.getContext('2d'),i)
+ });
+}
+function tourStatus(){
+ $('tourBox').hidden=profile!=='s3';
+ check($('tour'),model.tour);
+ $('tourStep').textContent=model.tour?visited.size+' / '+M.bg.length*M.look.length+' 组':'';
+ $('clockHint').textContent=(model.tour?'两项已联动，间隔可调。关闭自动切换主题后可分别开关。':'仅在当前玩法内轮换。')+(key==='space'?'星海只按画风间隔轮换。':'')
+}
+listen('tour',()=>{
+ if(profile!=='s3')return;
+ model.tour=!model.tour;
+ if(model.tour)model.cycles=[true,true];
+ resetTour();globalPanel();persist()
+});
 function globalPanel(){
  const tips={fish:'随机喂食、钓鱼和鱼群来访',farm:'随机触发晴雨、蝴蝶和小鸡来访',cats:'猫咪自由活动',dogs:'狗狗自主玩耍',fireworks:'按选中的花型自动燃放烟花',space:'随机轮播选中的星座，流星不时划过'};
  $('autoHelp').textContent=M.name+' · '+tips[key];
- $('clockHint').textContent=key==='space'?'星海只使用黑色星空。换景开关在其他玩法中生效。':'定时轮换当前玩法的背景或画风，不切换玩法。';
+ tourStatus();
  check($('auto'),model.auto);
  for(const [n,id] of ['scene','style'].entries()){
   const input=$(id+'Minutes'),b=$(n?'styleCycle':'cycle');
   input.value=model.mins[n];input.onchange=()=>{input.value=model.mins[n]=clamp(Math.round(+input.value)||1,1,32767);lastChange[n]=now;persist()};
-  check(b,model.cycles[n]);b.onclick=()=>{lastChange[n]=now;check(b,model.cycles[n]=!model.cycles[n]);persist()}
+  b.disabled=model.tour;check(b,model.cycles[n]);b.onclick=()=>{lastChange[n]=now;check(b,model.cycles[n]=!model.cycles[n]);persist()}
  }
  $('percent').textContent=model.bright+'%';$('bright').value=model.bright;
  $('angles').replaceChildren();[0,90,180,270].forEach(n=>btn($('angles'),n+'°',()=>{model.angle=n;globalPanel();persist()},'',model.angle===n));

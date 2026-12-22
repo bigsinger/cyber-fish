@@ -67,6 +67,8 @@ static uint16_t *photo;
 static void capture(const uint16_t* p
 #if defined(FISH_C3)
                     ,int top
+#elif defined(CYBERBOX_S3)
+                    ,int brightness
 #endif
 ){
 #if defined(FISH_C3)
@@ -89,12 +91,20 @@ static void capture(const uint16_t* p
     xSemaphoreGive(frameLock);
 #else
 #ifdef CYBERBOX_S3
-    if(online&&!boxgame::data.mode&&!boxgame::data.fest) live::publish();
+    if(online&&!boxgame::data.mode&&!boxgame::data.fest&&!boxgame::decor().num&&
+       !boxgame::decor().extra&&!boxgame::burstActive)live::publish();
 #else
     if(online)live::publish();
 #endif
     if(online && xSemaphoreTake(needFrame,0)){
-        memcpy(photo,p,W*H*2);xSemaphoreGive(ready);
+#ifdef CYBERBOX_S3
+        if(brightness<100){
+            panel::Tone tone;
+            tone.prepare(brightness,false);tone.copy(photo,p,W*H);
+        }else
+#endif
+        memcpy(photo,p,W*H*2);
+        xSemaphoreGive(ready);
     }
 #endif
 }

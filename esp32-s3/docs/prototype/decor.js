@@ -71,35 +71,36 @@ function propArt(g,k,t,accent){
 function decorMenu(){
  $('props').replaceChildren();
  propNames.forEach((n,i)=>{
-  const has=V.props.some(p=>p.k===i);
+  const has=model.props.some(p=>p.k===i);
   const b=btn($('props'),n,()=>{
-   if(has)V.props=V.props.filter(p=>p.k!==i);
+   if(has)model.props=model.props.filter(p=>p.k!==i);
    else{
-    if(V.props.length>=3)return toast('最多摆放三种，点已选的可以移除');
-    const points=key==='farm'?[[85,120],[386,119],[239,123]]:key==='fireworks'?[[240,342],[95,370],[378,370]]:[[93,366],[386,367],[245,157]];
-    const [x,y]=points.find(([x,y])=>V.props.every(p=>Math.hypot(p.x-x,p.y-y)>88))||points[0];
-    V.props.push({k:i,x,y});
+    if(model.props.length>=3)return toast('最多摆放三种，点已选的可以移除');
+    const xs=key==='space'?[52,422,238]:[240,94,386];
+    const y=key==='farm'?126:key==='fireworks'?342:key==='space'?250:350;
+    const x=xs.find(x=>model.props.every(p=>Math.abs(p.x-x)>=78||Math.abs(p.y-y)>=84))||xs[0];
+    model.props.push({k:i,x,y});
    }
    persist();decorMenu()
   },'scene',has);
   const a=document.createElement('canvas');a.width=a.height=84;b.prepend(a);
   const c=a.getContext('2d');c.translate(42,43);c.scale(.77,.77);propArt(c,i,0,false)
  });
- $('clearProps').disabled=!V.props.length;
+ $('clearProps').disabled=!model.props.length;
 }
-listen('clearProps',()=>{V.props=[];persist();decorMenu()});
+listen('clearProps',()=>{model.props=[];persist();decorMenu()});
 function drawProps(c,v){
- for(const p of v.props){
-  const d=propPulse?.p===p?v.t-propPulse.start:99,fit=propSizes[p.k]/100,pulse=d<.9;
+ for(const p of model.props){
+  const d=propPulse?.p===p?now-propPulse.start:99,fit=propSizes[p.k]/100,pulse=d<.9;
   c.save();c.translate(p.x,p.y-(pulse?Math.abs(Math.sin(d*6.98))*12:0));c.scale(fit,fit);
   propArt(c,p.k,v.t,pulse);c.restore()
  }
 }
-function propAt(x,y){return [...V.props].reverse().find(p=>Math.abs(p.x-x)<.4*propSizes[p.k]&&Math.abs(p.y-y)<.47*propSizes[p.k])}
+function propAt(x,y){return [...model.props].reverse().find(p=>Math.hypot(p.x-x,p.y-y)<(p.k?44:72))}
 function touchedProp(x,y){
  if(skipTap){skipTap=false;return true}
  const p=propAt(x,y);if(!p)return false;
- propPulse={p,start:V.t};return true
+ propPulse={p,start:now};return true
 }
 function wireProps(canvas){
  canvas.onpointerdown=e=>{

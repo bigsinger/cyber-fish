@@ -1,8 +1,19 @@
 // 传入经过 web/pack.py 处理的 S3 工作目录。仅用路由拦截模拟设备，不访问真实网络。
 const {chromium}=require('playwright-core'),assert=require('node:assert/strict');
-const {resolve}=require('node:path'),{readFileSync}=require('node:fs');
+const {resolve}=require('node:path'),{readFileSync,existsSync}=require('node:fs');
+const {gunzipSync}=require('node:zlib');
 const entry=resolve(process.argv[2],'web/index.html');
 const html=readFileSync(entry,'utf8');
+// 有完整构建副本时，实际运行 WASM，验证点缀和烟花结束后回到 480px 鱼缸。
+const viewer=resolve(process.argv[3]||process.argv[2],'viewer');
+const high=existsSync(resolve(viewer,'viewer.wasm'))&&existsSync(resolve(viewer,'sprites.gz'));
+const wasm=high&&readFileSync(resolve(viewer,'viewer.wasm'));
+const sprites=high&&gunzipSync(readFileSync(resolve(viewer,'sprites.gz')));
+let stamp=0;
+function motion(){
+ const b=Buffer.alloc(819);b.set([4,0,0,1]);stamp+=65;b.writeUInt32LE(stamp,4);
+ b.writeInt32LE(-1,12);b.writeFloatLE(-1,36);b[89]=100;return b
+}
 assert.ok(html.includes('function boxFrame('));
 (async()=>{
  const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--disable-background-networking','--no-proxy-server']});
@@ -10,26 +21,34 @@ assert.ok(html.includes('function boxFrame('));
  const p=await b.newPage({viewport:{width:1190,height:825},offline:true});
  const errors=[],posts=[],names=['我的留言','爱人表白','为自己加油','英语单词','生活关怀','晚安好梦','鱼缸','烟花','农场','猫屋','汪队','星海','自建'];
  const lists=names.map(n=>[n+'测试']);
- const s={scene:1,style:0,brightness:100,angle:0,automatic:true,widgetMask:0,synced:1,net:2,ip:'192.168.3.22',nearby:[],saved:1,assets:1,
-  resources:{app:1827072,slot:2031616,sram:{free:100352,min:24576},psram:{free:7340032,min:6815744}},
+ const s={scene:4,live:+high,style:0,cycle:1,styleCycle:1,brightness:100,angle:0,automatic:true,widgetMask:0,synced:1,net:2,ip:'192.168.3.22',nearby:[],saved:1,assets:1,
+  resources:{app:1827072,slot:8323072,sram:{free:100352,min:24576},psram:{free:7340032,min:6815744}},
   tankLimit:9,boxLimit:20,tank:[[2,18,0,1,1,6,8,'斑斑']],box:[[3,1,0,1,1,6,9,'星星']],positions:[0,1,2],
   notes:{enabled:1,follow:0,rev:1,mask:4,effective:4,folder:2,next:0,writable:1,minutes:5,playing:-1,wait:298,count:1}};
  const modes=Array.from({length:6},(_,mode)=>({mode,ready:true,bg:0,style:0,mask:mode===5?16777215:3,extra:1,fest:0,star:12,quiz:false,props:[],pats:1,harvest:1,ripe:3}));
- s.game=modes[0];let seq=0,delta=0,festival=0;
+ const shared={tour:1,fest:0,props:[],fx:0,fxMask:0,burst:0};
+ function switchGame(i){
+  s.game=modes[i];Object.assign(s.game,shared,{step:1,total:i===5?3:i?18:252})
+ }
+ switchGame(0);let seq=0,delta=0;
  const lib={rev:1,names,lists,defaults:lists.map((a,i)=>i>0&&i<12?a:[]),used:2,custom:lists.map(()=>[0])};
  function post(txt){
   posts.push(txt);const [k,...v]=txt.split('\n'),[op,a,c]=v.map(Number),g=s.game;
   if(k==='auto')s.automatic=op;
+  if(k==='cycle'||k==='styleCycle')s[k]=op;
   if(k==='notemask')s.notes.mask=op;
   if(k==='notefollow')s.notes.follow=op;
   if(k==='noteauto')s.notes.enabled=op;
   if(k!=='box')return;
-  if(op===0){s.game=modes[a];s.game.fest=a===5?0:festival}
+  if(op===0)switchGame(a);
+  if(op===13){shared.fxMask=g.fxMask=a;shared.fx=g.fx=+!!a;g.burst=0}
+  if(op===14&&g.fxMask)g.burst=1;
+  if(op===11){shared.tour=g.tour=a;if(a)s.cycle=s.styleCycle=1}
   if(op===1)g.bg=a;if(op===2)g.style=a;if(op===3)g.mask=a;
-  if(op===4)g.extra=a;if(op===5)festival=g.fest=a;
+  if(op===4)g.extra=a;if(op===5)shared.fest=g.fest=a;
   if(op===6&&g.mode===5&&a===7)g.quiz=!g.quiz;
-  if(op===8)g.props=c===2?[]:c?g.props.concat([[a,120,171]]):g.props.filter(e=>e[0]!==a);
-  if(op===9)g.props=[[a,c&255,c>>8]];
+  if(op===8)shared.props=g.props=c===2?[]:c?g.props.concat([[a,120,171]]):g.props.filter(e=>e[0]!==a);
+  if(op===9)shared.props=g.props=[[a,c&255,c>>8]];
   if(op===10){g.star=a;g.mask|=1<<a;g.quiz=false}
  }
  p.on('pageerror',e=>{errors.push(e.message);console.error(e.stack.slice(0,400))});
@@ -40,6 +59,10 @@ assert.ok(html.includes('function boxFrame('));
   const body=(body,contentType='application/octet-stream')=>route.fulfill({body,contentType});
   if(path==='/')return body(html,'text/html; charset=utf-8');
   if(path==='/notes')return route.fulfill({json:lib});
+  if(path==='/viewer')return body(wasm,'application/wasm');
+  if(path==='/sprites')return body(sprites);
+  if(path==='/motion')return body(motion());
+  if(path==='/plate')return body(Buffer.alloc(115200));
   if(path==='/control')post(req.postData());
   if(path==='/state'||path==='/control'){
    const z=s.notes;
@@ -61,9 +84,20 @@ assert.ok(html.includes('function boxFrame('));
  const mode=async n=>{await click('#play');await click($('#modes button').nth(n));await p.waitForFunction(i=>S.game.mode===i,n)};
  await p.goto('http://box.invalid/');
  await p.waitForFunction(()=>online&&!!library);
- assert.deepEqual(await $('#nav button').allTextContents(),['宠物','布置','互动','全局','组件','设置']);
+ assert.deepEqual(await $('#nav button').allTextContents(),['宠物','布置','互动','组件','全局','设置']);
  assert.match(await $('#tank').innerText(),/斑斑/);assert.match(await $('#box').innerText(),/星星/);
  await click('#tab-global');await click('#auto');assert.equal(s.automatic,0);
+ assert.equal(await $('#tour').getAttribute('aria-checked'),'true');
+ assert.equal(await $('#tourStep').innerText(),'1 / 252 组');
+ for(const id of ['cycle','styleCycle']){
+  assert.ok(await $('#'+id).isDisabled());
+  assert.equal(await $('#'+id).getAttribute('aria-checked'),'true')
+ }
+ assert.ok(await $('#sceneMinutes').isEnabled());assert.ok(await $('#styleMinutes').isEnabled());
+ await click('#tour');assert.equal(posts.at(-1),'box\n11\n0\n0');
+ await click('#cycle');await click('#styleCycle');assert.equal(s.cycle+s.styleCycle,0);
+ await click('#tour');assert.equal(posts.at(-1),'box\n11\n1\n0');
+ assert.ok(await $('#cycle').isDisabled());assert.equal(s.cycle+s.styleCycle,2);
  const groups=$('.noteGroup input');
  const checked=async()=>$('.noteGroup input:checked').evaluateAll(a=>a.map(el=>+el.value));
  await click('#tab-components');
@@ -74,6 +108,43 @@ assert.ok(html.includes('function boxFrame('));
  assert.equal(await $('.noteGroup input:disabled').count(),6);
  await click($('.noteGroup button').nth(9));assert.ok(await $('#noteList').isVisible());await click('#noteClose');
  await click('#noteAuto');assert.equal(s.notes.follow,1);assert.equal(s.notes.enabled,0);
+ assert.ok(await p.evaluate(()=>!box.direct()&&$('noteBox').previousElementSibling.id==='decor'));
+ const native=()=>p.waitForFunction(()=>box.direct()&&stream.ready&&!stream.live&&frame.width===240);
+ const aquarium=()=>p.waitForFunction(live=>!box.direct()&&stream.ready&&stream.live===live&&frame.width===(live?480:240),high);
+ await aquarium();
+ assert.equal(await $('#friends + #fxBox + #festBox').count(),1);
+ const effects=$('#fxList button.scene'),selectedFx=$('#fxList .sel[aria-pressed=true]');
+ const emptyFx=async()=>{
+  assert.equal(await selectedFx.count(),0);assert.equal(s.game.fx,0);
+  assert.ok(await $('#fxPlay').isDisabled()&&await $('#clearFx').isDisabled())
+ };
+ assert.equal(await $('#fxBox [role=switch],#fxBox input').count(),0);
+ assert.equal(await effects.count(),15);assert.equal(await $('#fxList .tile').count(),15);
+ await emptyFx();
+ await click(effects.first());await native();
+ assert.equal(s.game.fx,1);assert.equal(s.game.fxMask,1);assert.equal(s.automatic,0);
+ await click('#fxPlay');assert.equal(posts.at(-1),'box\n14\n0\n0');
+ await click(effects.first());await emptyFx();await aquarium();
+ for(let i=0;i<15;i++)await click(effects.nth(i));
+ assert.equal(s.game.fxMask,0x7fff);assert.equal(await selectedFx.count(),15);
+ await click('#clearFx');assert.equal(posts.at(-1),'box\n13\n0\n0');await emptyFx();await aquarium();
+ console.log('鱼缸恢复',high?'480px WASM':'面板');
+ await click(effects.first());await click(effects.last());
+ assert.equal(posts.at(-1),'box\n13\n16385\n0');assert.equal(await selectedFx.count(),2);
+ await click($('#props button').first());await p.waitForFunction(()=>box.direct()&&stream.ready);
+ const frame=await $('#frame').boundingBox(),u=frame.width/240;
+ await p.mouse.click(frame.x+120*u,frame.y+171*u);await p.waitForFunction(()=>!busy);
+ assert.match(posts.at(-1),/^box\n7\n(119|120)\n(170|171)$/);
+ await p.mouse.click(frame.x+37*u,frame.y+51*u);await p.waitForFunction(()=>!busy);
+ assert.match(posts.at(-1),/^tap\n(36|37)$/);
+ await click($('#fests button').nth(3));switchGame(5);s.game.step=2;
+ await p.waitForFunction(()=>S.game.mode===5&&stream.ready);
+ assert.equal(await $('#play b').innerText(),'赛博星海');
+ assert.equal(await $('#tourStep').textContent(),'2 / 3 组');
+ assert.deepEqual(await checked(),[2,11,12]);
+ assert.equal(await $('#fests .sel').innerText(),'中秋');
+ assert.equal(await $('#props .sel').innerText(),'圣诞树');
+ await click('#clearProps');
  for(const n of [1,2,3,4,5,0]){
   await mode(n);assert.equal(await $('#auto').getAttribute('aria-checked'),'false');
   await click('#tab-pets');
@@ -84,25 +155,30 @@ assert.ok(html.includes('function boxFrame('));
   }else if(n){
    await click($('#tank button').nth(2));assert.equal(s.game.mask,7);
    if(n===1){
-    assert.deepEqual((await $('#tank button').allTextContents()).slice(6),['火树银花','多级礼花','锦冠']);
-    for(let k=6;k<9;k++)await click($('#tank button').nth(k));
-    assert.equal(s.game.mask,455)
+    const names=await $('#tank button').allTextContents();
+    assert.deepEqual(names.slice(6),['火树银花','多级礼花','锦冠','十字裂星','彩虹花球','螺旋星河','幻影双环','金棕榈','萤火星瀑']);
+    assert.deepEqual(await effects.allTextContents(),names);
+    for(let k=6;k<15;k++)await click($('#tank button').nth(k));
+    assert.equal(s.game.mask,0x7fc7);assert.equal(s.game.fxMask,0x4001)
    }
   }else assert.match(await $('#tank').innerText(),/斑斑/);
   await click('#tab-layout');
-  if(n===5){assert.equal(await $('#themes button').count(),1);assert.equal(await $('#festBox').isVisible(),false)}
-  else{
-   if(n){
-    await click($('#themes button').last());assert.equal(s.game.bg,5);
-    await click($('#styles button').nth(2));assert.equal(s.game.style,2);
-    await click($('#props button').first());
-    const {x,y,width}=await $('#frame').boundingBox(),z=width/240;
-    await p.mouse.move(x+120*z,y+171*z);await p.mouse.down();await p.mouse.move(x+50*z,y+80*z,{steps:5});await p.mouse.up();
-    await p.waitForFunction(()=>S.game.props[0][1]<55);
-    await click('#clearProps');assert.equal(s.game.props.length,0)
-   }
-   await click($('#fests button').nth(n));assert.equal(s.game.fest,n)
+  assert.equal(await $('#layout #friends,#layout #festBox').count(),0);
+  if(n===5)assert.equal(await $('#themes button').count(),1);
+  else if(n){
+   await click($('#themes button').last());assert.equal(s.game.bg,5);
+   await click($('#styles button').nth(2));assert.equal(s.game.style,2)
   }
+  await click('#tab-components');
+  assert.ok(await $('#festBox').isVisible());assert.equal(s.game.fxMask,0x4001);assert.equal(await selectedFx.count(),2);
+  await click($('#fests button').nth(n));assert.equal(s.game.fest,n);
+  await click($('#props button').first());await p.waitForFunction(()=>box.direct()&&stream.ready);
+  const {x,y,width}=await $('#frame').boundingBox(),z=width/240;
+  await p.mouse.move(x+120*z,y+171*z);await p.mouse.down();await p.mouse.move(x+50*z,y+80*z,{steps:5});await p.mouse.up();
+  await p.waitForFunction(()=>S.game.props[0][1]<55);
+  await click('#clearProps');assert.equal(s.game.props.length,0);
+  if(!n){await click('#clearFx');await emptyFx();await aquarium()}
+  assert.equal(await p.evaluate(()=>box.direct()),!!n);
   await click('#tab-interact');assert.equal(await $('.actions button').count(),8);
   for(let k=0;k<8;k++){
    await click($('.actions button').nth(k));
@@ -129,27 +205,31 @@ assert.ok(html.includes('function boxFrame('));
  for(const width of [320,375,390,430,760,1440]){
   await p.setViewportSize({width,height:859});
   await click('#help');
-  assert.match(await $('#slotLeft').innerText(),/89.9% 已用 · 余 199.8 KiB/);
+  assert.match(await $('#slotLeft').innerText(),/22\.0% 已用 · 余 6\.20 MiB/);
   assert.match(await $('#sramLeft').innerText(),/98.0 KiB · 最低 24.0 KiB/);
   assert.match(await $('#psramLeft').innerText(),/7.00 MiB · 最低 6.50 MiB/);
   assert.ok(await $('#helpBox').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await click('#closeHelp');
-  for(const key of ['pets','layout','interact','global','components','settings']){
+  for(const key of ['pets','layout','interact','components','global','settings']){
    await click('#tab-'+key);
    const ok=await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&$('pane').scrollWidth<=$('pane').clientWidth+2);
    if(!ok)errors.push([key,width])
   }
  }
+ s.resources.slot=2031616;
  await p.reload();await p.waitForFunction(()=>online&&stream?.ready);
+ assert.equal(await $('#slotLeft').textContent(),'89.9% 已用 · 余 199.8 KiB');
  assert.equal(await $('#play b').innerText(),'赛博星海');
  await click('#tab-components');await p.waitForFunction(()=>!!library);
+ await emptyFx();
  assert.equal(await $('#noteFollow').getAttribute('aria-checked'),'true');
  assert.deepEqual(await checked(),[0,1,2,3,4,5,11,12]);
  await click('#tab-settings');assert.match(await $('#alias').innerText(),/^http:\/\/lagoon.*\.local\//);
  s.game=modes[0];s.game.ready=false;
  await p.reload();await p.waitForFunction(()=>online&&stream?.ready);
  assert.ok(await $('#play').isDisabled());assert.match(await $('#issues').innerText(),/美术包/);
- await click('#tab-layout');assert.equal(await $('#festBox').isVisible(),false);
+ await click('#tab-components');assert.equal(await $('#decor').isVisible(),false);
+ await click('#tab-global');assert.equal(await $('#tour').isVisible(),false);
  console.log('delta',delta,'errors',errors);assert.deepEqual(errors,[])
  }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

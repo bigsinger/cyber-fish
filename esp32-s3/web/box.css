@@ -1,6 +1,6 @@
-/* 入口、场景、动物、点缀共用 9 × 9 缩略图集。 */
+/* 入口、场景、动物、点缀共用 10 × 10 缩略图集。 */
 .tile{display:block;overflow:hidden;position:relative;aspect-ratio:1;flex:none;border-radius:8px}
-.tile:before{content:"";position:absolute;left:0;top:50%;width:100%;aspect-ratio:1;transform:translateY(-50%);background:url(/box.webp?v=1) var(--tile) / 900% 900%}
+.tile:before{content:"";position:absolute;left:0;top:50%;width:100%;aspect-ratio:1;transform:translateY(-50%);background:url(/box.webp?v=3) var(--tile) / 1000% 1000%}
 #modes .tile{width:53px;aspect-ratio:1.13}
 #pane .tile.cellArt{height:auto;max-width:100%}
 #pane #tank.pack .tile{width:min(100%,66px)}
@@ -9,7 +9,7 @@
 #themes.sky button{opacity:1}
 #fests .tile{aspect-ratio:2.25}
 #props .tile{width:94%;max-width:61px;margin:2px auto}
-#props button.sel .tile{box-shadow:0 0 0 1px #326766}
+#props button.sel .tile,#fxList button.sel .tile{box-shadow:0 0 0 1px #326766}
 #themes .solid:before{background:var(--base)}
 #pane .skyItem input{padding:0}
 #propDrag{width:18%;position:absolute;pointer-events:none;z-index:4;opacity:.85;transform:translate(-50%,-50%);border:2px solid var(--glow);border-radius:50%;box-shadow:0 0 16px #00162670}

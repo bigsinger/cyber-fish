@@ -34,7 +34,7 @@ def package(kind,mode,work):
     else:
         c3=kind=="esp32-c3"
         chip=5 if c3 else 9
-        length=0x3b0000 if c3 else 0x1f0000
+        length=0x3b0000 if c3 else 0x7f0000
         validate_app(app,chip,length)
         boot=(obj/"bootloader.bin").read_bytes()
         validate_app(boot,chip,0x8000)
@@ -47,7 +47,8 @@ def package(kind,mode,work):
             guide=ROOT/"esp32-c3/使用说明.html"
         else:
             guide=ROOT/"esp32-s3/docs/赛博鱼缸使用说明.html"
-            from build import theme_archive
+            from build import theme_archive,validate_partitions
+            validate_partitions(part)
             art=(work/"art/themes.bin").read_bytes()
             blob=theme_archive(art)
             if len(art)!=2073600 or unpack_themes(blob)!=art:

@@ -52,13 +52,13 @@ inline bool available(){
     if(!esp_flash_default_chip || esp_flash_get_size(esp_flash_default_chip,&size)!=ESP_OK || size<end)return false;
     auto it=esp_partition_find(ESP_PARTITION_TYPE_ANY,ESP_PARTITION_SUBTYPE_ANY,nullptr);
     if(!it)return false;
-#if defined(FISH_C3)
+#if defined(FISH_C3) || defined(CYBERBOX_S3)
     const esp_partition_t *notesPart=nullptr;
 #endif
     while(it){
         const auto *p=esp_partition_get(it);
-#if defined(FISH_C3)
-        // C3 的留言区必须在分区表中有唯一、精确、未加密的声明。
+#if defined(FISH_C3) || defined(CYBERBOX_S3)
+        // 只认领同芯片、精确地址和长度、未加密的唯一 fishnotes 声明。旧 S3 允许该范围未声明。
         if(p&&!notesPart&&p->flash_chip==esp_flash_default_chip&&p->type==ESP_PARTITION_TYPE_DATA&&
            int(p->subtype)==0x40&&!strcmp(p->label,"fishnotes")&&!p->encrypted&&
            p->address==base&&p->size==end-base){

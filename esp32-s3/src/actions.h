@@ -5,6 +5,9 @@ static void changeScene(int id) {
 // 所有平台均在动画主循环内执行。外层负责传输和上传缓冲的生命周期。
 static remote::Reply applyControl(const remote::Request &q) {
     remote::Reply reply=remote::ACCEPT;
+#ifdef CYBERBOX_S3
+    if(boxgame::data.tour&&(q.op==remote::CYCLE||q.op==remote::STYLE_CYCLE)&&!q.a)return remote::INVALID;
+#endif
     bool edit=false,ok=true;
     auto &d=care::data;
     if(q.op<remote::NOTE_AUTO && q.op!=remote::SETTIME && q.op!=remote::DEMO)pond::showcase=0;
@@ -12,7 +15,7 @@ static remote::Reply applyControl(const remote::Request &q) {
 #ifdef CYBERBOX_S3
         case remote::BOX_CMD:
             if(!boxgame::command(q.a,q.b,q.c))reply=remote::INVALID;
-            else {pond::showcase=0;notes::setMode(boxgame::data.mode);}
+            else pond::showcase=0;
             break;
         case remote::NOTE_FOLLOW:
 #endif
@@ -109,6 +112,10 @@ static remote::Reply applyControl(const remote::Request &q) {
                q.op==remote::STORE?care::store(q.a):care::release(q.a);
             edit=ok;break;
     }
+#ifdef CYBERBOX_S3
+    if(!boxgame::data.mode&&reply==remote::ACCEPT&&(q.op==remote::SCENE||q.op==remote::STYLE||
+       q.op==remote::CLASSIC||q.op==remote::DESIGN))boxgame::resetTour(millis());
+#endif
     if(!ok)reply=remote::INVALID;
     if(edit){pond::syncPets();changed();}
     return reply;

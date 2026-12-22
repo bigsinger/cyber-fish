@@ -1,6 +1,8 @@
-# Match the factory layout on this S3. Keep the original MicroPython VFS intact.
+# ESP32-S3 N16R8，保留原有启动、NVS、背景、留言和玩法包的起始地址。
 # Name, Type, SubType, Offset, Size, Flags
 nvs, data, nvs, 0x9000, 0x6000,
 phy_init, data, phy, 0xf000, 0x1000,
-factory, app, factory, 0x10000, 0x1f0000,
-vfs, data, fat, 0x200000, 0x600000,
+factory, app, factory, 0x10000, 0x7f0000,
+themes, data, 0x41, 0x800000, 0x200000,
+fishnotes, data, 0x40, 0xa00000, 0x40000,
+boxart, data, 0x42, 0xb00000, 0x500000,

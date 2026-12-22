@@ -13,7 +13,7 @@ import zlib
 import zopfli.zlib
 
 ROOT = Path(__file__).resolve().parents[1]
-APP_SIZE = 0x1F0000
+APP_SIZE = 0x7F0000
 THEME_SIZE = 18 * 240 * 240 * 2
 GENERATED = {"reefdata.h", "packedart.h", "viewerdata.h", "spriteparts.h", "petdata.h", "webdata.h", "meadowdata.h", "scenes.h"}
 
@@ -94,6 +94,21 @@ def prepare(work, local):
     return themes
 
 
+def validate_partitions(part):
+    layout = [
+        (1, 2, 0x9000, 0x6000, b"nvs"),
+        (1, 1, 0xf000, 0x1000, b"phy_init"),
+        (0, 0, 0x10000, APP_SIZE, b"factory"),
+        (1, 0x41, 0x800000, 0x200000, b"themes"),
+        (1, 0x40, 0xa00000, 0x40000, b"fishnotes"),
+        (1, 0x42, 0xb00000, 0x500000, b"boxart"),
+    ]
+    records = b"".join(struct.pack("<HBBII16sI", 0x50aa, *row, 0) for row in layout)
+    md5 = b"\xeb\xeb" + b"\xff" * 14 + hashlib.md5(records).digest()
+    if part != (records + md5).ljust(3072, b"\xff"):
+        raise ValueError("S3 分区表与 16 MiB 布局不匹配")
+
+
 def validate_app(image, chip=9, maximum=APP_SIZE):
     # ESP image header, segment headers, 16-byte aligned checksum and SHA-256.
     if not 56 <= len(image) <= maximum:
@@ -172,9 +187,7 @@ def publish(work, mode, themes):
     app = (out / "firmware.bin").read_bytes()
     validate_app(app)
     partitions = (out / "partitions.bin").read_bytes()
-    expected = struct.pack("<HBBII", 0x50AA, 0, 0, 0x10000, APP_SIZE)
-    if not any(partitions[i:].startswith(expected) for i in range(0, len(partitions), 32)):
-        raise ValueError("分区表与预期的应用地址和容量不符。")
+    validate_partitions(partitions)
     release = ROOT / "firmware" / mode
     if release.resolve() != release:
         raise ValueError("输出目录不能指向仓库以外的位置。")

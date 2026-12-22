@@ -1,0 +1,73 @@
+// 主机离线回归。运行实际的 S3 烟花绘制代码，检查颜色权重、生命周期、清空和专场分离。
+#include <cstdio>
+#include <cstdlib>
+#include <cstdint>
+#include <cmath>
+#include <algorithm>
+#include <cassert>
+#define blend screenBlend
+#include "pixels.h"
+#undef blend
+using std::max;
+using std::min;
+namespace pond{ static float limit(float t,float a,float b){return max(a,min(t,b));} }
+static const int Fireworks=1,Fish=0;
+static int writes=0;
+static unsigned int mx=0;
+struct Game{int bg,style,extra;unsigned mask;}g;
+struct GameData{Game game[6];int mode;}data;
+static Game& view(){return g;}
+static int rnd(int n){return rand()%n;}
+static int pick(unsigned n){for(int i=0;i<15;i++)if(n&(1<<i))return i; return 0;}
+static float tick=0, nextAuto[6];static float t(){return tick;}
+static void blend(int x,int y,uint16_t c,int alpha){
+  assert(alpha>=0&&alpha<=255);if(x>=0&&x<W&&y>=0&&y<H&&alpha) writes++;screenBlend(x,y,c,alpha);
+}
+// 与 boxdraw.h 使用相同的 240 点画布和直线采样方法。
+static constexpr float tau=6.2831853f;
+static float squareF(float x){return x*x;}
+static int bounded(int x,int lo,int hi){return x<lo?lo:x>hi?hi:x;}
+static float unit(float x){return x<0?0:x>1?1:x;}
+static void dot(int x,int y,int radius,uint16_t color,int alpha=255){
+    for(int j=-radius;j<=radius;j++)for(int i=-radius;i<=radius;i++)
+        if(i*i+j*j<=radius*radius)blend(x+i,y+j,color,alpha);
+}
+static void line(int x,int y,int X,int Y,uint16_t c,int a=255){
+    int dx=X-x,dy=Y-y,n=max(abs(dx),abs(dy));if(n==0){blend(x,y,c,a);return;}
+    for(int k=0;k<=n;k++)blend(x+k*dx/n,y+k*dy/n,c,a);
+}
+#include "boxfire.h"
+int main(){
+ static uint16_t frame[W*H];canvas=frame;
+ data.mode=Fireworks;int frames=0;
+ for(int bg=0;bg<6;bg++)for(int kind=0;kind<15;kind++)for(int op=0;op<8;op++){
+    g={bg,kind%3,op%2,unsigned(1<<kind)};tick+=10;float now=tick;
+    showFire(op,120,85);
+    for(int j=0;j<300;j++){
+      writes=0;tick=now+j/50.f;fireworks();
+      if(op==0&&(j==3||j==24||j==59))assert(writes>0);
+      mx=max(mx,unsigned(writes));frames++;
+    }
+ }
+
+ // 共享组件必须能在每个玩法独立播放，包括同屏有专场烟花的情况。
+ for(int mode=0;mode<6;mode++)for(int kind=0;kind<15;kind++)for(int bg:{0,4,5}){
+    data.mode=mode;g.bg=bg;clearGlobalFire();
+    unsigned before=fireIndex;
+    globalFire(kind,120,85);
+    assert(globalSize==1&&before==fireIndex);
+    for(int j=0;j<220;j++){
+        std::fill(frame,frame+W*H,bg==4?0xffff:0);
+        writes=0;
+        drawGlobalFire(.02f);
+        if(j==3||j==24||j==64)assert(writes>0);
+        if(j==219)assert(!globalSize&&!writes);
+    }
+    for(int i=0;i<10;i++)globalFire(kind,i%2?0:239,i%3?0:239);
+    assert(globalSize==8&&fireIndex==before);
+    for(int j=0;j<24;j++)drawGlobalFire(.1f);
+    clearGlobalFire();writes=0;drawGlobalFire(.02f);
+    assert(!writes&&!globalSize&&before==fireIndex);
+ }
+ printf("PASS %d frames, 270 overlay cases, max blend calls %u\n",frames,mx);
+}

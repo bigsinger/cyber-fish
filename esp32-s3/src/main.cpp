@@ -1,4 +1,7 @@
 #include <Arduino.h>
+#ifdef CYBERBOX_S3
+#include <memory>
+#endif
 #include <SPI.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_ST7789.h>
@@ -28,6 +31,7 @@ static volatile uint32_t panelFps10=0;
 static volatile bool panelDma=false;
 static volatile int requestedMHz=40, rotation=2;
 #ifdef CYBERBOX_S3
+static void changed();
 #include "boxgame.h"
 #endif
 #include "remote.h"
@@ -74,6 +78,7 @@ static void loadArt(){
 struct Packet {
     uint16_t *pixels;
     uint32_t spiUs,gapUs;
+    int brightness;
 };
 
 // Only this task touches the display after startup. The renderer has exclusive
@@ -90,13 +95,14 @@ static void displayTask(void *) {
         xQueueReceive(finishedFrames,&msg,portMAX_DELAY);
         const int r=rotation,mhz=requestedMHz;
         uint32_t start=micros();
-        if(panelDma && !panel::draw(msg.pixels,r,mhz)){
+        if(panelDma && !panel::draw(msg.pixels,r,mhz,msg.brightness)){
             if(!panel::end()){delay(2500);ESP.restart();}
             panelDma=false;
             vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+2);
             rot=speed=-1;
         }
         if(!panelDma){
+            if(msg.brightness<100)pond::dimFrame(msg.pixels,msg.brightness);
             if(mhz!=speed) {speed=mhz;tft.setSPISpeed(speed*1000000UL);}
             if(r!=rot) {rot=r;tft.setRotation(rot);}
             tft.startWrite();
@@ -233,9 +239,11 @@ void setup() {
 #ifdef FISH_C3
     internalFrame=panel::pixels;
 #else
-    // 在零散的 NVS、素材解码和网络分配前，优先保留一块连续内部帧。
     constexpr int bytes=W*H*2;
+#ifndef CYBERBOX_S3
+    // 旧版双缓冲优先保留一块连续内部帧。
     internalFrame=(uint16_t*)heap_caps_malloc(bytes,MALLOC_CAP_8BIT|MALLOC_CAP_INTERNAL);
+#endif
 #endif
     hasNvs=prefs.begin("lagoon",false);
     uint8_t view=hasNvs?prefs.getUChar("view",8):8;
@@ -289,8 +297,22 @@ void setup() {
     auto background=(uint16_t*)ps_malloc(bytes);
     auto city=(uint16_t*)ps_malloc(bytes);
     if(!background || !city || !availableFrames || !finishedFrames){note("memory error");delay(2500);ESP.restart();}
+#ifdef CYBERBOX_S3
+    // 两张渲染帧常驻外部 RAM，给 Wi-Fi 和天气 TLS 留出 115200 字节片内堆。
+    // 一次分配并按缓存行对齐。panel::pack 仍只把片内的 8 行传输块交给 DMA。
+    constexpr size_t line=CONFIG_ESP32S3_DATA_CACHE_LINE_SIZE;
+    static_assert(bytes%line==0,"unaligned frame size");
+    size_t space=2*bytes+line-1;
+    void *frames=ps_malloc(space);
+    if(frames)std::align(line,2*bytes,frames,space);
+    // 没有足够的连续外部 RAM 时，退回原来的分配方式。
+    else internalFrame=(uint16_t*)heap_caps_malloc(bytes,MALLOC_CAP_8BIT|MALLOC_CAP_INTERNAL);
+#endif
     for(int i=0;i<2;++i) {
-        Packet frame={i?nullptr:internalFrame,0,0};
+        Packet frame={i?nullptr:internalFrame,0,0,100};
+#ifdef CYBERBOX_S3
+        if(frames)frame.pixels=static_cast<uint16_t*>(frames)+i*W*H;
+#endif
         if(!frame.pixels)frame.pixels=(uint16_t*)ps_malloc(bytes);
         if(!frame.pixels){note("frame memory error");delay(2500);ESP.restart();}
         xQueueSend(availableFrames,&frame,0);
@@ -301,6 +323,10 @@ void setup() {
     if(hasNvs)pond::rotationPlan.restore(prefs.getUInt("periods",0));
     pond::rotationPlan.sceneAt=pond::rotationPlan.styleAt=millis();
     pond::fade=1;
+#ifdef CYBERBOX_S3
+    boxgame::resume(millis());
+    if(boxgame::art)boxgame::beginEffects();
+#endif
     if(!remote::begin())note("Hotspot startup failed");
 #ifndef FISH_C3
     if(xTaskCreatePinnedToCore(displayTask,"panel",4096,nullptr,2,nullptr,0)!=pdPASS){
@@ -363,7 +389,17 @@ void loop() {
     else
 #endif
     pond::frame(pixels,elapsed);
+#ifdef CYBERBOX_S3
+    // 本地地址、访问码保留最高亮度，不进入截图。串口导出也保留原字节序。
+    frame.brightness=pond::brightness;
+    if(snapshot||lan::pinUntil||lan::showUntil){
+        if(frame.brightness<100)pond::dimFrame(pixels,frame.brightness);
+        frame.brightness=100;
+    }
+    remote::capture(pixels,frame.brightness);
+#else
     remote::capture(pixels);
+#endif
     lan::overlay();
     remote::publish();
     uint32_t usec=micros()-now;

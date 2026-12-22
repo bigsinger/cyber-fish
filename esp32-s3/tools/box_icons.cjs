@@ -10,15 +10,15 @@ const {writeFileSync}=require('node:fs');
   await p.goto(pathToFileURL(resolve(__dirname,'../docs/prototype/index.html')).href);
   const data=await p.evaluate(()=>{
    const atlas=document.createElement('canvas'),n=64;
-   atlas.width=atlas.height=n*9;
+   atlas.width=atlas.height=n*10;
    const c=atlas.getContext('2d');
-   c.imageSmoothingQuality='high';c.fillStyle='#132e3d';c.fillRect(0,0,n*9,n*9);c.fillStyle='#0a1e2c';c.fillRect(0,n*3,n*9,n*3);
+   c.imageSmoothingQuality='high';c.fillStyle='#132e3d';c.fillRect(0,0,n*10,n*10);c.fillStyle='#0a1e2c';c.fillRect(0,n*3,n*10,n*3);
    let tile=0;
    function put(source){
-    if(tile===81)throw Error('缩略图超出图集');
-    c.drawImage(source,tile%9*n,Math.floor(tile/9)*n,n,n);tile++
+    if(tile===100)throw Error('缩略图超出图集');
+    c.drawImage(source,tile%10*n,Math.floor(tile/10)*n,n,n);tile++
    }
-   // 0 为鱼缸菜单图，1..53 为另外五个玩法的图标。
+   // 0 为鱼缸菜单图，1..59 为另外五个玩法的图标。
    const fish=thumb('fish',1),g=fish.getContext('2d');
    g.translate(21,18);F.icon(g,18,0,148);put(fish);
    const games=Object.keys(modes).slice(1);
@@ -26,8 +26,8 @@ const {writeFileSync}=require('node:fs');
     const a=document.createElement('canvas');a.width=a.height=80;
     shoal[k].icon(a.getContext('2d'),i);put(a)
    }
-   if(tile!==54)throw Error('玩法图标数异常');
-   // 54..59 为点缀，60..72 为场景，73..78 为节日。
+   if(tile!==60)throw Error('玩法图标数异常');
+   // 60..65 为点缀，66..78 为场景，79..84 为节日。
    for(let i=0;i<6;i++){
     const a=document.createElement('canvas');a.width=a.height=84;
     const g=a.getContext('2d');g.translate(42,43);g.scale(.77,.77);propArt(g,i,0,false);put(a)

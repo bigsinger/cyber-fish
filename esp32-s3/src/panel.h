@@ -1,5 +1,6 @@
 #pragma once
 #include <driver/spi_master.h>
+#include "paneltone.h"
 
 // ST7789 240 × 240。由 displayTask 独占。先由原驱动完成 GPIO6 复位和
 // 面板初始化，再交给 SPI2。Arduino 和 IDF 不会同时操作同一个外设。
@@ -113,7 +114,9 @@ inline void pack(uint16_t *out,const uint16_t *pixels){
     }
 }
 
-inline bool transfer(const uint16_t *pixels){
+inline bool transfer(const uint16_t *pixels,int brightness){
+    Tone tone;
+    if(brightness<100)tone.prepare(brightness,true);
     int pending=0;
     bool ok=true;
     for(int i=0;i<width/rows;i++){
@@ -125,7 +128,8 @@ inline bool transfer(const uint16_t *pixels){
             if(done!=jobs+slot){ok=false;break;}
         }
         // 仅转换已归还的块。帧缓冲保留 RGB565LE，屏幕先收高字节。
-        pack(data[slot],pixels);
+        if(brightness<100)tone.copy(data[slot],pixels,block);
+        else pack(data[slot],pixels);
         pixels+=block;
         if(spi_device_queue_trans(device,jobs+slot,portMAX_DELAY)!=ESP_OK){ok=false;break;}
         ++pending;
@@ -137,10 +141,10 @@ inline bool transfer(const uint16_t *pixels){
     return ok;
 }
 
-inline bool draw(const uint16_t *pixels,int rot,int mhz){
+inline bool draw(const uint16_t *pixels,int rot,int mhz,int brightness=100){
     if(!speed(mhz))return false;
     digitalWrite(cs,LOW);
-    bool ok=window(rot)&&transfer(pixels);
+    bool ok=window(rot)&&transfer(pixels,brightness);
     digitalWrite(cs,HIGH);
     return ok;
 }

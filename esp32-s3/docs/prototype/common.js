@@ -22,7 +22,36 @@ function hardwareInfo(){
 }
 listen('help',()=>{hardwareInfo();$('helpBox').showModal()});listen('closeHelp',()=>$('helpBox').close());
 sw.onchange=()=>{persist();restore(sw.value);resetQueue();hardwareInfo();switchMode(model.key);$('helpBox').close()};
+// 组件独立计时，不改动烟花玩法的编排。切换玩法时从当前勾选中放一朵。
+let lastFx=-1,nextFx=0;
+function fireFx(){
+ if(!model.fxMask)return;
+ const choices=modes.fireworks.list.map((_,i)=>i).filter(i=>model.fxMask&(1<<i));
+ if(choices.length>1&&choices.includes(lastFx))choices.splice(choices.indexOf(lastFx),1);
+ lastFx=choices[Math.floor(Math.random()*choices.length)];
+ const x=128+Math.random()*224,y=130+Math.random()*68;
+ shoal.fireworks.globalFire(lastFx,x,y,model.games.fireworks.style);
+ nextFx=now+6
+}
+function resetFx(){
+ shoal.fireworks.clearGlobalFire();
+ if(model.fxMask)fireFx()
+}
+const paintFx=fxPanel(i=>{
+ const a=document.createElement('canvas');a.width=a.height=80;
+ shoal.fireworks.icon(a.getContext('2d'),i);return a
+},selectFx);
+function selectFx(mask){
+ const startOrStop=!model.fxMask||!mask;
+ model.fxMask=mask;
+ if(startOrStop)resetFx();
+ paintFx(model);persist()
+}
+listen('clearFx',()=>selectFx(0));
+listen('fxPlay',fireFx);
 function components(){
+ $('decor').hidden=profile!=='s3';
+ if(profile==='s3'){decorMenu();paintFx(model);festivals()}
  widgetIds.forEach((id,i)=>{
   const b=$(id),sel=b.parentElement.querySelector('select'),off=i===1&&profile==='8266';
   b.disabled=off;check(b,model.open[i]);options(sel,positions,model.slots[i]);sel.disabled=!model.open[i];sel.hidden=off;
@@ -156,7 +185,42 @@ function overlay(c){
  }
  c.restore()
 }
+// 组合按背景和画风编号。只在启用或手动改主题、背景、画风时重新计一轮。
+const visited=new Set();
+function resetTour(resume=false){
+ visited.clear();
+ if(!model.tour){delete model.route;return}
+ lastChange=[now,now];
+ const current=V.bg*M.look.length+looks().indexOf(V.style),a=model.route;
+ if(resume&&Array.isArray(a)&&a.at(-1)===current&&a.every(i=>Number.isInteger(i)&&i>=0&&i<M.bg.length*M.look.length)){
+  for(const i of a)visited.add(i)
+ }else{
+  visited.add(current);model.route=[current]
+ }
+}
+function tickTour(){
+ const rows=M.bg.length,cols=M.look.length;
+ const bg=rows>1&&now>=lastChange[0]+60*model.mins[0],style=now>=lastChange[1]+60*model.mins[1];
+ if(!bg&&!style)return;
+ if(visited.size>=rows*cols){
+  const ids=Object.keys(modes);
+  return switchMode(ids[(ids.indexOf(key)+1)%ids.length])
+ }
+ if(bg)lastChange[0]+=60*model.mins[0];
+ if(style)lastChange[1]+=60*model.mins[1];
+ const order=looks(),r=(V.bg+bg)%rows,c=(order.indexOf(V.style)+style)%cols;
+ // 与固件 boxtour::Round 一致。仅换景时先试同画风，其他情况先试同背景。
+ for(let i=0;i<rows*cols;i++){
+  const x=(r+(style?Math.floor(i/cols):i))%rows;
+  const y=(c+(style?i:Math.floor(i/rows)))%cols;
+  const next=x*cols+y;
+  if(visited.has(next))continue;
+  visited.add(next);model.route.push(next);V.bg=x;V.style=order[y];break
+ }
+ refreshLook()
+}
 function tickRotation(){
+ if(model.tour)return tickTour();
  model.cycles.forEach((on,n)=>{
   if(!on||now-lastChange[n]<model.mins[n]*60)return;
   const a=n?looks():key==='fish'?allowed():M.bg.map((_,i)=>i);
@@ -169,10 +233,18 @@ function animate(time){
  if(time-animate.last<1000/50){requestAnimationFrame(animate);return}
  animate.last=time;now+=dt;V.t+=dt;V.dt=dt;
  tickRotation();
+ if(model.fxMask&&now>=nextFx)fireFx();
  ctx.save();ctx.translate(240,240);ctx.rotate(model.angle*Math.PI/180);ctx.scale(model.mirror?-1:1,1);ctx.translate(-240,-240);
  ctx.save();P.draw(ctx,V);ctx.restore();
- if(V.fest)drawFestival(ctx,V.fest,now);
- if(V.props.length)drawProps(ctx,V);
+ if(profile==='s3')shoal.fireworks.paintGlobal(ctx,V);
+ if(V.fest||model.props.length){
+  ctx.save();
+  if(key==='space')ctx.globalAlpha=.49;
+  if(V.fest)drawFestival(ctx,V.fest,now);
+  if(key==='space')ctx.globalAlpha=.68;
+  if(model.props.length)drawProps(ctx,V);
+  ctx.restore()
+ }
  if(model.mirror){ctx.translate(480,0);ctx.scale(-1,1)}
  overlay(ctx);ctx.restore();
  if(model.bright<100){ctx.fillStyle='rgba(0,0,0,'+(1-model.bright/100)+')';ctx.fillRect(0,0,480,480)}

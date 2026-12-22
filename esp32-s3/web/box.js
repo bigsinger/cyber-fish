@@ -5,18 +5,18 @@ const box=(()=>{
  const ids=Object.keys(modes),games=Object.values(modes);
  const holidays=split('原景 春节 圣诞 中秋 生日 国庆'),props=split('圣诞树 雪人 小企鹅 垂耳兔 小狐狸 水豚');
  const effects=['随机喂食、钓鱼和鱼群来访','按选中的花型自动燃放烟花','随机晴雨和小动物来访','猫咪自由活动','狗狗自主玩耍','随机轮播选中的星座，流星不时划过'];
- const firstIcon=[0,1,10,16,22,30],firstScene=[0,60,63,66,69,72];
+ const firstIcon=[0,1,16,22,28,36],firstScene=[0,66,69,72,75,78];
  const fishTab=$('tab-pets').innerHTML,fishDock=document.querySelector('.dock>svg path').getAttribute('d');
  const actions=[...all('.actions button')],fishActions=actions.map(b=>b.innerHTML);
  const extra=$('air').previousElementSibling,fishExtra=extra.innerHTML;
  const send=(op,a=0,b=0)=>command('box',op,a,b);
  const info=()=>S?.game;
- const direct=()=>!!(info()?.mode||info()?.fest);
+ const direct=()=>{const g=info();return !!g&&!!(g.mode||g.fest||g.props.length||g.fx||g.burst)};
  const svg=d=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+d+'"/></svg>';
  let n=-1,m,group=1,drag=null,skipTap=false;
  function tile(i,cls=''){
   const el=document.createElement('i');el.className='tile '+cls;el.setAttribute('aria-hidden','true');
-  el.style.setProperty('--tile',(i%9)*12.5+'% '+Math.floor(i/9)*12.5+'%');return el
+  el.style.setProperty('--tile',(i%10)*100/9+'% '+Math.floor(i/10)*100/9+'%');return el
  }
  function add(parent,text,fn,cls='',art=-1){
   const b=document.createElement('button');b.type='button';b.className=cls;b.innerHTML=text;b.onclick=fn;
@@ -122,19 +122,23 @@ const box=(()=>{
   $('styles').replaceChildren();
   m.look.forEach((label,i)=>add($('styles'),'<i class="swatch" style="background:linear-gradient(105deg,'+m.color[i].split(' ').join(',')+')"></i>'+label,()=>send(2,i),'choice'))
  }
- holidays.forEach((name,i)=>add($('fests'),name,()=>send(5,i),'scene',73+i));
+ holidays.forEach((name,i)=>add($('fests'),name,()=>send(5,i),'scene',79+i));
  props.forEach((name,i)=>add($('props'),name,()=>{
   const a=info().props,has=a.some(p=>p[0]===i);
   if(!has&&a.length>=3)return message('最多摆放三种，点已选的可以移除');
   send(8,i,has?0:1)
- },'scene',54+i));
+ },'scene',60+i));
  $('clearProps').onclick=()=>send(8,0,2);
+ $('tour').onclick=()=>send(11,+!info().tour);
+ const paintFx=fxPanel(i=>tile(firstIcon[1]+i),mask=>send(13,mask));
+ $('clearFx').onclick=()=>send(13,0);
+ $('fxPlay').onclick=()=>send(14);
  function enter(s,reset){
   const g=s.game;
   if(!reset&&n===g.mode)return;
   n=g.mode;m=games[n];group=g.quiz?1:g.star>=12?1:0;
   if(reset||!n)catalog(); // 直接启动在其他玩法时也需初始化设备地址和鱼缸目录。
-  menu(false);stopPreview();cancelDrag();$('pane').scrollTop=0;$('sheet').close();
+  menu(false);stopPreview();cancelDrag();if(['pets','layout','interact'].includes(tab))$('pane').scrollTop=0;$('sheet').close();
   document.body.dataset.mode=ids[n];document.title='赛博盒子 · '+m.name;
   $('play').querySelector('b').textContent=m.name;
   all('#modes button').forEach((b,i)=>b.setAttribute('aria-selected',String(n===i)));
@@ -143,12 +147,11 @@ const box=(()=>{
   frame.title=m.hint;frame.setAttribute('aria-label',m.name+'预览，'+m.hint);
   $('gameHint').textContent=m.hint;
   $('add').hidden=$('box').hidden=$('bcount').hidden=$('bcount').nextElementSibling.hidden=!!n;
-  $('categories').hidden=!!n;$('friends').hidden=!n||n===5;$('skyHint').hidden=n!==5;
+  $('categories').hidden=!!n;$('skyHint').hidden=n!==5;
   $('themes').classList.toggle('sky',n===5);
   $('layout').querySelector('h2').textContent=n?'场景背景':'鱼缸背景';
   $('stylesBox').querySelector('h2').textContent=n===1?'烟花色彩':m.noun+'画风';
   $('autoHelp').textContent=m.name+' · '+effects[n];
-  $('clockHint').textContent=n===5?'星海只使用黑色星空。换景开关在其他玩法中生效。':'只轮换当前玩法的背景和画风，不切换玩法。';
   actions.forEach((b,i)=>{
    b.innerHTML=n?modeIcons[ids[n]][i]+m.act[i]:fishActions[i];b.title=m.act[i];
    b.onclick=()=>{
@@ -166,13 +169,19 @@ const box=(()=>{
    $('memory').hidden=false;
    const kib=b=>(b/1024).toFixed(1)+' KiB',mib=b=>(b/1048576).toFixed(2)+' MiB';
    const free=(h,fmt)=>fmt(h.free)+' · 最低 '+fmt(h.min);
-   $('slotLeft').textContent=(100*r.app/r.slot).toFixed(1)+'% 已用 · 余 '+kib(r.slot-r.app);
+   const left=r.slot-r.app;
+   $('slotLeft').textContent=(100*r.app/r.slot).toFixed(1)+'% 已用 · 余 '+(left>=1048576?mib(left):kib(left));
    $('sramLeft').textContent=free(r.sram,kib);
    $('psramLeft').textContent=free(r.psram,mib)
   }
   if(!g.ready){$('issues').hidden=false;$('issues').textContent='未检测到赛博盒子美术包，仅开放赛博鱼缸。'}
-  $('festBox').hidden=n===5||!g.ready;
+  $('decor').hidden=$('tourBox').hidden=!g.ready;
+  $('tour').setAttribute('aria-checked',String(!!g.tour));
+  $('tourStep').textContent=g.tour&&g.total?g.step+' / '+g.total+' 组':'';
+  $('clockHint').textContent=(g.tour?'两项已联动，间隔可调。关闭自动切换主题后可分别开关。':'仅在当前玩法内轮换。')+(n===5?'星海只按画风间隔轮换。':'');
+  if(g.tour)for(const id of ['cycle','styleCycle'])$(id).setAttribute('aria-checked','true');
   $('workshop').hidden=!!n||s.style!==4;
+  if(g.ready)paintFx(g);
   all('#fests button').forEach((b,i)=>choose(b,g.fest===i));
   all('#props button').forEach((b,i)=>choose(b,g.props.some(p=>p[0]===i)));
   if(n){
@@ -193,7 +202,9 @@ const box=(()=>{
   if(!g)return;
   if(off||!g.ready)menu(false);
   all('#tank input').forEach(c=>c.disabled=off);
+  $('fxPlay').disabled=$('clearFx').disabled=off||!g.fxMask;
   $('clearProps').disabled=off||!g.props.length;
+  $('cycle').disabled=$('styleCycle').disabled=off||!!g.tour;
   if(!n)return;
   actions.forEach(b=>b.disabled=off);
   $('air').disabled=off||(n===1&&g.bg>=3);
@@ -211,18 +222,23 @@ const box=(()=>{
   return [S.mirror?239-x:x,pos((e.clientY-r.top)/r.height)]
  }
  function cancelDrag(){drag?.el.remove();drag=null}
+ function propAt(x,y){
+  return info().props.slice().reverse().find(([k,px,py])=>Math.hypot(px-x,py-y)<(k?22:36))
+ }
  function tap(e){
-  if(skipTap){skipTap=false;return}
-  if(!online||busy||!stream?.ready)return;
-  send(7,...point(e))
+  if(skipTap){skipTap=false;return true}
+  if(!online||busy||!stream?.ready)return true;
+  const xy=point(e);
+  if(!n&&!propAt(...xy))return false; // 鱼缸空处保留原有投喂坐标
+  send(7,...xy);return true
  }
  frame.onpointerdown=e=>{
   skipTap=false;
-  if(!n||!online||busy||!stream?.ready||!e.isPrimary)return;
+  if(!online||busy||!stream?.ready||!e.isPrimary)return;
   const [x,y]=point(e);
-  const p=info().props.slice().reverse().find(([k,px,py])=>Math.hypot(px-x,py-y)<(k?22:36));
+  const p=propAt(x,y);
   if(!p)return;
-  const el=tile(54+p[0]);el.id='propDrag';el.hidden=true;
+  const el=tile(60+p[0]);el.id='propDrag';el.hidden=true;
   frame.parentNode.append(el);
   drag={p,el,id:e.pointerId,x,y};frame.setPointerCapture(e.pointerId)
  };

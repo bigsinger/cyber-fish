@@ -2,7 +2,7 @@
 
 一块 ESP 开发板、一块 240 × 240 小方屏，就能在桌上养鱼。**ESP32-S3 版「赛博盒子」**还可以放烟花、种菜、逗猫、和狗狗玩飞盘，还能学认全天 88 个星座。开发板自己提供网页服务并绘制小屏画面，日常使用时 USB 只需供电。手机或电脑用浏览器打开控制台，关掉网页后小屏照常运行。
 
-**[下载 S3 固件 ZIP](https://github.com/bigsinger/cyber-fish/raw/refs/heads/main/firmware/esp32-s3-local.zip)**　·　[接线照片](esp32-s3/docs/点屏与排障.md)　·　[安装与升级](esp32-s3/docs/编译与烧录.md)　·　[中文使用说明](esp32-s3/docs/赛博鱼缸使用说明.html)　·　[离线试玩](esp32-s3/docs/prototype/README.md)
+**[在线使用说明](https://bigsinger.github.io/cyber-fish/guide/)**　·　**[在线试玩](https://bigsinger.github.io/cyber-fish/demo/)**　·　**[下载 S3 固件 ZIP](https://github.com/bigsinger/cyber-fish/raw/refs/heads/main/firmware/esp32-s3-local.zip)**　·　[接线照片](esp32-s3/docs/点屏与排障.md)　·　[安装与升级](esp32-s3/docs/编译与烧录.md)
 
 | 赛博之夜 · 电子鱼 | 经典字符鱼 · 动图 | 星露谷 · 像素背景 |
 | :---: | :---: | :---: |
@@ -20,25 +20,25 @@
 
 ## 从开箱到第一条鱼
 
-1. **还没有硬件**　下载完整仓库，打开 `esp32-s3/docs/prototype/index.html` 就能在电脑上试六种玩法。请保留同目录资源。演示使用浏览器本地数据，不会连接设备。
+1. **还没有硬件**　用手机或电脑打开[在线试玩](https://bigsinger.github.io/cyber-fish/demo/)，点水面喂鱼，点顶部玩法名切换场景。无需下载，进度只存在当前浏览器，不会连接开发板。也可以[离线试玩](esp32-s3/docs/prototype/README.md)。
 2. **手里是空白 S3**　先按[八线实物表](esp32-s3/docs/点屏与排障.md)接屏，再按[烧录指南](esp32-s3/docs/编译与烧录.md)选择空白板安装。已有存档的板子请走升级路径，先核对分区和资源包。
 3. **屏幕已经有画面**　手机连接热点 **`cyber-fish`**，密码 **`12345678`**。提示无互联网时保持连接，打开 **[http://192.168.4.1/](http://192.168.4.1/)**。点顶部玩法名选择「赛博鱼缸」，轻点水面喂食。
 4. **想让手机和电脑一起控制**　在热点下进入「设置 → 家庭网络」，连接家中 2.4 GHz Wi-Fi。复制显示的网址，切回家庭网络后打开。忘记地址时，在盒子运行中按住 **BOOT 约 3 秒**。
 
-热点密码公开，建议在「设置」启用六位访问码。S3 使用说明为单文件 HTML，内含配网二维码。在 GitHub 看到源码时，点文件页的下载按钮，或从固件 ZIP 中解压 `使用说明.html` 后用浏览器打开。日常遥控请用开发板的网址。
+热点密码公开，建议在「设置」启用六位访问码。[在线使用说明](https://bigsinger.github.io/cyber-fish/guide/#connect)里有配网二维码。需要离线查阅时，可提前保存[单文件 HTML](esp32-s3/docs/赛博鱼缸使用说明.html)，或从固件 ZIP 中解压 `使用说明.html`。日常遥控请用开发板的网址。
 
 ## S3 的六种玩法
 
-在顶部切换玩法，前三个页签跟着变，后三个页签「组件、全局、设置」始终共用。
+点下表的玩法名可以直接试玩。在控制台顶部切换玩法，前三个页签跟着变，后三个页签「组件、全局、设置」始终共用。
 
 | 玩法 | 第一次试试 |
 | --- | --- |
-| 赛博鱼缸 | 用 28 个背景与 9 种宠物画风自由搭配。20 种生物可选，缸中 9 个位置，仓库 20 个。钓起和脱钩各有 50% 的机会。 |
-| 赛博烟花 | 点夜空指定落点，或在「互动」点「压轴」看约 6 秒的烟花秀。[八种互动实机图](esp32-s3/docs/images/fire-interactions.jpg) |
-| 赛博农场 | 选种子，点空地播种、点幼苗浇水，成熟后点地块收获。 |
-| 赛博猫屋 | 点猫咪摸头，点空地召唤它们，再试试毛线球和追光。 |
-| 赛博汪队 | 挑选队员，玩接飞盘、握手、翻滚，用右下角相机保存合影。 |
-| 赛博星海 | 按六组浏览 [88 张星图](esp32-s3/docs/development/星图数据.md)。点星图沿线描星，点空处看流星，选「认星」隐藏答案。 |
+| [赛博鱼缸](https://bigsinger.github.io/cyber-fish/demo/#fish) | 用 28 个背景与 9 种宠物画风自由搭配。20 种生物可选，缸中 9 个位置，仓库 20 个。钓起和脱钩各有 50% 的机会。 |
+| [赛博烟花](https://bigsinger.github.io/cyber-fish/demo/#fireworks) | 点夜空指定落点，或在「互动」点「压轴」看约 6 秒的烟花秀。[八种互动实机图](esp32-s3/docs/images/fire-interactions.jpg) |
+| [赛博农场](https://bigsinger.github.io/cyber-fish/demo/#farm) | 选种子，点空地播种、点幼苗浇水，成熟后点地块收获。 |
+| [赛博猫屋](https://bigsinger.github.io/cyber-fish/demo/#cats) | 点猫咪摸头，点空地召唤它们，再试试毛线球和追光。 |
+| [赛博汪队](https://bigsinger.github.io/cyber-fish/demo/#dogs) | 挑选队员，玩接飞盘、握手、翻滚，用右下角相机保存合影。 |
+| [赛博星海](https://bigsinger.github.io/cyber-fish/demo/#space) | 按六组浏览 [88 张星图](esp32-s3/docs/development/星图数据.md)。点星图沿线描星，点空处看流星，选「认星」隐藏答案。 |
 
 ![赛博星海实机输出的十二张星图，包含银蓝、琥珀和薄荷配色](esp32-s3/docs/images/sky-88.jpg)
 

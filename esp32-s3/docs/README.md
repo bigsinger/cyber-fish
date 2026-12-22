@@ -1,6 +1,6 @@
 # 赛博盒子 · 文档导航
 
-[项目首页](../../README.md) · [ESP32-S3 方案](../README.md) · [S3 固件 ZIP](../../firmware/esp32-s3-local.zip) · [单文件使用说明](赛博鱼缸使用说明.html)
+[项目首页](../../README.md) · [ESP32-S3 方案](../README.md) · [S3 固件 ZIP](../../firmware/esp32-s3-local.zip) · **[在线使用说明](https://bigsinger.github.io/cyber-fish/guide/)**　·　**[在线试玩](https://bigsinger.github.io/cyber-fish/demo/)**
 
 **按手里的设备选择入口。** 这里使用 ESP32-S3 N16R8 和 1.54 英寸 ST7789。其他板型请看 [ESP32-C3](../../esp32-c3/README.md)、[ESP8266 移植版](../../esp8266/portable/README.md)或[店家参考板恢复](../../esp8266/README.md)。
 
@@ -8,7 +8,7 @@
 
 | 目前进度 | 接下来做什么 |
 | --- | --- |
-| 还没有买板子 | 下载整个仓库，按[离线试玩指南](prototype/README.md)打开 `docs/prototype/index.html`。原型保留六种玩法，不会向实机发指令。 |
+| 还没有买板子 | 直接[在线试玩](https://bigsinger.github.io/cyber-fish/demo/)六种玩法，也可以按[离线试玩指南](prototype/README.md)在本地打开。两种方式都不会向实机发指令。 |
 | 正准备接线 | 看[八根线的实物照片](点屏与排障.md)和[店家图对照](店家接线图.md)。注意照片中的橙线拍摄于改线前，本机 BL 最终接第二个 3V3。 |
 | 第一次写入或从旧版本升级 | 先核对[发布包与芯片](../../firmware/README.md)，再按[烧录指南](编译与烧录.md)确认现有分区。空白板和已有存档的设备使用不同步骤。 |
 | 屏幕已有画面 | 连接 `cyber-fish`，密码 `12345678`，打开 [直连控制台](http://192.168.4.1/)。已配家庭网络时，按住 BOOT 约 3 秒即可查看局域网地址。 |
@@ -17,16 +17,16 @@
 
 ## 在手机上查操作
 
-固件 ZIP 里有 `使用说明.html`，单独复制到手机，用浏览器打开即可。GitHub 若显示 HTML 源码，请下载文件再打开。文件中的二维码、接线图和实机样片都能离线查看。
+打开[在线使用说明](https://bigsinger.github.io/cyber-fish/guide/)，点[操作目录](https://bigsinger.github.io/cyber-fish/guide/#directory)按需跳转。准备连接盒子热点时，建议先保存[单文件说明](赛博鱼缸使用说明.html)或从固件 ZIP 中解压 `使用说明.html`。离线打开也能查看二维码、接线图和实机样片。
 
 | 想做什么 | 在说明中选择 | 在控制台操作 |
 | --- | --- | --- |
-| 用家里多台设备遥控 | 家庭网络、六位访问码 | 直连热点后打开「设置」，接入 2.4 GHz Wi-Fi，记下数字地址 |
-| 固定当前鱼缸或星空 | 轮换与固定 | 「全局」先关自动切换主题，再按需关闭自动换景和自动换画风 |
-| 学认星座 | 全天 88 星座 | 「星座」选择分组和卡片，「互动」描星或认星 |
-| 在鱼缸里放烟花 | 共用组件 | 「组件 → 烟花效果」选择花型，清空后停止自动燃放 |
-| 播放自己的留言 | 导入留言 | 「组件 → 温馨提示」按类型勾选，关闭跟随后可以只播自己的内容 |
-| 查帧率或内存 | 预览与截图 | 点右上角的「？」。网页帧率和实屏帧率分别统计 |
+| 用家里多台设备遥控 | [家庭网络、六位访问码](https://bigsinger.github.io/cyber-fish/guide/#lan) | 直连热点后打开「设置」，接入 2.4 GHz Wi-Fi，记下数字地址 |
+| 固定当前鱼缸或星空 | [轮换与固定](https://bigsinger.github.io/cyber-fish/guide/#global) | 「全局」先关自动切换主题，再按需关闭自动换景和自动换画风 |
+| 学认星座 | [全天 88 星座](https://bigsinger.github.io/cyber-fish/guide/#sky) | 「星座」选择分组和卡片，「互动」描星或认星 |
+| 在鱼缸里放烟花 | [共用组件](https://bigsinger.github.io/cyber-fish/guide/#global-fire) | 「组件 → 烟花效果」选择花型，清空后停止自动燃放 |
+| 播放自己的留言 | [导入留言](https://bigsinger.github.io/cyber-fish/guide/#write-note) | 「组件 → 温馨提示」按类型勾选，关闭跟随后可以只播自己的内容 |
+| 查帧率或内存 | [预览与截图](https://bigsinger.github.io/cyber-fish/guide/#fish) | 点右上角的「？」。网页帧率和实屏帧率分别统计 |
 
 ## 查看实测与实现
 

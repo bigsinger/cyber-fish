@@ -1,6 +1,6 @@
 # 赛博盒子 · ESP32-S3
 
-[项目首页](../README.md) · **[S3 固件与校验说明](../firmware/README.md)** · [安装与升级](docs/编译与烧录.md) · [中文说明 HTML](docs/赛博鱼缸使用说明.html) · [全部文档](docs/README.md)
+[项目首页](../README.md) · **[S3 固件与校验说明](../firmware/README.md)** · [安装与升级](docs/编译与烧录.md) · **[在线使用说明](https://bigsinger.github.io/cyber-fish/guide/)**　·　**[在线试玩](https://bigsinger.github.io/cyber-fish/demo/)** · [全部文档](docs/README.md)
 
 把一块 ESP32-S3 和一块 1.54 英寸 ST7789 方屏做成桌面小屏。顶部菜单可切换赛博鱼缸、烟花、农场、猫屋、汪队和星海。开发板自己绘制动画、保存宠物、开启 Wi-Fi 热点并提供控制网页。日常用 USB 供电即可，电脑关机后也能继续养鱼。
 
@@ -14,7 +14,7 @@
 
 | 你的目标 | 操作 |
 | --- | --- |
-| 先在电脑上体验 | 下载仓库后，打开 [离线原型](docs/prototype/README.md) 的 `index.html`。演示数据留在浏览器里。 |
+| 先在手机或电脑上体验 | [在线试玩](https://bigsinger.github.io/cyber-fish/demo/)六种玩法，或保存[离线原型](docs/prototype/README.md)后打开 `index.html`。演示进度只在当前浏览器保存。 |
 | 自己做一台 | 先看[接线实物图](docs/点屏与排障.md)和[烧录指南](docs/编译与烧录.md)，再连接开发板热点。 |
 | 控制已经运行的盒子 | 手机连接 `cyber-fish`，密码 `12345678`，打开 [http://192.168.4.1/](http://192.168.4.1/)。已连家中 Wi-Fi 时直接访问设备 IP。 |
 
@@ -77,7 +77,7 @@ S3 的 Wi-Fi 发射功率上限设为 11 dBm，兼顾持续播放和 USB 供电�
 - **循环与随机**　循环按类型和条目顺序播放。随机模式每轮打乱一次，所有勾选条目播完再开始新一轮。播放键可连续播放，左右键切换条目。
 - **定时与方向**　打开“温馨提示”，与全局自动事件各自独立，默认每 5 分钟一条。可选 1、5、10、15、30 分钟，文字可向左、向右、向上、向下或随机移动。关闭浏览器后，鱼缸仍按设定运行。
 
-能进入控制台的人都能读写留言，建议开启六位访问码。详见[使用说明](docs/赛博鱼缸使用说明.html#tips)和[板端轮播与断电保存](docs/development/自动温馨提示.md)。
+能进入控制台的人都能读写留言，建议开启六位访问码。详见[使用说明](https://bigsinger.github.io/cyber-fish/guide/#tips)和[板端轮播与断电保存](docs/development/自动温馨提示.md)。
 
 ## 切换玩法
 
@@ -110,7 +110,7 @@ S3 的 Wi-Fi 发射功率上限设为 11 dBm，兼顾持续播放和 USB 供电�
 
 ![八种烟花操作在 S3 实机上的画面](docs/images/fire-interactions.jpg)
 
-以上是实机画面按 20% 亮度补偿后的拼图。另见[花型样片](docs/images/fire-shapes.jpg)和[完整操作说明](docs/赛博鱼缸使用说明.html#games)。
+以上是实机画面按 20% 亮度补偿后的拼图。另见[花型样片](docs/images/fire-shapes.jpg)和[完整操作说明](https://bigsinger.github.io/cyber-fish/guide/#games)。
 
 ## 赛博鱼缸操作
 

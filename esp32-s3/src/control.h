@@ -4,12 +4,30 @@
 
 namespace remote {
 // Commands refer to permanent pet IDs, never the current grid position.
-enum Op {FEED,CAST,VISIT,MEET,SCENE,STYLE,AUTO,AIR,ROTATE,MIRROR,BRIGHT,LOCK,ADD,NAME,REACT,STORE,TAKE,RELEASE,CLASSIC,WHALE,SCARE,NAP,HEARTS,TREASURE,TAP,DESIGN,CLOCK,CYCLE,STYLE_CYCLE,SCENE_MIN,STYLE_MIN,DEMO,ADMIT,WIDGET,PLACE,FORGET_PLACE,SETTIME,NOTE_AUTO,NOTE_MASK,NOTE_DIR,NOTE_PLAY,NOTE_STOP,NOTE_REMOVE,NOTE_SHUFFLE,NOTE_MINUTES,NOTE_STEP,NOTE_RUN,SYNC,NOTE_TEXT};
+enum Op {FEED,CAST,VISIT,MEET,SCENE,STYLE,AUTO,AIR,ROTATE,MIRROR,BRIGHT,LOCK,ADD,NAME,REACT,STORE,TAKE,RELEASE,CLASSIC,WHALE,SCARE,NAP,HEARTS,TREASURE,TAP,DESIGN,CLOCK,CYCLE,STYLE_CYCLE,SCENE_MIN,STYLE_MIN,DEMO,ADMIT,WIDGET,PLACE,FORGET_PLACE,SETTIME,NOTE_AUTO,NOTE_MASK,NOTE_DIR,NOTE_PLAY,NOTE_STOP,NOTE_REMOVE,NOTE_SHUFFLE,NOTE_MINUTES,NOTE_STEP,NOTE_RUN,SYNC,
+#ifdef CYBERBOX_S3
+BOX_CMD,
+#endif
+NOTE_TEXT};
 enum Reply {ACCEPT,BUSY,VISITING,NEED_FISH,INVALID,FULL,EMPTY,NEED_PAIR,NO_SAVE,NOTE_STALE,NOTE_EMPTY,NOTE_READONLY};
 struct Request {uint32_t id;Op op;uint32_t a,b,c;char name[33];uint8_t *body;};
 
 static bool parse(char *body,Request &q){
     const char *names[]={"feed","cast","visit","meet","scene","style","auto","air","rotate","mirror","bright","lock","add","name","react","store","take","release","classic","whale","scare","nap","hearts","treasure","tap","design","clock","cycle","styleCycle","sceneMinutes","styleMinutes","demo","admit","widget","place","forgetPlace","settime","noteauto","notemask","notedir","noteplay","notestop","noteremove","noteshuffle","noteminutes","notestep","noterun","sync"};
+#ifdef CYBERBOX_S3
+    if(!strncmp(body,"box\n",4)){
+        q.op=BOX_CMD;
+        const char *p=body+4;
+        for(int i=0;i<3;i++){
+            if(!isdigit((unsigned char)*p))return false;
+            char *end=nullptr;
+            unsigned long n=strtoul(p,&end,10);
+            if(n>0xffffff||*end!=(i<2?'\n':'\0'))return false;
+            (i==0?q.a:i==1?q.b:q.c)=n;p=end+1;
+        }
+        return q.a<=10;
+    }
+#endif
     static_assert(sizeof(names)/sizeof(names[0])==SYNC+1,"incomplete control table");
     char *next=strchr(body,'\n');if(next)*next++=0;
     int i=0;

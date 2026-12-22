@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:,">
-<title>赛博鱼缸使用说明 · cyber-fish</title>
+<title>赛博盒子使用说明 · ESP32-S3</title>
 <style>
 :root {
   --bg:#f3f8f7;--ink:#102e32;--quiet:#416166;--green:#00675f;--night:#031519;
@@ -28,6 +28,15 @@ header{background:var(--night);color:#f2fdfd}
 .mast{border-bottom:1px solid #244045;padding:14px 0 12px}
 .brand{font:700 18px var(--mono);white-space:nowrap;letter-spacing:-.035em}
 .brand span{color:var(--aqua);margin-right:9px}
+.brand svg{width:26px;height:26px;vertical-align:middle;margin-right:7px}
+#games,#global{scroll-margin-top:18px}
+#games th:first-child{width:24%}
+#games td strong{color:var(--green)}
+#games{margin:18px 0 22px}
+#games p+p{margin-top:9px}
+#themes th:first-child{width:28%;color:var(--green)}
+#themes tbody tr:nth-child(even),#games tbody tr:nth-child(even){background:#f6fbfa}
+@media(max-width:470px){.links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}#games th:first-child{width:5.5em}.brand svg{width:21px;height:21px}}
 nav{gap:clamp(14px,3vw,32px)}
 nav a,footer a{text-decoration:none;font-size:14px;line-height:42px}
 nav a{color:#d3ecec}
@@ -177,6 +186,7 @@ footer{padding:14px 0 max(20px,env(safe-area-inset-bottom));color:var(--quiet);f
  .go{padding:8px 15px}
  .banner{padding:13px 15px;font-size:14px}
  .links{gap:7px;margin-bottom:15px}
+ #games th:first-child{width:6.8em}
  dl{grid-template-columns:75px minmax(0,1fr);gap:10px}
  #help dl{display:block}#help dt{margin:11px 0 2px}
  .catch{padding:14px;margin-top:18px}
@@ -237,12 +247,12 @@ footer{padding:14px 0 max(20px,env(safe-area-inset-bottom));color:var(--quiet);f
 <body id="top">
 <header>
 <div class="wrap">
-<div class="mast"><div class="brand"><span aria-hidden="true">&gt;&lt;o&gt;</span>cyber-fish</div>
-<nav aria-label="说明目录"><a href="#connect">连接</a><a href="#control">玩法</a><a href="#decorate">布置</a><a href="#help">排查</a></nav></div>
+<div class="mast"><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 2 37 11 20 20 3 11Z" fill="#87ffe3"/><path d="M3 14 18.5 22V38L3 29Z" fill="#36caaf"/><path d="M21.5 22 37 14V29L21.5 38Z" fill="#5be7d6"/><path d="M20 6l1.7 3.5 5.4 1.4-5.4 1.5L20 16l-1.7-3.6-5.4-1.5 5.4-1.4Z" fill="#0b4c50"/><path d="M7 21l7.3 3.9v4L7 25Z" fill="#0d474e"/></svg>赛博盒子</div>
+<nav aria-label="说明目录"><a href="#connect">连接</a><a href="#control">玩法</a><a href="#tips">留言</a><a href="#help">排查</a></nav></div>
 <div class="intro">
-<div><h1>赛博鱼缸使用说明</h1>
-<p>给 ESP32-S3 接上 USB 电源，手机就能遥控。控制网页运行在鱼缸里，电脑可以关机，也不用装应用。</p>
-<p>连好后，可以<a href="#fish">看实时动画</a>、<a href="#tips">给鱼缸写留言</a>、<a href="#pets">照顾宠物</a>、<a href="#decorate">搭配背景和画风</a>，或<a href="#widgets">显示时间、天气和日期</a>。</p></div>
+<div><h1>赛博盒子使用说明</h1>
+<p>给 ESP32-S3 接上 USB 电源，手机就能遥控。控制网页由开发板提供，电脑可以关机，手机也不用装应用。</p>
+<p>点顶部的玩法名称，在<a href="#games">六种玩法</a>之间切换。可以在星空下<a href="#tips">给爱人写留言</a>，也可以<a href="#decorate">布置鱼缸</a>、<a href="#pets">照顾宠物</a>，或<a href="#widgets">显示时间、天气和日期</a>。</p></div>
 <pre class="tank" aria-label="黑底青色字符鱼示意"><span><em>~  ~ ~         o    ~  ~ ~
      .        o           </em>
     &gt;&lt;(((o&gt;           <em>·</em>
@@ -257,39 +267,67 @@ ___V__________·________V__</em></span></pre>
 <h2><span>01</span>第一次连接</h2>
 <div class="steps">
 <article class="scan"><div>
-<h3>连接鱼缸 Wi-Fi</h3>
+<h3>连接盒子 Wi-Fi</h3>
 <p class="hotspot">cyber-fish</p>
 <p class="key">密码 <code>12345678</code></p>
 <p>先扫这个码，或在手机的 Wi-Fi 设置中手动连接。提示无互联网时，选<strong>“保持连接”</strong>。</p>
 </div><img class="qr" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAewAAAHsAQAAAAA4UaPNAAADvklEQVR4nO2dUXKrMAxFZU3/YQfd/7K6A1iB30iyhZPm65o3bep7JpMhlDMkjqMnhOCVKhOcOmOLUIdRXDWowyiuGtRhFFcN6jCKqwZ1GMVVgzqM4qpBHUZx1aAuJdml7DYopRQ5S3veRc7ytJnDoYNRXDWoTw/dVgMRqYdP+60tx0L5rLEyN3M48jCKqwb1G4auXNHbo7oHdlu/28yvX+XFZsKRh1FcNajDfLxYd/qc3g6b4VvNyf8KxfdsUIdRXF1d//i+yua5iE30rZY27fcaa27eu1JHUdiU1fWPXBpPThWR6uE9nuNXEBvUv/PZlfrSQ3e2ekx7udXyWduz0+o5T5vJ73jzIIqKAfX3jvN1WFXPEo9Yb49+SPutUUHn9q7UURQ2ZXVdWvHxGNb4stVqYiFrmLGZlyslipbHW392pb5ynC9+uBqR3Ja3I3P4Mib5vrIVdt7+syv1xYeuOnnKNYJ8Ow919CAf+fxn/rvwW948hGJah/p7x/l6lgjpFse3o1g+v0dUb6Wb/7J3pY6isOlQv0J6KaV+lSvIe9dBi/OexkcrQodDB6O4alCfzufF8BLN7vm8Pyy3P1qG34Wo5HQ48jCKqwb12aGr0VETLZTSltsmp0d+z+dbGn91I3DkYRRXDerTtcra65C9UJnPD0ShMvswWavE0QlXqM9QhwlvryNjj6PXHtuzx3hcMDjncXTCFeq31OclE3Wv4URfZf/r0f+0W8J/6fziYBRXDeo3Dd3Ze2m82cB6bD5by83VM9/zH4cjD6O4alDHqUmmMb274Go8iHnuOU+b8BtzG50YdeGk/fneA+ldB/kyMpzoNBj6zVpngtyyd6WOorApq+syRvKI9i2eZ1/ZWKX0NcN6/dE3r9RRdGFdcs7nI6f9leQMvZSjVTnnF502+keukzotmcmLodqyt1COeY6nN8dNe1fqKAqbsrouV24TC71EnznMGN6bwvr8DSOv1H/4mpGBTNqNfpebh6tF+jJzmwl0Rhbq0yNfxhuU+f09HkqUnXZJLPvn7xt5FIVNh7p8u0GZE5fBRv+8n5l6+gkIhw5HJ1yhPkONqT4227xqPBt/Drwe1uGkffu6zYifk4oSTbu/UzbYR/uNNPi9wyiuGtRvHbqtRfu8oc1VsXeGU1SK79mgDqO4uroumdtcSc5w6NrSm9iyV29y48pzUotOG31nXZ4PXa/5nAXJhyDP+vyf+N51Yb3w/1Bb8ntX6igKmw51GMVVgzqM4qpBHUZx1aAOo7hqUIdRXJXF9X+8wYI4IHa+WwAAAABJRU5ErkJggg==" width="164" height="164" alt="连接 cyber-fish 热点的二维码"></article>
 <article class="scan"><div>
-<h3>打开遥控器</h3>
+<h3>打开控制台</h3>
 <a class="address" href="http://192.168.4.1/">http://192.168.4.1/</a><br>
-<a class="go" href="http://192.168.4.1/">打开遥控器&nbsp; ↗</a>
+<a class="go" href="http://192.168.4.1/">打开控制台&nbsp; ↗</a>
 <p>连好热点后再扫这个码。也可以点击上方按钮或手动输入网址。</p>
 </div><img class="qr" id="address-qr" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAYwAAAGMAQAAAADhQqjnAAACbElEQVR4nO2cYY7jIAyF7af+JzfY+x9rbhBO4BUYEtodaeZV2pRSP0UpDXwaMFYwLho1IZXBEiKBsAJNSCCsQBMSCCvQhATCCjQhgbACTUggrEATsiCihzbRrT7ZRHL9OlS9xVgYgWpdFcizFkvmKuWs7RKx/b6qKIzMCjQhayJ6vqmKBqd6qMLFHfu18PumgbzYYql4V3GqWvhff+UH4acGgbyLxW7fPlURq2ulpP1FHUMg6/mYDQXLmyYrnnZfNfdYEMjUFstt7+irpP6pbpWs7S57VVVMJSt8NnLzj8fAa9xavqZjCGQVi0lLTNQchQf5Z7lmLc7I35MY+7RjQSAzv8e0B/mWa5Iia4nKvK6WvU1VTCUrfDYiY37V31oPX0up34viPbbO7ONSJA0L5ehdnsGoz71K5h8LITCNXYE8bzH7KkH++JNlcTB3vK+236wKI7PCZyM3/7CslkyTSd6OAKw4WH+PlTzGpR0LZLl4LPWrL4vHctm2mRGPNU07lZg/d2F+xMLjMXezHoMdXlcUMf86s49LcxfJhiTG5iujXy1rcf4+jks6hkBWsZjYP3pIwJ6HfCJ3cd28YD1E7w+7+kbSA34/5NMTFzL/WBiBal0VyLPnLtI+Jvzr0Yu2uyx333W2pmFkVvhs5HaUtHuaR18lGEum35wiwyUdQyALW8z2tkr6iunxmG6R53+/qZz2HKzW+92RnrpuanubTTsWBPIu52Al7b5WDjGYSN56A1zSMQSymsXyedj1WCtdqnosl+8xFkJgGrsCYaXxP1VIgQUkEFoIhBRYQAKhhUBIgQUkEFoIhNS0FvsLDpkf0F9ZL6YAAAAASUVORK5CYII=" width="165" height="165" alt="打开控制页的二维码"></article>
 </div>
-<p class="hint">连接到鱼缸热点就能直接玩。手机切回其他网络后，鱼缸仍会继续播放。想让同一局域网里的手机和电脑一起使用，或让鱼缸自己更新<a href="#weather">天气</a>，再做下一步。</p>
+<p class="hint">连接到盒子热点就能直接玩。手机切回其他网络后，盒子仍会继续播放。想让同一局域网里的手机和电脑一起使用，或让盒子自己更新<a href="#weather">天气</a>，再做下一步。</p>
 </section>
 <section id="lan">
 <h2><span>02</span>设置与家庭网络</h2>
-<p>手机和电脑的“设置”页都分为三部分，从上到下依次是<strong>家庭网络、直连鱼缸、六位访问码</strong>。从“家庭网络”查看醒目标出的局域网网址。只用鱼缸热点时，请找“直连鱼缸”中的地址。</p>
+<p>手机和电脑的“设置”页都分为三部分，从上到下依次是<strong>家庭网络、直连设备、六位访问码</strong>。从“家庭网络”查看醒目标出的局域网网址。只用盒子热点时，请找“直连设备”中的地址。</p>
 <h3 class="pet-info">让家里的设备一起访问</h3>
 <ol>
 <li>手机保持连接 <strong>cyber-fish</strong>，在遥控器的“设置”页找到“家庭网络”。</li>
 <li>点“重新扫描 Wi-Fi”，选择家里的 <strong>2.4 GHz Wi-Fi</strong>，也可以手动输入名称。填入家庭 Wi-Fi 密码，点“连接路由器”。</li>
 <li>等页面显示局域网网址，<strong>先复制网址，再把手机切回家中 Wi-Fi</strong>。用浏览器打开刚才复制的网址。电脑接入同一局域网后也可以使用。</li>
 </ol>
-<p class="hint">鱼缸每次通电会自动重连。路由器可能分配新的地址，以鱼缸屏幕或配网页面显示的为准。支持 mDNS 的设备还可以尝试 <a href="http://lagoon-ab4c.local/">http://lagoon-ab4c.local/</a>。</p>
-<p class="hint">若要更换路由器或切回“只用热点”，请先连回鱼缸热点。选择“只用热点”会清除鱼缸保存的家庭 Wi-Fi 信息。</p>
-<aside class="banner" id="access"><strong>热点密码和访问码分别用在哪里？</strong><br>八位热点密码用于连接 Wi-Fi，随公开说明提供。六位访问码用来限制谁能操作遥控器。默认关闭验证，能访问网页的人都能操作鱼缸。若附近还有其他用户，可在“设置”页开启验证，按提示输入鱼缸屏幕上的六位数。访问码会在重启后更换。</aside>
+<p class="hint">盒子每次通电会自动重连。路由器可能分配新的地址，以盒子屏幕或配网页面显示的为准。支持 mDNS 的设备还可以尝试 <a href="http://lagoon-ab4c.local/">http://lagoon-ab4c.local/</a>。</p>
+<p class="hint">若要更换路由器或切回“只用热点”，请先连回盒子热点。选择“只用热点”会清除盒子保存的家庭 Wi-Fi 信息。</p>
+<aside class="banner" id="access"><strong>热点密码和访问码分别用在哪里？</strong><br>八位热点密码用于连接 Wi-Fi，随公开说明提供。六位访问码用来限制谁能操作遥控器。默认关闭验证，能访问网页的人都能操作盒子。若附近还有其他用户，可在“设置”页开启验证，按提示输入盒子屏幕上的六位数。访问码会在重启后更换。</aside>
 </section>
 <section id="control">
-<h2><span>03</span>预览和互动</h2>
+<h2><span>03</span>切换玩法与互动</h2>
 <ul class="links" aria-label="按遥控器页面查找说明">
-<li><a href="#pets">宠物</a></li><li><a href="#decorate">布置</a></li><li><a href="#widgets">组件</a></li>
-<li><a href="#interact">互动</a></li><li><a href="#lan">设置</a></li>
+<li><a href="#games">主角</a></li><li><a href="#decorate">布置</a></li><li><a href="#interact">互动</a></li>
+<li><a href="#global">全局</a></li><li><a href="#widgets">组件</a></li><li><a href="#lan">设置</a></li>
 </ul>
+<p>在顶部找到“赛博盒子”，点旁边的<strong>玩法名称</strong>，选一个新玩法。手机和电脑控制同一块屏幕，切换后大家看到的玩法会一起改变。</p>
+<div id="games">
+<h3>每个玩法都可以点画面互动</h3>
+<p>第一个页签会随玩法显示“宠物”“烟花”“作物”“猫咪”“狗狗”或“星座”。用它选择画面中的主角。前面三个页签随玩法变化，后面的<strong>全局、组件、设置</strong>在所有玩法之间共用。</p>
+<div class="tablebox">
+<table aria-label="赛博盒子六种玩法与操作">
+<thead><tr><th scope="col">玩法</th><th scope="col">第一次可以这样玩</th></tr></thead>
+<tbody>
+<tr><th scope="row">赛博鱼缸</th><td>点水面投喂，再到“互动”选<strong>钓鱼</strong>。想换小伙伴，点<a href="#trial">投放生物</a>。打氧开关仍在“互动”里。</td></tr>
+<tr><th scope="row">赛博烟花</th><td>在“烟花”里挑选金柳、牡丹、星环、爱心、流星或彩蝶。点夜空放一朵，或选<strong>三连发、齐射、压轴</strong>。想让烟花自己绽放，打开“全局 → 自动事件”。</td></tr>
+<tr><th scope="row">赛博农场</th><td>从六种作物里选种。十二块地中，点成熟的收获，点空地播种，点幼苗浇水。改种子袋只影响下次播种。到“互动”试试<strong>施肥、唤鸡、晴雨</strong>，也能开启自动浇水。</td></tr>
+<tr><th scope="row">赛博猫屋</th><td>挑选橘猫、三花猫等六种猫咪。点猫咪摸头，点空地召唤。试试<strong>逗猫、毛线球、追光</strong>，或打开窗边风铃。</td></tr>
+<tr><th scope="row">赛博汪队</th><td>在柴犬、金毛、边牧、柯基、哈士奇、贵宾犬、斑点狗和萨摩耶里选队员。点<strong>接飞盘、捡球、握手或翻滚</strong>。点“合影”后可用相机图标保存画面。</td></tr>
+<tr><th scope="row">赛博星海</th><td>从“黄道十二”和“常见星座”两组中学习 <strong>24 个星座</strong>。点星图看指定星座，勾选框决定轮播范围。到“互动”试试流星雨、双流星和认星。</td></tr>
+</tbody></table>
+</div>
+<h3 class="pet-info" id="scene-decor">用一棵圣诞树布置烟花秀</h3>
+<ol>
+<li>切到<strong>赛博烟花</strong>，在“布置 → 场景背景”选“纯黑”。如果之前选过节日，先在“节日背景”点“原景”。</li>
+<li>在<strong>场景点缀</strong>选圣诞树，把它拖到画面一角。可以加上雪人、小企鹅、垂耳兔、小狐狸或水豚。每个玩法最多放三种，再点一次已选图标可移除，点“清空”可全部移除。</li>
+<li>到“互动”点<strong>爱心</strong>，让烟花在树旁绽放。想同时送上一句话，勾选<a href="#tips">烟花心愿</a>后点播放。</li>
+</ol>
+<p class="hint">烟花、农场、猫屋和汪队都可摆放点缀，也都提供空白（深青）、纯白和纯黑三种素色背景。素色背景不显示水面倒影，烟花的倒影开关此时会变灰。</p>
+<p><strong>节日背景</strong>有春节、圣诞、中秋、生日、国庆五种。选好后切换玩法，节日装饰会跟着走。选“原景”即可关闭。星海只保留黑色星空，会暂时跳过节日装饰和自动换景。</p>
+<h3 class="pet-info" id="sky">边看流星边认星</h3>
+<p>打开“全局 → 自动事件”，星海会从勾选的星座中约每 12 秒随机换一座，期间不时有流星划过。点“选中本组”可整组加入。想专心看一座，可以只勾选它，或者暂停自动事件。始终至少保留一座。</p>
+<p>在“互动”打开<strong>星座讲解</strong>，看名称和辨认提示。点“描星”观察连线，点<strong>认星</strong>隐藏答案，猜好后再点画面揭晓。星图是为方便记忆而单独缩放的示意，不能用来判断此时当地的星空方位。</p>
+</div>
 <div id="fish" class="view-guide">
 <figure>
 <div class="view-panel" role="img" aria-label="鱼缸预览示意，右下角可以截图和放大。">
@@ -302,19 +340,19 @@ ___V__________·________V__</em></span></pre>
 <figcaption>鱼缸预览和右下角的操作图标</figcaption>
 </figure>
 <div>
-<h3>看着鱼缸，随时操作</h3>
-<p>电脑左侧是预览，右侧是工具栏。手机竖屏时，鱼缸左右贴边，工具栏紧贴画面下沿。工具栏顶部的五个页签都能切换，预览会一直播放。往下滑动工具栏，可以看到更多选项。</p>
-<p class="hint">首次打开时，浏览器从鱼缸读取绘图程序、宠物图集和当前背景，以 <strong>480 × 480</strong> 绘制实时动画。点右上角的问号可查看帧率。浏览器会根据开发板发来的位置补出中间动作，所以“网页”和“实屏”的帧率可能不同。</p>
+<h3>预览、放大和截图</h3>
+<p>电脑左侧是预览，右侧是工具栏。手机竖屏时，预览左右贴边，工具栏紧贴画面下沿。切换工具栏顶部的六个页签时，预览会继续播放。往下滑动工具栏，可以看到更多选项。</p>
+<p class="hint">在普通鱼缸场景下，浏览器首次从盒子读取绘图程序、宠物图集和当前背景，以 <strong>480 × 480</strong> 绘制实时动画。点右上角的问号可查看帧率。浏览器会根据开发板发来的位置补出中间动作，所以“网页”和“实屏”的帧率可能不同。其他玩法和加了节日装饰的鱼缸直接同步实屏画面，流畅程度会受无线网络影响。</p>
 </div>
 </div>
 <dl>
-<dt>放大观赏</dt><dd>点画面右下角的<strong>放大图标</strong>，可进入独立观赏模式。手机竖屏时画面已占满宽度，放大后会隐藏工具栏。放大后依然可以点画面投喂。点退出按钮或按电脑的 <kbd>Esc</kbd> 键返回。</dd>
+<dt>放大观赏</dt><dd>点画面右下角的<strong>放大图标</strong>，可进入独立观赏模式。手机竖屏时画面已占满宽度，放大后会隐藏工具栏。放大后依然可以点画面互动。点退出按钮或按电脑的 <kbd>Esc</kbd> 键返回。</dd>
 <dt>背景清晰度</dt><dd>仿真背景优先从板子读取原始图片，解码失败时自动改用实屏底图。像素和字符画风会保留方格与硬边。小屏仍按 240 × 240 显示，开机时会增强仿真背景的纹理。</dd>
 <dt>保存截图</dt><dd>点右下角的<strong>相机图标</strong>，浏览器会从开发板取一帧原始画面，保存为 <strong>240 × 240 的 PNG</strong>，与实物屏幕分辨率一致。图中鱼的位置可能和点下按钮时略有不同。</dd>
-<dt>暂停预览</dt><dd>把浏览器切到后台，预览会暂停。回到控制台便会重新同步，实物鱼缸一直在运行。</dd>
+<dt>暂停预览</dt><dd>把浏览器切到后台，预览会暂停。回到控制台便会重新同步，盒子仍在运行。</dd>
 </dl>
-<h3 id="interact" class="pet-info">互动</h3>
-<p>在工具栏点“互动”。第一行是喂食、钓鱼、鱼群、相遇，第二行是惊鱼、爱心泡泡、鲸鱼、寻宝。下方有两个独立开关，分别控制打氧和自动事件。</p>
+<h3 id="interact" class="pet-info">赛博鱼缸的互动</h3>
+<p>在工具栏点“互动”。第一行是喂食、钓鱼、鱼群、相遇，第二行是惊鱼、爱心泡泡、鲸鱼、寻宝。下方是打氧开关。其他玩法也各有八个动作和一个专属开关。</p>
 <dl class="options">
 <dt>喂食</dt><dd>点预览画面，饲料会从点击位置上方的水面落下。也可点“喂食”撒下饲料。缸内至少要有一只宠物。</dd>
 <dt>打氧</dt><dd>开启后气泡升起，溶氧每秒增加 4 个百分点，上限 100%。关闭后，缸中宠物越多，消耗越快。住满 9 只时，每 4 秒合计消耗 1 个百分点。低于 35% 时宠物会游得慢一些。</dd>
@@ -322,8 +360,8 @@ ___V__________·________V__</em></span></pre>
 <dt>惊鱼</dt><dd>点一下，让鱼受惊游开。字符画风下还能看到感叹号。</dd>
 <dt>爱心泡泡与寻宝</dt><dd>点“爱心泡泡”看粉色小爱心浮上水面。点“寻宝”看宝箱沉入缸底、打开盖子，金币从箱子里跳出来。这两个动画各约 6 秒，不影响宠物的等级。</dd>
 <dt>相遇</dt><dd>缸里至少要有两只宠物。它们可能打招呼、绕圈或轻碰对方。缸里有虾时还可能看到清洁动作，有螃蟹时可能看到横向穿行。</dd>
-<dt>自动事件</dt><dd>开启后鱼缸会自行发起互动。关闭后仍可手动操作。如果按钮暂时不可用，等当前活动结束再试。</dd>
-<dt>温馨提示</dt><dd>在<a href="#tips">“组件 → 温馨提示”</a>里勾选要播放的类型。定时轮播还需要开启“互动”页的“自动事件”。</dd>
+<dt>自动事件</dt><dd>打开<a href="#global">“全局 → 自动事件”</a>后，鱼缸会自行发起互动。关闭后仍可手动操作。如果按钮暂时不可用，等当前活动结束再试。</dd>
+<dt>温馨提示</dt><dd>在<a href="#tips">“组件 → 温馨提示”</a>里勾选要播放的类型。定时播放有自己的开关，不受自动事件影响。</dd>
 </dl>
 <article class="catch">
 <h3>哪只鱼会咬钩？</h3>
@@ -340,7 +378,7 @@ ___V__________·________V__</em></span></pre>
 
 </section>
 <section id="pets">
-<h2><span>04</span>宠物图鉴与成长</h2>
+<h2><span>04</span>鱼缸宠物图鉴与成长</h2>
 <p>共有 <strong>20 种宠物、10 种颜色</strong>。鱼缸能住 <strong>9 只</strong>，仓库能存 <strong>20 只</strong>。升级后会保留旧存档中的宠物，新增位置留给你自己安排。</p>
 <ul class="roster" aria-label="二十种宠物">
 <li class="fish">金鱼</li><li class="fish">孔雀鱼</li><li class="fish">灯鱼</li><li class="fish">斗鱼</li><li class="fish">神仙鱼</li>
@@ -364,7 +402,7 @@ ___V__________·________V__</em></span></pre>
 </section>
 <section id="decorate">
 <h2><span>05</span>布置鱼缸与字符工坊</h2>
-<p>“布置”页有 <strong>28 个背景、9 种宠物画风</strong>。背景决定环境，画风决定宠物的样子。换其中一项时，另一项保持不变，宠物和成长进度也会保留。</p>
+<p>其他玩法可先看<a href="#scene-decor">场景点缀和节日背景</a>。赛博鱼缸的“布置”页有 <strong>28 个背景、9 种宠物画风</strong>。背景决定环境，画风决定宠物的样子。换其中一项时，另一项保持不变，宠物和成长进度也会保留。</p>
 <dl class="options">
 <dt>鱼缸背景</dt><dd>“像素背景”后面就是“星露谷背景”。点它或下方的“生态草缸”“深海探照”“珊瑚表盘”即可换景。选择字符、像素或仿真背景时，再点具体的场景缩略图。</dd>
 <dt>宠物画风</dt><dd>依次可选仿真、电子鱼、像素、星露谷、Q 版、字符、生态草缸、深海探照、珊瑚表盘。想让田园风小鱼游进深海，先选“深海探照”背景，再点“像素”后面的“星露谷”画风。</dd>
@@ -389,11 +427,13 @@ ___V__________·________V__</em></span></pre>
 <dl class="options">
 <dt>自定义字符鱼</dt><dd>调整尾巴、身体、眼睛和长度，或点“随机造型”。点“应用造型”后切到字符画风，保留当前背景。点“经典模式”可还原。造型适用于金鱼、孔雀鱼、灯鱼、斗鱼、神仙鱼和小丑鱼。其他宠物保留自己的字符造型。</dd>
 </dl>
-<h3>定时换景和换画风</h3>
-<p>背景和画风各有一个开关。只想让环境变化，就只开“自动换景”。如果想让同一群鱼轮流换上不同的外观，打开“自动换画风”。两项可以同时开启。</p>
+<h3 id="global">全局 · 自动事件、换景和换画风</h3>
+<p>在<strong>“全局”</strong>页调整自动事件、自动换景、自动换画风、画面亮度、屏幕旋转和左右镜像。切换玩法时沿用这些设置，换景和换画风只轮换当前玩法中的内容。</p>
+<p class="hint">打开<strong>自动事件</strong>，可让鱼缸随机互动、烟花自动燃放、农场迎来小动物、猫狗自行玩耍，或让星海轮播星座并出现流星。关闭后仍可手动互动。<a href="#tips">定时留言</a>照常播放。</p>
+<p class="hint">背景和画风各有一个开关。只想让环境变化，就只开“自动换景”。如果想让同一群鱼轮流换上不同的外观，打开“自动换画风”。两项可以同时开启。</p>
 <dl class="options">
-<dt>自动换景</dt><dd>默认每 <strong>60 分钟</strong>切换一次背景。字符、像素和仿真背景各自在同类中轮换。星露谷、生态草缸、深海探照、珊瑚表盘为一组。“赛博之夜”之后会进入“荧光海”。</dd>
-<dt>自动换画风</dt><dd>默认每 <strong>30 分钟</strong>切换一次宠物画风。宠物的身份、等级和名字不变。</dd>
+<dt>自动换景</dt><dd>默认每 <strong>60 分钟</strong>切换一次背景。星海固定黑色星空。鱼缸的字符、像素和仿真背景各自在同类中轮换。星露谷、生态草缸、深海探照、珊瑚表盘为一组。“赛博之夜”之后会进入“荧光海”。</dd>
+<dt>自动换画风</dt><dd>默认每 <strong>30 分钟</strong>切换一次画风。烟花会更换色彩，星海会更换星光配色。在鱼缸里，宠物的身份、等级和名字不变。</dd>
 <dt>修改时间</dt><dd>分别输入 <strong>1 到 32767</strong> 之间的整数，单位均为分钟。输完按回车或点输入框外的空白处，等页面提示新间隔。打开开关、改间隔或手动切换某一项后，只有该项重新计时。重启会保留开关和间隔，倒计时从头开始。</dd>
 <dt>屏幕显示</dt><dd>调整画面亮度、旋转或镜像，请看<a href="#screen">显示设置与机身按键</a>。</dd>
 </dl>
@@ -404,40 +444,54 @@ ___V__________·________V__</em></span></pre>
 <p class="hint">公开版和使用自备素材构建的版本，部分背景和宠物外观可能不同。以当前设备的画面为准。</p>
 </section>
 <section id="widgets">
-<h2><span>06</span>组件</h2>
-<p>打开工具栏的<strong>“组件”</strong>页，既能设置时间、日期星期和天气，也能管理<a href="#tips">温馨提示</a>。时间、日期星期和天气默认关闭。先打开需要的项目，再从下拉框选择位置。</p>
+<h2><span>06</span>共用组件与温馨提示</h2>
+<p>打开工具栏的<strong>“组件”</strong>页，既能设置时间、日期星期和天气，也能管理<a href="#tips">温馨提示</a>。这些设置在所有玩法中通用。时间、日期星期和天气默认关闭。先打开需要的项目，再从下拉框选择位置。</p>
 <div class="placement">
 <div class="slots" role="group" aria-label="屏幕上可选的六个显示位置"><span>左上</span><span>上中</span><span>右上</span><span>左下</span><span>下中</span><span>右下</span></div>
 <p><strong>选中另一项正在使用的位置，两项会互换。</strong>比如时间在上中，天气在右下。把天气改到上中，时间就会移到右下。想留出整片水面，可以把三个组件都安排在下排。</p>
 </div>
 <h3>校准时间和日期</h3>
-<p>“时间”按 24 小时制显示时、分，“日期星期”显示月、日和星期。开启任意组件后，联网的鱼缸会自动校时。直连鱼缸热点时，用手机或电脑的浏览器打开遥控器也能校时。时间和日期采用浏览器的本地时区，选择天气城市不会改变时区。</p>
-<h3 id="weather" class="pet-info">让鱼缸自己更新天气</h3>
+<p>“时间”按 24 小时制显示时、分，“日期星期”显示月、日和星期。开启任意组件后，联网的盒子会自动校时。直连设备热点时，用手机或电脑的浏览器打开遥控器也能校时。时间和日期采用浏览器的本地时区，选择天气城市不会改变时区。</p>
+<h3 id="weather" class="pet-info">让盒子自己更新天气</h3>
 <ol>
-<li>让鱼缸<a href="#lan">接入可以上网的家庭网络</a>。手机或电脑接入同一网络后，打开鱼缸的局域网网址，在“组件”页开启<strong>“天气”</strong>。</li>
+<li>让盒子<a href="#lan">接入可以上网的家庭网络</a>。手机或电脑接入同一网络后，打开盒子的局域网网址，在“组件”页开启<strong>“天气”</strong>。</li>
 <li>用手机操作时，点<strong>“手机定位”</strong>，按浏览器提示允许访问位置。也可以直接点<strong>“选择城市”</strong>，跳过手机定位。</li>
 <li>定位受限或失败时，城市搜索框会自动出现。输入中文城市名或拼音，例如“杭州”或“hangzhou”。点<strong>“搜索”</strong>，核对结果中的地区，再点选城市。</li>
 </ol>
-<aside class="banner"><strong>看到“已保存天气地点”后，就可以关闭遥控器。</strong>开发板会记住地点。只要天气开启、鱼缸通电且能上网，它就会每 30 分钟自行更新一次，手机离开也不影响。</aside>
-<p>断电重启后，鱼缸会自动连回家庭网络，校时后重新查询天气。查询失败时约 5 分钟后重试，上次成功取得的数据最多显示 90 分钟。重新打开“组件”，可以查看上次更新时间。</p>
+<aside class="banner"><strong>看到“已保存天气地点”后，就可以关闭遥控器。</strong>开发板会记住地点。只要天气开启、盒子通电且能上网，它就会每 30 分钟自行更新一次，手机离开也不影响。</aside>
+<p>断电重启后，盒子会自动连回家庭网络，校时后重新查询天气。查询失败时约 5 分钟后重试，上次成功取得的数据最多显示 90 分钟。重新打开“组件”，可以查看上次更新时间。</p>
 <dl class="options">
 <dt>查看天气</dt><dd>屏幕显示天气图标和摄氏温度。在遥控器的地点名称下方，还能看到天气状况和上次更新时间。</dd>
 <dt>换地点或清除</dt><dd>点“手机定位”或“选择城市”可换地点。关闭“天气”会停止查询并保留地点。要删除已保存的位置，请在天气开启时点<strong>“清除地点”</strong>。</dd>
 </dl>
-<p class="hint">手机定位的经纬度只保留两位小数。鱼缸使用这组坐标向 Open-Meteo 查询天气。手动搜索时，浏览器会把输入的城市名发给 Open-Meteo，地名数据来自 GeoNames。</p>
+<p class="hint">手机定位的经纬度只保留两位小数。盒子使用这组坐标向 Open-Meteo 查询天气。手动搜索时，浏览器会把输入的城市名发给 Open-Meteo，地名数据来自 GeoNames。</p>
 <article id="tips" class="catch">
 <h3>温馨提示 · 多个类型一起播</h3>
 <p>打开<strong>“组件 → 温馨提示”</strong>。在“播放内容”下，每行是一个类型，右边显示它有多少条文案。<strong>左侧勾选框决定播哪些类型，点类型名称可以查看或修改内容。</strong></p>
+<p class="hint">初始有“我的留言”和 <strong>11 类预设，共 88 条</strong>。原有的爱人表白、为自己加油、英语单词、生活关怀、晚安好梦继续保留。每个玩法还多了一组 8 条的专属文案。</p>
+<div class="tablebox" id="themes">
+<table aria-label="六种玩法对应的温馨提示预设">
+<thead><tr><th scope="col">类型</th><th scope="col">预设示例</th></tr></thead>
+<tbody>
+<tr><th scope="row">鱼缸日记</th><td>冒一个泡泡，带走一个小烦恼。</td></tr>
+<tr><th scope="row">烟花心愿</th><td>倒数三声，我们一起许个愿。</td></tr>
+<tr><th scope="row">农场四季</th><td>种一颗番茄，给明天留个盼头。</td></tr>
+<tr><th scope="row">猫屋来信</th><td>放下鼠标，借我一只手挠下巴。</td></tr>
+<tr><th scope="row">汪队出动</th><td>听见钥匙响，我的尾巴先到门口。</td></tr>
+<tr><th scope="row">星海夜读</th><td>找找仙后座，像不像字母 W？</td></tr>
+</tbody></table>
+</div>
+<p class="hint"><strong>“当前玩法”是推荐标记。</strong>切换玩法时标记跟着变，勾选和播放队列保持不变。升级后，新增的六类默认不勾选。想只播这一类，请取消其他勾选，再勾上喜欢的类型。</p>
 <ol class="pet-info">
-<li><strong>勾选类型。</strong>初始有“我的留言”和五类预设。试试同时勾选“爱人表白”和“生活关怀”。这两类原本各有 8 条，勾选后共 16 条。空类型不会播放。</li>
+<li><strong>勾选类型。</strong>试试只勾“烟花心愿”和“爱人表白”，两组预设合计 16 条。空类型会自动跳过。想马上查看效果，可以点播放键。</li>
 <li><strong>选播放模式。</strong>“循环播放”按类型和每类的条目顺序播，末条播完回到第一条。“随机播放”每轮打乱全部已选条目，播完一轮再重排。如果写了两条相同的句子，它们各播一次。</li>
 <li><strong>选移动方向。</strong>可以从左到右、从右到左、从上到下、从下到上，或让每条提示随机选方向。移动方向和播放顺序相互独立。卡片滑入中间，停留片刻再移出，避开上下两排组件。</li>
-<li><strong>定时播放。</strong>打开“温馨提示”开关，并在<a href="#interact">“互动”</a>页打开“自动事件”。默认每 <strong>5 分钟</strong>播放一条，也可选 1、10、15、30 分钟。鱼缸保持通电，关掉浏览器后也会按时播放。</li>
+<li><strong>定时播放。</strong>打开“组件”页的<strong>温馨提示</strong>开关。默认每 <strong>5 分钟</strong>播放一条，也可选 1、10、15、30 分钟。盒子保持通电，关掉浏览器后也会按时播放。</li>
 </ol>
 <dl class="options">
-<dt>连续播放</dt><dd>点播放键，无需等倒计时就能连续看完所选类型，并接着循环。两侧按钮切到上一条或下一条。想恢复定时节奏，点中间的停止键。连续播放由鱼缸执行，关掉网页不会停止。</dd>
+<dt>连续播放</dt><dd>点播放键，无需等倒计时就能连续看完所选类型，并接着循环。两侧按钮切到上一条或下一条。想恢复定时节奏，点中间的停止键。连续播放由盒子执行，关掉网页不会停止。</dd>
 <dt>试播一句</dt><dd>点类型名称，再点某一行的“试播”。这会退出连续播放，单独显示这一条，不会跳过待播的下一条。</dd>
-<dt>暂停与继续</dt><dd>关闭“温馨提示”或“自动事件”可暂停定时，重新开启后继续。手动播放不受这两个开关限制。更改勾选类型、播放模式或保存文案后重新排队和计时。</dd>
+<dt>暂停与继续</dt><dd>关闭“温馨提示”可暂停定时，重新开启后继续。手动播放不受此开关限制。“全局 → 自动事件”只影响各玩法的随机互动。更改勾选类型、播放模式或保存文案后重新排队和计时。</dd>
 </dl>
 <h3 id="write-note">添加类型和批量导入</h3>
 <ol>
@@ -451,22 +505,22 @@ glimmer　微光</pre>
 <dl class="options">
 <dt>改名或批量修改</dt><dd>点类型名称，再选“批量编辑”。可以改名称、调整行序、删除整行或粘贴新内容。保存会用框中的全部内容替换本类型的旧列表。想只追加一句可点“添加条目”。</dd>
 <dt>单条管理</dt><dd>点“编辑”可直接选中这一行。点“更多”可上移、下移或删除。其他类型中的句子还可复制到“我的留言”。</dd>
-<dt>恢复与删除</dt><dd>五类内置文案可以改写。在批量编辑中点“恢复预设文案”，核对后再保存。初始六类保留，自己新增的类型可以整类删除，删除前请先备份要保留的文字。</dd>
-<dt>存储额度</dt><dd>最多 <strong>12 个类型</strong>，每条最多 <strong>64 个字符</strong>。所有类型共用 <strong>32 条自编额度</strong>，原来的 40 条预设在各自类型中各保留一份不占额度。改写、复制或重复添加的句子会占用额度，保存前以页面计数为准。</dd>
+<dt>恢复与删除</dt><dd>11 类预设文案都可以改写。在批量编辑中点“恢复预设文案”，核对后再保存。初始 12 类可以改名和调整内容，自己新增的类型可以整类删除，删除前请先备份要保留的文字。</dd>
+<dt>存储额度</dt><dd>可以再添加 6 类，最多 <strong>18 个类型</strong>，每条最多 <strong>64 个字符</strong>。所有类型共用 <strong>32 条自编额度</strong>，88 条预设在各自类型中各保留一份不占额度。改写、复制或重复添加的句子会占用额度，保存前以页面计数为准。</dd>
 </dl>
-<aside class="banner"><strong>哪些人能读到留言？</strong>能进入控制台的人都能查看和管理文案。可以在“设置”页开启<a href="#access">六位访问码</a>。鱼缸旁的人也能读到屏幕上的内容，请避免写入密码、住址等隐私信息。</aside>
+<aside class="banner"><strong>哪些人能读到留言？</strong>能进入控制台的人都能查看和管理文案。可以在“设置”页开启<a href="#access">六位访问码</a>。盒子旁的人也能读到屏幕上的内容，请避免写入密码、住址等隐私信息。</aside>
 </article>
 </section>
 <section id="screen">
-<h2><span>07</span>显示设置与机身按键</h2>
-<p>打开<strong>“布置”</strong>页，找到“画面亮度”“屏幕旋转”和“左右镜像”。可将画面旋转到 0°、90°、180° 或 270°，亮度范围是 20% 到 100%。背光线直接接在 3V3 时，调低亮度只会压暗画面，背光仍然亮着。</p>
+<h2><span>07</span>全局显示与机身按键</h2>
+<p>打开<strong>“全局”</strong>页，找到“画面亮度”“屏幕旋转”和“左右镜像”。可将画面旋转到 0°、90°、180° 或 270°，亮度范围是 20% 到 100%。背光线直接接在 3V3 时，调低亮度只会压暗画面，背光仍然亮着。</p>
 <div class="tablebox">
-<table aria-label="鱼缸运行时的 BOOT 按键操作">
-<thead><tr><th scope="col">运行时按 <kbd>BOOT</kbd></th><th scope="col">鱼缸反应</th></tr></thead>
+<table aria-label="盒子运行时的 BOOT 按键操作">
+<thead><tr><th scope="col">运行时按 <kbd>BOOT</kbd></th><th scope="col">盒子反应</th></tr></thead>
 <tbody>
-<tr><th scope="row">短按一次</th><td>投喂饲料</td></tr>
-<tr><th scope="row">快速按两次</th><td>钓鱼</td></tr>
-<tr><th scope="row">按约 1 秒后松开</th><td>切换到下一个背景</td></tr>
+<tr><th scope="row">短按一次</th><td>执行当前玩法的第一个动作，例如鱼缸喂食、烟花单发、星海上一座。</td></tr>
+<tr><th scope="row">快速按两次</th><td>执行第二个动作，例如鱼缸钓鱼、烟花三连发、星海下一座。</td></tr>
+<tr><th scope="row">按约 1 秒后松开</th><td>切换到下一个背景。星海保持黑色星空，改为切换到下一个星座。</td></tr>
 <tr><th scope="row">持续按约 3 秒</th><td>开启验证时显示访问码，已连接家庭网络时显示局域网地址</td></tr>
 </tbody>
 </table>
@@ -478,20 +532,21 @@ glimmer　微光</pre>
 <dl>
 <dt>热点提示无互联网</dt><dd>直连时遇到这个提示，选“保持连接”，确认手机仍连着 <strong>cyber-fish</strong>。在浏览器地址栏打开 <a href="http://192.168.4.1/">http://192.168.4.1/</a>，保留开头的 http://。</dd>
 <dt>家庭网络打不开</dt><dd>确认设备接入同一局域网，避开会隔离设备的访客网络。如果 .local 地址无响应，按住 BOOT 约 3 秒或连回热点查看当前数字地址，再切回家里网络。家庭网络和热点网段重叠时，可先直连热点。</dd>
-<dt>能试播却不轮播</dt><dd>检查<a href="#tips">“组件 → 温馨提示”</a>和“互动 → 自动事件”两个开关，至少勾选一类有内容的类型。面板上能看到距下一次播放的时间。</dd>
+<dt>能试播却不轮播</dt><dd>打开<a href="#tips">“组件 → 温馨提示”</a>，至少勾选一类有内容的类型。如果正在连续播放，先点停止键。面板上能看到距下一次播放的时间。</dd>
 <dt>想只播自己的留言</dt><dd>在“播放内容”中只勾选“我的留言”或自己创建的类型。点类型名是查看内容，勾选框才决定是否播放。</dd>
 <dt>留言保存不了</dt><dd>检查类型名是否重名、单条是否超出 64 字，以及自编总数是否超过 32 条。若提示列表已变化，先复制草稿，关闭后再重新打开类型，避免覆盖另一台设备的新修改。</dd>
-<dt>忘了访问码</dt><dd>鱼缸运行时按住 BOOT 约 3 秒，在屏幕上查看六位数。连续输错 5 次，请等 30 秒再试。</dd>
+<dt>忘了访问码</dt><dd>盒子运行时按住 BOOT 约 3 秒，在屏幕上查看六位数。连续输错 5 次，请等 30 秒再试。</dd>
 <dt>珊瑚表盘没时间</dt><dd>打开<a href="#widgets">“组件”</a>页，开启“时间”，再看选定的屏幕位置。只换到珊瑚表盘背景不会自动打开时间。</dd>
-<dt>时间或日期显示短横线</dt><dd>出现 <code>--:--</code> 等占位符时，鱼缸还没校时。检查手机或电脑的时间和时区，再用浏览器打开遥控器校时。</dd>
+<dt>时间或日期显示短横线</dt><dd>出现 <code>--:--</code> 等占位符时，盒子还没校时。检查手机或电脑的时间和时区，再用浏览器打开遥控器校时。</dd>
 <dt>手机无法定位</dt><dd>手机浏览器通常只允许网页在安全上下文中定位。用局域网的 HTTP 地址访问时，浏览器可能拦截定位。直接点<a href="#weather">“选择城市”</a>，用城市名或拼音搜索即可。</dd>
-<dt>城市搜不到</dt><dd>搜城市需要<strong>手机或电脑</strong>能上网。若正连着鱼缸热点，切回家庭网络，用鱼缸的局域网网址重新打开遥控器。结果为空时，试试拼音或附近的城市。</dd>
-<dt>天气显示 --</dt><dd>更新天气需要<strong>鱼缸</strong>能上网。检查地点名称下方的提示。显示“未连接家庭网络”时，先<a href="#lan">给鱼缸联网</a>。显示“正在校时”时，稍等鱼缸自动校准，或重新打开遥控器，用手机或电脑辅助校时。</dd>
-<dt>温度迟迟没更新</dt><dd>更新失败时，鱼缸约 5 分钟后重试。如果连续 90 分钟没有新数据，温度会变成 <code>--</code>，直到下次更新成功。</dd>
-<dt>网页掉线，小屏也重新显示启动地址</dt><dd>这可能是开发板重新启动。日常供电无需打开电脑的串口监视器。请用稳定的 USB 电源和短线复测。为了减轻供电负担，当前版本的 Wi-Fi 发射上限为 11 dBm。若隔墙时信号不稳，请先把鱼缸移近路由器，直连时让手机靠近鱼缸。</dd>
-<dt>预览加载慢</dt><dd>首次打开或切换背景时，看到“正在同步鱼群”请稍等片刻。若一直显示“等待鱼缸数据”，请检查 Wi-Fi 连接，把手机移近鱼缸或路由器，关闭多余的遥控器标签页。</dd>
-<dt>显示“实屏同步”</dt><dd>高清动画暂时加载失败时，网页会直接读取小屏幕的画面，更新稍慢，仍可投喂和截图。网页会自动重试，成功后恢复<a href="#fish">高清预览</a>。如果浏览器不支持 WebAssembly，网页会一直使用实屏同步，想看高清动画可换用新版浏览器。</dd>
-<dt>找不到新功能</dt><dd>检查工具栏顶部是否有“宠物、布置、组件、互动、设置”五个页签。若仍是旧版，请刷新控制台，确认鱼缸已升级到支持相应功能的固件。</dd>
+<dt>城市搜不到</dt><dd>搜城市需要<strong>手机或电脑</strong>能上网。若正连着盒子热点，切回家庭网络，用盒子的局域网网址重新打开遥控器。结果为空时，试试拼音或附近的城市。</dd>
+<dt>天气显示 --</dt><dd>更新天气需要<strong>盒子</strong>能上网。检查地点名称下方的提示。显示“未连接家庭网络”时，先<a href="#lan">给盒子联网</a>。显示“正在校时”时，稍等盒子自动校准，或重新打开遥控器，用手机或电脑辅助校时。</dd>
+<dt>温度迟迟没更新</dt><dd>更新失败时，盒子约 5 分钟后重试。如果连续 90 分钟没有新数据，温度会变成 <code>--</code>，直到下次更新成功。</dd>
+<dt>网页掉线，小屏也重新显示启动地址</dt><dd>这可能是开发板重新启动。日常供电无需打开电脑的串口监视器。请用稳定的 USB 电源和短线复测。为了减轻供电负担，当前版本的 Wi-Fi 发射上限为 11 dBm。若隔墙时信号不稳，请先把盒子移近路由器，直连时让手机靠近盒子。</dd>
+<dt>预览加载慢</dt><dd>首次打开或切换背景时，看到“正在同步鱼群”请稍等片刻。若一直显示“等待盒子数据”，请检查 Wi-Fi 连接，把手机移近鱼缸或路由器，关闭多余的遥控器标签页。</dd>
+<dt>显示“实屏同步”</dt><dd>烟花、农场、猫屋、汪队、星海和带节日装饰的鱼缸都会采用实屏同步。在普通鱼缸中，若高清动画暂时加载失败，网页也会读取小屏幕画面，更新稍慢，仍可投喂和截图。普通鱼缸会自动重试，成功后恢复<a href="#fish">高清预览</a>。如果浏览器不支持 WebAssembly，网页会一直使用实屏同步，想看高清动画可换用新版浏览器。</dd>
+<dt>找不到新功能</dt><dd>刷新控制台，确认顶部显示“赛博盒子”，工具栏有“全局”页签。这份说明适用于 ESP32-S3 多玩法版，C3 和 ESP8266 仍只提供赛博鱼缸。</dd>
+<dt>只能选择鱼缸</dt><dd>若显示“未检测到赛博盒子美术包”，说明设备没有读取到与当前程序匹配的资源。完整 S3 版需要同一套发布包中的应用、鱼缸背景和 <code>box-0xb00000.bin</code>。缺包或校验失败时保留单鱼缸。请按发布包的 S3 烧录说明补齐相应文件，保留原有网络、宠物和留言区域。</dd>
 <dt>钓鱼或投放不可用</dt><dd>先等投喂或钓鱼结束。钓鱼需要缸内有<a href="#pets">能上钩的鱼</a>。满缸投放要选一只原宠物入仓，仓库已满时无法换入。从仓库放回宠物则需要缸里有空位。</dd>
 <dt>黑屏或只有背光</dt><dd>先断电，再按本机 ESP32-S3 和 1.54 英寸 ST7789 的接法检查。GND 接 GND，VCC 和 BL 分别接两个 3V3。SCL、SDA、RST、DC、CS 依次接 GPIO4、5、6、7、15。<strong>屏幕 RST 要接数字 6，开发板的 RST 留空。</strong>展开下方的店家图 1，按丝印查找引脚。</dd>
 </dl>
@@ -506,9 +561,9 @@ glimmer　微光</pre>
 <p>这张表对应另一种开发板和屏幕，片选和背光接法不同。本机的 ESP32-S3 接 1.54 英寸屏时，CS 接 GPIO15，BL 接另一个 3V3。</p>
 <div class="drawing" role="img" aria-label="店家的 ESP32-C3 接线表。CS 接 GPIO10，BLK 接 GPIO20。仅供对比。" style="max-width:432px;aspect-ratio:432/960;background-image:url(data:image/webp;base64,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)"></div>
 </details>
-<p class="hint">两张图已内嵌，离线也能展开。下载完整项目后，还可查阅<a href="店家接线图.md">店家接线图与本机对照</a>和<a href="点屏与排障.md">点屏与排障</a>。</p>
+<p class="hint">两张图已内嵌，离线也能展开。下载完整项目后，还可在 <code>esp32-s3/docs</code> 目录查阅《店家接线图》和《点屏与排障》。</p>
 </section>
 </main>
-<footer class="wrap"><span>cyber-fish · 本地使用说明</span><a href="#top">回到顶部 ↑</a></footer>
+<footer class="wrap"><span>赛博盒子 · ESP32-S3 离线说明</span><a href="#top">回到顶部 ↑</a></footer>
 </body>
 </html>

@@ -7,10 +7,16 @@
 #include "webdata.h"
 #include "live.h"
 #include "control.h"
+#ifdef CYBERBOX_S3
+#include "boxdelta.h"
+#endif
 
 namespace remote {
 // The renderer owns the tank, and the HTTP task receives coherent snapshots.
 struct State {
+#ifdef CYBERBOX_S3
+    boxgame::Snapshot game;
+#endif
     care::Save pets;
     lan::Network network;
     unsigned caught,escaped;
@@ -81,13 +87,20 @@ static void capture(const uint16_t* p
     borrowed=nullptr;
     xSemaphoreGive(frameLock);
 #else
+#ifdef CYBERBOX_S3
+    if(online&&!boxgame::data.mode&&!boxgame::data.fest) live::publish();
+#else
     if(online)live::publish();
+#endif
     if(online && xSemaphoreTake(needFrame,0)){
         memcpy(photo,p,W*H*2);xSemaphoreGive(ready);
     }
 #endif
 }
 static void live(State& s){
+#ifdef CYBERBOX_S3
+    boxgame::capture(s.game);
+#endif
     s.pets=care::data;s.network=lan::current;s.caught=pond::caught;s.escaped=pond::escaped;
     s.scene=pond::scene;s.style=pond::style;s.activity=int(pond::action);
     s.result=pond::lastResult;s.kind=pond::lastKind;s.meeting=pond::pair.type;
@@ -175,6 +188,9 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
   #endif
 #endif
     j.append("\"build\":\"%s\",\"live\":%d,\"dma\":%d,\"fps10\":%u,",::live::build,::live::lock?1:0,int(panelDma),unsigned(panelFps10));
+#ifdef CYBERBOX_S3
+    boxgame::json(j,s.game);
+#endif
     const auto &a=s.tips;
     j.append("\"notes\":{\"rev\":%u,\"wait\":%u,\"enabled\":%d,\"folder\":%d,\"direction\":%d,\"count\":%d,\"next\":%d,\"playing\":%d,\"index\":%d,\"heading\":%d,\"writable\":%d,\"mask\":%u,\"shuffle\":%d,\"minutes\":%d,\"running\":%d},",
         unsigned(a.revision),unsigned(a.wait),a.enabled,a.folder,a.direction,a.count,a.next,a.playing,a.index,a.heading,a.writable,unsigned(a.mask),a.shuffle,a.minutes,a.running);
@@ -268,7 +284,11 @@ static esp_err_t screen(httpd_req_t *r){
         for(int y=step/2;y<H;y+=step)
             for(int x=step/2;x<W;x+=step)photo[n++]=photo[y*W+x];
     }
-    auto sent=httpd_resp_send(r,(const char*)photo,W*H*2/(step*step));
+    auto sent=
+#ifdef CYBERBOX_S3
+        !strncmp(r->uri,"/screen?delta=",14)?boxdelta::send(r,photo):
+#endif
+        httpd_resp_send(r,(const char*)photo,W*H*2/(step*step));
     free(photo);photo=nullptr;
     return sent;
 #endif
@@ -315,7 +335,7 @@ static esp_err_t listNotes(httpd_req_t *r){
     httpd_resp_set_type(r,"application/json; charset=utf-8");
     httpd_resp_set_hdr(r,"Cache-Control","no-store");
 #else
-    j.limit=20*1024;
+    j.limit=32*1024;
     j.buffer=(char*)ps_malloc(j.limit);
     if(!j.buffer)return fail(r,"503 Service Unavailable","memory");
     if(xSemaphoreTake(libraryLock,pdMS_TO_TICKS(600))!=pdTRUE){

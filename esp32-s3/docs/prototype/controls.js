@@ -14,6 +14,17 @@ const plainModes=['fireworks','farm','cats','dogs'];
 for(const id of plainModes)modes[id].bg.push('空白','纯白','纯黑');
 const holidays=split('原景 春节 圣诞 中秋 生日 国庆'),tabs=split('pets layout interact global components settings');
 let profile='s3',key='fish',V,M,P,tab='pets',toastId,storeKey='cyberbox.prototype.2.',model,category=0;
+function builtInNotes(){return 6+(profile==='s3'?noteThemes.length:0)}
+function expandNotes(notes){
+ if(profile!=='s3'||notes.themes)return;
+ const groups=notes.groups;
+ noteThemes.forEach((label,i)=>{
+  let name=label,k=1;
+  while(groups.some(g=>g.name===name))name=label+' '+k++;
+  groups.splice(6+i,0,{name,yes:false,lines:[...presets[5+i]]})
+ });
+ notes.themes=true
+}
 function init(){
  const games={};
  for(const [id,m] of Object.entries(modes)){
@@ -44,6 +55,7 @@ function restore(id){
    }
   }
  }catch{}
+ expandNotes(model.notes);
  if(!Object.hasOwn(modes,model.key))model.key='fish';
  for(const [id,v] of Object.entries(model.games)){
   Object.defineProperties(v,{auto:{get:()=>model.auto},fest:{get:()=>id==='space'?0:model.fest},

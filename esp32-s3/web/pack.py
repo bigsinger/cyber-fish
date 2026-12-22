@@ -53,6 +53,18 @@ def indexed_png(path):
         return packed,len(header)+8,len(header)+len(colors)+8,len(packet)
 
 assets=['index.html','garden.png','abyss.png','lagoon.png','pcyber.png','meadow.png','pond-atlas.png']+['pets%d.png'%i for i in range(4)]+['themes/%s%d.%s'%(key,i,ext) for key,ext in [('p','png'),('r','webp')] for i in range(9)]
+# 只有 S3 构建工作区带多玩法资源，低配入口保持不变。
+box_site=(here.parent/'art/box.bin').is_file() and (here.parent/'.cyber-fish-work').read_text().strip() in ('local','public')
+if box_site:
+    from box import enhance
+    index=here/'index.html'
+    html=enhance(index.read_text('utf-8'))
+    frame=(here/'boxframe.js').read_text('utf-8')
+    html=html.replace('<script>', '<script>\n'+frame+'\n',1)
+    if 'function boxFrame(' not in html:
+        raise ValueError('缺少多玩法预览解码器')
+    index.write_bytes(html.encode('utf-8'))
+    assets.append('box.webp')
 extras={name+'.png':indexed_png(here/(name+'.png')) for name in ('meadow','garden','abyss','lagoon')}
 with (src/'meadowdata.h').open('w', encoding='ascii',newline='\n') as out:
     out.write('#pragma once\n#include "scenestorage.h"\n')

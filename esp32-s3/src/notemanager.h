@@ -7,16 +7,20 @@ static_assert(notestore::slots==capacity&&notestore::maxBytes==maxBytes,"note st
 static_assert(sizeof(Legacy)==42,"tips1 layout");
 static bool settingsOK=true,catalogSaved=false;
 static Preferences *storage;
+#if defined(CYBERBOX_S3)
+constexpr const char *indexKey="tips3",*playerKey="tipsPlay3";
+#else
 constexpr const char *indexKey="tips2",*playerKey="tipsPlay";
+#endif
 
 inline bool valid(const Legacy &c){
-    if(c.version!=1||c.enabled>1||c.folder>=presetGroups||c.direction>4)return false;
+    if(c.version!=1||c.enabled>1||c.folder>=baseGroups||c.direction>4)return false;
     uint32_t used=0;
     for(unsigned id:c.order){
         if(id>=capacity||(used&(1u<<id)))return false;
         used|=1u<<id;
     }
-    for(unsigned f=0;f<presetGroups;f++)if(c.next[f]>=(f?8:capacity))return false;
+    for(unsigned f=0;f<baseGroups;f++)if(c.next[f]>=(f?8:capacity))return false;
     return true;
 }
 inline bool title(const uint8_t *p,size_t bytes){
@@ -61,6 +65,76 @@ template<class T> inline int readKey(nvs_handle_t handle,const char *key,T& item
     auto rc=nvs_get_blob(handle,key,&item,&len);
     return rc==ESP_ERR_NVS_NOT_FOUND?0:rc==ESP_OK&&len==sizeof(item)?1:-1;
 }
+#if defined(CYBERBOX_S3)
+// tips2 保持原有布局。新版只读旧键，首次编辑或调整播放顺序时才保存新键。
+// 按原顺序移动自定义组，已选项与队列位置不变，新加入的六组默认不勾选。
+namespace v2 {
+constexpr unsigned folders=12,items=72,added=presetGroups-baseGroups;
+struct Player {
+    uint32_t epoch,seed,round;
+    uint16_t mask;
+    uint8_t version,enabled,direction,shuffle,minutes,cursor;
+};
+struct Directory {
+    Player initial;
+    uint32_t bank;
+    uint8_t count,offset[folders+1],id[items];
+    char names[folders][titleBytes+1];
+};
+static_assert(sizeof(Player)==20&&sizeof(Directory)==892,"tips2 layout");
+inline bool lift(const Player &src,Config &out){
+    if(src.version!=2||src.mask>=(1u<<folders)||src.cursor>=items)return false;
+    constexpr unsigned keep=(1u<<baseGroups)-1;
+    Mask mask=(src.mask&keep)|((src.mask&~keep)<<added);
+    out={src.epoch,src.seed,src.round,mask,format,src.enabled,src.direction,src.shuffle,src.minutes,src.cursor};
+    return valid(out);
+}
+inline bool lift(const Directory &src,Catalog &out){
+    if(!lift(src.initial,out.initial)||src.count<baseGroups||src.count>folders||
+       src.offset[0]||src.initial.mask>=(1u<<src.count))return false;
+    out.bank=src.bank;out.folders=src.count+added;
+    unsigned n=0;
+    for(unsigned f=0;f<out.folders;f++){
+        if(f>=baseGroups&&f<presetGroups){
+            // 旧版可能已有同名自定义组，不更改用户的名称。
+            const char *label=notepresets::themes[f-baseGroups];
+            char *name=out.names[f];
+            memcpy(name,label,strlen(label)+1);
+            for(unsigned i=1;;++i){
+                unsigned j=0;
+                while(j<src.count&&strncmp(name,src.names[j],titleBytes+1))++j;
+                if(j==src.count)break;
+                snprintf(name,titleBytes+1,"%s %u",label,i);
+            }
+            for(unsigned j=0;j<8;j++)out.id[n++]=capacity+8*(f-1)+j;
+        }else{
+            const unsigned k=f<baseGroups?f:f-added;
+            if(src.offset[k]>src.offset[k+1]||src.offset[k+1]>items)return false;
+            memcpy(out.names[f],src.names[k],titleBytes+1);
+            for(unsigned j=src.offset[k];j<src.offset[k+1];j++){
+                if(src.id[j]>=items)return false;
+                out.id[n++]=src.id[j];
+            }
+        }
+        out.offset[f+1]=n;
+    }
+    return valid(out);
+}
+inline int readCatalog(nvs_handle_t h,Catalog &out){
+    auto *data=(Directory*)allocate(sizeof(Directory));
+    if(!data)return -1;
+    int rc=readKey(h,"tips2",*data);
+    if(rc==1&&!lift(*data,out))rc=-1;
+    free(data);return rc;
+}
+inline int readPlayer(nvs_handle_t h,Config &out){
+    Player data={};
+    int rc=readKey(h,"tipsPlay",data);
+    if(rc==1&&!lift(data,out))return -1;
+    return rc;
+}
+} // namespace v2
+#endif
 inline bool loadLibrary(Catalog &l,Legacy *old,bool scanned,uint8_t *tmp){
     unsigned total=old?capacity:l.offset[l.folders],n=0;
     if(old&&!scanned)return false;
@@ -106,11 +180,17 @@ inline void begin(Preferences &prefs,bool hasNvs){
     if(!hasNvs||nvs_open("lagoon",NVS_READONLY,&h)!=ESP_OK)return;
     Catalog candidate=book->library;
     Legacy old={};Config progress={};
-    const int v2=readKey(h,indexKey,candidate);
-    const int v1=v2?0:readKey(h,"tips1",old);
-    const int state=readKey(h,playerKey,progress);
+    int current=readKey(h,indexKey,candidate);
+    int state=readKey(h,playerKey,progress);
+#if defined(CYBERBOX_S3)
+    if(!current){
+        current=v2::readCatalog(h,candidate);
+        if(!state)state=v2::readPlayer(h,progress);
+    }
+#endif
+    const int v1=current?0:readKey(h,"tips1",old);
     nvs_close(h);
-    if(v2<0||v1<0||state<0||(v2&&!valid(candidate))||(v1&&!valid(old))||(state&&!valid(progress)))return;
+    if(current<0||v1<0||state<0||(current&&!valid(candidate))||(v1&&!valid(old))||(state&&!valid(progress)))return;
     if(!v1){
         old.enabled=0;old.folder=2;old.direction=4;
         for(unsigned i=0;i<capacity;i++)old.order[i]=i;
@@ -121,7 +201,7 @@ inline void begin(Preferences &prefs,bool hasNvs){
 #else
     auto *tmp=(uint8_t*)allocate(maxBytes);
 #endif
-    bool ok=tmp&&loadLibrary(candidate,v2?nullptr:&old,scanned,tmp);
+    bool ok=tmp&&loadLibrary(candidate,current?nullptr:&old,scanned,tmp);
 #if defined(FISH_8266_STORE)
     if(!scratchSpace)free(tmp);
 #else
@@ -139,7 +219,7 @@ inline void begin(Preferences &prefs,bool hasNvs){
     config=candidate.initial;
     if(state&&progress.epoch==config.epoch&&progress.mask<(1u<<candidate.folders))config=progress;
     remaining=duration();rebuild();
-    settingsOK=true;catalogSaved=v2;writable=scanned;
+    settingsOK=true;catalogSaved=current;writable=scanned;
 }
 inline bool saveIndex(const Catalog &l){
     return storage->putBytes(indexKey,&l,sizeof(l))==sizeof(l);

@@ -8,20 +8,32 @@
 // 顺序、洗牌及定时均由板子维护。浏览器只提交分类及文字的点阵。
 namespace notes {
 constexpr uint32_t period=300000;
-constexpr unsigned capacity=32,limit=64,presetGroups=6,groups=12;
+constexpr unsigned capacity=32,limit=64,baseGroups=6;
+constexpr unsigned presetGroups=1+sizeof(notepresets::groups)/sizeof(notepresets::groups[0]);
+constexpr unsigned groups=presetGroups+6; // 保留六个可由用户添加的分类
+#if defined(CYBERBOX_S3)
+using Mask=uint32_t;
+constexpr uint8_t format=3;
+static_assert(presetGroups==12,"six themes and six original folders");
+#else
+using Mask=uint16_t;
+constexpr uint8_t format=2;
+static_assert(presetGroups==baseGroups,"lite note catalog");
+#endif
 constexpr unsigned maxBytes=1+4*limit+1+limit*51, titleBytes=16*4;
-constexpr unsigned tracks=capacity+40,perGroup=capacity+8;
+constexpr unsigned tracks=capacity+(presetGroups-1)*8,perGroup=capacity+8;
+static_assert(groups<32&&groups<=8*sizeof(Mask)&&tracks<256,"note index capacity");
 constexpr unsigned maxPacket=6+titleBytes+perGroup*(maxBytes+2);
 static_assert(sizeof(noteart::Glyph)==51&&maxBytes==3522,"note wire format");
 
 // 原 tips1；读取一次即可保留插槽顺序、旧轮播位置和开关。
 struct Legacy {
-    uint8_t version,enabled,folder,direction,next[presetGroups],order[capacity];
+    uint8_t version,enabled,folder,direction,next[baseGroups],order[capacity];
 };
 // 更换分类内容时才重写目录。播放进度以独立的小记录保存，epoch 绑定目录。
 struct Config {
     uint32_t epoch,seed,round;
-    uint16_t mask;
+    Mask mask;
     uint8_t version,enabled,direction,shuffle,minutes,cursor;
 };
 struct Catalog {
@@ -43,7 +55,8 @@ struct Book {
 };
 struct Status {
     uint32_t revision;
-    uint16_t wait,mask;
+    uint16_t wait;
+    Mask mask;
     uint8_t enabled,folder,direction,count,next,shuffle,minutes;
     int8_t playing,index,heading;
     bool writable,running;
@@ -54,12 +67,12 @@ static bool writable=false,automaticCard=false,dirty=false,running=false;
 static int playing=-1,indexNow=-1,heading=-1;
 static uint32_t revision=1,remaining=period,last=0,started=0,randomState=1;
 inline Config defaults(){
-    Config c={};c.version=2;c.mask=4;c.direction=4;c.minutes=5;c.seed=1;
+    Config c={};c.version=format;c.mask=4;c.direction=4;c.minutes=5;c.seed=1;
     return c;
 }
 inline bool interval(unsigned n){return n==1||n==5||n==10||n==15||n==30;}
 inline bool valid(const Config& c){
-    return c.version==2&&c.enabled<=1&&c.shuffle<=1&&c.direction<=4&&
+    return c.version==format&&c.enabled<=1&&c.shuffle<=1&&c.direction<=4&&
            c.mask<(1u<<groups)&&interval(c.minutes)&&c.cursor<tracks;
 }
 inline uint32_t duration(){return uint32_t(config.minutes)*60000;}
@@ -173,7 +186,12 @@ inline void init(Book *memory,const Config& c,uint32_t seed,uint32_t now){
     auto &l=book->library;
     l.initial=config;l.folders=presetGroups;
     for(unsigned f=0;f<presetGroups;++f){
-        memcpy(l.names[f],labels[f],strlen(labels[f])+1);
+#if defined(CYBERBOX_S3)
+        const char *label=f<baseGroups?labels[f]:notepresets::themes[f-baseGroups];
+#else
+        const char *label=labels[f];
+#endif
+        memcpy(l.names[f],label,strlen(label)+1);
         l.offset[f+1]=l.offset[f]+presets(f);
     }
     for(unsigned i=0;i<tracks-capacity;i++)l.id[i]=capacity+i;
@@ -208,7 +226,13 @@ inline bool play(unsigned f,unsigned i,uint32_t now,bool automatic){
     }
     heading=config.direction==4?int(rand32(randomState)&3u):config.direction;
     playing=f;indexNow=i;started=now;automaticCard=automatic;
-    noteart::prepare(book->card,msg,book->glyphs,n,f,heading);
+    unsigned icon=f;
+#if defined(CYBERBOX_S3)
+    // 复用六种卡片图标。传到预览端的也是图标索引，播放目录仍用完整分类号。
+    constexpr uint8_t ornaments[]={3,2,4,5,1,2};
+    if(f>=baseGroups&&f<presetGroups)icon=ornaments[f-baseGroups];
+#endif
+    noteart::prepare(book->card,msg,book->glyphs,n,icon,heading);
     return true;
 }
 inline bool advance(uint32_t now,bool automatic,bool previous=false){
@@ -232,6 +256,10 @@ inline void tick(uint32_t now,bool autoEvents){
         if(playing<0&&!advance(now,false))stop();
         return;
     }
+#if defined(CYBERBOX_S3)
+    // 新版定时留言是独立组件。关闭随机互动不应打断留言播放。
+    autoEvents=true;
+#endif
     if(!autoEvents||!config.enabled||!book||!book->total){
         if(automaticCard)stop();
         return;

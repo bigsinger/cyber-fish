@@ -27,6 +27,9 @@ static volatile uint32_t sent=0;
 static volatile uint32_t panelFps10=0;
 static volatile bool panelDma=false;
 static volatile int requestedMHz=40, rotation=2;
+#ifdef CYBERBOX_S3
+#include "boxgame.h"
+#endif
 #include "remote.h"
 #include "weather.h"
 #include "notemanager.h"
@@ -140,12 +143,23 @@ static void input(){
 #ifdef FISH_C3
             if(!shown)changeScene(pond::nextScene(pond::scene));
 #else
+#ifdef CYBERBOX_S3
+            if(!shown&&boxgame::data.mode){
+                if(boxgame::data.mode==boxgame::Space)boxgame::command(6,1,0);
+                else boxgame::command(1,(boxgame::view().bg+1)%6,0);
+            }else
+#endif
             if(!shown)changeScene((pond::scene+1)%pond::sceneCount);
 #endif
         }
         else {
             if(pending && now-pendingAt<430) {
-                pond::start(pond::FISHING);pending=false;
+#ifdef CYBERBOX_S3
+                if(boxgame::data.mode)boxgame::command(6,1,0);
+                else
+#endif
+                pond::start(pond::FISHING);
+                pending=false;
             } else {pendingAt=now;pending=true;}
         }
     }
@@ -154,7 +168,12 @@ static void input(){
     }
     if(pressed && held && !shown && now-pressMs>=3000){shown=true;lan::reveal();}
     if(pending && !pressed && now-pendingAt>=350) {
-        pending=false; pond::start(pond::FEED);
+        pending=false;
+#ifdef CYBERBOX_S3
+        if(boxgame::data.mode)boxgame::command(6,0,0);
+        else
+#endif
+        pond::start(pond::FEED);
     }
     for(int j=0;j<24 && Serial.available();j++){
         int c=Serial.read();
@@ -178,6 +197,12 @@ static void input(){
         case 'p':snapshot=true;break;
         case 'w':{
             remote::status();
+#ifdef CYBERBOX_S3
+            Serial.printf("CyberBox assets=%d mode=%d cache=%u groups=%u presets=%u notesOK=%d entries=%u dirty=%d\n",
+                 int(boxgame::art!=nullptr),boxgame::data.mode,unsigned(boxgame::cached),
+                 notes::book?unsigned(notes::book->library.folders):0,unsigned(notes::tracks-notes::capacity),int(notes::writable),
+                 notes::book?unsigned(notes::book->library.offset[notes::book->library.folders]):0,int(boxgame::dirty));
+#endif
             const uint32_t ram[]={MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT};
             for(uint32_t caps:ram){
                 Serial.printf("%s total=%u free=%u min=%u largest=%u\n",
@@ -192,6 +217,9 @@ static void input(){
         }
     }
     persistLayout(now);
+#ifdef CYBERBOX_S3
+    if(!boxgame::persist(prefs,now))remote::saved=false;
+#endif
 }
 
 void setup() {
@@ -269,6 +297,9 @@ void setup() {
     if(hasNvs)pond::rotationPlan.restore(prefs.getUInt("periods",0));
     pond::rotationPlan.sceneAt=pond::rotationPlan.styleAt=millis();
     pond::fade=1;
+#ifdef CYBERBOX_S3
+    boxgame::begin(prefs,hasNvs);
+#endif
     if(!remote::begin())note("Hotspot startup failed");
 #ifndef FISH_C3
     if(xTaskCreatePinnedToCore(displayTask,"panel",4096,nullptr,2,nullptr,0)!=pdPASS){
@@ -297,7 +328,11 @@ void loop() {
     if(ascii::timeOfDay>=0&&time(nullptr)<1577836800){
         ascii::timeOfDay=fmod(ascii::timeOfDay+elapsed,86400.);
     }
+#ifdef CYBERBOX_S3
+    boxgame::tick(millis());
+#else
     pond::rotationPlan.tick(millis());
+#endif
     notes::tick(millis(),pond::autoPlay);
     notes::persist(prefs,hasNvs);
 #ifdef FISH_C3
@@ -322,6 +357,10 @@ void loop() {
     if(spiTime>spiHigh)spiHigh=spiTime;
     ++sent;
 #else
+#ifdef CYBERBOX_S3
+    if(boxgame::data.mode)boxgame::draw(pixels,elapsed);
+    else
+#endif
     pond::frame(pixels,elapsed);
     remote::capture(pixels);
     lan::overlay();
@@ -351,12 +390,12 @@ void loop() {
 #else
         if(Serial)Serial.printf("Lagoon S3 | fps=%.1f frame=%u render=%u/%uus SPI=%u us %dMHz heap=%u dma=%d "
             "scene=%d event=%d visits=%u feed=%u bites=%u cast=%u caught=%u escaped=%u last=%d kind=%d auto=%d style=%d clients=%d "
-            "ramUs=%u psUs=%u spiMax=%u gapMax=%u over40=%u\n",
+            "ramUs=%u psUs=%u spiMax=%u gapMax=%u over40=%u stack=%u\n",
             (n-lastCount)*1000.f/span,n,renderTotal/drawn,renderHigh,frame.spiUs,(int)requestedMHz,ESP.getFreeHeap(),(int)panelDma,
             pond::scene+1,(int)pond::action,pond::visits,pond::feeds,pond::meals,pond::casts,
             pond::caught,pond::escaped,pond::lastResult,pond::lastKind,(int)pond::autoPlay,pond::style,WiFi.softAPgetStationNum(),
             internalCount?internalTotal/internalCount:0,drawn>internalCount?(renderTotal-internalTotal)/(drawn-internalCount):0,
-            spiHigh,gapHigh,lateFrames);
+            spiHigh,gapHigh,lateFrames,unsigned(uxTaskGetStackHighWaterMark(nullptr)));
 #endif
         internalTotal=internalCount=spiHigh=gapHigh=lateFrames=0;
         renderHigh=renderTotal=drawn=0; lastCount=n;lastReport=millis();

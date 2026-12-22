@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import os
 from pathlib import Path
+from boxpack import package as box_package
 import shutil
 import struct
 import subprocess
@@ -48,6 +49,9 @@ def workspace(path, mode):
 def prepare(work, local):
     paths = [Path(name) for name in ("platformio.ini", "partitions.csv", "src/main.cpp",
              "web/index.html", "web/pack.py", "web/pcyber.png", "web/meadow.png", "web/garden.png", "web/abyss.png", "web/lagoon.png", "web/pond-atlas.png", "preview/preview.cpp")]
+    paths += [Path("docs/prototype")/n for n in ("index.html","controls.js","space.js","icons.js","prototype.css")]
+    paths += [Path("web")/n for n in ("box.py","box.js","box.css","box.webp","boxframe.js")]
+    paths.append(Path("art/box.z"))
     paths += [f.relative_to(ROOT) for f in (ROOT / "src").glob("*.h")
               if f.name not in GENERATED]
     paths += [f.relative_to(ROOT) for f in (ROOT / "web/viewer").rglob("*") if f.is_file() and f.suffix in (".py", ".h", ".cpp")]
@@ -79,6 +83,9 @@ def prepare(work, local):
     if len(themes) != THEME_SIZE:
         raise ValueError("主题包大小异常，应为 18 张 240 × 240 RGB565 图像。")
     python(ROOT / "art/reef_hd.py",work,cwd=work)
+    packet=box_package(work/"art/box.z")
+    (work/"art/box.bin").write_bytes(packet)
+    (work/"src/boxversion.h").write_text("#pragma once\n#define BOX_CRC 0x%08xu\n"%zlib.crc32(packet[16:]),encoding="ascii")
     python(work / "web/pack.py", cwd=work)
     python(work / "web/viewer/build.py", cwd=work)
     header = (work / "src/webdata.h").read_text(encoding="ascii")
@@ -173,7 +180,7 @@ def publish(work, mode, themes):
         raise ValueError("输出目录不能指向仓库以外的位置。")
     release.mkdir(parents=True, exist_ok=True)
     files = {"app-0x10000.bin": app, "themes-0x800000.bin": theme_archive(themes),
-             "partitions.bin": partitions}
+             "partitions.bin": partitions, "box-0xb00000.bin": (work/"art/box.bin").read_bytes()}
     sums = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n"
                    for name, data in files.items())
     files["SHA256SUMS"] = sums.encode("ascii")

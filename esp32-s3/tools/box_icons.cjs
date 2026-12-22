@@ -1,0 +1,46 @@
+// S3 网页专用缩略图。原型美术变更后重新运行，需要本机 Chrome 和 playwright-core。
+const {chromium}=require('playwright-core');
+const {resolve}=require('node:path');
+const {pathToFileURL}=require('node:url');
+const {writeFileSync}=require('node:fs');
+(async()=>{
+ const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--no-proxy-server','--disable-background-networking']});
+ try{
+  const p=await b.newPage({offline:true});
+  await p.goto(pathToFileURL(resolve(__dirname,'../docs/prototype/index.html')).href);
+  const data=await p.evaluate(()=>{
+   const atlas=document.createElement('canvas'),n=64;
+   atlas.width=atlas.height=n*9;
+   const c=atlas.getContext('2d');
+   c.imageSmoothingQuality='high';c.fillStyle='#132e3d';c.fillRect(0,0,n*9,n*9);c.fillStyle='#0a1e2c';c.fillRect(0,n*3,n*9,n*3);
+   let tile=0;
+   function put(source){
+    if(tile===81)throw Error('缩略图超出图集');
+    c.drawImage(source,tile%9*n,Math.floor(tile/9)*n,n,n);tile++
+   }
+   // 0 为鱼缸菜单图，1..50 为另外五个玩法的图标。
+   const fish=thumb('fish',1),g=fish.getContext('2d');
+   g.translate(21,18);F.icon(g,18,0,148);put(fish);
+   const games=Object.keys(modes).slice(1);
+   for(const k of games)for(let i=0;i<modes[k].list.length;i++){
+    const a=document.createElement('canvas');a.width=a.height=80;
+    shoal[k].icon(a.getContext('2d'),i);put(a)
+   }
+   if(tile!==51)throw Error('玩法图标数异常');
+   // 51..56 为点缀，57..69 为场景，70..75 为节日。
+   for(let i=0;i<6;i++){
+    const a=document.createElement('canvas');a.width=a.height=84;
+    const g=a.getContext('2d');g.translate(42,43);g.scale(.77,.77);propArt(g,i,0,false);put(a)
+   }
+   for(const k of games)for(let i=0;i<(k==='space'?1:3);i++)put(thumb(k,i));
+   for(let i=0;i<6;i++){
+    const a=document.createElement('canvas');a.width=120;a.height=72;
+    festThumb(a.getContext('2d'),i);put(a)
+   }
+   return atlas.toDataURL('image/webp',.77)
+  });
+  if(!data.startsWith('data:image/webp;base64,'))throw Error('无法导出 WebP');
+  const buf=Buffer.from(data.split(',')[1],'base64');
+  writeFileSync(resolve(__dirname,'../web/box.webp'),buf);console.log('box.webp',buf.length)
+ }finally{await b.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

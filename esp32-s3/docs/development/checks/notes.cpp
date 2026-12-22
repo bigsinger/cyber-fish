@@ -172,7 +172,7 @@ static int nvs_get_blob(nvs_handle_t,const char *key,void *data,size_t *len){
 }
 struct Preferences {
     size_t putBytes(const char *key,const void *data,size_t len){
-        if(failIndex&&!strcmp(key,"tips2"))return 0;
+        if(failIndex&&(!strcmp(key,"tips2")||!strcmp(key,"tips3")))return 0;
         const uint8_t *p=static_cast<const uint8_t*>(data);
         nvs[key]=Bytes(p,p+len);return len;
     }
@@ -348,8 +348,92 @@ static void playlist(){
     assert(cmd(NOTE_PLAY,1,0,ns::revision)==ACCEPT&&!ns::running);
     assert(cmd(NOTE_STOP)==ACCEPT&&ns::playing==-1);
 }
+#if defined(CYBERBOX_S3)
+static void boxNotes(){
+    static_assert(ns::groups==18&&ns::presetGroups==12&&ns::tracks==120,"S3 catalog");
+    internal=notestore::detail::buffer;
+    assert(notestore::begin());
+    boot();
+    for(unsigned f=1;f<ns::presetGroups;f++){
+        assert(ns::count(f)==8);
+        for(unsigned i=0;i<8;i++){
+            const auto &p=notepresets::groups[f-1][i];
+            assert(ns::play(f,i,0,false));
+            assert(ns::book->card.category<6&&ns::book->card.rows>0);
+            assert(ns::book->card.width<=228&&ns::book->card.height<=174);
+            Bytes packet=record(p.text,p.count);
+            memcpy(packet.data()+strlen(p.text)+2,ns::book->glyphs,51*p.count);
+            assert(validRecord(packet));step(1000);
+        }
+    }
+    // 旧版保留六个自定义组，末组勾选，首组与新主题重名。原有项目仅保留“英语单词”第一条。
+    auto text=record("明天见",3);
+    assert(notestore::write(0,text.data(),text.size()));
+    ns::v2::Directory old={};
+    old.initial={1,991,0,8,2,1,3,0,5,0};old.count=12;
+    for(unsigned f=0;f<12;f++){
+        snprintf(old.names[f],65,"名称%u",f);
+        old.offset[f+1]=f<3?0:f<11?1:2;
+    }
+    strcpy(old.names[6],notepresets::themes[0]);
+    old.id[0]=48;old.id[1]=0;
+    prefs.putBytes("tips2",&old,sizeof old);
+    auto player=old.initial;player.mask=8|(1<<11);player.cursor=1;player.minutes=15;
+    prefs.putBytes("tipsPlay",&player,sizeof player);
+    const int writes=mutations;boot();
+    assert(ns::writable&&ns::book->library.folders==18&&mutations==writes&&!nvs.count("tips3"));
+    assert(ns::config.mask==(8|(1u<<17))&&ns::status().mask==ns::config.mask);
+    assert(ns::status().count==2&&ns::status().folder==17&&ns::status().minutes==15);
+    assert(strcmp(ns::book->library.names[6],ns::book->library.names[12]));
+    assert(!strcmp(ns::book->library.names[12],notepresets::themes[0]));
+    assert(!strcmp(ns::text(17,0),"明天见"));
+    assert(ns::count(3)==1&&ns::idAt(3,0)==48&&ns::count(2)==0);
+    for(unsigned f=6;f<12;f++)assert(ns::count(f)==8);
+    // 关闭随机互动时，定时留言按自己的计时器播放。
+    ns::tick(ns::last+15*60000,false);assert(ns::playing==17);
+    assert(cmd(NOTE_MASK,(1u<<18)-1,ns::revision)==ACCEPT);
+    boot();assert(ns::status().count==50&&ns::status().mask==262143);
+    assert(cmd(NOTE_MASK,1u<<18,ns::revision)==INVALID);
+    assert(cmd(NOTE_REMOVE,11,ns::revision)==INVALID);
+    assert(replace(18,"溢出",{})==INVALID);
+    assert(replace(11,"星空",{text,{1,128}})==ACCEPT);
+    boot();assert(ns::count(11)==2&&!strcmp(ns::text(11,0),"明天见")&&ns::idAt(11,1)==113);
+    failIndex=true;assert(replace(11,"星空",{record("早安",2)})==NO_SAVE);failIndex=false;
+    boot();assert(ns::count(11)==2&&!strcmp(ns::text(11,0),"明天见"));
+    assert(cmd(NOTE_REMOVE,12,ns::revision)==ACCEPT);
+    boot();assert(ns::config.mask==131071&&!strcmp(ns::text(16,0),"明天见"));
+    nvs["tips3"].pop_back();boot();assert(!ns::writable);
+    nvs.clear();flash.assign(span,255);boot();
+    // 满载时检查编辑、全选、打乱和掉电后的队列。
+    std::vector<Bytes> slots(32,text);
+    assert(replace(0,"我的留言",slots)==ACCEPT);
+    assert(cmd(NOTE_MASK,4095,ns::revision)==ACCEPT&&ns::status().count==120);
+    assert(cmd(NOTE_SHUFFLE,1)==ACCEPT);
+    int prev=-1;
+    for(int round=0;round<8;round++){
+        bool seen[120]={};
+        for(int i=0;i<120;i++){
+            if(i%24==0){ns::dirty=true;ns::persist(prefs,true);boot();}
+            assert(cmd(NOTE_STEP,1)==ACCEPT);
+            int id=ns::idAt(ns::playing,ns::indexNow);
+            assert(id!=prev&&!seen[id]);seen[id]=true;prev=id;
+        }
+    }
+    nvs.clear();flash.assign(span,255);
+    ns::Legacy v1={};v1.version=1;v1.enabled=1;v1.folder=5;v1.next[5]=2;
+    for(unsigned i=0;i<32;i++)v1.order[i]=i;
+    prefs.putBytes("tips1",&v1,sizeof v1);
+    boot();assert(ns::writable&&ns::config.mask==32&&ns::status().next==2&&ns::count(11)==8);
+    v1.folder=6;prefs.putBytes("tips1",&v1,sizeof v1);boot();assert(!ns::writable);
+}
+#endif
 int main() {
     canvas=target;
+#if defined(CYBERBOX_S3)
+    records();boxNotes();
+    printf("PASS notes S3: %zu B host, 18 folders, 88 presets, migration, 120 tracks\n",sizeof(ns::Book));
+#else
     schedule();presets();records();library();powerAndConcurrency();playlist();
     printf("PASS notes: %zu B idle book on host, 12 folders, 40 presets, 32 custom slots, atomic edits, migration, 128 shuffled rounds and restored cursor\n",sizeof(ns::Book));
+#endif
 }

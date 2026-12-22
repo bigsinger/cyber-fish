@@ -53,6 +53,11 @@ def package(kind,mode,work):
             if len(art)!=2073600 or unpack_themes(blob)!=art:
                 raise ValueError("S3 主题校验失败")
             contents["themes-0x800000.bin"]=blob
+            from boxpack import package as pack_box
+            box=(work/"art/box.bin").read_bytes()
+            if pack_box(work/"art/box.z")!=box:
+                raise ValueError("多玩法美术包校验失败")
+            contents["box-0xb00000.bin"]=box
     contents["使用说明.html"]=guide.read_bytes()
     contents["SHA256SUMS"]=manifest(contents)
     buf=BytesIO()

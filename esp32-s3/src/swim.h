@@ -7,6 +7,9 @@
 #include "encounters.h"
 #include "notes.h"
 #include "celebrate.h"
+#ifdef CYBERBOX_S3
+namespace boxgame { static void festival(float); }
+#endif
 
 namespace pond {
 void onLine(Body &f,float dt) {
@@ -476,6 +479,9 @@ void frame(uint16_t *target,float elapsed) {
     signals();
     celebrate::draw();
     }
+#ifdef CYBERBOX_S3
+    boxgame::festival(seconds);
+#endif
     target=canvas;
     const int side=spriteSide();
     if(mirror)for(int y=0;y<bufferHeight();y++)for(int x=0;x<side/2;x++){

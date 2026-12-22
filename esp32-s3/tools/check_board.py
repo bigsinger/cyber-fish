@@ -20,11 +20,11 @@ def check_schedule(state):
     print(f"自动换景间隔 {state['sceneMinutes']} 分钟，自动换画风间隔 {state['styleMinutes']} 分钟。")
 
 
-def check_notes(notes, menu):
+def check_notes(notes, menu, builtins=6):
     # 可编辑的列表和出厂预设分开校验，避免将改过的预设当成损坏数据。
     names, lists, custom, defaults = (menu.get(k) for k in ("names", "lists", "custom", "defaults"))
     if (notes.get("rev") is None or notes["rev"] != menu.get("rev") or
-            not isinstance(names, list) or not 6 <= len(names) <= 12 or
+            not isinstance(names, list) or not builtins <= len(names) <= builtins + 6 or
             any(not isinstance(s, str) or not s.strip() or len(s) > 16 for s in names) or
             len(set(names)) != len(names) or
             any(not isinstance(a, list) or len(a) != len(names) for a in (lists, custom, defaults))):
@@ -38,7 +38,7 @@ def check_notes(notes, menu):
     used = count = 0
     for f, (lines, flags, preset) in enumerate(zip(lists, custom, defaults)):
         if (any(not isinstance(a, list) for a in (lines, flags, preset)) or
-                len(lines) != len(flags) or len(preset) != (8 if 1 <= f <= 5 else 0) or
+                len(lines) != len(flags) or len(preset) != (8 if 1 <= f < builtins else 0) or
                 any(not isinstance(t, str) or not t.strip() or len(t) > 64 for t in lines + preset) or
                 any(flag not in (0, 1) for flag in flags)):
             raise SystemExit("温馨提示条目无效")
@@ -110,7 +110,20 @@ def main():
     if menu.get("rev") != state.get("notes", {}).get("rev"):
         # 两次请求之间可能恰巧有另一台设备保存了新版本。
         state = json.loads(get("state"))
-    check_notes(state.get("notes", {}), menu)
+    game = state.get("game")
+    check_notes(state.get("notes", {}), menu, 12 if game is not None else 6)
+    if game is not None:
+        if not game.get("ready"):
+            raise SystemExit("多玩法美术包未加载，请核对 0xB00000 的 CBX1 包")
+        mode = game.get("mode")
+        if mode not in range(6) or game.get("fest") not in range(6):
+            raise SystemExit("玩法或节日编号不正确")
+        if mode and (game.get("style") not in range(3) or game.get("bg") not in range(1 if mode == 5 else 6)
+                     or not 0 < game.get("mask", 0) < 1 << (0, 6, 6, 6, 8, 24)[mode]):
+            raise SystemExit("玩法背景、画风或角色选择不正确")
+        if mode == 5 and (game["fest"] or game["props"]):
+            raise SystemExit("星空不支持节日图层或点缀")
+        print(f"多玩法包已加载，当前为{('鱼缸', '烟花', '农场', '猫屋', '汪队', '星海')[mode]}。")
     if not state["saved"] or not state["assets"]:
         raise SystemExit("请检查设备存储状态及背景包")
     print(f"存储与背景包正常，缸内 {len(state['tank'])} 只，仓库 {len(state['box'])} 只。")
@@ -153,6 +166,8 @@ def main():
     if args.work:
         files = ["index.html", "garden.png", "abyss.png", "lagoon.png", "pcyber.png", "meadow.png", "pond-atlas.png"] + [f"pets{i}.png" for i in range(4)]
         files += [f"themes/{p}{i}.{ext}" for p, ext in [("p", "png"), ("r", "webp")] for i in range(9)]
+        if game is not None:
+            files.append("box.webp")
         for i, name in enumerate(files):
             if name not in ("garden.png","abyss.png","lagoon.png","meadow.png"):
                 name = name.replace(".png", ".webp")

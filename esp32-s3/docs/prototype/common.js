@@ -89,7 +89,8 @@ function editNotes(i){
  const lines=()=>text.value.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
  text.oninput=()=>$('noteSize').textContent=lines().length+' 条';text.oninput();
  $('noteSecondary').textContent='取消';$('notePrimary').textContent='保存';
- $('noteRemove').hidden=i<6;$('noteRestore').hidden=i<1||i>5;
+ const fixed=builtInNotes();
+ $('noteRemove').hidden=i<fixed;$('noteRestore').hidden=i<1||i>=fixed;
  const close=()=>modal.close();listen('noteSecondary',close);listen('noteClose',close);
  const done=()=>{resetQueue();persist();components();close()};
  listen('noteRemove',()=>{if(confirm('确定删除这个类型？')){a.splice(i,1);done()}});
@@ -101,9 +102,13 @@ function editNotes(i){
   const items=lines(),nm=name.value.trim(),err=t=>$('noteFeedback').textContent=t;
   if(!nm||a.some((p,j)=>j!==i&&p.name===nm))return err('请填写不重复的类型名称');
   if(items.some(s=>[...s].length>64))return err('每条不超过 64 字');
-  if(!g&&a.length>=12)return err('已达 12 个类型上限');
+  if(!g&&a.length>=fixed+6)return err('已达 '+(fixed+6)+' 个类型上限');
   const next=[...a];next[g?i:a.length]={name:nm,lines:items,yes:g?g.yes:true};
-  if(next.reduce((n,p,k)=>n+p.lines.filter(l=>!presets[k-1]?.includes(l)).length,0)>32)return err('自定义留言最多 32 条');
+  const custom=next.reduce((n,p,k)=>{
+   const free=new Set(k<fixed?presets[k-1]:[]);
+   return n+p.lines.filter(line=>!free.delete(line)).length
+  },0);
+  if(custom>32)return err('自定义留言最多 32 条');
   model.notes.groups=next;done()
  });modal.showModal()
 }

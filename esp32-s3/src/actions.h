@@ -12,8 +12,9 @@ static remote::Reply applyControl(const remote::Request &q) {
 #ifdef CYBERBOX_S3
         case remote::BOX_CMD:
             if(!boxgame::command(q.a,q.b,q.c))reply=remote::INVALID;
-            else pond::showcase=0;
+            else {pond::showcase=0;notes::setMode(boxgame::data.mode);}
             break;
+        case remote::NOTE_FOLLOW:
 #endif
         case remote::NOTE_AUTO:case remote::NOTE_MASK:case remote::NOTE_DIR:case remote::NOTE_PLAY:
         case remote::NOTE_STOP:case remote::NOTE_REMOVE:case remote::NOTE_TEXT:case remote::NOTE_RUN:

@@ -18,7 +18,7 @@ const {writeFileSync}=require('node:fs');
     if(tile===81)throw Error('缩略图超出图集');
     c.drawImage(source,tile%9*n,Math.floor(tile/9)*n,n,n);tile++
    }
-   // 0 为鱼缸菜单图，1..50 为另外五个玩法的图标。
+   // 0 为鱼缸菜单图，1..53 为另外五个玩法的图标。
    const fish=thumb('fish',1),g=fish.getContext('2d');
    g.translate(21,18);F.icon(g,18,0,148);put(fish);
    const games=Object.keys(modes).slice(1);
@@ -26,8 +26,8 @@ const {writeFileSync}=require('node:fs');
     const a=document.createElement('canvas');a.width=a.height=80;
     shoal[k].icon(a.getContext('2d'),i);put(a)
    }
-   if(tile!==51)throw Error('玩法图标数异常');
-   // 51..56 为点缀，57..69 为场景，70..75 为节日。
+   if(tile!==54)throw Error('玩法图标数异常');
+   // 54..59 为点缀，60..72 为场景，73..78 为节日。
    for(let i=0;i<6;i++){
     const a=document.createElement('canvas');a.width=a.height=84;
     const g=a.getContext('2d');g.translate(42,43);g.scale(.77,.77);propArt(g,i,0,false);put(a)

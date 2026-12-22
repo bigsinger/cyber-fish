@@ -40,20 +40,35 @@ function components(){
  $('city').selectedIndex=model.city;$('city').onchange=()=>{model.city=$('city').selectedIndex;persist()};
  const n=model.notes;
  check($('noteAuto'),n.enabled);$('noteMinutes').value=n.minutes;$('noteDir').value=n.dir;
+ $('noteFollowRow').hidden=profile!=='s3';
+ check($('noteFollow'),n.follow);$('notes').classList.toggle('follow',!!n.follow);
+ $('noteFollowHint').textContent=n.follow?M.name+'提示语与已选通用类型一起播放。'+(n.enabled?'':'定时请打开上方开关。'):'切换玩法时更换提示语，保留已选通用类型。';
  $('noteGroups').replaceChildren();n.groups.forEach((g,i)=>{
   let row=document.createElement('div');row.className='noteGroup';
   row.innerHTML='<label><input type="checkbox"></label><button><span>'+html(g.name)+'</span><small>'+g.lines.length+' 条</small></button>';
-  const cb=row.querySelector('input');cb.checked=g.yes;cb.setAttribute('aria-label',g.name);cb.onchange=()=>{g.yes=cb.checked;resetQueue();components();persist()};
+  const cb=row.querySelector('input');row.classList.toggle('match',profile==='s3'&&i===currentNoteGroup());
+  cb.disabled=lockedTheme(i);cb.checked=selectedNote(g,i);cb.setAttribute('aria-label',g.name);cb.onchange=()=>{g.yes=cb.checked;resetQueue();components();persist()};
   row.querySelector('button').onclick=()=>editNotes(i);$('noteGroups').append(row)
  });
- $('noteAll').textContent=n.groups.every(g=>g.yes)?'取消全选':'全选';
- $('noteCount').textContent='已选 '+n.groups.filter(g=>g.yes).length+' 类 · '+playlist().length+' 条';
+ $('noteAll').textContent=(manualNotes().every(g=>g.yes)?'取消全选':'全选')+(n.follow?'通用':'');
+ $('noteCount').textContent='已选 '+n.groups.filter(selectedNote).length+' 类 · '+playlist().length+' 条';
  $('noteMode').value=+n.random;noteStatus()
 }
 options($('noteDir'),dirs,4);
 for(const m of [1,5,10,15,30])$('noteMinutes').add(new Option('每 '+m+' 分钟',m));
 $('player').innerHTML='<label><span id="noteOrder"></span><select id="noteMode" aria-label="播放模式"><option value="0">循环播放</option><option value="1">随机播放</option></select></label><div><button id="notePrev" aria-label="上一条">'+svg('M5 5v14m14-14v14L8 12z')+'</button><button id="notePlay"></button><button id="noteNext" aria-label="下一条">'+svg('M19 5v14M5 5v14l11-7z')+'</button></div>';
-function playlist(){return model.notes.groups.filter(g=>g.yes).flatMap(g=>g.lines)}
+function currentNoteGroup(){return 6+Object.keys(modes).indexOf(key)}
+function lockedTheme(i){return !!model.notes.follow&&i>=6&&i<builtInNotes()}
+function selectedNote(g,i){return lockedTheme(i)?i===currentNoteGroup():g.yes}
+function manualNotes(){return model.notes.groups.filter((g,i)=>!lockedTheme(i))}
+function playlist(){
+ const n=model.notes,lines=manualNotes().filter(g=>g.yes).flatMap(g=>g.lines);
+ return n.follow?n.groups[currentNoteGroup()].lines.concat(lines):lines
+}
+function refreshPlaylist(){
+ pointer=-1;queue=[];playing=null;
+ if(continuous)playNext(1);
+}
 let pointer=-1;
 function resetQueue(){pointer=-1;queue=[];continuous=false;playing=null;deadline=now+model.notes.minutes*60}
 function playNext(step){
@@ -76,7 +91,8 @@ function noteStatus(){
  $('noteOrder').innerHTML=svg(n.random?'M3 6h4l10 12h4m-4-4 4 4-4 4M3 18h4L17 6h4m-4-4 4 4-4 4':'M17 2l4 4-4 4M3 11V9q0-3 3-3h15M7 22l-4-4 4-4m14-1v2q0 3-3 3H3')
 }
 listen('notePrev',()=>playNext(-1));listen('noteNext',()=>playNext(1));listen('notePlay',()=>{if(playing){continuous=false;playing=null;noteStatus()}else{continuous=true;playNext(1)}});
-listen('noteAll',()=>{const a=model.notes.groups,yes=!a.every(g=>g.yes);a.forEach(g=>g.yes=yes);resetQueue();components();persist()});
+listen('noteFollow',()=>{if(profile!=='s3')return;model.notes.follow=!model.notes.follow;refreshPlaylist();components();persist()});
+listen('noteAll',()=>{const a=manualNotes(),yes=!a.every(g=>g.yes);a.forEach(g=>g.yes=yes);resetQueue();components();persist()});
 listen('noteAuto',()=>{const n=model.notes;n.enabled=!n.enabled;deadline=now+60*n.minutes;components();persist()});
 $('noteMode').onchange=e=>{model.notes.random=!!+e.target.value;resetQueue();noteStatus();persist()};
 $('noteDir').onchange=e=>{model.notes.dir=+e.target.value;persist()};
@@ -122,7 +138,7 @@ function overlay(c){
   const x=[73,240,407][pos%3],y=pos<3?31:449,w=c.measureText(label[i]).width+27;
   c.fillStyle='#021827aa';c.beginPath();c.roundRect(x-w/2,y-17,w,34,10);c.fill();c.fillStyle='white';c.fillText(label[i],x,y)
  });
- if(!playing&&model.notes.enabled&&now>deadline&&model.notes.groups.some(g=>g.yes&&g.lines.length))playNext(1);
+ if(!playing&&model.notes.enabled&&now>deadline&&model.notes.groups.some((g,i)=>selectedNote(g,i)&&g.lines.length))playNext(1);
  if(playing){
   const {line,dir,start}=playing;
   c.font='bold 22px "Microsoft YaHei",sans-serif';const w=c.measureText(line).width;

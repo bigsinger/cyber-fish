@@ -50,7 +50,7 @@ static void drop(unsigned id){
 }
 static void clear(){for(int i=0;i<count;i++)drop(i);}
 enum Mode {Fish,Fireworks,Farm,Cats,Dogs,Space};
-constexpr unsigned sizes[]={0,6,6,6,8,24};
+constexpr unsigned sizes[]={0,9,6,6,8,24};
 struct Prop {uint8_t k,x,y;};
 struct Selection {
     uint32_t mask;
@@ -101,7 +101,7 @@ static void begin(Preferences &prefs,bool nvs){
         auto &g=data.game[i];g.extra=1;g.mask=choices(i);
         effectAt[i]=-100;action[i]=-1;nextAuto[i]=3;
     }
-    data.game[1].style=1;data.game[1].mask=15;
+    data.game[1].style=1;data.game[1].mask=0x1cf; // 原先四种及银树、多级、锦冠
     data.game[3].mask=data.game[4].mask=7;
     data.star=12;
     for(int i=0;i<12;i++)data.plots[i]={uint8_t(1+i%6),uint8_t(i%4?15+i*6:100)};

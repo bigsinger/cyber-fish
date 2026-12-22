@@ -9,6 +9,7 @@
 #include "control.h"
 #ifdef CYBERBOX_S3
 #include "boxdelta.h"
+#include <esp_ota_ops.h>
 #endif
 
 namespace remote {
@@ -41,7 +42,7 @@ struct Workspace {
         uint16_t rows[3072];
     };
 #else
-    char payload[6144]; // 宠物名、12 个附近网络及转义字符。
+    char payload[6656]; // 设备资源、宠物名、12 个附近网络及转义字符。
 #endif
 };
 static Workspace *work;
@@ -174,6 +175,23 @@ struct Json {
         append("]");
     }
 };
+#ifdef CYBERBOX_S3
+// 镜像长度校验只在启动时做一次。动态堆信息只在 HTTP 状态请求采样，不进入渲染热路径。
+static uint32_t appBytes,slotBytes;
+static void resources(Json &j){
+    j.append("\"resources\":{\"app\":%u,\"slot\":%u,\"themes\":%u,\"box\":%u",
+        unsigned(appBytes),unsigned(slotBytes),sceneStorage::book?unsigned(sceneStorage::book->bytes+16):0u,
+        boxgame::art?unsigned(boxgame::art->size):0u);
+    for(auto caps:{MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT}){
+        multi_heap_info_t h={};
+        heap_caps_get_info(&h,caps);
+        j.append(",\"%s\":{\"total\":%u,\"free\":%u,\"min\":%u,\"largest\":%u}",
+            caps&MALLOC_CAP_SPIRAM?"psram":"sram",unsigned(heap_caps_get_total_size(caps)),
+            unsigned(h.total_free_bytes),unsigned(h.minimum_free_bytes),unsigned(h.largest_free_block));
+    }
+    j.append("},");
+}
+#endif
 static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
     bool setup=lan::setupLink(req);
     Json j;
@@ -190,9 +208,14 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
     j.append("\"build\":\"%s\",\"live\":%d,\"dma\":%d,\"fps10\":%u,",::live::build,::live::lock?1:0,int(panelDma),unsigned(panelFps10));
 #ifdef CYBERBOX_S3
     boxgame::json(j,s.game);
+    resources(j);
 #endif
     const auto &a=s.tips;
-    j.append("\"notes\":{\"rev\":%u,\"wait\":%u,\"enabled\":%d,\"folder\":%d,\"direction\":%d,\"count\":%d,\"next\":%d,\"playing\":%d,\"index\":%d,\"heading\":%d,\"writable\":%d,\"mask\":%u,\"shuffle\":%d,\"minutes\":%d,\"running\":%d},",
+    j.append("\"notes\":{");
+#ifdef CYBERBOX_S3
+    j.append("\"follow\":%d,\"effective\":%u,",a.follow,unsigned(a.effective));
+#endif
+    j.append("\"rev\":%u,\"wait\":%u,\"enabled\":%d,\"folder\":%d,\"direction\":%d,\"count\":%d,\"next\":%d,\"playing\":%d,\"index\":%d,\"heading\":%d,\"writable\":%d,\"mask\":%u,\"shuffle\":%d,\"minutes\":%d,\"running\":%d},",
         unsigned(a.revision),unsigned(a.wait),a.enabled,a.folder,a.direction,a.count,a.next,a.playing,a.index,a.heading,a.writable,unsigned(a.mask),a.shuffle,a.minutes,a.running);
     j.append("\"sceneMinutes\":%u,\"styleMinutes\":%u,\"styleCycle\":%d,",
         unsigned(s.sceneMinutes),unsigned(s.styleMinutes),s.styleCycle);
@@ -453,6 +476,11 @@ static esp_err_t connected(httpd_handle_t,int fd){
     return ESP_OK;
 }
 bool begin(){
+#ifdef CYBERBOX_S3
+    const auto *part=esp_ota_get_running_partition();
+    slotBytes=part?part->size:0;
+    appBytes=ESP.getSketchSize();
+#endif
 #if defined(FISH_C3)
     void *mem=malloc(sizeof(Workspace));
 #else

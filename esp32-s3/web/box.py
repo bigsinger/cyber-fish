@@ -26,7 +26,7 @@ def enhance(html):
                  ('<section id="interact"', '<section id="settings"')):
         change(between(html, a, b), between(page, a, b))
     change('本地原型', '连接中')
-    change('玩法帮助与机型预览', '玩法帮助与帧率')
+    change('玩法帮助与机型预览', '玩法帮助、帧率与资源')
     change('<section id="components" hidden>', '<section id="components" hidden><div class="shared">组件和留言在所有玩法中同步显示</div>')
     change('<section id="settings" hidden>', '<section id="settings" hidden><div class="shared">网络与访问码由所有玩法共用</div>')
     change('<title>浅湾 · 赛博鱼缸</title>', '<title>赛博盒子 · 控制台</title>')
@@ -35,9 +35,14 @@ def enhance(html):
         html = html.replace(word, word.replace('鱼缸', '盒子'))
     change('放大鱼缸，点画面喂食', '放大预览')
     change(between(html, '<p>轻点鱼缸喂食', '</dialog>'), """<p id="gameHint"></p>
+<section id="memory" hidden><b>设备资源</b>
+<div><span>程序分区</span><strong id="slotLeft"></strong></div>
+<div><span>片内可用堆</span><strong id="sramLeft"></strong></div>
+<div><span>可用 PSRAM</span><strong id="psramLeft"></strong></div>
+<small>最低值为本次启动以来的可用空间低点</small></section>
 <p>点顶部玩法名称切换。点画面互动，右下角可截图或放大。设置自动保存，请等 3 秒再断电。</p>
 <p>「全局」中配置自动事件、定时换景、换画风、亮度、旋转和镜像。组件和设置由所有玩法共用。</p>
-<p>在「组件」勾选提示类型，点名称查看、试播或批量编辑。定时播放独立于自动事件。</p>""")
+<p>在「组件」勾选提示类型，点名称查看、试播或批量编辑。开启「跟随当前玩法」，玩法提示语会随玩法切换，已选通用类型一起参与轮播。要定时播放，请打开「温馨提示」右侧的独立开关。</p>""")
     css = (proto / 'prototype.css').read_text('utf8')
     css = '\n'.join(row for row in css.splitlines() if not row.startswith((
         '#noteList', '#status:before', '#categories button', '#settings .address', '#helpBox #profileHint')))
@@ -55,6 +60,15 @@ def enhance(html):
     change(" $('disconnect').disabled=S.scan===1;", " $('disconnect').disabled=S.scan===1;\n box.locks();")
     change(" $('cinema').close();$('helpBox').close();", " box.hide();$('cinema').close();$('helpBox').close();")
     change("s.setup?'已连接 · 热点':'已连接 · 局域网'", "s.setup?'直连热点':'局域网'")
+    # 仅 S3 支持随玩法选取提示语，手动勾选与实际播放列表由设备分别返回。
+    heading = '<div class="row"><h3>播放内容</h3>'
+    change(heading, between(page, '<div class="row" id="noteFollowRow">', heading) + heading)
+    change("['noteAuto','noteDir'", "['noteFollow','noteAuto','noteDir'")
+    change("el=>el.disabled=off||!ready);", "el=>el.disabled=off||!ready||box.lockedTheme(el));")
+    change(" $('noteAuto').setAttribute", " box.followNotes(n);\n $('noteAuto').setAttribute")
+    change("el.checked=!!(n.mask&", "el.checked=!!(n.effective&")
+    change("$('noteAll').textContent=checked===checks.length?'取消全选':'全选';", "box.allNotesLabel();")
+    change(between(html, "$('noteAll').onclick=", "$('noteAuto').onclick="), "")
     change('library.names.length>=12', 'library.names.length>=18')
     change('hidden=fresh||f<6', 'hidden=fresh||!f||!!d.lib.defaults[f]?.length')
     change("!s.automatic?'自动事件已关':", '')

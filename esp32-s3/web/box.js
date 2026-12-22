@@ -5,7 +5,7 @@ const box=(()=>{
  const ids=Object.keys(modes),games=Object.values(modes);
  const holidays=split('原景 春节 圣诞 中秋 生日 国庆'),props=split('圣诞树 雪人 小企鹅 垂耳兔 小狐狸 水豚');
  const effects=['随机喂食、钓鱼和鱼群来访','按选中的花型自动燃放烟花','随机晴雨和小动物来访','猫咪自由活动','狗狗自主玩耍','随机轮播选中的星座，流星不时划过'];
- const firstIcon=[0,1,7,13,19,27],firstScene=[0,57,60,63,66,69];
+ const firstIcon=[0,1,10,16,22,30],firstScene=[0,60,63,66,69,72];
  const fishTab=$('tab-pets').innerHTML,fishDock=document.querySelector('.dock>svg path').getAttribute('d');
  const actions=[...all('.actions button')],fishActions=actions.map(b=>b.innerHTML);
  const extra=$('air').previousElementSibling,fishExtra=extra.innerHTML;
@@ -41,6 +41,26 @@ const box=(()=>{
   if(!['ArrowDown','ArrowUp'].includes(e.key))return;e.preventDefault();
   if($('modes').hidden)return menu(true);
   const a=[...all('#modes button')];a[(a.indexOf(document.activeElement)+(e.key==='ArrowUp'?-1:1)+a.length)%a.length].focus()
+ };
+ // 仅锁住玩法类型的复选框。保留手动选择位，关闭跟随后恢复。
+ const themeBits=((1<<games.length)-1)<<6;
+ const lockedTheme=el=>!!S.notes.follow&&el.type==='checkbox'&&!!(themeBits&(1<<el.value));
+ function followNotes(z){
+  $('noteFollow').setAttribute('aria-checked',String(!!z.follow));
+  $('notes').classList.toggle('follow',!!z.follow);
+  $('noteFollowHint').textContent=z.follow?m.name+'提示语与已选通用类型一起播放。'+(z.enabled?'':'定时请打开上方开关。'):'切换玩法时更换提示语，保留已选通用类型。'
+ }
+ function manualBits(){
+  return ((1<<library.names.length)-1)&(S.notes.follow?~themeBits:-1)
+ }
+ function allNotesLabel(){
+  const bits=manualBits(),z=S.notes;
+  $('noteAll').textContent=((z.mask&bits)===bits?'取消全选':'全选')+(z.follow?'通用':'')
+ }
+ $('noteFollow').onclick=()=>command('notefollow',+!S.notes.follow);
+ $('noteAll').onclick=()=>{
+  const bits=manualBits(),mask=S.notes.mask;
+  selectNotes((mask&bits)===bits?mask&~bits:mask|bits)
  };
  function markNotes(){all('#noteGroups .noteGroup').forEach((row,k)=>row.classList.toggle('match',k===6+n))}
  function select(mask){
@@ -102,12 +122,12 @@ const box=(()=>{
   $('styles').replaceChildren();
   m.look.forEach((label,i)=>add($('styles'),'<i class="swatch" style="background:linear-gradient(105deg,'+m.color[i].split(' ').join(',')+')"></i>'+label,()=>send(2,i),'choice'))
  }
- holidays.forEach((name,i)=>add($('fests'),name,()=>send(5,i),'scene',70+i));
+ holidays.forEach((name,i)=>add($('fests'),name,()=>send(5,i),'scene',73+i));
  props.forEach((name,i)=>add($('props'),name,()=>{
   const a=info().props,has=a.some(p=>p[0]===i);
   if(!has&&a.length>=3)return message('最多摆放三种，点已选的可以移除');
   send(8,i,has?0:1)
- },'scene',51+i));
+ },'scene',54+i));
  $('clearProps').onclick=()=>send(8,0,2);
  function enter(s,reset){
   const g=s.game;
@@ -141,7 +161,15 @@ const box=(()=>{
   items();layout();markNotes()
  }
  function paint(s){
-  const g=s.game;
+  const g=s.game,r=s.resources;
+  if(r&&r.app&&r.slot>=r.app){
+   $('memory').hidden=false;
+   const kib=b=>(b/1024).toFixed(1)+' KiB',mib=b=>(b/1048576).toFixed(2)+' MiB';
+   const free=(h,fmt)=>fmt(h.free)+' · 最低 '+fmt(h.min);
+   $('slotLeft').textContent=(100*r.app/r.slot).toFixed(1)+'% 已用 · 余 '+kib(r.slot-r.app);
+   $('sramLeft').textContent=free(r.sram,kib);
+   $('psramLeft').textContent=free(r.psram,mib)
+  }
   if(!g.ready){$('issues').hidden=false;$('issues').textContent='未检测到赛博盒子美术包，仅开放赛博鱼缸。'}
   $('festBox').hidden=n===5||!g.ready;
   $('workshop').hidden=!!n||s.style!==4;
@@ -194,7 +222,7 @@ const box=(()=>{
   const [x,y]=point(e);
   const p=info().props.slice().reverse().find(([k,px,py])=>Math.hypot(px-x,py-y)<(k?22:36));
   if(!p)return;
-  const el=tile(51+p[0]);el.id='propDrag';el.hidden=true;
+  const el=tile(54+p[0]);el.id='propDrag';el.hidden=true;
   frame.parentNode.append(el);
   drag={p,el,id:e.pointerId,x,y};frame.setPointerCapture(e.pointerId)
  };
@@ -217,5 +245,5 @@ const box=(()=>{
  };
  frame.onlostpointercapture=frame.onpointercancel=cancelDrag;
  hide();
- return {direct,enter,paint,markNotes,locks,hide,tap,report}
+ return {direct,enter,paint,markNotes,lockedTheme,followNotes,allNotesLabel,locks,hide,tap,report}
 })();

@@ -140,7 +140,8 @@ async function draw() {
         if (id === 140) heart(11,10,.74);
       }
     }`);
-    await add('space', '(ctx, id) => constellation(ctx, id, 180,112,320,184,tones[0],0,1)');
+    // 静态星图取标准星等，不把动画中某一帧的闪烁强度固化到图包。
+    await add('space', '(ctx, id) => constellation(ctx, id, 180,112,320,184,tones[0],null)');
     return await page.evaluate(illustrations);
   } finally {
     await browser.close();
@@ -253,7 +254,8 @@ async function illustrations() {
   }
   if (shoal.space.cards.length!==24) throw new Error('星座图数变化，请同步设备索引');
   shoal.space.cards.forEach((card,i)=>{
-    add(50+i,180,112,2,ctx=>still.space(ctx,i));
+    // 星图单独用四倍分辨率采样，保持斜线和星核在 RGB565 下的连续性。
+    add(50+i,180,112,4,ctx=>{ ctx.scale(2,2); still.space(ctx,i); });
     add(74+i,228,44,2,ctx=>caption(ctx,card));
   });
   add(98,228,44,2,ctx=>caption(ctx,null));

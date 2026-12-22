@@ -30,7 +30,7 @@ inline bool title(const uint8_t *p,size_t bytes){
 }
 inline bool valid(const Catalog &l){
     if(!valid(l.initial)||l.folders<presetGroups||l.folders>groups||l.offset[0]||
-       l.initial.mask>=(1u<<l.folders))return false;
+       manual(l.initial)>=(1u<<l.folders))return false;
     bool used[tracks]={};
     for(unsigned f=0;f<l.folders;f++){
         const auto n=strnlen(l.names[f],titleBytes+1);
@@ -217,7 +217,7 @@ inline void begin(Preferences &prefs,bool hasNvs){
     }
     book->library=candidate;
     config=candidate.initial;
-    if(state&&progress.epoch==config.epoch&&progress.mask<(1u<<candidate.folders))config=progress;
+    if(state&&progress.epoch==config.epoch&&manual(progress)<(1u<<candidate.folders))config=progress;
     remaining=duration();rebuild();
     settingsOK=true;catalogSaved=current;writable=scanned;
 }
@@ -322,8 +322,8 @@ struct Edit {
         for(unsigned i=0;i<n;i++)next.id[start+i]=rows[i].id;
         for(unsigned i=f+1;i<=next.folders;i++)next.offset[i]+=int(start+n)-int(end);
         if(remove){
-            unsigned mask=next.initial.mask,low=(1u<<f)-1;
-            next.initial.mask=(mask&low)|((mask>>1)&~low);
+            unsigned mask=manual(next.initial),low=(1u<<f)-1;
+            next.initial.mask=(next.initial.mask&followBit)|(mask&low)|((mask>>1)&~low);
             unsigned left=--next.folders-f;
             memmove(next.names+f,next.names+f+1,left*sizeof(next.names[0]));
             memmove(next.offset+f+1,next.offset+f+2,left);
@@ -424,7 +424,22 @@ inline remote::Reply handle(const remote::Request &q){
         case NOTE_MASK:
             if(q.b!=revision)return NOTE_STALE;
             if(q.a>=(1u<<book->library.folders))return INVALID;
+#if defined(CYBERBOX_S3)
+            if(following()){
+                config.mask=(config.mask&(followBit|themeBits))|(q.a&~themeBits);
+                reselect();break;
+            }
+#endif
             config.mask=q.a;resetQueue();break;
+#if defined(CYBERBOX_S3)
+        case NOTE_FOLLOW:
+            if(q.a>1)return INVALID;
+            if(following()!=bool(q.a)){
+                config.mask=manual(config)|(q.a?followBit:0u);
+                reselect();
+            }
+            break;
+#endif
         case NOTE_SHUFFLE:config.shuffle=q.a;resetQueue();break;
         case NOTE_MINUTES:config.minutes=q.a;remaining=duration();dirty=true;break;
         case NOTE_DIR:config.direction=q.a;dirty=true;break;

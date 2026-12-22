@@ -78,72 +78,7 @@ static void props(){
         if(u<1)sprite(140,p.x+16,y-16-int(16*u),13);
     }
 }
-struct Burst {float born;int x,y,kind,radius,seed;};
-static Burst shells[12];
-static unsigned fireIndex;
-static void fire(int x,int y,int kind,int size,float delay=0){
-    auto &f=shells[fireIndex++%12];
-    f={t()+delay,x,y,kind,size,int(rnd(4096))};
-}
-static void showFire(int op,int x,int y){
-    int type=pick(view().mask);
-    int n=op==1?3:op==2||op==6?5:op==4?4:op==5?2:op==7?9:1;
-    for(int i=0;i<n;i++){
-        int X=n==1?x:35+(i%5)*170/(min(5,n)-1);
-        int Y=n==1?y:47+int(rnd(54));
-        int kind=op==3?3:op==4?4:op==5?2:op==6?0:pick(view().mask);
-        fire(X,Y,n==1&&op==0?type:kind,n==1?54:n==9&&i==8?61:28+rnd(17),
-            i*(op==1?.22f:op==6?.13f:op==7?.19f:.034f));
-    }
-    nextAuto[Fireworks]=t()+(op==7?2.8f:1.1f);
-}
-static void fireworks(){
-    const auto &g=view();const bool white=g.bg==4;
-    const uint16_t palette[3][4]={
-        {rgb(255,164,45),rgb(255,235,153),rgb(242,69,32),rgb(255,215,83)},
-        {rgb(254,76,159),rgb(84,242,255),rgb(166,106,255),rgb(255,208,45)},
-        {rgb(94,144,255),rgb(129,249,255),65535,rgb(134,172,255)}};
-    const uint16_t bright[]={rgb(222,53,20),rgb(23,75,234),rgb(144,25,195),rgb(0,147,113)};
-    for(auto &f:shells){
-        float u=t()-f.born;
-        if(!f.radius||u<0||u>2.84f)continue;
-        const uint16_t c=white?bright[f.seed%4]:palette[g.style][f.seed%4];
-        if(u<.56f){
-            for(int j=0;j<12;j++){
-                float h=unit((u-j*.012f)/.56f);
-                int x=f.x+(1-h)*((f.seed%47)-23),y=f.y+(g.bg<3?163-f.y:238-f.y)*squareF(1-h);
-                dot(x,y,j<2,c,250-18*j);
-            }
-            continue;
-        }
-        u-=.56f;
-        float r=f.radius*(1-squareF(1-unit(u*.84f)));
-        int alpha=255*unit((2.28f-u)*.86f);
-        if(u<.13f)dot(f.x,f.y,5,white?c:65535,alpha);
-        int count=f.kind==0?70:52;
-        for(int k=0;k<count;k++){
-            float a=tau*k/count+f.seed*.17f;
-            float dx=cosf(a),dy=sinf(a);
-            if(f.kind==3){dx=squareF(dy)*dy;dy=-(13*cosf(a)-5*cosf(2*a)-2*cosf(3*a)-cosf(4*a))/17;}
-            if(f.kind==5){float z=.27f+.8f*fabsf(sinf(2*a));dx*=z;dy*=z;}
-            if(f.kind==2){dy*=.55f;dy+=dx*.29f;}
-            if(f.kind==4){dy=.56f+dy*.48f;dx*=.8f;}
-            float d=r*(f.kind==0||f.kind==1?.38f+.62f*((k*37+f.seed)%71)/70:1);
-            float gravity=squareF(u)*(f.kind==0?19:9);
-            int x=f.x+dx*d,y=f.y+dy*d+gravity;
-            if(g.bg<3&&y>=169)continue;
-            uint16_t ink=(k&3)?c:white?bright[(f.seed+1)%4]:palette[g.style][(f.seed+1)%4];
-            if(f.kind==0||f.kind==4||u<.75f)line(x,y,x-int(dx*4),y-int(dy*4+u*3),ink,alpha/2);
-            dot(x,y,k%8==0&&u<1.5f,ink,alpha);
-            if(!white&&(k%5==0))blend(x,y,65535,alpha);
-            if(g.extra&&g.bg<3&&y<167){
-                int yy=168+(167-y)*42/100;
-                int xx=x+int(3*sinf(t()*7+yy*.45f));
-                line(xx-1,yy,xx+2,yy,ink,alpha/2);
-            }
-        }
-    }
-}
+#include "boxfire.h"
 struct Meteor {float born;int x,y,dir;bool huge;};
 static Meteor trails[28];
 static unsigned trailIndex;

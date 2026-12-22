@@ -36,6 +36,14 @@ struct Config {
     Mask mask;
     uint8_t version,enabled,direction,shuffle,minutes,cursor;
 };
+// S3 在 32 位勾选字段的保留位记录跟随开关。低位仍是手选列表，切换玩法不改写它。
+#if defined(CYBERBOX_S3)
+constexpr Mask followBit=1u<<31,themeBits=(1u<<presetGroups)-(1u<<baseGroups);
+static unsigned theme=baseGroups;
+#else
+constexpr Mask followBit=0;
+#endif
+inline Mask manual(const Config &c){return c.mask&~followBit;}
 struct Catalog {
     Config initial;
     uint32_t bank;
@@ -60,6 +68,10 @@ struct Status {
     uint8_t enabled,folder,direction,count,next,shuffle,minutes;
     int8_t playing,index,heading;
     bool writable,running;
+#if defined(CYBERBOX_S3)
+    bool follow;
+    Mask effective;
+#endif
 };
 static Book *book=nullptr;
 static Config config={};
@@ -73,7 +85,7 @@ inline Config defaults(){
 inline bool interval(unsigned n){return n==1||n==5||n==10||n==15||n==30;}
 inline bool valid(const Config& c){
     return c.version==format&&c.enabled<=1&&c.shuffle<=1&&c.direction<=4&&
-           c.mask<(1u<<groups)&&interval(c.minutes)&&c.cursor<tracks;
+           manual(c)<(1u<<groups)&&interval(c.minutes)&&c.cursor<tracks;
 }
 inline uint32_t duration(){return uint32_t(config.minutes)*60000;}
 
@@ -139,12 +151,28 @@ inline uint32_t rand32(uint32_t &state){
 }
 inline void stop(){playing=indexNow=heading=-1;automaticCard=running=false;}
 
+#if defined(CYBERBOX_S3)
+inline bool following(){return config.mask&followBit;}
+inline Mask effective(){
+    return following()?(manual(config)&~themeBits)|(1u<<theme):manual(config);
+}
+#endif
+
 // 队列中只存目录的偏移。种子 + 轮次能复现本轮和上一轮，手动回退也不会丢顺序。
 inline void sequence(uint8_t *queue,uint32_t round){
     unsigned n=0;
     auto &l=book->library;
-    for(unsigned f=0;f<l.folders;f++)if(config.mask&(1u<<f))
+    auto add=[&](unsigned f){
         for(unsigned i=l.offset[f];i<l.offset[f+1];i++)queue[n++]=i;
+    };
+    Mask selected=manual(config);
+#if defined(CYBERBOX_S3)
+    if(following()){
+        add(theme);
+        selected&=~themeBits;
+    }
+#endif
+    for(unsigned f=0;f<l.folders;f++)if(selected&(1u<<f))add(f);
     book->total=n;
     if(!config.shuffle||n<2)return;
     uint32_t seed=config.seed+0x9e3779b9u*(n==2?0:round);
@@ -169,6 +197,19 @@ inline void resetQueue(){
     stop();config.cursor=0;config.round=0;config.seed=rand32(randomState);
     remaining=duration();rebuild();dirty=true;
 }
+#if defined(CYBERBOX_S3)
+// 跟随变更不重置倒计时，保留连续播放状态。新玩法从自己的列表开始，空组退回通用列表。
+inline void reselect(){
+    bool resume=running;
+    stop();config.cursor=0;++config.round;
+    rebuild();running=resume&&book&&book->total;dirty=true;
+}
+inline void setMode(unsigned mode){
+    if(mode>=presetGroups-baseGroups||theme==baseGroups+mode)return;
+    theme=baseGroups+mode;
+    if(book&&following())reselect();
+}
+#endif
 inline void nextItem(uint8_t& f,uint8_t& i){
     f=i=0;
     if(!book||!book->total)return;
@@ -274,7 +315,11 @@ inline void draw(){
 }
 inline Status status(){
     uint8_t f,i;nextItem(f,i);
-    return {revision,uint16_t((remaining+999)/1000),config.mask,config.enabled,f,config.direction,
-            uint8_t(book?book->total:0),i,config.shuffle,config.minutes,int8_t(playing),int8_t(indexNow),int8_t(heading),writable,running};
+    return {revision,uint16_t((remaining+999)/1000),manual(config),config.enabled,f,config.direction,
+            uint8_t(book?book->total:0),i,config.shuffle,config.minutes,int8_t(playing),int8_t(indexNow),int8_t(heading),writable,running
+#if defined(CYBERBOX_S3)
+            ,following(),effective()
+#endif
+    };
 }
 } // namespace notes

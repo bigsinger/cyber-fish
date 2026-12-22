@@ -12,9 +12,9 @@
 | ESP8266 4 MiB | 自绘美术 · 扩展 | 792,000 | [esp8266-public-extra.zip](esp8266-public-extra.zip) |
 | ESP32-C3 4 MiB | 原厂美术 · 基础 | 1,346,432 | [esp32-c3-local-base.zip](esp32-c3-local-base.zip) |
 | ESP32-C3 4 MiB | 原厂美术 · 扩展 | 1,517,808 | [esp32-c3-local-extra.zip](esp32-c3-local-extra.zip) |
-| ESP32-S3 N16R8 | 赛博盒子 · 原厂美术 · 六种玩法 | 1,819,504 | [esp32-s3-local.zip](esp32-s3-local.zip) |
+| ESP32-S3 N16R8 | 赛博盒子 · 原厂美术 · 六种玩法 | 1,827,072 | [esp32-s3-local.zip](esp32-s3-local.zip) |
 
-`local` 表示使用归档原厂素材，`public` 表示自绘版。S3 使用赛博盒子，低配移植版沿用浅湾。`extra` 已包含基础包。S3 应用字节数不含独立的 319,844 B 鱼缸主题包和 587,094 B 多玩法美术包。此处没有店家原固件和用户的设备快照。
+`local` 表示使用归档原厂素材，`public` 表示自绘版。S3 使用赛博盒子，低配移植版沿用浅湾。`extra` 已包含基础包。S3 应用字节数不含独立的 319,844 B 鱼缸主题包和 575,054 B 多玩法美术包。此处没有店家原固件和用户的设备快照。
 
 **天气支持**　ESP8266 两档均停用天气，控制台提示“设备资源有限，天气暂不可用”。S3 与 C3 均可联网自主查询，支持关闭网页后继续更新。详见[组件与测试](../esp32-s3/docs/development/屏幕组件.md)。
 

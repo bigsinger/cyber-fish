@@ -435,6 +435,9 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 <div class="row"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14q3 0 3 3v9q0 3-3 3h-7l-5 4v-4H5q-3 0-3-3V6q0-3 3-3Z M12 14l-3.7-3.6C6.3 8 10 5.7 12 8.5c2-2.8 5.7-.5 3.7 1.9Z"/></svg>温馨提示</h2><small id="noteState"></small>
 <button class="wSwitch" id="noteAuto" role="switch" aria-label="自动温馨提示" aria-checked="false"></button></div>
 <div class="row" id="noteOptions"><select id="noteMinutes" aria-label="定时间隔"></select><select id="noteDir" aria-label="文字移动方向"></select></div>
+<div class="row" id="noteFollowRow">
+<div><label for="noteFollow">跟随当前玩法</label><small id="noteFollowHint">切换玩法时更换提示语，保留已选通用类型。</small></div>
+<button class="wSwitch" id="noteFollow" role="switch" aria-label="跟随当前玩法" aria-describedby="noteFollowHint" aria-checked="false"></button></div>
 <div class="row"><h3>播放内容</h3><small id="noteCount"></small><button id="noteAdd">＋ 添加类型</button></div>
 <div id="noteGroups"></div>
 <div class="row" id="noteSample"><small id="noteLine"></small><button id="noteAll">全选</button></div>

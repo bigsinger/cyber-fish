@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id),all=q=>[...document.querySelectorAll(q)]
 const F=shoal.fish,split=s=>s.split(' '),clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x));
 const modes={
  fish:{name:'赛博鱼缸',desc:'养鱼、喂食和钓鱼',noun:'宠物',section:'缸中宠物',bg:F.scenes,look:split('仿真 电子鱼 像素 Q版 字符 星露谷 生态草缸 深海探照 珊瑚表盘'),act:split('喂食 钓鱼 鱼群 相遇 惊鱼 爱心泡泡 鲸鱼 寻宝'),extra:'打氧',hint:'轻点水面投喂，或抛竿等鱼咬钩。',list:F.kinds,items:[18,1,4,15,0,8,2,7]},
- fireworks:{name:'赛博烟花',desc:'点亮夜空，自编烟花秀',noun:'烟花',section:'烟花编排',bg:split('霓虹江湾 雪山月湖 海上灯塔'),look:split('鎏金 霓彩 冰晶'),act:split('单发 三连发 齐射 爱心 星雨 双环 瀑布 压轴'),extra:'水面倒影',hint:'点击夜空指定绽放位置。选中的花型会参加自动燃放。',list:split('金柳 牡丹 星环 爱心 流星 彩蝶'),items:[0,1,2,3],style:1,glyph:'M12 1v7m0 8v7M1 12h7m8 0h7M4 4l5 5m6 6 5 5m0-16-5 5m-6 6-5 5',color:['#fca13e #fc6 #fff2a1','#907bff #ff75a6 #6bf0ff','#537ceb #6be6fa #ecffff']},
+ fireworks:{name:'赛博烟花',desc:'点亮夜空，自编烟花秀',noun:'烟花',section:'烟花编排',bg:split('霓虹江湾 雪山月湖 海上灯塔'),look:split('鎏金 霓彩 冰晶'),act:split('单发 三连发 齐射 爱心 星雨 双环 瀑布 压轴'),extra:'水面倒影',hint:'点夜空指定位置，勾选花型参与自动燃放。「压轴」可一次看完火树银花、多级礼花和锦冠。',list:split('金柳 牡丹 星环 爱心 流星 彩蝶 火树银花 多级礼花 锦冠'),items:[0,1,2,3,6,7,8],style:1,glyph:'M12 1v7m0 8v7M1 12h7m8 0h7M4 4l5 5m6 6 5 5m0-16-5 5m-6 6-5 5',color:['#fca13e #fc6 #fff2a1','#907bff #ff75a6 #6bf0ff','#537ceb #6be6fa #ecffff']},
  farm:{name:'赛博农场',desc:'播种、浇水，收获一季',noun:'作物',section:'种子袋',bg:split('风车谷 落日牧场 月光农庄'),look:split('经典像素 粉彩 复古掌机'),act:split('播种 浇水 施肥 收获 唤鸡 晴雨 蝴蝶 丰收节'),extra:'自动浇水',hint:'点击地块收获、播种或浇水。种子袋只影响下一轮播种。',list:split('番茄 胡萝卜 玉米 草莓 南瓜 向日葵'),items:[0,1,2,3,4,5],glyph:'M12 22v-8Q2 14 2 5q10 0 10 9M12 11Q12 2 22 2q0 9-10 9M6 22h12',color:['#549e32 #ecc064 #cf6434','#94d7ad #ffd2b0 #ff93a9','#293e24 #90a34c #d3dd83']},
  cats:{name:'赛博猫屋',desc:'陪玩、撸猫和午后小憩',noun:'猫咪',section:'在家猫咪',bg:split('晨光书房 暮色花园 雨夜阁楼'),look:split('绘本 像素 粉彩'),act:split('喂食 抚摸 逗猫 毛线球 打盹 伸懒腰 追光 合影'),extra:'窗边风铃',hint:'轻点猫咪摸摸头，点空地把猫唤到身边。',list:split('橘猫 奶牛猫 三花猫 蓝猫 布偶猫 黑猫'),items:[0,1,2],glyph:'M3 12V3l6 4q3-1 6 0l6-4v10a9 7 0 1 1-18 0zM8 12v1m8-1v1m-5 3h2',color:['#ffae69 #ffe2a1 #9ac4ae','#c49250 #da7960 #80bdaa','#e4a6bb #e8dfda #aacadf']},
  dogs:{name:'赛博汪队',desc:'摸摸头、接飞盘，和狗狗玩耍',noun:'狗狗',section:'汪队成员',bg:split('阳光草坪 落日海滩 星夜营地'),look:split('绘本 像素 粉彩'),act:split('喂零食 摸摸头 接飞盘 捡球 握手 翻滚 打盹 合影'),extra:'追蝴蝶',hint:'点狗狗摸摸头，点空地召唤它们。',list:split('柴犬 金毛 边牧 柯基 哈士奇 贵宾犬 斑点狗 萨摩耶'),items:[0,1,2],glyph:'M7 5Q12 2 17 5L21 6Q24 12 21 14L18 13Q18 21 12 21Q6 21 6 13L3 14Q0 12 3 6L7 5 6 13M17 5l1 8M9 11v1m6-1v1m-4 3h2l-1 1z',color:['#e39852 #f7d480 #a2daba','#c59257 #df8159 #76b8cb','#e7aac6 #ffe8d0 #8bc2e9']},
@@ -33,7 +33,7 @@ function init(){
  const pet=(k,i)=>({id:i+1,k,xp:2*i,hue:0,name:''});
  games.fish.state={tank:modes.fish.items.map(pet),box:[pet(6,8),pet(12,9)],id:11};
  return {games,key:'fish',auto:true,cycles:[false,false],mins:[60,30],fest:0,bright:100,angle:0,mirror:false,lock:false,city:0,slots:[0,1,2],open:[false,false,false],
- notes:{enabled:false,minutes:5,dir:4,random:false,groups:['我的留言','爱人表白','为自己加油','英语单词','生活关怀','晚安好梦'].map((name,i)=>({name,yes:i>0&&i<3,lines:i?[...presets[i-1]]:[]}))}}
+ notes:{enabled:false,follow:false,minutes:5,dir:4,random:false,groups:['我的留言','爱人表白','为自己加油','英语单词','生活关怀','晚安好梦'].map((name,i)=>({name,yes:i>0&&i<3,lines:i?[...presets[i-1]]:[]}))}}
 }
 // 玩法只消费全局自动化设定。运行时属性不写入各玩法的存档。
 let lastChange=[0,0];
@@ -115,7 +115,9 @@ $('switcher').onkeydown=e=>{
 const dockIcon=document.querySelector('.dock>svg path').getAttribute('d');
 const fishIcon=$('tab-pets').querySelector('svg').outerHTML,fishActions=all('.actions button').map(b=>b.querySelector('svg').outerHTML);
 function switchMode(id){
+ const changeNotes=model.key!==id&&model.notes.follow;
  model.key=key=id;M=modes[id];V=model.games[id];P=shoal[id];
+ if(changeNotes)refreshPlaylist();
  if(id==='space')skyPage=Math.floor((V.state.current??12)/12);
  $('play').disabled=profile!=='s3';$('play').querySelector('b').textContent=M.name;
  document.body.dataset.mode=id;

@@ -20,7 +20,7 @@ def check_schedule(state):
     print(f"自动换景间隔 {state['sceneMinutes']} 分钟，自动换画风间隔 {state['styleMinutes']} 分钟。")
 
 
-def check_notes(notes, menu, builtins=6):
+def check_notes(notes, menu, builtins=6, mode=None):
     # 可编辑的列表和出厂预设分开校验，避免将改过的预设当成损坏数据。
     names, lists, custom, defaults = (menu.get(k) for k in ("names", "lists", "custom", "defaults"))
     if (notes.get("rev") is None or notes["rev"] != menu.get("rev") or
@@ -35,6 +35,13 @@ def check_notes(notes, menu, builtins=6):
             notes.get("direction") not in range(5) or
             any(notes.get(k) not in (0, 1) for k in ("enabled", "writable", "running", "shuffle"))):
         raise SystemExit("温馨提示播放设置无效")
+    if "follow" in notes:
+        if notes["follow"] not in (0, 1) or mode not in range(6) or builtins != 12:
+            raise SystemExit("跟随玩法设置无效")
+        if notes["follow"]:
+            mask = (mask & ~0xfc0) | (1 << (mode + 6))
+        if mask != notes.get("effective"):
+            raise SystemExit("跟随玩法列表与所选通用类型不匹配")
     used = count = 0
     for f, (lines, flags, preset) in enumerate(zip(lists, custom, defaults)):
         if (any(not isinstance(a, list) for a in (lines, flags, preset)) or
@@ -58,6 +65,25 @@ def check_notes(notes, menu, builtins=6):
         raise SystemExit("温馨提示播放位置无效")
     print(f"温馨提示共 {len(names)} 类，已选 {count} 条，自编 {used} 条，存储区" +
           ("可用。" if notes["writable"] else "只读。"))
+
+
+def check_resources(res, work):
+    if (any(type(res.get(k)) is not int for k in ("app", "slot", "themes", "box"))
+            or not 0 < res["app"] <= res["slot"] or not 0 < res["box"] <= 0x400000):
+        raise SystemExit("程序分区或多玩法图包长度异常")
+    if work:
+        for key, filepath in [("app", ".pio/build/aquarium/firmware.bin"), ("box", "art/box.bin")]:
+            path = work / filepath
+            if path.is_file() and path.stat().st_size != res[key]:
+                raise SystemExit("设备和构建目录的镜像长度不同 " + path.name)
+    print(f"应用 {res['app']:,} B，剩余 {res['slot'] - res['app']:,} B，玩法图包 {res['box']:,} B。")
+    for key in ("sram", "psram"):
+        h = res.get(key, {})
+        if (any(type(h.get(k)) is not int for k in ("free", "min", "total", "largest"))
+                or not 0 <= h["min"] <= h["free"] <= h["total"]
+                or not 0 <= h["largest"] <= h["free"]):
+            raise SystemExit(key + " 堆统计异常")
+        print(f"{key.upper()} 可用 {h['free']:,} B，开机最低 {h['min']:,} B，最大连续块 {h['largest']:,} B。")
 
 
 def main():
@@ -106,12 +132,14 @@ def main():
         raise SystemExit("天气状态错误")
     print(f"组件状态正常，已开启 {len(enabled)} 项。")
     check_schedule(state)
+    if "resources" in state:
+        check_resources(state["resources"], args.work)
     menu = json.loads(get("notes", False))
     if menu.get("rev") != state.get("notes", {}).get("rev"):
         # 两次请求之间可能恰巧有另一台设备保存了新版本。
         state = json.loads(get("state"))
     game = state.get("game")
-    check_notes(state.get("notes", {}), menu, 12 if game is not None else 6)
+    check_notes(state.get("notes", {}), menu, 12 if game is not None else 6, (game or {}).get("mode"))
     if game is not None:
         if not game.get("ready"):
             raise SystemExit("多玩法美术包未加载，请核对 0xB00000 的 CBX1 包")
@@ -119,7 +147,7 @@ def main():
         if mode not in range(6) or game.get("fest") not in range(6):
             raise SystemExit("玩法或节日编号不正确")
         if mode and (game.get("style") not in range(3) or game.get("bg") not in range(1 if mode == 5 else 6)
-                     or not 0 < game.get("mask", 0) < 1 << (0, 6, 6, 6, 8, 24)[mode]):
+                     or not 0 < game.get("mask", 0) < 1 << (0, 9, 6, 6, 8, 24)[mode]):
             raise SystemExit("玩法背景、画风或角色选择不正确")
         if mode == 5 and (game["fest"] or game["props"]):
             raise SystemExit("星空不支持节日图层或点缀")

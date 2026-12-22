@@ -182,7 +182,7 @@ static uint32_t esp_random(){static uint32_t seed=100;return ++seed;}
 static uint32_t millis(){return ns::last;}
 static void *ps_malloc(size_t n){return malloc(n);}
 namespace remote {
-enum Op {NOTE_AUTO,NOTE_MASK,NOTE_DIR,NOTE_PLAY,NOTE_STOP,NOTE_REMOVE,NOTE_SHUFFLE,NOTE_MINUTES,NOTE_STEP,NOTE_RUN,NOTE_TEXT};
+enum Op {NOTE_AUTO,NOTE_MASK,NOTE_DIR,NOTE_PLAY,NOTE_STOP,NOTE_REMOVE,NOTE_SHUFFLE,NOTE_MINUTES,NOTE_STEP,NOTE_RUN,NOTE_FOLLOW,NOTE_TEXT};
 enum Reply {ACCEPT,BUSY,VISITING,NEED_FISH,INVALID,FULL,EMPTY,NEED_PAIR,NO_SAVE,NOTE_STALE,NOTE_EMPTY,NOTE_READONLY};
 struct Request {Op op;uint32_t a,b,c;uint8_t *body;};
 constexpr int pdTRUE=1,libraryLock=1;
@@ -349,6 +349,49 @@ static void playlist(){
     assert(cmd(NOTE_STOP)==ACCEPT&&ns::playing==-1);
 }
 #if defined(CYBERBOX_S3)
+static void followNotes(){
+    ns::last=0;nvs.clear();flash.assign(span,255);boot();
+    ns::setMode(0);
+    const unsigned selection=(1u<<1)|(1u<<6)|(1u<<9);
+    assert(!ns::status().follow&&ns::status().effective==ns::status().mask);
+    assert(cmd(NOTE_MASK,selection,ns::revision)==ACCEPT);
+    assert(cmd(NOTE_AUTO,1)==ACCEPT);
+    assert(cmd(NOTE_FOLLOW,2)==INVALID&&cmd(NOTE_FOLLOW,1)==ACCEPT);
+    assert(ns::status().mask==selection&&ns::status().count==16&&ns::status().effective==66);
+    assert(ns::status().folder==6&&ns::status().follow);
+    step(241000,false);assert(ns::remaining==59000);
+    ns::setMode(5);assert(ns::status().folder==11&&ns::remaining==59000);
+    step(300000,false);assert(ns::playing==11&&ns::automaticCard);
+    ns::setMode(2);assert(ns::playing==-1&&ns::remaining==300000);
+    assert(cmd(NOTE_RUN,1)==ACCEPT&&ns::playing==8);
+    for(unsigned m=0;m<6;m++){
+        ns::setMode(m);step(300001+m);
+        assert(ns::status().running&&ns::playing==int(m+6)&&ns::indexNow==0);
+        assert(ns::status().effective==(2u|(1u<<(m+6))));
+    }
+    assert(cmd(NOTE_STOP)==ACCEPT);
+    for(int i=1;i<=8;i++)assert(cmd(NOTE_STEP,1)==ACCEPT&&ns::playing==(i==8?1:11));
+    assert(cmd(NOTE_MASK,4,ns::revision)==ACCEPT);
+    assert(ns::status().mask==selection+2&&ns::status().effective==(4|2048));
+    assert(replace(12,"通用一",{record("早安",2)})==ACCEPT);
+    assert(replace(13,"通用二",{record("晚安",2)})==ACCEPT);
+    assert(cmd(NOTE_REMOVE,12,ns::revision)==ACCEPT);
+    boot();assert(ns::status().follow&&ns::writable&&ns::status().count==17);
+    assert(ns::status().mask==selection+2+4096&&ns::status().effective==(4|2048|4096));
+    assert(cmd(NOTE_SHUFFLE,1)==ACCEPT);
+    bool seen[ns::tracks]={};
+    for(int i=0;i<17;i++){
+        assert(cmd(NOTE_STEP,1)==ACCEPT);
+        assert(ns::playing==2||ns::playing==11||ns::playing==12);
+        unsigned id=ns::idAt(ns::playing,ns::indexNow);assert(!seen[id]);seen[id]=true;
+    }
+    assert(cmd(NOTE_FOLLOW,0)==ACCEPT);boot();
+    assert(!ns::status().follow&&ns::status().count==25&&ns::status().effective==selection+2+4096);
+    assert(cmd(NOTE_FOLLOW,1)==ACCEPT&&cmd(NOTE_MASK,0,ns::revision)==ACCEPT);
+    assert(replace(11,"空星海",{})==ACCEPT);
+    assert(ns::status().count==0&&cmd(NOTE_RUN,1)==NOTE_EMPTY);
+    ns::setMode(1);assert(ns::status().count==8);
+}
 static void boxNotes(){
     static_assert(ns::groups==18&&ns::presetGroups==12&&ns::tracks==120,"S3 catalog");
     internal=notestore::detail::buffer;
@@ -430,8 +473,8 @@ static void boxNotes(){
 int main() {
     canvas=target;
 #if defined(CYBERBOX_S3)
-    records();boxNotes();
-    printf("PASS notes S3: %zu B host, 18 folders, 88 presets, migration, 120 tracks\n",sizeof(ns::Book));
+    records();boxNotes();followNotes();
+    printf("PASS notes S3: %zu B host, 18 folders, 88 presets, migration, 120 tracks, follow mode and custom playlists\n",sizeof(ns::Book));
 #else
     schedule();presets();records();library();powerAndConcurrency();playlist();
     printf("PASS notes: %zu B idle book on host, 12 folders, 40 presets, 32 custom slots, atomic edits, migration, 128 shuffled rounds and restored cursor\n",sizeof(ns::Book));

@@ -60,8 +60,8 @@ function glint(c,x,y,r,col){
  }
  c.drawImage(a,x-r,y-r,2*r,2*r)
 }
-function star(c,x,y,r,col,spike){
- glint(c,x,y,r*7.2,col);
+function star(c,x,y,r,col,spike,halo=7.2){
+ glint(c,x,y,r*halo,col);
  if(spike){
   c.beginPath();
   for(let i=0;i<8;i++){
@@ -198,13 +198,15 @@ function constellation(c,id,x,y,w,h,col,t,progress=1,small=false){
   const [u,v]=edges[j],[x1,y1]=pts[u],[x2,y2]=pts[v],q=clamp(progress*edges.length-j);
   if(q===0)continue;
   const px=x1+(x2-x1)*q,py=y1+(y2-y1)*q;
-  if(!small)line(c,x1,y1,px,py,col+'16',4.5);
-  line(c,x1,y1,px,py,col+(small?'c6':'b7'),small?1.55:1.35);
+  // 原型按实屏的两倍绘制。主线在 240 像素屏上宽 1.15 像素，淡光只衬边。
+  if(!small)line(c,x1,y1,px,py,col+'0b',4.5);
+  line(c,x1,y1,px,py,col+(small?'ca':'d0'),small?1.8:2.3);
   if(q<1)tip=[px,py]
  }
  for(const [a,b,r] of pts){
-  const size=(small?.92+.22*r:1.66+.42*r)*(1+.082*sin(t*3+a/2+b));
-  star(c,a,b,size,col,r>=4&&!small)
+  const pulse=t===null?1:1+.06*sin(t*3+a/2+b);
+  const size=(small?1.06+.22*r:2.2+.42*r)*pulse;
+  star(c,a,b,size,col,r>=4&&!small,4.3)
  }
  if(tip)star(c,tip[0],tip[1],4.8,'#ffdf98',true)
 }

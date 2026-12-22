@@ -266,6 +266,10 @@ void setup() {
 #endif
     }
     if(hasNvs)weather::load(prefs);
+#ifdef CYBERBOX_S3
+    boxgame::begin(prefs,hasNvs);
+    notes::setMode(boxgame::data.mode);
+#endif
     notes::begin(prefs,hasNvs);
     remote::saved=loadTank();
     if(!remote::saved)note("pet storage unavailable");
@@ -297,9 +301,6 @@ void setup() {
     if(hasNvs)pond::rotationPlan.restore(prefs.getUInt("periods",0));
     pond::rotationPlan.sceneAt=pond::rotationPlan.styleAt=millis();
     pond::fade=1;
-#ifdef CYBERBOX_S3
-    boxgame::begin(prefs,hasNvs);
-#endif
     if(!remote::begin())note("Hotspot startup failed");
 #ifndef FISH_C3
     if(xTaskCreatePinnedToCore(displayTask,"panel",4096,nullptr,2,nullptr,0)!=pdPASS){

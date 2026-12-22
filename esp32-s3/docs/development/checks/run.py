@@ -70,6 +70,20 @@ def run():
         remote.write_bytes(mock.encode("utf-8"))
         check("remote", remote)
         check("widgets", HERE / "widgets.cpp")
+        # 在桌面跑 S3 的真实定时器、队列调度和重试逻辑，无需网络或等待 90 分钟。
+        source = (root / "src/weather.h").read_text(encoding="utf-8")
+        mock = (HERE / "weather.cpp").read_text(encoding="utf-8")
+        for name, start, end in (
+            ("TYPES", "namespace weather {", "inline esp_err_t receive("),
+            ("LAUNCH", "inline bool launch(bool dma)", "#endif"),
+            ("PLACE", "inline void reset(){", "inline bool clock("),
+            ("TICK", "inline void tick(", "inline void load("),
+        ):
+            offset = source.index(start)
+            mock = mock.replace("// INSERT_" + name, source[offset:source.index(end, offset)])
+        weather = Path(scratch) / "weather.cpp"
+        weather.write_bytes(mock.encode("utf-8"))
+        check("weather", weather)
         check("noteart", HERE / "noteart.cpp")
         check("notestore", HERE / "notestore.cpp")
         check("notes", HERE / "notes.cpp")

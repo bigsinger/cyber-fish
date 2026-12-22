@@ -104,7 +104,8 @@ class Client:
 def assets(c, root, extra, key):
     page = c.send("/")
     assert c.headers["content-encoding"] == "gzip"
-    assert "https://api.open-meteo.com" in c.headers["content-security-policy"]
+    policy = c.headers["content-security-policy"]
+    assert "connect-src 'self';" in policy and "open-meteo.com" not in policy
     assert gzip.decompress(page) == (root / "web/index.html").read_bytes()
     for image in ("pond-atlas.webp", "pets2.webp"):
         assert c.send("/"+image+"?v=1") == (root / "web" / image).read_bytes()
@@ -157,18 +158,25 @@ def protocol(c):
 
 
 def weather(c):
-    c.control("forecast\n100\n1", reply=4)
-    c.control("widget\n1\n0")
-    c.control("place\n12027\n30016\n杭州")
-    w = c.control("forecast\n95\n61")["weather"]
-    assert (w["lat"], w["lon"], w["temp"], w["code"], w["place"]) == (3027, 12016, -5, 61, "杭州")
-    for value in ("0\n0", "200\n1", "120\n100", "123\n-1", "50\nx"):
-        c.send("/control", "forecast\n"+value, status=400)
-    assert c.send("/state", advance=60000)["weather"]["age"] == 1
-    assert c.send("/state", advance=90*60000)["weather"]["code"] < 0
+    # 旧版页面尝试开启、换位、设置城市、清除位置和上传气象采样，均应被拒绝。
+    before = c.send("/state")
+    assert before["esp8266"] == 1 and before["weatherAvailable"] == 0
+    assert before["widgetMask"] == 5 and before["positions"] == [2, 0, 1]
+    assert before["weather"] == dict(status=0, code=-1, temp=0, age=-1, lat=0, lon=0, place="")
+    for cmd in ("widget\n1\n7", "widget\n1\n2", "widget\n1\n6", "place\n12027\n30016\n杭州",
+                "forgetPlace", "forecast\n95\n61", "forecast\n120\n2"):
+        c.send("/control", cmd, status=400)
+    state = c.send("/state", advance=3000)
+    for key in ("widgetMask", "positions", "weather", "weatherAvailable"):
+        assert state[key] == before[key]
+    assert c.control("widget\n0\n5")["positions"] == [5, 0, 1]
+    assert c.control("widget\n2\n4")["positions"] == [5, 0, 4]
+    assert c.control("clock\n0")["widgetMask"] == 4
+    assert c.control("clock\n1")["widgetMask"] == 5
     assert c.control("settime\n1760000000\n1200")["synced"]
-    c.control("forgetPlace")
-    c.control("forecast\n120\n2", reply=4)
+    assert c.send("/state", advance=3000)["saved"]
+    # 预览位置包也不能再次点亮天气。
+    assert struct.unpack_from("<2i4B", c.send("/motion"), 104) == (0, -1, 5, 5, 0, 4)
 
 
 def notes(c):
@@ -237,7 +245,7 @@ def run(exe, root, extra):
         finally:
             proc.stdin.close()
         assert proc.wait(timeout=10) == 0
-        print(f"{root.name} 通过 {c.count} 个 HTTP 请求，含二进制留言、权限、天气、预览和互动。")
+        print(f"{root.name} 通过 {c.count} 个 HTTP 请求，含留言、权限、禁用天气、时钟日期、预览和互动。")
 
 
 if __name__ == "__main__":

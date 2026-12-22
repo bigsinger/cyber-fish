@@ -2,19 +2,21 @@
 
 [项目首页](../README.md) · [美术来源](../assets/README.md) · [发布包 SHA-256](SHA256SUMS)
 
-本目录保存从项目源码生成的构建，便于按芯片和容量选择。仅在电脑上编译和验证文件，未将这些发布包写到实物板。ESP8266 和 C3 尚未实机验收。S3 有历史实测记录，当前归档版本只做了离线回归。
+本目录保存从项目源码生成的构建，便于按芯片和容量选择。S3 已在 N16R8 实机升级，验证了应用、原背景包、分区表、存档和脱离浏览器的天气查询。ESP8266 移植版和 C3 仅编译及离线测试，待实机验收。未改动 ESP8266 参考板。
 
 | 芯片 | 版本 | 应用字节 | ZIP 下载 |
 | --- | --- | ---: | --- |
-| ESP8266 4 MiB | 原厂美术 · 基础 | 609,088 | [esp8266-local-base.zip](esp8266-local-base.zip) |
-| ESP8266 4 MiB | 原厂美术 · 扩展 | 779,040 | [esp8266-local-extra.zip](esp8266-local-extra.zip) |
-| ESP8266 4 MiB | 自绘美术 · 基础 | 623,056 | [esp8266-public-base.zip](esp8266-public-base.zip) |
-| ESP8266 4 MiB | 自绘美术 · 扩展 | 792,976 | [esp8266-public-extra.zip](esp8266-public-extra.zip) |
-| ESP32-C3 4 MiB | 原厂美术 · 基础 | 1,346,960 | [esp32-c3-local-base.zip](esp32-c3-local-base.zip) |
-| ESP32-C3 4 MiB | 原厂美术 · 扩展 | 1,518,336 | [esp32-c3-local-extra.zip](esp32-c3-local-extra.zip) |
-| ESP32-S3 N16R8 | 原厂美术 · 完整 | 1,717,264 | [esp32-s3-local.zip](esp32-s3-local.zip) |
+| ESP8266 4 MiB | 原厂美术 · 基础 | 608,112 | [esp8266-local-base.zip](esp8266-local-base.zip) |
+| ESP8266 4 MiB | 原厂美术 · 扩展 | 778,064 | [esp8266-local-extra.zip](esp8266-local-extra.zip) |
+| ESP8266 4 MiB | 自绘美术 · 基础 | 622,096 | [esp8266-public-base.zip](esp8266-public-base.zip) |
+| ESP8266 4 MiB | 自绘美术 · 扩展 | 792,000 | [esp8266-public-extra.zip](esp8266-public-extra.zip) |
+| ESP32-C3 4 MiB | 原厂美术 · 基础 | 1,346,432 | [esp32-c3-local-base.zip](esp32-c3-local-base.zip) |
+| ESP32-C3 4 MiB | 原厂美术 · 扩展 | 1,517,808 | [esp32-c3-local-extra.zip](esp32-c3-local-extra.zip) |
+| ESP32-S3 N16R8 | 原厂美术 · 完整 | 1,716,736 | [esp32-s3-local.zip](esp32-s3-local.zip) |
 
 `local` 表示使用归档原厂素材，`public` 表示自绘版。所有应用都是浅湾项目编译的版本。`extra` 已包含基础包。S3 应用字节数不含独立的 319,844 B 主题包。此处没有店家原固件和用户的设备快照。
+
+**天气支持**　ESP8266 两档均停用天气，控制台提示“设备资源有限，天气暂不可用”。S3 与 C3 均可联网自主查询，支持关闭网页后继续更新。详见[组件与测试](../esp32-s3/docs/development/屏幕组件.md)。
 
 ## 如何使用
 

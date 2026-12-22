@@ -28,7 +28,8 @@ static uint32_t nowMs=12345;
 static uint32_t millis(){return nowMs;}
 static void delay(unsigned n){nowMs+=n;}
 static void yield(){}
-static void configTime(int,int,const char*,const char*,const char*){}
+static unsigned ntpStarts=0;
+static void configTime(int,int,const char*,const char*,const char*){++ntpStarts;}
 static constexpr uint32_t FS_PHYS_ADDR=0x300000,FS_PHYS_SIZE=0xfa000;
 struct Model {
     std::vector<uint8_t> bytes=std::vector<uint8_t>(0x50000,255);
@@ -166,13 +167,34 @@ struct WiFiServer {
 };
 #include "http8266.h"
 
+// 用合成的旧存档检查升级。只开过天气的配置不会触发任何校时，其他组件仍正常。
+static void legacyWidgets(){
+    auto old=widgets::defaults;
+    old.mask=1u<<widgets::Weather;
+    old.lat=1234;old.lon=-5678;old.offset=330;
+    strcpy(old.place,"Legacy");
+    assert(prefs.putBytes("widgets1",&old,sizeof(old))==sizeof(old));
+    widgets::reading={61,-5,0,widgets::FRESH};
+    weather::load(prefs);
+    weather::tick(true);
+    assert(!widgets::config.mask&&widgets::reading.code==-1&&widgets::reading.status==widgets::OFF);
+    assert(!ntpStarts&&prefs.matches("widgets1",&old,sizeof(old)));
+    old.mask=7;
+    assert(prefs.putBytes("widgets1",&old,sizeof(old))==sizeof(old));
+    weather::load(prefs);
+    assert(widgets::config.mask==5&&widgets::config.offset==330);
+    assert(!memcmp(widgets::config.pos,old.pos,sizeof(old.pos)));
+    weather::tick(true);
+    assert(ntpStarts==1&&prefs.matches("widgets1",&old,sizeof(old)));
+}
+
 int main(){
 #ifdef _WIN32
     _setmode(_fileno(stdin),_O_BINARY);
     _setmode(_fileno(stdout),_O_BINARY);
 #endif
     hasNvs=prefs.begin("lagoon",false);assert(hasNvs);
-    weather::load(prefs);
+    legacyWidgets();
     notes::begin(prefs,hasNvs,scratch);
     remote::saved=loadTank();assert(remote::saved&&notes::writable);
     pond::init(nullptr,ESP.random(),nullptr);
@@ -196,6 +218,14 @@ int main(){
         uint32_t n=uint32_t(wire.output.size());
         assert(n&&fwrite(&n,4,1,stdout)==1&&fwrite(wire.output.data(),1,n,stdout)==n);
         fflush(stdout);
+    }
+    // 旧版客户端被拒绝的请求不能改写城市。用户随后更改的时钟和日期位置应可恢复。
+    if(feof(stdin)){
+        weather::load(prefs);
+        const auto &c=widgets::config;
+        assert(c.mask==5&&c.pos[widgets::Clock]==5&&c.pos[widgets::Calendar]==4&&c.offset==480);
+        assert(!strcmp(c.place,"Legacy")&&c.lat==1234&&c.lon==-5678);
+        assert(prefs.matches("widgets1",&c,sizeof(c)));
     }
     free(notes::book);
 }

@@ -2,12 +2,12 @@
 #include <sys/time.h>
 namespace weather {
 static widgets::Config savedConfig=widgets::defaults;
-static uint32_t measured;
-inline void reset(){widgets::reading=widgets::Reading{};}
-inline void place(int lat,int lon,const char *name){
-    auto &c=widgets::config;c.lat=lat;c.lon=lon;
-    memset(c.place,0,sizeof(c.place));memcpy(c.place,name,strlen(name));reset();
+// 两种 8266 构建只保留时钟和日期。旧位置字段保存在原结构内，网页不再读取或更改。
+inline void reset(){
+    widgets::config.mask&=~(1u<<widgets::Weather);
+    widgets::reading=widgets::Reading{};
 }
+inline void place(int,int,const char*){} // 共享调度器的兼容入口
 inline bool clock(uint32_t utc,int offset){
     timeval tv={(time_t)utc,0};
     if(settimeofday(&tv,nullptr)!=0)return false;
@@ -15,38 +15,26 @@ inline bool clock(uint32_t utc,int offset){
     ascii::timeOfDay=widgets::localSeconds(utc);
     return true;
 }
-// 由已打开的浏览器代查天气，板子仅保存采样。关闭网页仍继续走时。
-inline bool update(int temp,int code){
-    if(!widgets::on(widgets::Weather)||!widgets::config.place[0]||temp< -99||temp>99||code<0||code>99)return false;
-    measured=millis();
-    widgets::reading={code,temp,0,widgets::FRESH};
-    return true;
-}
 inline void tick(bool online){
     using namespace widgets;
     static bool ntp;
-    if(config.mask&&online&&!ntp){
+    if((on(Clock)||on(Calendar))&&online&&!ntp){
         configTime(0,0,"ntp.aliyun.com","time.cloudflare.com","pool.ntp.org");
         ntp=true;
     }
     time_t utc=time(nullptr);
     static time_t previous=0;
     if(utc>=1577836800&&utc!=previous){previous=utc;ascii::timeOfDay=localSeconds(utc);}
-    if(!on(Weather)){reading.status=OFF;return;}
-    if(!config.place[0]){reading.status=NO_PLACE;return;}
-    if(reading.code>=0){
-        reading.age=(millis()-measured)/60000u;
-        if(reading.age>=90)reset();
-    }
-    reading.status=reading.code>=0?FRESH:FAILED;
 }
 inline void load(Preferences &prefs){
     widgets::Config c;
     if(prefs.getBytesLength("widgets1")==sizeof(c)&&prefs.getBytes("widgets1",&c,sizeof(c))==sizeof(c)&&widgets::valid(c))
-        savedConfig=widgets::config=c;
+        widgets::config=c;
     reset();
+    savedConfig=widgets::config;
 }
 inline bool save(Preferences &prefs){
+    reset();
     const auto &c=widgets::config;
     if(!memcmp(&c,&savedConfig,sizeof(c)))return true;
     if(!widgets::valid(c)||prefs.putBytes("widgets1",&c,sizeof(c))!=sizeof(c))return false;

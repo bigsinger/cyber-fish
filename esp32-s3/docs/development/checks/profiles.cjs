@@ -18,7 +18,7 @@ async function check(browser,c3,width,options={}){
   notes:{rev:5,count:0,enabled:0,direction:4,folder:0,mask:0,playing:-1,index:-1,next:0,minutes:5,wait:300,writable:1}
  };
  if(c3)Object.assign(state,{c3,noteUpload:8192});
- if(options.esp8266)Object.assign(state,{esp8266:1,noteUpload:6144});
+ if(options.esp8266)Object.assign(state,{esp8266:1,noteUpload:6144,weatherAvailable:0});
  const lib={rev:5,used:0,names:['我的留言'],lists:[[]],defaults:[[]],custom:[[]]};
  const extras=['meadow','garden','abyss','lagoon'];
  const images=new Set(['/pond-atlas.webp','/pets2.webp']);
@@ -32,6 +32,13 @@ async function check(browser,c3,width,options={}){
  await page.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url()),file=url.pathname;
   try{
+   if(!options.esp8266&&url.origin==='https://geocoding-api.open-meteo.com'){
+    assert.equal(url.pathname,'/v1/search');
+    assert.equal(url.searchParams.get('name'),'杭州');
+    assert.equal(req.headers()['x-pin'],undefined);
+    return await route.fulfill({headers:{'Access-Control-Allow-Origin':origin},
+      json:{results:[{name:'杭州',latitude:30.27,longitude:120.16}]}});
+   }
    assert.equal(url.origin,origin);
    if(file==='/')return await route.fulfill({path:options.html||resolve(web,'index.html')});
    if(file==='/state'){
@@ -50,10 +57,18 @@ async function check(browser,c3,width,options={}){
     return await route.fulfill({json:state});
    }
    if(file==='/control'){
-    const [key,arg]=req.postData().split('\n');
+    const [key,arg,pos,name]=req.postData().split('\n');
     if(key!=='settime')posted.push(req.postData());
     if(key==='scene'||key==='style')state[key]=+arg;
     else if(key==='cast')state.activity=2;
+    else if(key==='widget'){
+     assert.equal(arg,'1');assert(!options.esp8266);
+     state.widgetMask=(state.widgetMask&~2)|(+pos===6?0:2);
+    }else if(key==='place'){
+     assert(!options.esp8266);
+     assert.deepEqual([+arg,+pos,name],[12027,30016,'杭州']);
+     state.weather={place:name,code:2,temp:23,age:0,status:5};
+    }
     else assert.equal(key,'settime');
     return await route.fulfill({json:state});
    }
@@ -121,6 +136,32 @@ async function check(browser,c3,width,options={}){
  assert.doesNotMatch(await page.textContent('#activity'),/钓鱼|钓起|脱钩/);
  assert.equal(await page.innerText('#cast'),'钓鱼');
  await page.click('#tab-components');
+ if(options.esp8266){
+  assert(await page.isDisabled('#weather'));
+  assert.equal(await page.getAttribute('#weather','aria-checked'),'false');
+  assert.equal(await page.innerText('#weatherUnavailable'),'设备资源有限，天气暂不可用');
+  assert(await page.isVisible('#weatherUnavailable'));
+  assert(await page.isVisible('#weather'));
+  for(const s of ['#weatherOptions','#weatherFold','#locate','#chooseCity','#clearPlace','[aria-label="天气位置"]'])
+   assert(await page.isHidden(s),s);
+  assert(await page.evaluate(()=>widgetRows[1].scrollWidth<=widgetRows[1].clientWidth));
+ }else{
+  assert(await page.isEnabled('#weather'));
+  assert(await page.isHidden('#weatherUnavailable'));
+  await page.click('#weather');
+  await page.waitForFunction(()=>!busy&&S.widgetMask===3);
+  assert(await page.isVisible('[aria-label="天气位置"]'));
+  assert(await page.isVisible('#locate'));
+  await page.click('#chooseCity');
+  await page.fill('#cityName','杭州');
+  await page.click('#citySearch button');
+  await page.click('#cityResults button');
+  await page.waitForFunction(()=>!busy&&S.weather.place==='杭州');
+  assert.match(await page.innerText('#weatherStatus'),/多云.*23 °C/);
+  await page.click('#weather');
+  await page.waitForFunction(()=>!busy&&S.widgetMask===1);
+ }
+
  await page.click('#noteAdd');
  await page.fill('#noteName','测试');
  const lines=['甲','乙','丙'].map(c=>c.repeat(64));
@@ -139,12 +180,12 @@ async function check(browser,c3,width,options={}){
  assert(requests.has('/pond-atlas.webp')&&requests.has('/pets2.webp'));
  assert.deepEqual(errors,[]);
  await page.close();
- console.log(label+' '+width+'px 已验证图集请求、背景、画风、投放限制、旧存档、局域网地址、钓鱼标题和上传限制');
+ console.log(label+' '+width+'px 已验证图集请求、背景、画风、投放限制、旧存档、局域网地址、钓鱼标题、天气设置和上传限制');
 }
 module.exports={check};
 if(require.main===module)(async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||undefined,
-  args:['--no-proxy-server','--disable-background-networking','--disable-sync']});
+  args:['--host-resolver-rules=MAP * ~NOTFOUND','--no-proxy-server','--disable-background-networking','--disable-sync']});
  try{
   for(const c3 of [1,2,0])await check(browser,c3,c3?390:1200);
  }finally{await browser.close()}

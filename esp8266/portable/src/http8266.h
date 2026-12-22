@@ -128,7 +128,7 @@ struct Request {
         c.printf_P(PSTR("HTTP/1.1 200 OK\r\nContent-Type: %s\r\nConnection: %s\r\nCache-Control: %s\r\nX-Content-Type-Options: nosniff\r\n"),
             type,close?"close":"keep-alive",cache?"private, max-age=604800, immutable":"no-store");
         if(zip)c.print(F("Content-Encoding: gzip\r\n"));
-        if(page)c.print(F("X-Frame-Options: DENY\r\nContent-Security-Policy: default-src 'self'; connect-src 'self' https://geocoding-api.open-meteo.com https://api.open-meteo.com; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'\r\n"));
+        if(page)c.print(F("X-Frame-Options: DENY\r\nContent-Security-Policy: default-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'\r\n"));
         if(bytes)c.printf_P(PSTR("Content-Length: %u\r\n\r\n"),unsigned(bytes));
         else c.print(F("Transfer-Encoding: chunked\r\n\r\n"));
     }
@@ -184,7 +184,7 @@ inline void state(Request &r,remote::Reply result){
     using namespace pond;
     const auto &p=care::data;
     Json j(r);
-    j.add(PSTR("{\"esp8266\":1,\"c3\":%d,\"noteUpload\":%u,\"build\":\"%s\",\"live\":1,\"dma\":0,\"fps10\":%u,\"reply\":%d,"),
+    j.add(PSTR("{\"esp8266\":1,\"weatherAvailable\":0,\"c3\":%d,\"noteUpload\":%u,\"build\":\"%s\",\"live\":1,\"dma\":0,\"fps10\":%u,\"reply\":%d,"),
         FISH_EXTRA?2:1,batch,::live::build,panelFps10,int(result));
     j.add(PSTR("\"scene\":%d,\"style\":%d,\"activity\":%d,\"automatic\":%s,\"visiting\":%s,\"demo\":%d,\"tankLimit\":%d,\"boxLimit\":%d,"),
         scene,style,int(action),autoPlay?"true":"false",school.count?"true":"false",int(ceilf(showcase)),care::tankLimit,care::boxLimit);
@@ -193,10 +193,9 @@ inline void state(Request &r,remote::Reply result){
         unsigned(a.revision),unsigned(a.wait),a.enabled,a.folder,a.direction,a.count,a.next,a.playing,a.index,a.heading,a.writable,unsigned(a.mask),a.shuffle,a.minutes,a.running);
     j.add(PSTR("\"sceneMinutes\":%u,\"styleMinutes\":%u,\"styleCycle\":%d,"),
         unsigned(rotationPlan.sceneMinutes),unsigned(rotationPlan.styleMinutes),rotationPlan.styles);
-    const auto &c=widgets::config;const auto &w=widgets::reading;
-    j.add(PSTR("\"widgetMask\":%d,\"positions\":[%d,%d,%d],\"weather\":{\"status\":%d,\"code\":%d,\"temp\":%d,\"age\":%d,\"lat\":%d,\"lon\":%d,\"place\":"),
-        c.mask,c.pos[0],c.pos[1],c.pos[2],w.status,w.code,w.temp,w.age,c.lat,c.lon);
-    j.string(c.place);
+    const auto &c=widgets::config;
+    j.add(PSTR("\"widgetMask\":%d,\"positions\":[%d,%d,%d],\"weather\":{\"status\":0,\"code\":-1,\"temp\":0,\"age\":-1,\"lat\":0,\"lon\":0,\"place\":\"\""),
+        c.mask,c.pos[0],c.pos[1],c.pos[2]);
     j.add(PSTR("},\"design\":%d,\"clock\":%d,\"cycle\":%d,\"whale\":%d,\"sleep\":%d,\"shake\":%d,\"synced\":%d,"),
         ascii::design,widgets::on(widgets::Clock),ascii::cycle,ascii::whale>=0,ascii::sleep>0,ascii::shake>0,ascii::timeOfDay>=0);
     const auto &net=lan::current;
@@ -276,15 +275,9 @@ static void post(Request &r){
             return state(r,remote::ACCEPT);
         }
         if(strcmp(r.path,"/control"))return r.fail("404 Not Found");
-        if(!strncmp(body,"forecast\n",9)){
-            char *end=nullptr;
-            long temp=strtol(body+9,&end,10);
-            if(temp<1||temp>199||*end!='\n'||!isdigit((unsigned char)end[1]))return r.fail("400 Bad Request");
-            long code=strtol(end+1,&end,10);
-            if(*end||code<0||code>99)return r.fail("400 Bad Request");
-            return state(r,weather::update(int(temp)-100,int(code))?remote::ACCEPT:remote::INVALID);
-        }
         if(!remote::parse(body,q))return r.fail("400 Bad Request");
+        if(q.op==remote::PLACE||q.op==remote::FORGET_PLACE||(q.op==remote::WIDGET&&q.a==widgets::Weather))
+            return r.fail("400 Bad Request");
     }
     auto result=applyControl(q);
     free(q.body);

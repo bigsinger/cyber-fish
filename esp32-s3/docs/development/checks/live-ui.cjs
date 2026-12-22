@@ -53,7 +53,7 @@ async function verifyPNG(page){
 
 // 量测实际边界和点击目标，避免方屏被拉伸、工具被固定菜单遮挡。
 async function checkLayout(p,mobile,posted){
- const screens=mobile?[[320,568,295],[844,390,250],[768,1024,430],[390,844,355]]:
+ const screens=mobile?[[320,568,320],[375,667,375],[430,932,430],[844,390,250],[768,1024,430],[390,844,390]]:
   [[840,760,415],[1366,768,510],[1920,1080,720],[1200,844,590]];
  const original=await p.locator('#frame').elementHandle();
  for(const [width,height,minimum] of screens){
@@ -67,18 +67,27 @@ async function checkLayout(p,mobile,posted){
     return b.top<0||b.left<0||b.right>innerWidth+1||b.bottom>innerHeight+1||(b.right>nav.left&&b.bottom>nav.top+1)||
      !el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
    });
-   return {size:canvas.width,square:Math.abs(canvas.width-canvas.height)<1,
+   const rail=document.getElementById('rail').getBoundingClientRect();
+   return {left:canvas.left,right:canvas.right,gap:rail.top-canvas.bottom,across:rail.left-canvas.right,size:canvas.width,square:Math.abs(canvas.width-canvas.height)<1,
     overflow:document.documentElement.scrollWidth>innerWidth,blocked:blocked.map(el=>el.id||el.textContent)};
   });
   const label=width+'×'+height;
   assert(layout.size>=minimum&&layout.square&&!layout.overflow,label+' 画面尺寸异常');
+  if(width<=430){
+   assert.equal(layout.left,0,label+' 左侧有空白');
+   assert.equal(layout.right,width,label+' 右侧有空白');
+   assert.equal(layout.gap,0,label+' 预览与工具栏有间隙');
+  }else if(height<=550&&width>=580){
+   assert.equal(layout.left,0,label+' 横屏左侧有空白');
+   assert.equal(layout.across,0,label+' 横屏工具栏有间隙');
+  }
   assert.deepEqual(layout.blocked,[],label+' 控件被遮挡');
   await p.click('#expand');
   await p.waitForSelector('#cinema[open] #frame');
   const enlarged=await original.evaluate((el,before)=>{
    const exit=document.getElementById('shrink'),b=exit.getBoundingClientRect(),f=el.getBoundingClientRect();
    // 近方形窗口把退出按钮排在画布下方，预留 64 像素。
-   return f.width>before&&f.width>=Math.min(innerHeight-64,innerWidth)-1&&Math.abs(f.height-f.width)<1&&
+   return f.width>=before-1&&f.width>=Math.min(innerHeight-64,innerWidth)-1&&Math.abs(f.height-f.width)<1&&
     (b.right<=f.left||b.left>=f.right||b.top>=f.bottom||b.bottom<=f.top)&&
     exit.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
   },layout.size);

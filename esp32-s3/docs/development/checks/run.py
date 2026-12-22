@@ -55,6 +55,22 @@ def run():
         mock = (HERE / "storage.cpp").read_text(encoding="utf-8")
         storage.write_bytes(mock.replace("// INSERT_BOARD_STORAGE", main[start:end]).encode("utf-8"))
         check("storage", storage, defines=("_CRT_SECURE_NO_WARNINGS",))
+        # 用实际的工作区、应答、截图函数配合可控的信号量时序。
+        source = (root / "src/remote.h").read_text(encoding="utf-8")
+        remote = Path(scratch) / "remote.cpp"
+        mock = (HERE / "remote.cpp").read_text(encoding="utf-8")
+        for name, start, end in (
+            ("WORKSPACE", "struct Workspace {", "static QueueHandle_t requests"),
+            ("CAPTURE", "static void capture(", "static void live("),
+            ("PUBLISH", "void publish(){", "static esp_err_t fail("),
+            ("JSON", "struct Json {", "static esp_err_t json("),
+            ("SCREEN", "static esp_err_t screen(", "static bool readBody("),
+        ):
+            offset = source.index(start)
+            block = source[offset:source.index(end, offset)]
+            mock = mock.replace("// INSERT_" + name, block)
+        remote.write_bytes(mock.encode("utf-8"))
+        check("remote", remote)
         check("widgets", HERE / "widgets.cpp")
         check("noteart", HERE / "noteart.cpp")
         check("notestore", HERE / "notestore.cpp")

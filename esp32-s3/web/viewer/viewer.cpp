@@ -69,6 +69,9 @@ static void pose(const Sample &a,const Sample &b,float u) {
     actionTime=event?TWEEN(actionTime):s.actionTime;
     topY=event?TWEEN(topY):s.topY;hookX=event?TWEEN(hookX):s.hookX;hookY=event?TWEEN(hookY):s.hookY;
     bool carried=event && a.reelT>=0 && b.reelT>=0;
+    // 成功收竿后从侧边回游，两处都在屏外，不能沿对角线插回水里。
+    if(carried && fight.land && a.actionTime-a.reelT<swimBackAt &&
+       b.actionTime-b.reelT>=swimBackAt)carried=false;
     fight.drawX=carried?TWEEN(drawX):s.drawX;fight.drawY=carried?TWEEN(drawY):s.drawY;
     seconds=a.seconds>b.seconds?s.seconds:TWEEN(seconds);showcase=TWEEN(showcase);airTail=TWEEN(airTail);
     ascii::design=s.design;ascii::sleepy=s.sleepy;ascii::timeOfDay=s.timeOfDay;

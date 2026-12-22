@@ -48,7 +48,7 @@ button svg{display:block;width:30px;height:30px;margin:0 auto 5px;stroke:current
 .sample:before,.sample:after{position:absolute;content:"~ ~ ~ ~ ~";top:10%;font-size:12px;opacity:.6}
 .sample:after{content:" ) (   /(@)\\   ( ";top:auto;bottom:9%}
 #styles .charIcon{height:62px;margin-bottom:0;font-size:17px}
-.icon.wide{background-size:2000% 900%;background-image:url(/pond-atlas.png?v=10);background-position:var(--ax) var(--ay)}
+.icon.wide{background-size:2000% 900%;background-image:url(/pond-atlas.webp?v=10);background-position:var(--ax) var(--ay)}
 #settings h2{display:flex;align-items:center;gap:10px;font-size:17px}
 #settings h2 svg{flex:none;width:23px;height:23px;stroke:#62f4da;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.75}
 #categories{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;margin-top:13px}
@@ -157,7 +157,9 @@ input,select{min-width:0;border-radius:9px;min-height:40px;padding:7px 10px;back
 #home.bottomWidgets .dock{bottom:13%;padding-block:4px;background:none}
 #home.bottomWidgets .dock button,#home.bottomWidgets #caption{background:#061520af;border-radius:9px}
 #home.bottomWidgets #caption{padding:4px 8px}
-#home.bottomWidgets .dock>svg{display:none}
+#home.bottomWidgets .dock>svg,#home.casting .dock>svg,#home.casting #caption{display:none}
+#home.casting .dock{background:none}
+#home.casting .dock button{background:#061520af}
 #activity:empty{display:none}
 nav{display:flex;flex:none;margin:0 12px;border-bottom:1px solid #3b5664}
 nav button{flex:1;position:relative;background:none;border:none;padding:0;min-width:0;height:clamp(66px,8.7dvh,88px);font-size:15px;color:#c8dbe7}
@@ -234,10 +236,13 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
  .separate .row{min-height:40px}
 }
 @media(min-width:580px) and (max-height:550px) and (orientation:landscape){
- :root{--head:44px;--gap:8px;--rail:clamp(295px,44vw,400px);--size:min(100vw - var(--rail) - 26px,max(260px,100dvh - 54px));--pad:12px}
- main,header{width:calc(var(--size) + var(--rail) + var(--gap))}
- #home{display:grid;grid-template-columns:var(--size) var(--rail);align-items:start}
- #rail{height:var(--size)}
+ :root{--head:44px;--gap:0px;--rail:clamp(295px,44vw,400px);--size:min(100vw - var(--rail),100dvh - var(--head));--pad:12px}
+ main,header{width:100%}
+ header{padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right))}
+ #home{display:grid;grid-template-columns:var(--size) 1fr;align-items:start}
+ .camera,#rail{border-radius:0}
+ #rail{height:var(--size);padding-right:env(safe-area-inset-right)}
+ .dock{padding-left:max(12px,env(safe-area-inset-left))}
  nav button{height:46px;font-size:13px}
  nav button svg{width:17px;height:17px;margin-bottom:1px}
  #toast{bottom:16px}
@@ -261,6 +266,13 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
  header,main{width:var(--size)}
  #home{display:block}
  #rail{height:550px;margin-top:12px}
+}
+@media(max-width:579px),(max-width:640px) and (orientation:portrait){
+ :root{--gap:0px;--size:100vw}
+ main,header,.camera{width:100%}
+ header{padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right))}
+ .camera,#rail{border-radius:0}
+ #rail{border-inline:0;margin:0;height:max(204px,100dvh - var(--head) - var(--size) - env(safe-area-inset-bottom))}
 }
 #noteBox{padding:12px 0 4px;border-top:1px solid var(--rim,#35505e)}
 #notes h2{display:flex;align-items:center;gap:10px;font-size:17px}
@@ -506,7 +518,7 @@ const files=['meadow','garden','abyss','lagoon'];
 const captions=['晚霞、风车与农庄溪流','柔光、水草和卵石泥床，光线随昼夜变化','迷你潜艇驶过蓝色深海，灯光扫过海床','缤纷珊瑚与浅滩，在组件中开启时间可变成表盘'];
 const family=n=>n>=24?n-21:n>=19?2:isPixel(n)?0:1;
 const titleOf=n=>n>=24?extras[n-24]:n>=19?spectra[n-19]:n===3?'赛博之夜':names[locationIndex(n)];
-const urlOf=n=>n>=24?'/'+files[n-24]+'.png':n>=19?'':n===3?'/pcyber.png':'/themes/'+(isPixel(n)?'p'+locationIndex(n)+'.png':'r'+locationIndex(n)+'.webp');
+const urlOf=n=>n>=24?'/'+files[n-24]+'.png':n>=19?'':n===3?'/pcyber.webp':'/themes/'+(isPixel(n)?'p'+locationIndex(n)+'.webp':'r'+locationIndex(n)+'.webp');
 const showName=p=>p[7]||kinds[p[1]];
 function message(s){
  if($('noteEditor').open){noteFeedback(s);return}
@@ -649,9 +661,10 @@ function paint(s){
  $('status').className='on';$('status').textContent=s.setup?'已连接 · 热点':'已连接 · 局域网';
  $('issues').textContent=!s.assets&&s.scene<19&&s.scene!==3?'背景素材不可用，正在显示赛博之夜。':!s.saved?'存档不可用，请保持供电并检查设备。':'';
  $('issues').hidden=!$('issues').textContent;
+ $('home').classList.toggle('casting',s.activity===2);
  paintWidgets();paintNotes(s);
  if(first)page(tab);
- document.documentElement.style.setProperty('--atlas','url(/pets'+(s.style>=4?2:s.style)+'.png)');
+ document.documentElement.style.setProperty('--atlas','url(/pets'+(s.style>=4?2:s.style)+'.webp)');
  $('caption').textContent=titleOf(s.scene)+' · '+looks[s.style];
 
  if(changed)all('#avatar,#tank i,#box i').forEach(el=>icon(el,+el.dataset.kind||0));
@@ -1421,7 +1434,7 @@ $('classic').onclick=()=>gallery(0);$('photo').onclick=()=>gallery(1);
  b.dataset.style=i;
  if(i>=5){pic.className='icon';pic.style.margin='auto';icon(pic,[18,0,8,18][i-5],i);b.prepend(pic);return}
  if(i===4){pic.className='charIcon';pic.textContent='><(((o>';b.prepend(pic);return}
- pic.className='icon';pic.style.cssText='margin:auto;background-image:url(/pets'+i+'.png)';icon(pic,0,i);b.prepend(pic);
+ pic.className='icon';pic.style.cssText='margin:auto;background-image:url(/pets'+i+'.webp)';icon(pic,0,i);b.prepend(pic);
 });
 for(let i=0;i<4;i++)makeButton('angles',i*90+'°',()=>command('rotate',i));
 $('bright').oninput=()=>{dragging=true;$('percent').textContent=$('bright').value+'%'};

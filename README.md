@@ -18,7 +18,7 @@
 
 原来放在仓库根目录的开发文件现归入 [esp32-s3](esp32-s3/)。请先进入该目录，再运行原来的构建命令。
 
-[编译与烧录](esp32-s3/docs/编译与烧录.md) · [接线与排障](esp32-s3/docs/点屏与排障.md) · [店家接线图](esp32-s3/docs/店家接线图.md) · [外壳与底座](esp32-s3/docs/enclosure/README.md) · [开发记录](esp32-s3/docs/development/开发记录.md) · [体积与内存实测](esp32-s3/docs/development/控制台与容量.md)
+[编译与烧录](esp32-s3/docs/编译与烧录.md) · [接线与排障](esp32-s3/docs/点屏与排障.md) · [店家接线图](esp32-s3/docs/店家接线图.md) · [外壳与底座](esp32-s3/docs/enclosure/README.md) · [开发记录](esp32-s3/docs/development/开发记录.md) · [体积与内存实测](esp32-s3/docs/development/按需解码与移植.md) · [分行资源包](esp32-s3/docs/development/分行资源.md)
 
 ## 方案二 · ESP8266 参考板
 
@@ -26,7 +26,7 @@
 
 整片备份可能包含个人设置。仓库只保存密文，恢复需要机主另存的密钥。此方案没有商家源代码或公开可直接写入的通用镜像。请勿混用两块板子的固件、分区、接线和热点配置。
 
-[S3 用量和 4 MiB 移植评估](esp32-s3/docs/development/控制台与容量.md)说明了两台设备的运行内存差异。想在 ESP8266 上运行现成方案，请选参考板固件。
+[S3 用量和 4 MiB 移植评估](esp32-s3/docs/development/按需解码与移植.md)说明了两台设备的运行内存差异。想在 ESP8266 上运行现成方案，请选参考板固件。
 
 ## 购买前核对芯片
 

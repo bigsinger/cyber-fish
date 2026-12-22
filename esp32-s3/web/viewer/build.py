@@ -1,5 +1,6 @@
 """在独立构建副本内编译浏览器渲染器。大图集由板端按需发送，避免重复占用闪存。"""
 import gzip
+import zopfli.gzip
 import hashlib
 import os
 from pathlib import Path
@@ -80,7 +81,7 @@ for name, namespace, count in [('fishdata.h','aquatic',14),('petdata.h','petatla
     declarations.append('}')
     write(target / name, text)
 raw.extend(bytes(-len(raw)%4))
-archive = gzip.compress(raw,compresslevel=9,mtime=0)
+archive = zopfli.gzip.compress(bytes(raw),numiterations=8)
 assert archive[3]==0 and gzip.decompress(archive)==raw
 (target/'sprites.gz').write_bytes(archive)
 print(f'图集 {len(raw)} B，压缩 {len(archive)} B',flush=True)
@@ -105,11 +106,13 @@ subprocess.run([zig,'c++','-target','wasm32-freestanding','-std=c++14','-Oz','-f
                 '-Wl,--no-entry','-Wl,--strip-all','-I.', '-I'+str(here/'include'), str(here/'viewer.cpp'),
                 '-o','viewer.wasm'],cwd=target,env=env,check=True)
 data = (target/'viewer.wasm').read_bytes()
-compressed = gzip.compress(data, compresslevel=9, mtime=0)
+compressed = zopfli.gzip.compress(data,numiterations=8)
+assert gzip.decompress(compressed)==data
 print(f'WebAssembly {len(data)} B，压缩 {len(compressed)} B', flush=True)
 # 版本只由静态资源决定，实时数据、用户内容和访问码不进入缓存键。
 version=hashlib.sha256(data+archive+(root/'art/themes.bin').read_bytes()+
                       (src/'meadowdata.h').read_bytes()+
+                      b''.join((root/'web'/f).read_bytes() for f in ('meadow.png','garden.png','abyss.png','lagoon.png'))+
                       b''.join(p.read_bytes() for p in sorted((root/'web/themes').glob('r*.webp')))).hexdigest()[:16]
 write(src / 'viewerdata.h', '#pragma once\nnamespace live {\nstatic constexpr char build[]="'+version+'";\nstatic const uint8_t module[]={\n'+
       ''.join(','.join(map(str,compressed[i:i+64]))+',\n' for i in range(0,len(compressed),64))+'};\n}\n')

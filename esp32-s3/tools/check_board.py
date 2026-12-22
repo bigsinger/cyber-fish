@@ -154,6 +154,8 @@ def main():
         files = ["index.html", "garden.png", "abyss.png", "lagoon.png", "pcyber.png", "meadow.png", "pond-atlas.png"] + [f"pets{i}.png" for i in range(4)]
         files += [f"themes/{p}{i}.{ext}" for p, ext in [("p", "png"), ("r", "webp")] for i in range(9)]
         for i, name in enumerate(files):
+            if name not in ("garden.png","abyss.png","lagoon.png","meadow.png"):
+                name = name.replace(".png", ".webp")
             if get(name if i else "") != (args.work / "web" / name).read_bytes():
                 raise SystemExit("与本次构建不一致的资源为 " + name)
         print(f"板上 {len(files)} 份网页资源与构建结果一致。")

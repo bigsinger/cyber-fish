@@ -71,23 +71,88 @@ void pairs() {
     puts("");
 }
 
+void castRules() {
+    // 对应 1、两个分界值、最大可接受值和唯一需重抽的值。
+    const uint32_t seeds[]={0xf2b58529,0xd66cbce7,0x88004000,0xacd979ce,0x5e6cfce7};
+    const uint32_t rolls[]={1,0x7fffffff,0x80000000,0xfffffffe,UINT32_MAX};
+    for(int i=0;i<5;i++){
+        pond::state=seeds[i];
+        assert(pond::random32()==rolls[i]);
+        auto expected=i==4?pond::random32():rolls[i];
+        pond::state=seeds[i];
+        assert(pond::landsThisCast()==(expected<0x80000000u));
+        assert(pond::state==expected);
+    }
+    // 遍历三个屏幕组件的所有排法，检查两种结算均避开常驻信息和留言区。
+    widgets::config.mask=7;
+    pond::action=pond::FISHING;
+    canvas=city;
+    unsigned layouts=0;
+    for(uint8_t a=0;a<6;a++)for(uint8_t b=0;b<6;b++)for(uint8_t c=0;c<6;c++){
+        if(a==b||a==c||b==c)continue;
+        auto pos=widgets::config.pos;
+        pos[0]=a;pos[1]=b;pos[2]=c;
+        int slot=pond::castBadgeSlot();
+        assert(slot>=0&&slot<6&&slot!=a&&slot!=b&&slot!=c);
+        int x=5+(slot%3)*79,y=slot<3?5:H-27;
+        for(int success=0;success<2;success++){
+            memset(city,0,sizeof(city));
+            pond::fight.land=success;
+            pond::fight.resolved=false;pond::castBadge();
+            for(auto pixel:city)assert(pixel==0);
+            pond::fight.resolved=true;pond::castBadge();
+            unsigned accent=0;
+            for(int i=0;i<W*H;i++)if(city[i]){
+                assert(i/W<29||i/W>210);
+                assert(unsigned(i%W-x)<72&&unsigned(i/W-y)<22);
+                if(city[i]==(success?widgetart::detail::gold:widgetart::detail::ice))++accent;
+            }
+            assert(accent>20);
+        }
+        layouts++;
+    }
+    widgets::config=widgets::defaults;
+    pond::action=pond::CRUISE;
+    printf("OK 50/50 roll boundaries, rejection and result badges in %u widget layouts\n",layouts);
+}
+
 void fishing() {
     unsigned landed=0,lost=0;
+    unsigned successes[2]={},attempts[2]={};
     int longest=0;
     const int kinds[]={0,1,2,3,4,15,16,18};
     for(int species:kinds) {
       unsigned previousCaught=landed,previousEscaped=lost;
       for(unsigned seed=0;seed<300;++seed) {
-        reset(species,-1,seed);
+        // 各鱼种使用不重叠的种子，避免每种鱼重复同一批首竿的判定。
+        reset(species,-1,1u+species*300u+seed);
+        if(seed%3==0)pond::setScene(pond::valley);
         care::data.tank[0].level=1+seed%10;
         for(unsigned j=1;j<=5;++j) {
-            pond::start(pond::FISHING);
+            bool automatic=(seed+j)%2;
+            pond::autoPlay=automatic;
+            if(automatic){
+                pond::lastEvent=pond::FEED;pond::nextAction=0;pond::step(dt);
+            }else pond::start(pond::FISHING);
+            const bool expected=pond::fight.land;
+            ++attempts[automatic];
             pond::start(pond::FEED);
             assert(pond::action==pond::FISHING && !pond::feeds);
-            int frames=0;
-            while(pond::action && frames<1200) { pond::step(dt); ++frames; }
+            int frames=0,feedback=0;
+            bool cleared=false;
+            while(pond::action && frames<1200) {
+                pond::step(dt); ++frames;
+                assert(pond::fight.land==expected);
+                if(!pond::fight.resolved||!pond::action)continue;
+                ++feedback;
+                if(pond::surfaceY(pond::hookY)<-10&&
+                   (!expected||pond::surfaceY(pond::fight.drawY)<-.55f*pond::group[0].length))cleared=true;
+            }
+            assert(cleared&&feedback*dt>1.9f);
             assert(pond::action==pond::CRUISE);
             assert(pond::casts==j && pond::caught+pond::escaped==j);
+            assert(pond::lastResult==(expected?1:2));
+            successes[automatic]+=pond::lastResult==1;
             assert(care::data.count==1 && pond::lastKind==species);
             assert(care::valid(care::data));
             if(frames>longest)longest=frames;
@@ -98,6 +163,10 @@ void fishing() {
       printf("OK species %d, 1500 casts, caught=%u escaped=%u\n",species,landed-previousCaught,lost-previousEscaped);
     }
     assert(landed && lost && landed+lost==12000);
+    for(int i=0;i<2;i++){
+        assert(attempts[i]==6000 && successes[i]>2820 && successes[i]<3180);
+        printf("OK %s casts=%u caught=%u escaped=%u\n",i?"auto":"manual",attempts[i],successes[i],attempts[i]-successes[i]);
+    }
     printf("OK 12000 casts, caught=%u escaped=%u longest=%.2fs\n",landed,lost,longest*dt);
 }
 
@@ -220,6 +289,7 @@ void randomTargets(){
 int main() {
     occupancy();
     pairs();
+    castRules();
     fishing();
     mixed();
     randomTargets();

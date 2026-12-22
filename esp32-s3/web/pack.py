@@ -1,8 +1,13 @@
 """Build an offline board-hosted site. All URLs are relative to the device."""
 from pathlib import Path
 import gzip,struct,zlib
+from io import BytesIO
+import zopfli.gzip
+import zopfli.zlib
 from PIL import Image
 here = Path(__file__).resolve().parent
+if not (here.parent / '.cyber-fish-work').is_file():
+    raise SystemExit('请用 tools/build.py 在独立目录内打包。')
 src = here.parent/'src'
 themes=(here.parent/'art/themes.bin').read_bytes()
 assert len(themes)==2073600
@@ -19,26 +24,44 @@ plates=[]
 for file in ('garden','abyss','lagoon'):
     with Image.open(here/(file+'.png')) as img:
         assert img.size==(240,240)
-        if img.mode!='P':img=img.convert('RGB').quantize(256)
+        assert img.mode=='P'
         pal=img.getpalette()
         tones=[(r>>3)<<11|(g>>2)<<5|(b>>3) for r,g,b in zip(pal[0::3],pal[1::3],pal[2::3])]
         data=img.tobytes()
         assert max(data)<len(tones)<=256
         plates.append((tones+[0]*(256-len(tones)),data))
 
-# 与 scenestorage.h 的 Images 一一对应。zlib 封装带 Adler-32 校验。
-raw=bytearray(struct.pack('<57600H',*vals))
-for tones,data in plates:
-    raw.extend(struct.pack('<256H',*tones))
-    raw.extend(data)
-packed=zlib.compress(raw,9)
-assert len(raw)==289536 and zlib.decompress(packed)==raw
+# 四个扩展场景的网页缩略图与板上原图共用一份索引 PNG。
+# 在构建时固定为 8 位索引、单 IDAT、无行滤波。板上不用通用 PNG 解码器。
+def chunk(tag,data):
+    return struct.pack('>I',len(data))+tag+data+struct.pack('>I',zlib.crc32(tag+data))
+
+def indexed_png(path):
+    with Image.open(path) as im:
+        if im.mode!='P' or im.size!=(240,240) or 'transparency' in im.info:
+            raise ValueError('扩展底图应为不透明的 240 方形索引 PNG '+path.name)
+        palette=bytes(im.getpalette()).ljust(768,b'\0')
+        values=im.tobytes()
+        scan=b''.join(b'\0'+values[i:i+240] for i in range(0,len(values),240))
+        packet=zopfli.zlib.compress(scan,numiterations=8)
+        header=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',240,240,8,3,0,0,0))
+        colors=chunk(b'PLTE',palette)
+        packed=header+colors+chunk(b'IDAT',packet)+chunk(b'IEND',b'')
+        with Image.open(BytesIO(packed)) as test:
+            if im.convert('RGBA').tobytes()!=test.convert('RGBA').tobytes():
+                raise ValueError('PNG 像素不一致 '+path.name)
+        return packed,len(header)+8,len(header)+len(colors)+8,len(packet)
+
+assets=['index.html','garden.png','abyss.png','lagoon.png','pcyber.png','meadow.png','pond-atlas.png']+['pets%d.png'%i for i in range(4)]+['themes/%s%d.%s'%(key,i,ext) for key,ext in [('p','png'),('r','webp')] for i in range(9)]
+extras={name+'.png':indexed_png(here/(name+'.png')) for name in ('meadow','garden','abyss','lagoon')}
 with (src/'meadowdata.h').open('w', encoding='ascii',newline='\n') as out:
     out.write('#pragma once\n#include "scenestorage.h"\n')
-    out.write('#if defined(CONFIG_IDF_TARGET_ESP32S3)\nnamespace sceneStorage {\n')
-    out.write('static const uint8_t packed[]={\n')
-    write_rows(out,packed,64)
-    out.write('};\ninline bool begin(){return unpack(packed,sizeof(packed));}\n}\n')
+    out.write('#if defined(CONFIG_IDF_TARGET_ESP32S3)\n#include "webdata.h"\nnamespace sceneStorage {\n')
+    out.write('inline bool extra(unsigned i, uint16_t *out){switch(i){\n')
+    for i,(name,(_,palette,stream,size)) in enumerate(extras.items()):
+        f='webdata::f'+str(assets.index(name))
+        out.write(f'case {i}:return expand({f}+{palette},{f}+{stream},{size},out);\n')
+    out.write('default:return false;}}\n}\n')
     out.write('#else\nnamespace meadow { static const uint16_t backdrop[240*240]={\n')
     write_rows(out,vals,32)
     out.write('}; }\nnamespace habitat { static const Plate plates[3]={\n')
@@ -47,13 +70,31 @@ with (src/'meadowdata.h').open('w', encoding='ascii',newline='\n') as out:
         write_rows(out,data,64)
         out.write('}},\n')
     out.write('}; }\n#endif\n')
-assets=['index.html','garden.png','abyss.png','lagoon.png','pcyber.png','meadow.png','pond-atlas.png']+['pets%d.png'%i for i in range(4)]+['themes/%s%d.%s'%(key,i,ext) for key,ext in [('p','png'),('r','webp')] for i in range(9)]
 with (src/'webdata.h').open('w',encoding='ascii') as f:
     f.write('#pragma once\nnamespace webdata {\nconstexpr uint32_t artCrc=0x%08x;\n'%zlib.crc32(themes))
     pages=[]
     for i,path in enumerate(assets):
         b=(here/path).read_bytes()
-        if not i:b=gzip.compress(b,compresslevel=9,mtime=0)
+        if not i:
+            b=zopfli.gzip.compress(b,numiterations=8)
+            assert gzip.decompress(b)==(here/path).read_bytes()
+        elif path in extras:
+            b=extras[path][0]
+        elif path.endswith('.png'):
+            # 只转换临时目录里的网页副本。连全透明位置的 RGB 值也必须一致。
+            path=path[:-4]+'.webp'
+            with Image.open(BytesIO(b)) as original:
+                rgba=original.convert('RGBA')
+            buf=BytesIO()
+            rgba.save(buf,'WEBP',lossless=True,method=6,exact=True)
+            b=buf.getvalue()
+            with Image.open(BytesIO(b)) as test:
+                if test.size!=rgba.size or test.convert('RGBA').tobytes()!=rgba.tobytes():
+                    raise ValueError('WebP 像素不一致 '+path)
+        if i:
+            dest=here/path
+            if dest.is_symlink():raise ValueError('拒绝写入符号链接 '+path)
+            dest.write_bytes(b)
         url='/'+path if i else '/'
         mime='text/html; charset=utf-8' if not i else 'image/'+path.split('.')[-1]
         f.write('static const uint8_t f%d[]={\n'%i)

@@ -1,4 +1,5 @@
 #pragma once
+#include <new>
 #include <WiFi.h>
 #include <esp_http_server.h>
 #include <esp_wifi.h>
@@ -27,6 +28,13 @@ struct State {
     int scan,names;char nearby[12][33];
 };
 struct Response {uint32_t id; Reply reply; State state;};
+// 每个任务独占一份工作区，队列仍传完整副本。HTTP 回调同步执行，
+// 读状态和等应答可共用同一块空间，不把 29 只宠物的快照放到任务栈上。
+struct Workspace {
+    Response render,http;
+    char payload[6144]; // 宠物名、12 个附近网络及转义字符。
+};
+static Workspace *work;
 static QueueHandle_t requests,answers,snapshots;
 static httpd_handle_t server=nullptr;
 static bool online=false,saved=true;
@@ -52,11 +60,20 @@ static void live(State& s){
     s.sceneMinutes=pond::rotationPlan.sceneMinutes;s.styleMinutes=pond::rotationPlan.styleMinutes;
     s.styleCycle=pond::rotationPlan.styles;
     s.settings=widgets::config;s.weather=widgets::reading;
-    s.assets=themes::assets!=nullptr&&pond::extrasReady;s.scan=lan::scanStatus;s.names=lan::nearbyCount;
+    s.assets=themes::available()&&pond::extrasReady;s.scan=lan::scanStatus;s.names=lan::nearbyCount;
     memcpy(s.nearby,lan::nearby,sizeof(s.nearby));
 }
 void publish(){
-    if(snapshots){static State s;live(s);xQueueOverwrite(snapshots,&s);}
+    if(!snapshots)return;
+    auto &s=work->render.state;
+    live(s);
+    xQueueOverwrite(snapshots,&s);
+}
+static void respond(uint32_t id,Reply reply){
+    auto &answer=work->render;
+    answer.id=id;answer.reply=reply;
+    publish();
+    xQueueOverwrite(answers,&answer);
 }
 static esp_err_t fail(httpd_req_t *req,const char* status,const char* msg){
     httpd_resp_set_status(req,status);
@@ -65,7 +82,7 @@ static esp_err_t fail(httpd_req_t *req,const char* status,const char* msg){
     return httpd_resp_sendstr(req,msg);
 }
 static bool permitted(httpd_req_t *req){
-    State s;
+    auto &s=work->http.state;
     if(xQueuePeek(snapshots,&s,0)!=pdTRUE)return false;
     if(!s.locked)return true;
     static int attempts=0;static uint32_t until=0;
@@ -77,12 +94,10 @@ static bool permitted(httpd_req_t *req){
     if(++attempts>=5){attempts=0;until=millis()+30000;}
     return false;
 }
-// Maximum 29 pets (at most 8 UTF-8 code points each), plus 12 escaped SSIDs.
-static char payload[6144];
 struct Json {
     size_t n=0;
-    char *buffer=payload;
-    size_t limit=sizeof(payload);
+    char *buffer=work->payload;
+    size_t limit=sizeof(work->payload);
     void append(const char *fmt,...){
         if(n>=limit)return;
         va_list args;va_start(args,fmt);
@@ -130,22 +145,32 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
     if(setup)for(int i=0;i<s.names;i++){if(i)j.append(",");j.string(s.nearby[i]);}
     j.append("],\"tank\":");j.pets(s.pets.tank,s.pets.count);
     j.append(",\"box\":");j.pets(s.pets.box,s.pets.stored);j.append("}");
-    if(j.n>=sizeof(payload))return ESP_FAIL;
+    if(j.n>=j.limit)return ESP_FAIL;
     httpd_resp_set_type(req,"application/json; charset=utf-8");
     httpd_resp_set_hdr(req,"Cache-Control","no-store");
     httpd_resp_set_hdr(req,"X-Content-Type-Options","nosniff");
-    return httpd_resp_send(req,payload,j.n);
+    return httpd_resp_send(req,j.buffer,j.n);
 }
 static esp_err_t getState(httpd_req_t *r){
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");
-    State s;
-    if(xQueuePeek(snapshots,&s,0)!=pdTRUE)return fail(r,"503 Service Unavailable","starting");
-    reads++;return json(r,s,ACCEPT);
+    reads++;return json(r,work->http.state,ACCEPT);
 }
 static esp_err_t screen(httpd_req_t *r){
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");
-    xSemaphoreTake(ready,0);xSemaphoreGive(needFrame);
-    if(!xSemaphoreTake(ready,pdMS_TO_TICKS(900)))return fail(r,"503 Service Unavailable","busy");
+    constexpr TickType_t wait=pdMS_TO_TICKS(900);
+    if(photo){
+        // 上次超时且渲染线程已经领取任务。等它写完，丢弃旧帧再申请新帧。
+        if(!xSemaphoreTake(ready,wait))return fail(r,"503 Service Unavailable","busy");
+    }else{
+        photo=(uint16_t*)ps_malloc(W*H*2);
+        if(!photo)return fail(r,"503 Service Unavailable","memory");
+    }
+    xSemaphoreGive(needFrame);
+    if(!xSemaphoreTake(ready,wait)){
+        // 只能回收尚未被领取的请求。复制进行中时缓冲留到下一次请求。
+        if(xSemaphoreTake(needFrame,0)){free(photo);photo=nullptr;}
+        return fail(r,"503 Service Unavailable","busy");
+    }
     httpd_resp_set_type(r,"application/octet-stream");
     httpd_resp_set_hdr(r,"Cache-Control","no-store");
     // Only the HTTP worker consumes photo. The next request arms the next capture.
@@ -155,7 +180,9 @@ static esp_err_t screen(httpd_req_t *r){
         for(int y=step/2;y<H;y+=step)
             for(int x=step/2;x<W;x+=step)photo[n++]=photo[y*W+x];
     }
-    return httpd_resp_send(r,(const char*)photo,W*H*2/(step*step));
+    auto sent=httpd_resp_send(r,(const char*)photo,W*H*2/(step*step));
+    free(photo);photo=nullptr;
+    return sent;
 }
 static bool readBody(httpd_req_t *r,char *p,size_t size){
     size_t n=0;
@@ -170,7 +197,7 @@ static bool readBody(httpd_req_t *r,char *p,size_t size){
 static esp_err_t configure(httpd_req_t *r){
     if(!lan::setupLink(r)||!lan::localRequest(r))return fail(r,"403 Forbidden","hotspot only");
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");
-    char data[98];lan::Profile p={};State s;
+    char data[98];lan::Profile p={};auto &s=work->http.state;
     if(!readBody(r,data,sizeof(data)))return fail(r,"400 Bad Request","invalid network");
     if(xQueuePeek(snapshots,&s,0)!=pdTRUE)return fail(r,"503 Service Unavailable","starting");
     if(!strcmp(data,"scan")){
@@ -304,7 +331,7 @@ static esp_err_t post(httpd_req_t *r){
     item.id=++sequence;
     // The main loop owns the binary upload once it enters the queue, even on timeout.
     if(xQueueSend(requests,&item,0)!=pdTRUE){free(item.body);return fail(r,"503 Service Unavailable","busy");}
-    static Response ack; // Single HTTP worker. Avoid placing a 29-pet snapshot on its stack.
+    auto &ack=work->http;
     while(xQueueReceive(answers,&ack,pdMS_TO_TICKS(item.op==NOTE_TEXT?9000:1200))==pdTRUE){
         if(ack.id==item.id){
             if(ack.reply==ACCEPT)updates++;
@@ -338,11 +365,14 @@ static esp_err_t connected(httpd_handle_t,int fd){
     return ESP_OK;
 }
 bool begin(){
+    void *mem=ps_malloc(sizeof(Workspace));
+    if(!mem)return false;
+    work=new(mem)Workspace{};
     requests=xQueueCreate(1,sizeof(Request));answers=xQueueCreate(1,sizeof(Response));
     libraryLock=xSemaphoreCreateMutex();
     snapshots=xQueueCreate(1,sizeof(State));
-    needFrame=xSemaphoreCreateBinary();ready=xSemaphoreCreateBinary();photo=(uint16_t*)ps_malloc(W*H*2);
-    if(!libraryLock||!requests||!answers||!snapshots||!photo||!needFrame||!ready||!lan::begin())return false;
+    needFrame=xSemaphoreCreateBinary();ready=xSemaphoreCreateBinary();
+    if(!libraryLock||!requests||!answers||!snapshots||!needFrame||!ready||!lan::begin())return false;
     ::live::begin();::live::publish();
     publish();
     httpd_config_t cfg=HTTPD_DEFAULT_CONFIG();
@@ -370,6 +400,6 @@ void status(){
         (int)(ok&&cfg.ap.authmode==WIFI_AUTH_WPA2_PSK),ok&&!strcmp((char*)cfg.ap.password,lagoon_ap::password),
         WiFi.softAPgetStationNum(),reads,updates,(unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT));
     Serial.printf("Network phase=%d LAN=%s mdns=%d assets=%d saved=%d pets=%d stack=%u\n",lan::current.phase,
-        IPAddress(lan::current.ip).toString().c_str(),lan::mdns,themes::assets!=nullptr,saved,care::data.count,uxTaskGetStackHighWaterMark(nullptr));
+        IPAddress(lan::current.ip).toString().c_str(),lan::mdns,themes::available(),saved,care::data.count,uxTaskGetStackHighWaterMark(nullptr));
 }
 } // namespace remote

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import zlib
+import zopfli.zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_SIZE = 0x1F0000
@@ -105,13 +106,52 @@ def validate_app(image):
 
 
 def theme_archive(themes):
-    """无损压缩独立画面包，原始 RGB565 仍供主机测试和预览取样。"""
-    packet = zlib.compress(themes, 9)
-    if len(themes) != THEME_SIZE or zlib.decompress(packet) != themes:
-        raise ValueError("背景解压自检失败。")
-    if len(packet) + 16 >= THEME_SIZE:
+    """CFZ2。每张图独立压缩，前后两帧切换无需展开整个包。"""
+    if len(themes) != THEME_SIZE:
+        raise ValueError("主题包大小异常")
+    index, blocks = bytearray(), bytearray()
+    fmt = "<57600H"
+    size = struct.calcsize(fmt)
+    for start in range(0, len(themes), size):
+        raw = themes[start:start + size]
+        words = struct.unpack(fmt, raw)
+        delta = struct.pack(fmt, *((x - y) & 65535 for x, y in zip(words, (0,) + words)))
+        diff = len(zlib.compress(delta, 9)) < len(zlib.compress(raw, 9))
+        data = zopfli.zlib.compress(delta if diff else raw, numiterations=8)
+        index.extend(struct.pack("<II", len(data) | (int(diff) << 31), zlib.crc32(raw)))
+        blocks.extend(data)
+    body = index + blocks
+    packet = struct.pack("<4sIII", b"CFZ2", len(body), zlib.crc32(themes), zlib.crc32(body)) + body
+    if len(packet) >= THEME_SIZE:
         return themes
-    return struct.pack("<4sIII", b"CFZ1", len(packet), len(themes), zlib.crc32(themes)) + packet
+    if unpack_themes(packet) != themes:
+        raise ValueError("背景包解压自检失败")
+    return packet
+
+
+def unpack_themes(packet):
+    """模拟板端按张解码并校验。供本机升级前复核。"""
+    from itertools import accumulate
+    tag, length, expected, check = struct.unpack_from("<4sIII", packet)
+    if tag != b"CFZ2" or length != len(packet)-16 or zlib.crc32(packet[16:]) != check:
+        raise ValueError("背景包头或校验不匹配")
+    pos, result = 16 + 18 * 8, bytearray()
+    for i in range(18):
+        flags, crc = struct.unpack_from("<II", packet, 16+i*8)
+        end = pos + (flags & 0x7fffffff)
+        raw = zlib.decompress(packet[pos:end])
+        if len(raw) != 115200:
+            raise ValueError("单帧尺寸不匹配")
+        if flags >> 31:
+            words = struct.unpack("<57600H", raw)
+            raw = struct.pack("<57600H", *(x & 65535 for x in accumulate(words)))
+        if zlib.crc32(raw) != crc:
+            raise ValueError("单帧像素校验失败")
+        result.extend(raw)
+        pos = end
+    if pos != len(packet) or zlib.crc32(result) != expected:
+        raise ValueError("背景包像素不匹配")
+    return bytes(result)
 
 
 def publish(work, mode, themes):

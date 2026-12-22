@@ -65,11 +65,15 @@ static bool loadTank(){
     tankWritable=true;
     return saveTank(); // Keep pets intact for rollback. Subsequent saves use pets2.
 }
-// 应用升级后仍可读取上版未压缩的背景。两种格式最后均检查原始像素 CRC。
+// 新包直接映射闪存。兼容 CFZ1 和早期裸图，旧包仍按原方案一次性展开。
 static void loadArt(){
     constexpr uint32_t base=0x800000;
     struct Header {char magic[4];uint32_t bytes,raw,crc;} h;
     if(esp_flash_read(esp_flash_default_chip,&h,base,sizeof(h))!=ESP_OK)return;
+    if(!memcmp(h.magic,"CFZ2",4)){
+        if(!sceneStorage::mount(base,h.bytes,webdata::artCrc))Serial.println("CFZ2 index invalid");
+        return;
+    }
     bool compressed=!memcmp(h.magic,"CFZ1",4);
     if(compressed&&(!h.bytes||h.bytes>themes::byteCount-sizeof(h)||
         h.raw!=themes::byteCount||h.crc!=webdata::artCrc))return;
@@ -251,11 +255,7 @@ static void handleRemote() {
     }
     if(!ok)reply=remote::INVALID;
     if(edit){pond::syncPets();changed();}
-    static remote::Response answer;
-    answer.id=q.id;answer.reply=reply;
-    remote::live(answer.state);
-    remote::publish();
-    xQueueOverwrite(remote::answers,&answer);
+    remote::respond(q.id,reply);
 }
 static bool snapshot;
 static void input(){
@@ -365,8 +365,6 @@ void setup() {
 #if __has_include("petdata.h")
     if(!petatlas::prepare())note("compact pet atlas");
 #endif
-    pond::extrasReady=sceneStorage::begin();
-    if(!pond::extrasReady)note("scene decode failed");
     loadArt();
     availableFrames=xQueueCreate(2,sizeof(Packet));
     finishedFrames=xQueueCreate(2,sizeof(Packet));

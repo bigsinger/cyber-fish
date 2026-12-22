@@ -56,10 +56,9 @@ inline esp_err_t plate(httpd_req_t *r){
     binary(r,true);
     // 仅访问上电后不再写入的只读资源，不能借用正在翻页的屏幕缓存。
     constexpr int n=W*H;
-    if(id<25)return httpd_resp_send(r,(const char*)pond::background(id),n*2);
     auto *buffer=(uint16_t*)ps_malloc(n*2);
     if(!buffer)return httpd_resp_send_500(r);
-    for(int i=0;i<n;i++)buffer[i]=pond::backdropAt(id,nullptr,i);
+    if(!pond::readPlate(id,buffer))cyber::backdrop(buffer);
     auto result=httpd_resp_send(r,(const char*)buffer,n*2);
     free(buffer);
     return result;

@@ -10,6 +10,12 @@ constexpr int side = 240, count = 9, frameWords = side*side;
 constexpr uint32_t byteCount = 2u * count * frameWords * sizeof(uint16_t);
 static const uint16_t *assets = nullptr;
 static int displayedKind = 0;
+inline bool available(){
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+    if(sceneStorage::book)return true;
+#endif
+    return assets!=nullptr;
+}
 
 inline const uint16_t *frame(int kind, int index) {
     if (!assets || unsigned(kind)>1u || unsigned(index)>=unsigned(count)) return nullptr;

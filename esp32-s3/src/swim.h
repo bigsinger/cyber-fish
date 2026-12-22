@@ -248,6 +248,39 @@ void prizeSplash(float age){
         blend(x-1,y-1,0xffff,alpha);
     }
 }
+// 只在结算后短暂显示。复用组件面板，四个候选格中最多三格被占用。
+// 选择固定屏幕坐标，避免文字被镜像、挡住温馨提示或盖住时间天气。
+inline int castBadgeSlot(){
+    static constexpr uint8_t order[]={4,1,3,5};
+    for(int pos:order){
+        bool occupied=false;
+        for(int i=0;i<widgets::Count;i++)
+            if(widgets::on(i)&&widgets::config.pos[i]==pos)occupied=true;
+        if(!occupied)return pos;
+    }
+    return 4;
+}
+inline void castBadge(){
+    if(action!=FISHING||!fight.resolved||showcase>0)return;
+    // 自绘 15 × 15 点阵，依次为对勾、钓、起、叉、脱、钩。
+    static constexpr uint16_t glyphs[][15]={
+        {0x0000,0x0000,0x0000,0x0003,0x0007,0x000e,0x001c,0x3038,0x3870,0x1ce0,0x0fc0,0x0780,0x0300,0x0000,0x0000},
+        {0x1040,0x1040,0x3e80,0x20ff,0x4101,0x3e01,0x0801,0x0841,0x7e21,0x0811,0x0801,0x0801,0x0a01,0x0c01,0x080e},
+        {0x0400,0x047e,0x3f82,0x0402,0x0402,0x7f82,0x047e,0x2440,0x2740,0x2441,0x2441,0x347e,0x2c00,0x2600,0x41ff},
+        {0x0000,0x0000,0x1806,0x1c0e,0x0e1c,0x0738,0x03f0,0x01e0,0x01e0,0x03f0,0x0738,0x0e1c,0x1c0e,0x1806,0x0000},
+        {0x0042,0x3e22,0x2224,0x22ff,0x2281,0x3e81,0x2281,0x2281,0x22ff,0x3e24,0x2224,0x2224,0x2245,0x4245,0x4e83},
+        {0x1040,0x1040,0x3e80,0x20ff,0x4101,0x3e01,0x0821,0x0821,0x7e41,0x0851,0x0889,0x08f9,0x0a05,0x0c01,0x080e}
+    };
+    int pos=castBadgeSlot(),x=5+(pos%3)*79,y=pos<3?5:H-27;
+    widgetart::detail::panel(x,y);
+    for(int k=0;k<3;k++){
+        const auto &rows=glyphs[(fight.land?0:3)+k];
+        uint16_t ink=k?widgetart::detail::white:
+            fight.land?widgetart::detail::gold:widgetart::detail::ice;
+        for(int j=0;j<15;j++)for(int i=0;i<15;i++)
+            if(rows[j]&(0x4000>>i))blend(x+9+k*19+i,y+3+j,ink,255);
+    }
+}
 void effects() {
     if(action==FISHING && fight.resolved && fight.land)
         prizeSplash(actionTime-reelT-fight.resultTime);
@@ -365,12 +398,17 @@ inline void paintWater(uint16_t *target,float t){
         for(int i=0;i<W*H;i++)
             target[i]=mix565(backdropAt(previous,from,i),backdropAt(scene,to,i),a);
     }else{
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+        memcpy(target,background(scene),W*H*2);
+        previous=scene;
+#else
         if(previous!=scene){
             if(scene<25)memcpy(back,background(scene),W*H*2);
             else for(int i=0;i<W*H;i++)back[i]=backdropAt(scene,nullptr,i);
             previous=scene;
         }
         memcpy(target,back,W*H*2);
+#endif
     }
     if(scene>=25)habitat::animate(scene,t,int(ascii::timeOfDay));
     else if(inValley())meadow::animate(t);
@@ -451,6 +489,7 @@ void frame(uint16_t *target,float elapsed) {
         uint16_t &a=target[y*side+x],&b=target[y*side+side-x-1],c=a;a=b;b=c;
     }
     notes::draw();
+    castBadge();
     widgets::draw(int(ascii::timeOfDay));
     if(brightness<100)dimFrame(target,brightness);
 }

@@ -93,6 +93,40 @@ static float feedX=-1, nextSurprise=17;
 inline bool classic(){return isAscii(scene);}
 inline int themeId(int i){return i<3?i:i<=12?i-4:i-10;}
 inline int themeType(int i){return i>=4&&i<=12?0:1;}
+static uint16_t *back;
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+// 渐变只读出发景和目标景。两个槽位交替，第二次查找绝不淘汰刚返回的第一张。
+// HTTP 使用调用方的独立输出，不能读取或置换渲染线程的缓存。
+static uint16_t *slots[2];
+static int tags[2]={-1,-1},recent;
+inline bool readPlate(int id,uint16_t *out){
+    if(id==3){cyber::backdrop(out);return true;}
+    if(isAscii(id))return false;
+    if(id>=valley)return sceneStorage::extra(id-valley,out);
+    int kind=themeType(id),n=themeId(id);
+    if(sceneStorage::book){
+        if(!sceneStorage::read(kind*themes::count+n,out))return false;
+        if(kind&&n!=6)themes::detail::enhancePhoto(out);
+        return true;
+    }
+    if(auto *src=themes::frame(kind,n)){memcpy(out,src,W*H*2);return true;}
+    return false;
+}
+inline const uint16_t *background(int id){
+    if(isAscii(id))return nullptr;
+    if(tags[recent]!=id){
+        recent^=1;
+        if(tags[recent]!=id){
+            if(!readPlate(id,slots[recent]))cyber::backdrop(slots[recent]);
+            tags[recent]=id;
+        }
+    }
+    return slots[recent];
+}
+inline uint16_t backdropAt(int id,const uint16_t *data,int offset){
+    return isAscii(id)?ascii::palettes[id-19].back:data[offset];
+}
+#else
 static uint16_t *neon;
 inline const uint16_t *background(int index){
     if(index==valley)return meadow::backdrop;
@@ -103,9 +137,9 @@ inline uint16_t backdropAt(int id,const uint16_t *data,int offset){
     if(id>=25){const auto &p=habitat::plates[id-25];return p.rgb[p.ink[offset]];}
     return isAscii(id)?ascii::palettes[id-19].back:data[offset];
 }
+#endif
 static int currentBurst;
 static float reelT;
-static uint16_t *back;
 
 struct Fight {
     bool land, resolved;
@@ -151,10 +185,11 @@ bool hooked(){
     return action==FISHING && reelT>=0 && (!fight.resolved || fight.land);
 }
 bool landsThisCast(){
-    // Xorshift visits 1..2^32-1. Keep an exact multiple of twenty states.
+    // 非零 xorshift 状态共 2^32 - 1 个。舍去最大值后两半各有 2^31 - 1 个。
+    // 每次有效抛竿只抽一次，不根据鱼种、上次结果或手动/自动改变概率。
     uint32_t roll;
-    do {roll=random32();} while(roll>4294967280u);
-    return roll%20u<9u;
+    do {roll=random32();} while(roll==UINT32_MAX);
+    return roll<0x80000000u;
 }
 
 void ripple(float x,float y){
@@ -281,14 +316,22 @@ void syncPets(){
     for(int i=care::data.count;i<care::tankLimit;i++)group[i]=Body{};
 }
 void init(uint16_t *bg,uint32_t seed,uint16_t *neonBackground){
-    showcase=0;neon=neonBackground;
+    showcase=0;
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+    slots[0]=bg;slots[1]=neonBackground;tags[0]=tags[1]=-1;
+#else
+    neon=neonBackground;
     cyber::backdrop(neon);
+#endif
     state=seed?seed:1234567;
     feeds=casts=visits=meals=caught=escaped=0;
     lastResult=0;lastKind=-1;lastBiterId=0;reelT=-1;
     seconds=0;actionTime=0;action=CRUISE;nextAction=range(10,16);nextSwim=range(3,6);
     school.count=0;currentBurst=0;jump=pick(2);lastEvent=0;biting=-1;fade=1.f;
-    scene=0;previous=0;back=bg;memcpy(back,background(0),W*H*2);
+    scene=0;previous=0;
+#if !defined(CONFIG_IDF_TARGET_ESP32S3)
+    back=bg;memcpy(back,background(0),W*H*2);
+#endif
     airTail=0;recentPair=0;nextSurprise=range(14,24);ascii::whale=-1;ascii::shake=0;
     for(Burst &b:wake) b.age=2.f;
     for(auto &b:group)b=Body{};
@@ -347,6 +390,12 @@ bool fishOnLine(float t,float dt){
     topY+=wrench-110*pull;
     hookX=fight.hookStartX+wrench+3*sinf(6*r)*struggle;
     hookY=interp(fight.hookStartY,-85,pull)+struggle*6*sinf(18*r);
+    // 星露谷把水面下移 56 像素并缩短水深。收竿末段多提一截，
+    // 确保满级鲨鱼的尾巴也离开画面，再从侧面回游。
+    if(fight.land && inValley()){
+        float extra=120.f*ease((r-1.6f)/.83f);
+        topY-=extra;hookY-=extra;
+    }
     if(!fight.resolved && (fight.land ? hookY<9.f : r>=fight.breakAt))
         resolveCast(r);
     if(fight.land) return r>=swimBackAt+returnSpan;
@@ -354,12 +403,12 @@ bool fishOnLine(float t,float dt){
     // Tension releases: the empty hook springs up while the swimmer dives.
     float u=r-fight.resultTime;
     float slack=ease(u/.84f);
-    hookY=interp(fight.resultY,-30,slack);
+    hookY=interp(fight.resultY,inValley()?-100.f:-30.f,slack);
     hookX=fight.resultX+9*sinf(u*12)*(1-slack);
-    topY=interp(fight.resultTop,-88,slack);
+    topY=interp(fight.resultTop,inValley()?-158.f:-88.f,slack);
     Body &f=group[biting];
     if(u<.9f && int(u*8)!=int((u-dt)*8)) ripple(f.x-f.dir*5,f.y-3);
-    return u>=1.45f;
+    return u>=2.f;
 }
 
 void updateEvent(float dt){

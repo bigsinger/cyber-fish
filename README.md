@@ -2,7 +2,7 @@
 
 一块 ESP 开发板、一块 240 × 240 小方屏，就能在桌上养鱼。**ESP32-S3 版「赛博盒子」**还可以放烟花、种菜、逗猫、和狗狗玩飞盘，还能学认全天 88 个星座。开发板自己提供网页服务并绘制小屏画面，日常使用时 USB 只需供电。手机或电脑用浏览器打开控制台，关掉网页后小屏照常运行。
 
-**[在线使用说明](https://bigsinger.github.io/cyber-fish/guide/)**　·　**[在线试玩](https://bigsinger.github.io/cyber-fish/demo/)**　·　**[下载 S3 固件 ZIP](https://github.com/bigsinger/cyber-fish/raw/refs/heads/main/firmware/esp32-s3-local.zip)**　·　[接线照片](esp32-s3/docs/点屏与排障.md)　·　[安装与升级](esp32-s3/docs/编译与烧录.md)
+**[在线使用说明](https://bigsinger.github.io/cyber-fish/guide/)**　·　**[在线试玩](https://bigsinger.github.io/cyber-fish/demo/)**　·　**[S3 外接屏固件](https://github.com/bigsinger/cyber-fish/raw/refs/heads/main/firmware/esp32-s3-local.zip)**　·　**[小智 1.54 一体屏固件](https://github.com/bigsinger/cyber-fish/raw/refs/heads/main/firmware/esp32-s3-local-xiaozhi-154.zip)**　·　[接线照片](esp32-s3/docs/点屏与排障.md)　·　[安装与升级](esp32-s3/docs/编译与烧录.md)
 
 | 海底世界 · 金龙鱼 | 经典字符鱼 · 动图 | 星露谷 · 像素背景 |
 | :---: | :---: | :---: |
@@ -15,6 +15,8 @@
 | **[ESP32-S3 N16R8](esp32-s3/README.md)** · 16 MiB 闪存、8 MiB PSRAM，1.54 英寸 ST7789 | 赛博盒子，六种玩法、全局轮换、共用组件、联网天气 | 已在实机升级和测试 · [S3 指南](esp32-s3/docs/README.md) |
 | [ESP32-C3](esp32-c3/README.md) · 4 MiB 闪存、无 PSRAM，ST7789 | 浅湾，单鱼缸，基础版或扩展版，支持联网天气 | 已编译和桌面测试，待实机验收 · [C3 帮助](esp32-c3/使用说明.html) |
 | [ESP8266 D1 mini](esp8266/portable/README.md) · 4 MiB 闪存，ST7789 | 浅湾，单鱼缸，基础版或扩展版，天气停用 | 已编译和桌面测试，待实机验收 · [8266 帮助](esp8266/portable/使用说明.html) |
+
+**小智 1.54 英寸一体机**　请先[核对屏幕引脚](esp32-s3/docs/编译与烧录.md#使用预编译-zip)。已验证的接法使用 GPIO13 控制背光，无需拆壳改线。相同的芯片、屏幕尺寸或小智名称都不能单独确定接法。
 
 **已经有店家 ESP8266 参考板？** 请看[原系统备份与恢复](esp8266/README.md)。该目录保存 FuBoTV 电子鱼缸 2.7 的加密备份和核对记录，恢复需要机主另存的密钥。浅湾移植版使用独立的接线和存档布局。三种芯片的固件不能互刷。
 

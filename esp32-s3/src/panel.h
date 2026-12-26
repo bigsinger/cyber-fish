@@ -2,10 +2,21 @@
 #include <driver/spi_master.h>
 #include "paneltone.h"
 
-// ST7789 240 × 240。由 displayTask 独占。先由原驱动完成 GPIO6 复位和
-// 面板初始化，再交给 SPI2。Arduino 和 IDF 不会同时操作同一个外设。
+// ST7789 240 × 240。初始化交给 Adafruit，随后由 displayTask 独占 SPI2。
 namespace panel {
-constexpr int sck=4,mosi=5,dc=7,cs=15;
+#ifdef CYBERBOX_XIAOZHI_154
+constexpr int sck=9,mosi=10,dc=8,cs=14,rst=18,backlight=13;
+// Arduino-ESP32 2.0.17 在 S3 上将 MISO=-1 解析为 GPIO13。
+// SPI.begin / SPI.end 都会把它改成输入，需要在总线交接完成后再开背光。
+inline void enableBacklight(){
+    pinMode(backlight,OUTPUT);
+    gpio_set_drive_capability(static_cast<gpio_num_t>(backlight),GPIO_DRIVE_CAP_0);
+    digitalWrite(backlight,HIGH);
+}
+#else
+constexpr int sck=4,mosi=5,dc=7,cs=15,rst=6;
+inline void enableBacklight(){} // 外接屏的 BL 固定接 3V3。
+#endif
 // 8 行占 3840 字节，仍只用一条 DMA 描述符。40 MHz 下每块连续传输
 // 768 µs，给同核网络任务留出更长的调度余量，每帧只收发 30 次。
 constexpr int width=240, rows=8, block=width*rows, depth=2;

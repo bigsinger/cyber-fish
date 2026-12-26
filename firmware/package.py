@@ -22,11 +22,15 @@ def manifest(entries):
 def package(kind,mode,work):
     record=(work/".cyber-fish-work").read_text().strip()
     expected={"esp8266":"8266-","esp32-c3":"c3-","esp32-s3":""}[kind]+mode
+    if kind=="esp32-s3" and record==expected+"-xiaozhi-154":
+        mode=expected=record
     if record!=expected:
         raise ValueError(f"目录标记 {record} 与目标 {expected} 不符")
     # 只接受明确的构建文件。不会递归打包整个工作目录。
     obj=work/".pio/build/aquarium"
     app=(obj/"firmware.bin").read_bytes()
+    if kind=="esp32-s3" and (b"XiaoZhi 1.54 ST7789" in app)!=mode.endswith("-xiaozhi-154"):
+        raise ValueError("固件的屏幕接法与工作目录不一致，请重新编译")
     if kind=="esp8266":
         validate(app)
         contents={"aquarium-0x000000.bin":app}

@@ -34,7 +34,7 @@ def workspace(path, mode):
     marker = work / ".cyber-fish-work"
     if marker.is_file():
         if marker.read_text(encoding="utf-8").strip() != mode:
-            raise ValueError("请为公开版和本地版指定不同的 --work 目录。")
+            raise ValueError("请为不同美术版本和屏幕接法指定独立的 --work 目录。")
     elif any(work.iterdir()):
         raise ValueError("为保护已有文件，首次使用 --work 请指定空目录或新目录。")
     else:
@@ -42,7 +42,7 @@ def workspace(path, mode):
     for folder in ("art", "web", "web/themes", "web/viewer", "web/viewer/include", "viewer", "src", "preview", ".pio"):
         if work not in (work / folder).resolve().parents:
             raise ValueError("构建目录下的链接指向了外部位置。")
-    if mode == "public" and (work / "src/petdata.h").exists():
+    if mode.startswith("public") and (work / "src/petdata.h").exists():
         raise ValueError("公开构建目录中发现本地 petdata.h，请另选空目录。")
     return work
 
@@ -212,11 +212,22 @@ def main():
     parser.add_argument("--work", type=Path, help="独立构建目录，默认使用系统临时目录")
     parser.add_argument("--local-art", action="store_true", help="使用本机已生成的素材或仓库中的素材归档")
     parser.add_argument("--prepare-only", action="store_true", help="仅准备素材和预览源码")
+    parser.add_argument("--panel", choices=("external", "xiaozhi-154"), default="external",
+                        help="屏幕接法，默认使用八针外接屏。小智一体屏必须核对引脚")
     args = parser.parse_args()
     mode = "local" if args.local_art else "public"
+    if args.panel == "xiaozhi-154":
+        mode += "-xiaozhi-154"
     work = workspace(args.work, mode)
     print(f"构建目录 ({mode})  {work}", flush=True)
     themes = prepare(work, args.local_art)
+    if args.panel == "xiaozhi-154":
+        ini = work / "platformio.ini"
+        config = ini.read_text(encoding="utf-8")
+        flag = "    -DCYBERBOX_S3=1"
+        if config.count(flag) != 1:
+            raise ValueError("未找到唯一的赛博盒子编译标记")
+        ini.write_bytes(config.replace(flag, flag + "\n    -DCYBERBOX_XIAOZHI_154=1").encode("utf-8"))
     print(f"预览源码  {work / 'preview/preview.cpp'}\n主题包  {work / 'art/themes.bin'}", flush=True)
     if args.prepare_only:
         return

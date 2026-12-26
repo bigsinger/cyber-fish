@@ -7,8 +7,10 @@
 #include <Adafruit_ST7789.h>
 #ifdef FISH_C3
 #include "c3board.h"
+static constexpr uint8_t screenReset=6;
 #else
 #include "panel.h"
+static constexpr uint8_t screenReset=panel::rst;
 static constexpr uint8_t bootButton=0;
 #endif
 #include <Preferences.h>
@@ -17,7 +19,7 @@ static constexpr uint8_t bootButton=0;
 #include <esp_flash.h>
 #include <esp_rom_crc.h>
 
-static Adafruit_ST7789 tft(&SPI,panel::cs,panel::dc,6);
+static Adafruit_ST7789 tft(&SPI,panel::cs,panel::dc,screenReset);
 static Preferences prefs;
 #ifndef FISH_C3
 static QueueHandle_t availableFrames, finishedFrames;
@@ -85,6 +87,7 @@ struct Packet {
 // ownership of an available buffer until it publishes the finished frame.
 static void displayTask(void *) {
     panelDma=panel::begin();
+    panel::enableBacklight();
     // 填满一小块后立即等待 DMA。短暂优先于同核的 HTTP 工作线程，
     // 避免预览编码占满时间片时 SPI 断流，不抢占网络协议栈。
     if(panelDma)vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+6);
@@ -98,6 +101,7 @@ static void displayTask(void *) {
         if(panelDma && !panel::draw(msg.pixels,r,mhz,msg.brightness)){
             if(!panel::end()){delay(2500);ESP.restart();}
             panelDma=false;
+            panel::enableBacklight();
             vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+2);
             rot=speed=-1;
         }
@@ -202,6 +206,9 @@ static void input(){
         case 'f':requestedMHz=40;break;
         case 'p':snapshot=true;break;
         case 'w':{
+#ifdef CYBERBOX_XIAOZHI_154
+            Serial.printf("XiaoZhi 1.54 ST7789 BL%d=%d\n",panel::backlight,digitalRead(panel::backlight));
+#endif
             remote::status();
 #ifdef CYBERBOX_S3
             Serial.printf("CyberBox assets=%d mode=%d cache=%u groups=%u presets=%u notesOK=%d entries=%u dirty=%d\n",

@@ -81,6 +81,7 @@ struct Packet {
     uint16_t *pixels;
     uint32_t spiUs,gapUs;
     uint8_t brightness,prism;
+    bool reflect;
 };
 
 // Only this task touches the display after startup. The renderer has exclusive
@@ -98,7 +99,7 @@ static void displayTask(void *) {
         xQueueReceive(finishedFrames,&msg,portMAX_DELAY);
         const int r=rotation,mhz=requestedMHz;
         uint32_t start=micros();
-        if(panelDma && !panel::draw(msg.pixels,r,mhz,msg.brightness,msg.prism)){
+        if(panelDma && !panel::draw(msg.pixels,r,mhz,msg.brightness,msg.prism,msg.reflect)){
             if(!panel::end()){delay(2500);ESP.restart();}
             panelDma=false;
             panel::enableBacklight();
@@ -106,10 +107,11 @@ static void displayTask(void *) {
             rot=speed=-1;
         }
         if(!panelDma){
-            if(msg.brightness<100||msg.prism){
+            if(msg.brightness<100||msg.prism||msg.reflect){
                 panel::Tone tone;
                 tone.prepare(msg.brightness,false,msg.prism);
-                tone.copy(msg.pixels,msg.pixels,W*H);
+                if(msg.reflect)tone.reflected<W>(msg.pixels,msg.pixels,H);
+                else tone.copy(msg.pixels,msg.pixels,W*H);
             }
             if(mhz!=speed) {speed=mhz;tft.setSPISpeed(speed*1000000UL);}
             if(r!=rot) {rot=r;tft.setRotation(rot);}
@@ -261,6 +263,7 @@ void setup() {
     if(hasNvs){
         uint8_t saved=prefs.getUChar("prism",panel::defaultPrism);
         if(saved<=3)panel::prism=saved;
+        panel::reflect=prefs.getBool("reflect",false);
     }
 #endif
     uint8_t view=hasNvs?prefs.getUChar("view",8):8;
@@ -326,7 +329,7 @@ void setup() {
     else internalFrame=(uint16_t*)heap_caps_malloc(bytes,MALLOC_CAP_8BIT|MALLOC_CAP_INTERNAL);
 #endif
     for(int i=0;i<2;++i) {
-        Packet frame={i?nullptr:internalFrame,0,0,100,0};
+        Packet frame={i?nullptr:internalFrame,0,0,100,0,false};
 #ifdef CYBERBOX_S3
         if(frames)frame.pixels=static_cast<uint16_t*>(frames)+i*W*H;
 #endif
@@ -410,6 +413,7 @@ void loop() {
     // 本地地址、访问码保留最高亮度，不进入截图。串口导出也保留原字节序。
     // 每帧带上一次设置快照，网页和截图保持原色，只有最终传屏时补偿。
     frame.prism=panel::prism;
+    frame.reflect=panel::reflect;
     frame.brightness=pond::brightness;
     if(snapshot||lan::pinUntil||lan::showUntil){
         if(frame.brightness<100)pond::dimFrame(pixels,frame.brightness);

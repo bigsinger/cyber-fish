@@ -98,6 +98,7 @@ static remote::Reply applyControl(const remote::Request &q) {
         case remote::MIRROR:pond::mirror=q.a;changed();break;
         case remote::BRIGHT:pond::brightness=q.a;changed();break;
 #ifdef CYBERBOX_XIAOZHI_154
+        case remote::REFLECT:panel::reflect=q.a;changed();break;
         case remote::PRISM:panel::prism=q.a;changed();break;
 #endif
         case remote::LOCK:

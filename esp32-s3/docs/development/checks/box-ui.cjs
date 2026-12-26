@@ -23,7 +23,7 @@ assert.ok(html.includes('function boxFrame('));
  const errors=[],posts=[],names=['我的留言','爱人表白','为自己加油','英语单词','生活关怀','晚安好梦','鱼缸','烟花','农场','猫屋','汪队','星海','自建'];
  const lists=names.map(n=>[n+'测试']);
  const prism=html.includes('id="prism"');
- const s={prism:prism?2:undefined,scene:4,live:+high,style:0,cycle:1,styleCycle:1,brightness:100,angle:0,automatic:true,widgetMask:0,synced:1,net:2,ip:'192.168.3.22',nearby:[],saved:1,assets:1,
+ const s={reflect:prism?0:undefined,prism:prism?2:undefined,scene:4,live:+high,style:0,cycle:1,styleCycle:1,brightness:100,angle:0,automatic:true,widgetMask:0,synced:1,net:2,ip:'192.168.3.22',nearby:[],saved:1,assets:1,
   resources:{app:1827072,slot:8323072,sram:{free:100352,min:24576},psram:{free:7340032,min:6815744}},
   tankLimit:9,boxLimit:20,tank:[[2,18,0,1,1,6,8,'斑斑']],box:[[3,1,0,1,1,6,9,'星星']],positions:[0,1,2],
   notes:{enabled:1,follow:0,rev:1,mask:4,effective:4,folder:2,next:0,writable:1,minutes:5,playing:-1,wait:298,count:1}};
@@ -37,6 +37,7 @@ assert.ok(html.includes('function boxFrame('));
  function post(txt){
   posts.push(txt);const [k,...v]=txt.split('\n'),[op,a,c]=v.map(Number),g=s.game;
   if(k==='prism')s.prism=op;
+  if(k==='reflect')s.reflect=op;
   if(k==='auto')s.automatic=op;
   if(k==='cycle'||k==='styleCycle')s[k]=op;
   if(k==='notemask'){
@@ -107,7 +108,14 @@ assert.ok(html.includes('function boxFrame('));
  assert.deepEqual(await $('#nav button').allTextContents(),['宠物','布置','互动','组件','全局','设置']);
  assert.match(await $('#tank').innerText(),/斑斑/);assert.match(await $('#box').innerText(),/星星/);
  await click('#tab-global');
+ assert.equal(await $('#reflect').count(),prism?1:0);
  if(prism){
+  for(const enabled of [true,false]){
+   await click('#reflect');
+   assert.equal(posts.at(-1),'reflect\n'+Number(enabled));
+   assert.equal(await $('#reflect').getAttribute('aria-checked'),String(enabled));
+   assert.equal(await $('#mirror').getAttribute('aria-checked'),'false');
+  }
   assert.equal(await $('#prism [aria-pressed=true]').textContent(),'明亮');
   for(const level of [0,1,3,2]){
    const btn=$('#prism button').nth(level);

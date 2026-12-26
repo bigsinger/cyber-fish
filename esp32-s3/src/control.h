@@ -8,7 +8,7 @@ enum Op {FEED,CAST,VISIT,MEET,SCENE,STYLE,AUTO,AIR,ROTATE,MIRROR,BRIGHT,LOCK,ADD
 #ifdef CYBERBOX_S3
 BOX_CMD,NOTE_FOLLOW,
 #ifdef CYBERBOX_XIAOZHI_154
-PRISM,
+PRISM,REFLECT,
 #endif
 #endif
 NOTE_TEXT};
@@ -19,6 +19,9 @@ static bool parse(char *body,Request &q){
     const char *names[]={"feed","cast","visit","meet","scene","style","auto","air","rotate","mirror","bright","lock","add","name","react","store","take","release","classic","whale","scare","nap","hearts","treasure","tap","design","clock","cycle","styleCycle","sceneMinutes","styleMinutes","demo","admit","widget","place","forgetPlace","settime","noteauto","notemask","notedir","noteplay","notestop","noteremove","noteshuffle","noteminutes","notestep","noterun","sync"};
 #ifdef CYBERBOX_S3
 #ifdef CYBERBOX_XIAOZHI_154
+    if(!strcmp(body,"reflect\n0")||!strcmp(body,"reflect\n1")){
+        q.op=REFLECT;q.a=body[8]-'0';return true;
+    }
     if(!strncmp(body,"prism\n",6)){
         if(body[6]<'0'||body[6]>'3'||body[7])return false;
         q.op=PRISM;q.a=body[6]-'0';return true;

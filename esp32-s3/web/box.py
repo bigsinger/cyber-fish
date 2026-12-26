@@ -52,7 +52,12 @@ def enhance(html):
 
     change("['pets','layout','components','interact','settings']", "['pets','layout','interact','components','global','settings']")
     if (here.parent / '.cyber-fish-work').read_text().strip().endswith('-xiaozhi-154'):
+        change('<h3>左右镜像</h3>', '<h3>仅翻转场景</h3>')
+        change('aria-label="左右镜像"', 'aria-label="仅翻转场景"')
+        change("['mirror',s.mirror]", "['mirror',s.mirror],['reflect',s.reflect]")
         change('<small>调节画面明暗，背光保持常亮。</small>', """<small>调节画面明暗，背光保持常亮。</small>
+<div class="row div"><h3>分光镜整屏校正</h3><button class="wSwitch" id="reflect" role="switch" aria-label="分光镜整屏校正" aria-checked="false" data-flip="reflect"></button></div>
+<small>看镜中反射时开启，直视屏幕时关闭。画面和文字一起校正，网页预览保持原方向。</small>
 <h3 class="div">分光镜增亮</h3>
 <div class="grid four" id="prism" role="group" aria-label="分光镜增亮" style="margin:10px 0">
 </div><small>只提亮实屏的暗部和中间色，预览与截图保留原色。</small>""")

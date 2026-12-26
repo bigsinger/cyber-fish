@@ -9,6 +9,8 @@ static void persistLayout(uint32_t now){
         uint32_t plan=pond::rotationPlan.pack();
         settings=settings&&(prefs.getUInt("periods",0)==plan||prefs.putUInt("periods",plan)==sizeof(plan));
 #ifdef CYBERBOX_XIAOZHI_154
+        settings=settings&&(prefs.getBool("reflect",false)==panel::reflect||
+                             prefs.putBool("reflect",panel::reflect)==1);
         settings=settings&&(prefs.getUChar("prism",panel::defaultPrism)==panel::prism||
                              prefs.putUChar("prism",panel::prism)==1);
 #endif

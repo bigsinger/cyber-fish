@@ -7,6 +7,7 @@ namespace panel {
 #ifdef CYBERBOX_XIAOZHI_154
 constexpr uint8_t defaultPrism=2;
 static uint8_t prism=defaultPrism;
+static bool reflect=false;
 constexpr int sck=9,mosi=10,dc=8,cs=14,rst=18,backlight=13;
 // Arduino-ESP32 2.0.17 在 S3 上将 MISO=-1 解析为 GPIO13。
 // SPI.begin / SPI.end 都会把它改成输入，需要在总线交接完成后再开背光。
@@ -16,6 +17,7 @@ inline void enableBacklight(){
 }
 #else
 constexpr uint8_t prism=0;
+constexpr bool reflect=false;
 constexpr int sck=4,mosi=5,dc=7,cs=15,rst=6;
 inline void enableBacklight(){} // 外接屏的 BL 固定接 3V3。
 #endif
@@ -127,9 +129,9 @@ inline void pack(uint16_t *out,const uint16_t *pixels){
     }
 }
 
-inline bool transfer(const uint16_t *pixels,int brightness,uint8_t level){
+inline bool transfer(const uint16_t *pixels,int brightness,uint8_t level,bool flip){
     Tone tone;
-    const bool adjust=brightness<100||level;
+    const bool adjust=brightness<100||level||flip;
     if(adjust)tone.prepare(brightness,true,level);
     int pending=0;
     bool ok=true;
@@ -142,7 +144,8 @@ inline bool transfer(const uint16_t *pixels,int brightness,uint8_t level){
             if(done!=jobs+slot){ok=false;break;}
         }
         // 仅转换已归还的块。帧缓冲保留 RGB565LE，屏幕先收高字节。
-        if(adjust)tone.copy(data[slot],pixels,block);
+        if(flip)tone.reflected<width>(data[slot],pixels,rows);
+        else if(adjust)tone.copy(data[slot],pixels,block);
         else pack(data[slot],pixels);
         pixels+=block;
         if(spi_device_queue_trans(device,jobs+slot,portMAX_DELAY)!=ESP_OK){ok=false;break;}
@@ -155,10 +158,10 @@ inline bool transfer(const uint16_t *pixels,int brightness,uint8_t level){
     return ok;
 }
 
-inline bool draw(const uint16_t *pixels,int rot,int mhz,int brightness=100,uint8_t level=0){
+inline bool draw(const uint16_t *pixels,int rot,int mhz,int brightness=100,uint8_t level=0,bool flip=false){
     if(!speed(mhz))return false;
     digitalWrite(cs,LOW);
-    bool ok=window(rot)&&transfer(pixels,brightness,level);
+    bool ok=window(rot)&&transfer(pixels,brightness,level,flip);
     digitalWrite(cs,HIGH);
     return ok;
 }

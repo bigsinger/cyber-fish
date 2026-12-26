@@ -25,6 +25,7 @@ struct State {
     bool automatic,visiting,mirror,locked,saved,assets;
 #ifdef CYBERBOX_XIAOZHI_154
     uint8_t prism;
+    bool reflect;
 #endif
     int design,clock,cycle,whale,sleep,shake,synced,showcase;
     uint16_t sceneMinutes,styleMinutes;
@@ -116,6 +117,7 @@ static void live(State& s){
     boxgame::capture(s.game);
 #ifdef CYBERBOX_XIAOZHI_154
     s.prism=panel::prism;
+    s.reflect=panel::reflect;
 #endif
 #endif
     s.pets=care::data;s.network=lan::current;s.caught=pond::caught;s.escaped=pond::escaped;
@@ -226,7 +228,7 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
     boxgame::json(j,s.game);
     resources(j);
 #ifdef CYBERBOX_XIAOZHI_154
-    j.append("\"prism\":%u,",unsigned(s.prism));
+    j.append("\"prism\":%u,\"reflect\":%d,",unsigned(s.prism),int(s.reflect));
 #endif
 #endif
     const auto &a=s.tips;

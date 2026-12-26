@@ -26,10 +26,23 @@ struct Tone {
             }
         }
     }
+    uint16_t color(unsigned p)const{
+        return red[p>>11]|green[(p>>5)&63]|blue[p&31];
+    }
     void copy(uint16_t *out,const uint16_t *pixels,int n)const{
-        for(int i=0;i<n;++i){
-            unsigned p=pixels[i];
-            out[i]=red[p>>11]|green[(p>>5)&63]|blue[p&31];
+        for(int i=0;i<n;++i)out[i]=color(pixels[i]);
+    }
+    // 分光镜校正用完整的逻辑行，含最后叠加的文字。两端先读后写，兼容普通 SPI 原地处理。
+    template<int width>
+    void reflected(uint16_t *out,const uint16_t *pixels,int rows)const{
+        static_assert(width>0&&width%2==0,"panel width must be even");
+        for(int y=0;y<rows;++y,out+=width,pixels+=width){
+            for(int x=0;x<width/2;++x){
+                int right=width-1-x;
+                unsigned a=pixels[x],b=pixels[right];
+                out[x]=color(b);
+                out[right]=color(a);
+            }
         }
     }
 };

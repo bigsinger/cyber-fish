@@ -8,7 +8,7 @@
 // 只有动画线程修改这些状态。网络线程只读取快照。
 // 各玩法按需解码活动图片，不把四兆像素常驻在 PSRAM。
 namespace boxgame {
-constexpr uint32_t address=0xb00000,limit=0x500000;
+constexpr uint32_t address=0xb00000,limit=0x200000;
 constexpr int count=180;
 struct Block {uint32_t offset,bytes;uint16_t w,h;};
 struct Archive {uint32_t magic,size,crc,total;Block images[count];};
@@ -218,18 +218,18 @@ static void resume(uint32_t now){
     ascii::cycle=pond::rotationPlan.styles=true;
     if(!route.valid(data.mode,backgroundId(),styleId(),backgrounds(),styles()))resetTour(now);
 }
-static void globalFire(unsigned kind,int x,int y);
+static unsigned globalFire(unsigned kind,int x,int y);
 static void drawGlobalFire(float elapsed);
 static void clearGlobalFire();
 static bool burstActive;
-static uint32_t lastBurst;
+static uint32_t lastBurst,burstDuration;
 static int lastKind=-1;
 static void fireOne(uint32_t now){
     unsigned mask=decor().mask;
     if(!mask)return;
     if(lastKind>=0&&(mask&(mask-1)))mask&=~(1u<<lastKind);
     lastKind=pick(mask);
-    globalFire(lastKind,64+rnd(113),65+rnd(35));
+    burstDuration=globalFire(lastKind,64+rnd(113),65+rnd(35));
     burstActive=true;lastBurst=now;
 }
 static void beginEffects(){
@@ -397,8 +397,8 @@ static bool command(unsigned op,unsigned a,unsigned b){
     change();return true;
 }
 static void tick(uint32_t now){
-    if(burstActive&&now-lastBurst>=4000u)burstActive=false;
-    if(decor().extra&&now-lastBurst>=6000u)fireOne(now);
+    if(burstActive&&now-lastBurst>=burstDuration){burstActive=false;clearGlobalFire();}
+    if(decor().extra&&!burstActive&&now-lastBurst>=6000u)fireOne(now);
     if(data.tour){
         auto &p=pond::rotationPlan;
         if(route.mode!=data.mode||route.scene!=backgroundId()||route.style!=styleId())resetTour(now);

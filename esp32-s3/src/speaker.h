@@ -2,61 +2,168 @@
 #include "sounddata.h"
 #include "soundplan.h"
 #include "speakerdriver.h"
+#include "soundstore.h"
+#include "soundsynth.h"
+#include "powerstatus.h"
 
 namespace boxSound {
-using Program=Plan<soundArt::count>;
+enum Clip {Firework,Party,Bubbles,Hen,Cat,Dog,Meteor,Christmas,Birthday,Winter,Candle,Custom};
+static_assert(soundArt::count==Winter,"check sound IDs");
+constexpr unsigned count=Custom+boxFiles::slots, presets=(1u<<Custom)-1;
+using Program=Plan<count>;
 static Program plan;
-static int track=-1;
+static int track=-1,lastKey=-1;
+static uint32_t keys,hidden;
 static bool timed=false;
-constexpr char key[]="speaker-v1";
-enum Clip { Firework, Party, Bubbles, Hen, Cat, Dog, Meteor, Christmas, Birthday };
-static_assert(soundArt::count==Birthday+1,"check sound event IDs");
-
+constexpr char key[]="speaker-v1",extraKey[]="alarm-v1";
+struct Alarm {
+    unsigned minute=420,seconds=30,clip=Winter;
+    bool enabled=false,ringing=false;
+    uint32_t until=0;
+    int32_t last=-1;
+    int32_t localMinute()const{
+        time_t now=time(nullptr);
+        return now<1577836800?-1:int32_t(now/60)+widgets::config.offset;
+    }
+    void reset(){last=localMinute();}
+    bool due(){
+        int32_t now=localMinute();
+        if(!enabled||now<0||now==last||unsigned(now%1440)!=minute)return false;
+        last=now;return true;
+    }
+};
+static Alarm alarm;
+inline unsigned visible(){return (presets&~hidden)|(boxFiles::ready?boxFiles::present<<Custom:0u);}
+inline bool exists(unsigned i){return i<count&&(visible()&(1u<<i));}
+inline void clean(){
+    plan.mask&=visible();
+    if(!plan.mask)plan.timer=false;
+    if(!exists(alarm.clip)){
+        alarm.enabled=false;
+        alarm.clip=visible()?__builtin_ctz(visible()):Winter;
+    }
+}
+inline uint64_t extra(){
+    return hidden|(uint64_t(boxPower::enabled)<<11)|(uint64_t(alarm.enabled)<<12)|
+        (uint64_t(alarm.minute)<<13)|(uint64_t(alarm.seconds)<<24)|(uint64_t(alarm.clip)<<33);
+}
 inline void restore(Preferences &store,bool valid){
-    if(valid)plan.restore(store.getULong64(key,plan.pack()),millis());
+    if(!boxFiles::mount())Serial.println("Sound library unavailable");
+    plan.mask=presets;
+    if(valid){
+        plan.restore(store.getULong64(key,plan.pack()),millis());
+        uint64_t v=store.getULong64(extraKey,extra());
+        unsigned minute=(v>>13)&2047,seconds=(v>>24)&511,id=(v>>33)&31;
+        if(!(v>>38)&&minute<1440&&seconds&&seconds<=300&&id<count){
+            hidden=v&presets;boxPower::enabled=(v>>11)&1;
+            alarm.enabled=(v>>12)&1;alarm.minute=minute;alarm.seconds=seconds;alarm.clip=id;
+        }
+    }
+    clean();
     if(plan.enabled&&!speakerDriver::enable())plan.update(Enable,0,millis());
 }
-
 inline bool persist(Preferences &store){
-    uint64_t v=plan.pack();
-    return store.getULong64(key,Program().pack())==v || store.putULong64(key,v)==sizeof(v);
+    const uint64_t v=plan.pack(),a=extra();
+    return (store.getULong64(key,0)==v||store.putULong64(key,v)==sizeof(v))&&
+           (store.getULong64(extraKey,0)==a||store.putULong64(extraKey,a)==sizeof(a));
 }
-
-inline bool start(unsigned id,bool byTimer){
-    if(!plan.enabled||id>=soundArt::count)return false;
-    const auto &clip=soundArt::clips[id];
-    if(!speakerDriver::play(soundArt::data+clip.offset,clip.bytes,plan.volume))return false;
+inline int customSample(const uint8_t *p,uint32_t i){
+    const auto &e=*reinterpret_cast<const boxFiles::Entry*>(p);
+    unsigned k=e.list[i/boxFiles::page];
+    if(k>=boxFiles::pages)return 0;
+    return speakerDriver::detail::decode(boxFiles::block(k)[i%boxFiles::page]);
+}
+inline bool start(unsigned id,bool byTimer,bool ring=false){
+    if(!exists(id)||(!ring&&(!plan.enabled||alarm.ringing)))return false;
+    if(ring&&!speakerDriver::enable())return false;
+    unsigned duration=ring?alarm.seconds*16000u:0;
+    const uint8_t *samples;
+    uint32_t bytes;
+    speakerDriver::Reader reader=nullptr;
+    if(id<Winter){
+        const auto &clip=soundArt::clips[id];
+        samples=soundArt::data+clip.offset;bytes=clip.bytes;
+    }else if(id<Custom){
+        static const uint8_t ids[]={Winter,Candle};
+        samples=&ids[id-Winter];bytes=boxChime::size(id);reader=boxChime::sample;
+    }else{
+        const auto &e=boxFiles::entry(id-Custom);
+        samples=reinterpret_cast<const uint8_t*>(&e);bytes=e.bytes;reader=customSample;
+    }
+    if(!speakerDriver::play(samples,bytes,plan.volume,reader,duration))return false;
     track=id;timed=byTimer;
     return true;
 }
-
-// 试听可打断上一条。定时等待空闲，互动只在空闲时响应，不打断已有语音。
+inline void stop(){
+    if(alarm.ringing||speakerDriver::playing())plan.start=millis();
+    alarm.ringing=false;track=-1;timed=false;
+    if(plan.enabled)speakerDriver::stop();else speakerDriver::disable();
+}
+inline bool press(unsigned pin){
+    lastKey=pin;keys++;
+    if(!alarm.ringing&&!speakerDriver::playing())return false;
+    stop();return true;
+}
 inline bool command(unsigned op,unsigned value){
     if(op==Play)return start(value,false);
-    if(op==Stop){
-        if(value)return false;
-        speakerDriver::stop();track=-1;
-        return true;
+    if(op==Stop){if(value)return false;stop();return true;}
+    if(op>=9){
+        switch(op){
+        case 9:
+            if(!exists(value)||value==alarm.clip)return false;
+            if(track==int(value))stop();
+            if(value<Custom)hidden|=1u<<value;
+            else if(!boxFiles::removeFile(value-Custom))return false;
+            clean();break;
+        case 10:
+            if(value>=Custom)return false;
+            hidden&=~(1u<<value);break;
+        case 11:if(value>1)return false;boxPower::enabled=value;break;
+        case 12:
+            if(value>1||(value&&!exists(alarm.clip)))return false;
+            if(!value&&alarm.ringing)stop();
+            if(value&&!alarm.enabled)alarm.reset();
+            alarm.enabled=value;break;
+        case 13:
+            if(value>=1440)return false;
+            if(value!=alarm.minute){alarm.minute=value;alarm.reset();}
+            break;
+        case 14:if(!value||value>300)return false;alarm.seconds=value;break;
+        case 15:if(!exists(value))return false;alarm.clip=value;break;
+        default:return false;
+        }
+        changed();return true;
     }
+    if(op==Volume){
+        if(!value||value>100)return false;
+        plan.volume=value;speakerDriver::setVolume(value);changed();return true;
+    }
+    if(op==Mask&&(value&~visible()))return false;
     Program next=plan;
     if(!next.update(op,value,millis()))return false;
     if(op==Enable){
         if(value&&!speakerDriver::enable())return false;
-        if(!value){speakerDriver::disable();track=-1;}
+        if(!value&&!alarm.ringing){speakerDriver::disable();track=-1;}
     }
-    if(op==Volume)speakerDriver::setVolume(value);
-    if((op==Timer||op==Mask) && plan.timer && !next.timer && timed) speakerDriver::stop();
+    if((op==Timer||op==Mask)&&plan.timer&&!next.timer&&timed)speakerDriver::stop();
     if(next.pack()!=plan.pack())changed();
     plan=next;
     return true;
 }
-
 inline void tick(uint32_t now){
+    if(alarm.due()){
+        alarm.ringing=start(alarm.clip,false,true);
+        alarm.until=now+alarm.seconds*1000u;
+        plan.start=now;
+    }
+    if(alarm.ringing){
+        if(!speakerDriver::playing()||int32_t(now-alarm.until)>=0)stop();
+        return;
+    }
     if(!plan.enabled||!plan.timer||plan.wait(now)||speakerDriver::playing())return;
     int id=plan.next(now,plan.shuffle?esp_random():0);
     if(id>=0)start(id,true);
 }
-
 inline void event(unsigned id){
     if(plan.linked&&!speakerDriver::playing())start(id,false);
 }
@@ -76,25 +183,54 @@ inline void game(unsigned op){
 }
 
 struct Status {
-    uint32_t wait;
-    uint16_t minutes,mask;
+    uint32_t wait,mask,hidden,available,total,free,keys;
+    int16_t mv;
+    int8_t level,lastKey,playing;
+    uint16_t minutes;
     uint8_t volume;
-    int8_t playing;
-    bool enabled,timer,shuffle,linked,error;
+    bool enabled,timer,shuffle,linked,error,power,synced;
+    Alarm clock;
+    struct CustomStatus {char name[64];unsigned bytes;} user[boxFiles::slots];
 };
-inline Status status(){
-    return {plan.wait(millis()),plan.minutes,plan.mask,plan.volume,
-            int8_t(speakerDriver::playing()?track:-1),plan.enabled,plan.timer,
-            plan.shuffle,plan.linked,speakerDriver::failed()};
+inline void capture(Status &s){
+    s.wait=plan.wait(millis());s.mask=plan.mask;s.minutes=plan.minutes;s.volume=plan.volume;
+    s.enabled=plan.enabled;s.timer=plan.timer;s.shuffle=plan.shuffle;s.linked=plan.linked;
+    s.playing=speakerDriver::playing()?track:-1;s.error=speakerDriver::failed();
+    s.clock=alarm;s.synced=alarm.localMinute()>=0;
+    s.power=boxPower::enabled;s.level=boxPower::percent();s.mv=boxPower::millivolts();
+    s.lastKey=lastKey;s.keys=keys;s.hidden=hidden;s.available=visible();
+    s.total=boxFiles::ready?boxFiles::pages*boxFiles::page:0;
+    s.free=boxFiles::available();
+    for(unsigned i=0;i<boxFiles::slots;i++)if(exists(Custom+i)){
+        const auto &e=boxFiles::entry(i);
+        memcpy(s.user[i].name,e.name,64);s.user[i].bytes=e.bytes;
+    }
 }
 template<class Json> void json(Json &j,const Status &s){
     j.append("\"sound\":{\"enabled\":%d,\"timer\":%d,\"minutes\":%u,\"volume\":%u,\"mask\":%u,"
-             "\"shuffle\":%d,\"linked\":%d,\"playing\":%d,\"wait\":%u,\"error\":%d,\"names\":[",
+             "\"shuffle\":%d,\"linked\":%d,\"playing\":%d,\"wait\":%u,\"error\":%d,",
              s.enabled,s.timer,unsigned(s.minutes),unsigned(s.volume),unsigned(s.mask),
              s.shuffle,s.linked,int(s.playing),unsigned(s.wait),s.error);
-    for(unsigned i=0;i<soundArt::count;i++){
+    j.append("\"hidden\":%u,\"free\":%u,\"total\":%u,\"lastKey\":%d,\"keys\":%u,",
+             unsigned(s.hidden),unsigned(s.free),unsigned(s.total),s.lastKey,unsigned(s.keys));
+    j.append("\"power\":{\"enabled\":%d,\"percent\":%d,\"mv\":%d},",s.power,s.level,s.mv);
+    const auto &a=s.clock;
+    j.append("\"alarm\":{\"enabled\":%d,\"minute\":%u,\"seconds\":%u,\"clip\":%u,\"ringing\":%d,\"synced\":%d},",
+             a.enabled,a.minute,a.seconds,a.clip,a.ringing,s.synced);
+    unsigned len=Custom;
+    for(unsigned i=Custom;i<count;i++)if(s.available&(1u<<i))len=i+1;
+    j.append("\"names\":[");
+    for(unsigned i=0;i<len;i++){
         if(i)j.append(",");
-        j.string(soundArt::clips[i].name);
+        if(i<Winter)j.string(soundArt::clips[i].name);
+        else if(i<Custom)j.string(i==Winter?"圣诞雪铃":"生日烛光");
+        else j.string((s.available&(1u<<i))?s.user[i-Custom].name:"");
+    }
+    j.append("],\"bytes\":[");
+    for(unsigned i=0;i<len;i++){
+        unsigned size=i<Winter?soundArt::clips[i].bytes:
+            (i>=Custom&&(s.available&(1u<<i)))?s.user[i-Custom].bytes:0;
+        j.append("%s%u",i?",":"",size);
     }
     j.append("]},");
 }

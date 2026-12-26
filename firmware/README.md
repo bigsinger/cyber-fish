@@ -6,9 +6,9 @@
 
 | 芯片 | 版本 | 应用字节 | ZIP 下载 |
 | --- | --- | ---: | --- |
-| ESP32-S3 N16R8 | 赛博盒子 · 八针外接屏 · 原厂美术 | 2,154,848 | [esp32-s3-local.zip](esp32-s3-local.zip) |
-| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜整屏校正与增亮 · 原厂美术 | 2,156,128 | [esp32-s3-local-xiaozhi-154.zip](esp32-s3-local-xiaozhi-154.zip) |
-| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜校正与增亮 · 扬声器扩展 · 原厂美术 | 2,655,456 | [esp32-s3-local-speaker-xiaozhi-154.zip](esp32-s3-local-speaker-xiaozhi-154.zip) |
+| ESP32-S3 N16R8 | 赛博盒子 · 八针外接屏 · 原厂美术 | 2,154,928 | [esp32-s3-local.zip](esp32-s3-local.zip) |
+| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜整屏校正与增亮 · 原厂美术 | 2,155,744 | [esp32-s3-local-xiaozhi-154.zip](esp32-s3-local-xiaozhi-154.zip) |
+| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜校正与增亮 · 扬声器扩展 · 原厂美术 | 2,670,592 | [esp32-s3-local-speaker-xiaozhi-154.zip](esp32-s3-local-speaker-xiaozhi-154.zip) |
 | ESP8266 4 MiB | 原厂美术 · 基础 | 608,112 | [esp8266-local-base.zip](esp8266-local-base.zip) |
 | ESP8266 4 MiB | 原厂美术 · 扩展 | 778,064 | [esp8266-local-extra.zip](esp8266-local-extra.zip) |
 | ESP8266 4 MiB | 自绘美术 · 基础 | 622,096 | [esp8266-public-base.zip](esp8266-public-base.zip) |
@@ -20,7 +20,7 @@
 
 **三款 S3 固件共用玩法和美术包。** 请按[引脚表](../esp32-s3/docs/编译与烧录.md#使用预编译-zip)选择外接屏或一体屏版本。两台都用默认热点时，先让另一台断电再配网。两台加入家庭网络后，可分别用各自的局域网 IP 打开控制台。
 
-**语音声效**　仅 `speaker-xiaozhi-154` 包含[九条预置素材](../esp32-s3/art/speaker/README.md)和控制台声效组件。适用于 BCLK 15、WS 16、数据输出 7 的小智一体屏。默认关闭，已在一台设备上低音量试听。参见[操作说明](https://bigsinger.github.io/cyber-fish/guide/#sound)。
+**语音声效**　仅 `speaker-xiaozhi-154` 包含[九条音频和两种合成铃音](../esp32-s3/art/speaker/README.md)，支持上传 MP3/WAV、定时、独立闹钟和电量估算。适用于 BCLK 15、WS 16、数据输出 7 的小智一体屏。默认关闭，实机已验证素材上传、重启保留及删除。升级请保留 boxart 尾部的 3 MiB 用户声音区，发布包中没有个人上传的音频。参见[操作说明](https://bigsinger.github.io/cyber-fish/guide/#sound)。
 
 **天气支持**　ESP8266 两档均停用天气，控制台提示“设备资源有限，天气暂不可用”。S3 与 C3 均可联网自主查询，支持关闭网页后继续更新。详见[组件与测试](../esp32-s3/docs/development/屏幕组件.md)。
 

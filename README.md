@@ -18,7 +18,7 @@
 
 **小智 1.54 英寸一体机**　请先[核对屏幕引脚](esp32-s3/docs/编译与烧录.md#使用预编译-zip)。已验证的接法使用 GPIO13 控制背光，无需拆壳改线。相同的芯片、屏幕尺寸或小智名称都不能单独确定接法。
 
-**有喇叭的小智一体机**　确认 I²S 功放使用 BCLK 15、WS 16、数据 7 后，可选[扬声器扩展版固件](firmware/esp32-s3-local-speaker-xiaozhi-154.zip)。在[组件 → 语音声效](https://bigsinger.github.io/cyber-fish/guide/#sound)里能听到 9 条预置素材。总开关、定时和跟随互动默认关闭。
+**有喇叭的小智一体机**　确认 I²S 功放使用 BCLK 15、WS 16、数据 7 后，可选[扬声器扩展版固件](firmware/esp32-s3-local-speaker-xiaozhi-154.zip)。在[组件 → 语音声效](https://bigsinger.github.io/cyber-fish/guide/#sound)里可选 9 条音频和 2 种实时合成铃音，也可以[上传 MP3 或 WAV](https://bigsinger.github.io/cyber-fish/guide/#upload)。手机或电脑完成转换，盒子断电后保留上传文件。还支持[独立每日闹钟](https://bigsinger.github.io/cyber-fish/guide/#alarm)和[电量估算](https://bigsinger.github.io/cyber-fish/guide/#power)，这些功能默认关闭。
 
 **已经有店家 ESP8266 参考板？** 请看[原系统备份与恢复](esp8266/README.md)。该目录保存 FuBoTV 电子鱼缸 2.7 的加密备份和核对记录，恢复需要机主另存的密钥。浅湾移植版使用独立的接线和存档布局。三种芯片的固件不能互刷。
 
@@ -50,7 +50,8 @@
 
 - **布置海底世界**　在「布置」第二排最右侧选择[海底世界](https://bigsinger.github.io/cyber-fish/guide/#decorate)。到「宠物 → 投放生物」挑珊瑚、海里的鱼（蓝吊鱼）、比奇堡（原创海底小镇）或金龙鱼。仿真章鱼也换了新造型。现在有 [10 种鱼能上钩](https://bigsinger.github.io/cyber-fish/guide/#fishing)，每竿钓起和脱钩的机会各半。
 - **留在一个场景**　「全局」默认开启自动切换主题。鱼缸有 261 组搭配，六种玩法合计 336 组。想固定画面，依次关闭自动切换主题、自动换景和自动换画风。保留自动事件，鱼群或星空仍会活动。
-- **做一张生日贺卡**　在「组件」选生日背景，将[大号蛋糕](https://bigsinger.github.io/cyber-fish/guide/#birthday)拖到画面下方，再勾选「爱心」烟花。9 种点缀中包括小、中、大三款蛋糕，最多摆放 3 件。15 种烟花可多选，也可清空。
+- **做一张生日贺卡**　在「组件」选生日背景，将[大号蛋糕](https://bigsinger.github.io/cyber-fish/guide/#birthday)拖到画面下方，再勾选「爱心」烟花。9 种点缀中包括小、中、大三款蛋糕，最多摆放 3 件。想看完整的烟花秀，打开[组件 → 烟花效果](https://bigsinger.github.io/cyber-fish/guide/#global-fire)，点「清空」，再选「锦冠压轴」。
+- **在任意玩法放烟花**　「烟花编排」和「烟花效果」共用 15 张图卡，分别保存选择。八种图卡会播放互动里的演出。试试「牡丹三连」的左右接力、「星环齐射」的五朵同开，或用「金色瀑布」给星空挂上一道光帘。
 - **让蛋糕和圣诞树发声**　在扬声器扩展版开启「跟随互动」，点蛋糕播放欢呼和彩炮，点圣诞树播放圣诞铃铛。也能单独播放[生日音乐盒](esp32-s3/art/speaker/birthday.wav)，或让盒子按分钟轮播一组声效。
 - **给家人留句话**　「组件 → 温馨提示」支持按类型勾选、逐行批量导入和随机播放。开启「跟随当前玩法」后，当前玩法的提示会与勾选的通用、自建类型一起播放。点「全选」或「全不选」会退出跟随，清空勾选后立即停播，留言仍保留。
 - **看预览和资源**　右上角「？」分别显示网页与实屏帧率。普通鱼缸支持 480 × 480 浏览器动画，其他玩法和带装饰的鱼缸同步 240 × 240 实屏。[本版实测与测试方法](esp32-s3/docs/development/赛博盒子实机升级.md)

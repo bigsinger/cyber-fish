@@ -6,24 +6,25 @@ namespace boxSound {
 enum Command { Enable, Timer, Minutes, Volume, Mask, Shuffle, Play, Stop, Linked };
 template<unsigned N>
 struct Plan {
-    static_assert(N>0 && N<=16,"sound mask exceeds 16 bits");
+    static_assert(N>0 && N<=31,"sound mask exceeds 31 bits");
     static constexpr unsigned all=(1u<<N)-1;
-    uint16_t mask=all, minutes=5;
+    uint32_t mask=all;
+    uint16_t minutes=5;
     uint8_t volume=25;
     bool enabled=false, timer=false, shuffle=false, linked=false;
     int last=-1;
     uint32_t start=0;
     uint64_t pack()const{
-        return mask | (uint64_t(minutes)<<16) | (uint64_t(volume)<<27) |
+        return (mask&65535u) | (uint64_t(mask>>16)<<38) | (uint64_t(minutes)<<16) | (uint64_t(volume)<<27) |
                (uint64_t(enabled)<<34) | (uint64_t(timer)<<35) |
                (uint64_t(shuffle)<<36) | (uint64_t(linked)<<37);
     }
     bool restore(uint64_t v,uint32_t now){
         Plan next;
-        next.mask=v&65535;next.minutes=(v>>16)&2047;next.volume=(v>>27)&127;
+        next.mask=(v&65535)|uint32_t((v>>38)<<16);next.minutes=(v>>16)&2047;next.volume=(v>>27)&127;
         next.enabled=(v>>34)&1;next.timer=(v>>35)&1;
         next.shuffle=(v>>36)&1;next.linked=(v>>37)&1;
-        if(v>>38 || next.mask>all || !next.minutes || next.minutes>1440 ||
+        if(v>>53 || next.mask>all || !next.minutes || next.minutes>1440 ||
            !next.volume || next.volume>100 || (!next.enabled && (next.timer||next.linked)) ||
            (next.timer && !next.mask))return false;
         next.start=now;*this=next;return true;

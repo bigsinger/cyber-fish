@@ -58,36 +58,58 @@ int main(){
     const int shots[]={1,3,5,3,0,1,0,6};
     showFire(op,42,85);
     assert(showAction==op&&showEnd>tick+3&&nextAuto[Fireworks]>=showEnd);
-    assert(fireIndex==shots[op]);
-    if(op==0)assert(shells[0].x==42&&shells[0].y==85);
-    if(op==1)assert(shells[0].born<shells[1].born&&shells[1].born<shells[2].born);
-    if(op==2)for(int i=0;i<5;i++)assert(shells[i].born==tick);
+    assert(feature.count==shots[op]);
+    if(op==0)assert(feature.shells[0].x==42&&feature.shells[0].y==85);
+    if(op==1)assert(feature.shells[0].born<feature.shells[1].born&&feature.shells[1].born<feature.shells[2].born);
+    if(op==2)for(int i=0;i<5;i++)assert(feature.shells[i].born==tick);
     for(int j=0;j<130;j++){
-        tick=showStart+j*.02f;
+        tick=feature.start+j*.02f;
         writes=0;fireworks();
         if(j>=2&&j<120)assert(writes>0);
     }
  }
- resetShow();assert(showAction<0&&!fireIndex);
- autoFire();assert(fireIndex==1&&!shells[0].fast);
+ resetShow();assert(showAction<0&&!feature.count);
+ g.mask=1u<<5;
+ autoFire();assert(feature.count==1&&!feature.shells[0].fast);
+ const int cards[8]={0,1,2,3,4,12,13,8};
+ for(int i=0;i<8;i++){
+    g.mask=1u<<cards[i];tick+=10;
+    autoFire();
+    assert(feature.op==i&&nextAuto[Fireworks]>=feature.end);
+    showFire(7,120,85);
+    clearGlobalFire();
+    unsigned ms=globalFire(cards[i],120,85);
+    assert(overlay.op==i&&feature.op==7&&feature.count==6);
+    assert(ms>=3100&&ms<=6100);
+    if(i==7){
+        for(int j=0;j<51;j++)drawGlobalFire(.1f);
+        writes=0;drawGlobalFire(.02f);
+        assert(writes>0&&overlay.end>5.1f);
+    }
+ }
+ g.mask=3;
+ autoFire();int prev=feature.op;
+ autoFire();assert(feature.op!=prev);
+ assert(globalFire(15,0,0)==0);
+
  // 共享组件必须能在每个玩法独立播放，包括同屏有专场烟花的情况。
  for(int mode=0;mode<6;mode++)for(int kind=0;kind<15;kind++)for(int bg:{0,4,5}){
     data.mode=mode;g.bg=bg;clearGlobalFire();
-    unsigned before=fireIndex;
+    unsigned before=feature.count;
     globalFire(kind,120,85);
-    assert(globalSize==1&&before==fireIndex);
-    for(int j=0;j<220;j++){
+    assert(overlay.end>0&&before==feature.count);
+    for(int j=0;j<315;j++){
         std::fill(frame,frame+W*H,bg==4?0xffff:0);
         writes=0;
         drawGlobalFire(.02f);
         if(j==3||j==24||j==64)assert(writes>0);
-        if(j==219)assert(!globalSize&&!writes);
+        if(j==314)assert(!overlay.end&&!writes);
     }
     for(int i=0;i<10;i++)globalFire(kind,i%2?0:239,i%3?0:239);
-    assert(globalSize==8&&fireIndex==before);
+    assert((programFor(kind)<0?overlay.count==8:overlay.op==programFor(kind))&&feature.count==before);
     for(int j=0;j<24;j++)drawGlobalFire(.1f);
     clearGlobalFire();writes=0;drawGlobalFire(.02f);
-    assert(!writes&&!globalSize&&before==fireIndex);
+    assert(!writes&&!overlay.end&&before==feature.count);
  }
  printf("PASS %d frames, 270 overlay cases, max blend calls %u\n",frames,mx);
 }

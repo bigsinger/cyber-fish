@@ -142,8 +142,25 @@ static void note(const char *s) {
 #include "layoutsave.h"
 static void handleRemote() {
     if(!remote::online)return;
+#ifdef CYBERBOX_SPEAKER
+    static uint32_t ticket;
+    if(boxFiles::upload){
+        int state=boxFiles::step();
+        if(state){
+            free(boxFiles::upload);boxFiles::upload=nullptr;
+            remote::respond(ticket,state>0?remote::ACCEPT:remote::NO_SAVE);
+        }
+        return;
+    }
+#endif
     remote::Request q;
     if(xQueueReceive(remote::requests,&q,0)!=pdTRUE)return;
+#ifdef CYBERBOX_SPEAKER
+    if(q.op==remote::SOUND_UPLOAD){
+        if(boxFiles::begin(q.body,q.a)){ticket=q.id;return;}
+        free(q.body);remote::respond(q.id,remote::INVALID);return;
+    }
+#endif
     remote::Reply reply=applyControl(q);
     free(q.body);
     remote::respond(q.id,reply);
@@ -153,10 +170,33 @@ static void input(){
     static uint32_t pressMs, pendingAt, stableSince;
     static bool pressed=false, last=false, pending=false, held=false, shown=false;
     uint32_t now=millis();
+#ifdef CYBERBOX_SPEAKER
+    // 同系列一体机另有两路可选音量键。仅检测按下沿，绝不驱动电源保持脚。
+    static bool swallowed=false;
+    struct Aux {bool last,down;uint32_t at;};
+    static Aux aux[2]={};
+    for(unsigned i=0;i<2;i++){
+        auto &a=aux[i];
+        bool level=digitalRead(39+i)==LOW;
+        if(a.last!=level){a.last=level;a.at=now;}
+        if(level!=a.down&&now-a.at>=25){
+            a.down=level;
+            if(level&&boxSound::press(39+i))pending=false;
+        }
+    }
+#endif
     bool key=digitalRead(bootButton)==LOW;
     if(key!=last){last=key;stableSince=now;}
     if(key!=pressed && now-stableSince>=20) {
         pressed=key;
+#ifdef CYBERBOX_SPEAKER
+        if(pressed)swallowed=boxSound::press(bootButton);
+        if(swallowed){
+            // 消音手势全程消费，抬手不会再触发投喂、切景或显示地址。
+            pending=false;held=false;shown=true;pressMs=now;
+            if(!pressed)swallowed=false;
+        }else
+#endif
         if(pressed) {pond::showcase=0;pressMs=now;held=shown=false;}
         else if(held){
 #ifdef FISH_C3
@@ -262,9 +302,6 @@ void setup() {
 #endif
 #endif
     hasNvs=prefs.begin("lagoon",false);
-#ifdef CYBERBOX_SPEAKER
-    boxSound::restore(prefs,hasNvs);
-#endif
 #ifdef CYBERBOX_XIAOZHI_154
     if(hasNvs){
         uint8_t saved=prefs.getUChar("prism",panel::defaultPrism);
@@ -302,6 +339,10 @@ void setup() {
     if(hasNvs)weather::load(prefs);
 #ifdef CYBERBOX_S3
     boxgame::begin(prefs,hasNvs);
+#ifdef CYBERBOX_SPEAKER
+    boxSound::restore(prefs,hasNvs);
+    pinMode(39,INPUT_PULLUP);pinMode(40,INPUT_PULLUP);
+#endif
     notes::setMode(boxgame::data.mode);
 #endif
     notes::begin(prefs,hasNvs);
@@ -384,6 +425,7 @@ void loop() {
 #ifdef CYBERBOX_S3
     boxgame::tick(millis());
 #ifdef CYBERBOX_SPEAKER
+    boxPower::tick(millis());
     boxSound::tick(millis());
 #endif
 #else
@@ -421,6 +463,9 @@ void loop() {
 #ifdef CYBERBOX_S3
     // 本地地址、访问码保留最高亮度，不进入截图。串口导出也保留原字节序。
     // 每帧带上一次设置快照，网页和截图保持原色，只有最终传屏时补偿。
+#ifdef CYBERBOX_SPEAKER
+    boxPower::draw();
+#endif
     frame.prism=panel::prism;
     frame.reflect=panel::reflect;
     frame.brightness=pond::brightness;

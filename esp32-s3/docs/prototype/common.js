@@ -30,8 +30,7 @@ function fireFx(){
  if(choices.length>1&&choices.includes(lastFx))choices.splice(choices.indexOf(lastFx),1);
  lastFx=choices[Math.floor(Math.random()*choices.length)];
  const x=128+Math.random()*224,y=130+Math.random()*68;
- shoal.fireworks.globalFire(lastFx,x,y,model.games.fireworks.style);
- nextFx=now+6
+ nextFx=now+shoal.fireworks.globalFire(lastFx,x,y,model.games.fireworks.style)
 }
 function resetFx(){
  shoal.fireworks.clearGlobalFire();

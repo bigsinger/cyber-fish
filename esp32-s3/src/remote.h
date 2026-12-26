@@ -49,7 +49,7 @@ struct Workspace {
         uint16_t rows[3072];
     };
 #elif defined(CYBERBOX_SPEAKER)
-    char payload[7168]; // 另含声效名称和当前状态。
+    char payload[11264]; // 另含声效名称和当前状态。
 #else
     char payload[6656]; // 设备资源、宠物名、12 个附近网络及转义字符。
 #endif
@@ -124,7 +124,7 @@ static void live(State& s){
     s.prism=panel::prism;
     s.reflect=panel::reflect;
 #ifdef CYBERBOX_SPEAKER
-    s.sound=boxSound::status();
+    boxSound::capture(s.sound);
 #endif
 #endif
 #endif
@@ -482,6 +482,26 @@ static esp_err_t post(httpd_req_t *r){
     if(!lan::localRequest(r))return fail(r,"403 Forbidden","local controls only");
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");
     char body[72];Request item={};
+#ifdef CYBERBOX_SPEAKER
+    if(!strcmp(r->uri,"/sound")){
+        const size_t bytes=r->content_len;
+        if(bytes<64+boxFiles::minBytes||bytes>64+boxFiles::maxBytes)
+            return fail(r,"413 Payload Too Large","size");
+        if(!work->http.state.sound.total)return fail(r,"503 Service Unavailable","storage");
+        if(bytes-64>work->http.state.sound.free)return fail(r,"409 Conflict","insufficient space");
+        item.body=(uint8_t*)ps_malloc(bytes);
+        if(!item.body)return fail(r,"503 Service Unavailable","memory");
+        for(size_t done=0;done<bytes;){
+            int n=httpd_req_recv(r,(char*)item.body+done,bytes-done);
+            if(n<=0){free(item.body);return fail(r,"400 Bad Request","short audio");}
+            done+=n;
+        }
+        if(!boxFiles::validName((const char*)item.body)){
+            free(item.body);return fail(r,"400 Bad Request","invalid title");
+        }
+        item.op=SOUND_UPLOAD;item.a=bytes-64;
+    }else
+#endif
     if(!strcmp(r->uri,"/notes")){
         if(r->content_len<7||r->content_len>notes::maxPacket)return fail(r,"400 Bad Request","invalid size");
 #if defined(FISH_C3)
@@ -508,7 +528,11 @@ static esp_err_t post(httpd_req_t *r){
     // The main loop owns the binary upload once it enters the queue, even on timeout.
     if(xQueueSend(requests,&item,0)!=pdTRUE){free(item.body);return fail(r,"503 Service Unavailable","busy");}
     auto &ack=work->http;
-    while(xQueueReceive(answers,&ack,pdMS_TO_TICKS(item.op==NOTE_TEXT?9000:1200))==pdTRUE){
+    unsigned timeout=item.op==NOTE_TEXT?9000:1200;
+#ifdef CYBERBOX_SPEAKER
+    if(item.op==SOUND_UPLOAD)timeout=65000;
+#endif
+    while(xQueueReceive(answers,&ack,pdMS_TO_TICKS(timeout))==pdTRUE){
         if(ack.id==item.id){
             if(ack.reply==ACCEPT)updates++;
             return json(r,ack.state,ack.reply);
@@ -583,6 +607,9 @@ bool begin(){
         &&route("/notes",HTTP_GET,listNotes)&&route("/notes",HTTP_POST,post)
         &&route("/motion",HTTP_GET,animation)&&route("/viewer",HTTP_GET,animation)
         &&route("/plate",HTTP_GET,animation)&&route("/sprites",HTTP_GET,animation)
+#ifdef CYBERBOX_SPEAKER
+        &&route("/sound",HTTP_POST,post)
+#endif
         &&route("/control",HTTP_POST,post)&&route("/network",HTTP_POST,configure);
     return online;
 }

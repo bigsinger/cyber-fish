@@ -4,6 +4,7 @@
 #include <freertos/task.h>
 
 namespace speakerDriver {
+using Reader=int(*)(const uint8_t*,uint32_t);
 namespace detail {
 constexpr i2s_port_t port=I2S_NUM_0;
 constexpr gpio_num_t bclk=GPIO_NUM_15,ws=GPIO_NUM_16,dout=GPIO_NUM_7;
@@ -14,6 +15,8 @@ struct Request {
     const uint8_t *data;
     uint32_t bytes,version;
     uint8_t volume;
+    Reader read;
+    uint32_t duration;
 };
 static portMUX_TYPE mux=portMUX_INITIALIZER_UNLOCKED;
 static Request current={};
@@ -44,7 +47,7 @@ static bool stream(const Request &clip){
     uint32_t samples[frames]={};
     if(!writeBlock(samples))return false; // 功放先收到一块静音。
     int gain=0;
-    for(uint32_t pos=0;pos<clip.bytes;){
+    for(uint32_t pos=0;pos<clip.duration;){
         Request latest=snapshot();
         bool cancel=latest.version!=clip.version;
         if(cancel && !pos)break;
@@ -52,11 +55,13 @@ static bool stream(const Request &clip){
         // 增益在一块内平滑过渡，停止、切换曲目和自然结尾均淡出。
         for(unsigned i=0;i<frames;++i){
             int pcm=0;
-            if(pos<clip.bytes){
+            if(pos<clip.duration){
                 int g=gain+((target-gain)*int(i+1))/int(frames);
-                uint32_t remaining=clip.bytes-pos;
+                uint32_t remaining=clip.duration-pos;
                 if(remaining<=frames)g=g*int(remaining-1)/int(frames);
-                pcm=decode(clip.data[pos++])*g/32768;
+                uint32_t at=pos++%clip.bytes;
+                int s=clip.read?clip.read(clip.data,at):decode(clip.data[at]);
+                pcm=s*g/32768;
             }
             samples[i]=uint32_t(uint16_t(pcm))*0x10001u;
         }
@@ -138,11 +143,11 @@ inline void disable(){
     detail::enabled=false;
     stop();
 }
-inline bool play(const uint8_t *data,uint32_t bytes,uint8_t volume){
+inline bool play(const uint8_t *data,uint32_t bytes,uint8_t volume,Reader read=nullptr,uint32_t duration=0){
     using namespace detail;
     if(!enabled||!data||!bytes||volume>100)return false;
     portENTER_CRITICAL(&mux);
-    current={data,bytes,current.version+1,volume};
+    current={data,bytes,current.version+1,volume,read,duration?duration:bytes};
     error=false;
     portEXIT_CRITICAL(&mux);
     xTaskNotifyGive(task);

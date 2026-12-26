@@ -729,13 +729,6 @@ function queue(v){
     if(!s||s.last>v.t||s.style!==v.style||s.fest!==v.fest){
         s={last:v.t,bursts:[],step:0,next:v.t+.08,seed:509,style:v.style,fest:v.fest};
         shows.set(key,s);
-        if(v.auto&&v.items.length){
-            const choose=i=>v.items[i%v.items.length];
-            add(v,s,choose(0),151,124,117,-1.02);
-            add(v,s,choose(1),333,184,92,-.55);
-            add(v,s,choose(2),288,76,56,-1.13);
-            add(v,s,choose(3),208,197,61,.24);
-        }
     }
     s.last=v.t;
     return s;
@@ -749,6 +742,28 @@ function add(v,s,k,x,y,r,delay=.94){
 function pick(v,s){
     return v.items.length?v.items[s.step++%v.items.length]:s.step++%15;
 }
+// 与 S3 的 programFor 共用编号。组件与烟花专场分别持有自己的队列。
+const cardPrograms=[0,1,2,3,4,-1,-1,-1,7,-1,-1,-1,5,6,-1];
+function playCard(v,s,kind,x,y,size){
+    const op=cardPrograms[kind];
+    if(op>=0)perform(op,v,x,y,kind,s);
+    else{
+        if(s.special){s.bursts.length=0;s.effect=null;s.special=false}
+        add(v,s,kind,x,y,size);
+        s.next=v.t+1.1;
+    }
+}
+function paintStage(g,s,t,white,solid){
+    if(s.effect){
+        if(t>=s.effect.end)s.effect=null;
+        else paintSky(g,s.effect,t,white,solid);
+    }
+    for(let i=s.bursts.length-1;i>=0;i--){
+        const f=s.bursts[i],age=t-f.when;
+        if(age>2.65){s.bursts.splice(i,1);continue}
+        paint(g,f,age,solid,white);
+    }
+}
 function draw(ctx,v){
     const t=v.t||0,bg=v.bg||0,s=queue(v);
     const solid=bg>=3,white=bg===4;
@@ -761,21 +776,11 @@ function draw(ctx,v){
     if(v.auto&&v.items.length&&t>=s.next){
         const index=s.step,kind=pick(v,s);
         let x=239+119*sin(2.51*index+1.05),y=solid?191+92*cos(1.73*index+1.4):143+55*cos(1.73*index+1.4),size=84+24*cos(index*1.4);
-        add(v,s,kind,x,y,size);
-        if(index%5===3)add(v,s,pick(v,s),480-x,212-y*.34,57,1.13);
-        s.next=t+.77+.08*cos(index);
+        playCard(v,s,kind,x,y,size);
     }
     if(bg===2)beacon(g,t);
     g.globalCompositeOperation=white?'source-over':'lighter';
-    if(s.effect){
-        if(t>=s.effect.end)s.effect=null;
-        else paintSky(g,s.effect,t,white,solid);
-    }
-    for(let i=s.bursts.length-1;i>=0;i--){
-        const f=s.bursts[i],age=t-f.when;
-        if(age>2.65){s.bursts.splice(i,1);continue}
-        paint(g,f,age,solid,white);
-    }
+    paintStage(g,s,t,white,solid);
     g.restore();
     if(solid)return;
     g.drawImage(back.shore,0,0);
@@ -792,8 +797,9 @@ function draw(ctx,v){
     ctx.restore();
 }
 // 手动演出独占烟花专场，结束后恢复原有勾选和自动节奏。组件队列保持独立。
-function perform(i,v,x=240,y=v.bg>=3?193:143,kind){
-    const s=queue(v),floor=v.bg>=3?52:0;
+function perform(i,v,x=240,y=v.bg>=3?193:143,kind,s=queue(v)){
+    const floor=v.bg>=3?52:0;
+    s.special=true;
     s.bursts.length=0;s.effect=null;
     const fire=(k,X,Y,r,at=0,flight=.53,hue,origin=X)=>{
         const f=add(v,s,k,X,Y,r,flight+at);
@@ -814,11 +820,11 @@ function perform(i,v,x=240,y=v.bg>=3?193:143,kind){
     }else if(i===1){
         fire(1,103,151+floor,85,0,.48,5,174);
         fire(1,377,142+floor,93,.33,.48,7,306);
-        fire(0,240,122+floor,128,.67,.54,2);
+        fire(kind??0,240,122+floor,128,.67,.54,2);
     }else if(i===2){
         for(let n=-2;n<=2;n++){
             const z=Math.abs(n);
-            fire(1,240+n*91,91+z*z*22+floor,81-z*9,0,.59,[7,5,2,4,0][n+2],240+n*13);
+            fire(kind??1,240+n*91,91+z*z*22+floor,81-z*9,0,.59,[7,5,2,4,0][n+2],240+n*13);
         }
     }else if(i===3){
         for(const side of [0,-1,1]){
@@ -845,6 +851,21 @@ function hit(x,y,v,k){
     perform(0,v,max(20,min(460,x)),max(24,min(v.bg>=3?450:275,y)),k);
 }
 function icon(ctx,i){
+    if(cardPrograms[i]>=0){
+        // 按照每段演出的绽放时刻缩绘，保留三连、齐射与星雨的构图。
+        const s={bursts:[],seed:137};
+        const v={bg:5,t:0,style:1};
+        playCard(v,s,i,240,221,120);
+        const age=[1.33,1.61,1.22,1.28,1.94,1.39,2.8,4.12][cardPrograms[i]];
+        ctx.save();ctx.globalCompositeOperation='lighter';
+        const scale=[.218,.167,.166,.169,.166,.192,.158,.182][cardPrograms[i]];
+        ctx.translate(40,41);ctx.scale(scale,scale);ctx.translate(-240,-198);
+        // 细光丝缩小为不足一像素后亮度下降，缩略图单独叠光，不影响实屏。
+        const passes=[3,2,2,2,4,1,3,2][cardPrograms[i]];
+        for(let k=0;k<passes;k++)paintStage(ctx,s,age,false,true);
+        ctx.restore();
+        return;
+    }
     if(i>=9){
         const f=shell(i,0,40,[36,37,37,37,53,48][i-9],32,1,50+i);
         ctx.save();ctx.globalCompositeOperation='lighter';
@@ -865,26 +886,25 @@ function icon(ctx,i){
 }
 // 跨玩法的队列独立于烟花专场，不绘制底图、河面或倒影。
 const globalShow={time:0,seed:831,bursts:[]};
-function clearGlobalFire(){globalShow.time=0;globalShow.bursts.length=0}
+function clearGlobalFire(){
+    const s=globalShow;
+    s.time=0;s.bursts.length=0;s.effect=null;s.special=false;
+}
 function globalFire(kind,x=240,y=150,style=1){
     if(!Number.isInteger(kind)||kind<0||kind>14)return;
     const s=globalShow;
-    if(s.bursts.length>=8)s.bursts.shift();
-    s.bursts.push(shell(kind,s.time+.94,x,y,108,style,++s.seed*1543));
+    playCard({t:s.time,style,bg:5},s,kind,x,y,108);
+    return max(6,s.next-s.time);
 }
 function paintGlobal(ctx,v){
     const s=globalShow;
-    if(!s.bursts.length)return;
+    if(!s.bursts.length&&!s.effect)return;
     s.time+=min(.16,max(0,v.dt||0));
     const white=v.bg===4;
     ctx.save();ctx.globalCompositeOperation=white?'source-over':'lighter';
-    for(let i=s.bursts.length-1;i>=0;i--){
-        const f=s.bursts[i],age=s.time-f.when;
-        if(age>=2.65){s.bursts.splice(i,1);continue}
-        paint(ctx,f,age,true,white);
-    }
+    paintStage(ctx,s,s.time,white,true);
     ctx.restore();
-    if(!s.bursts.length)s.time=0;
+    if(!s.bursts.length&&!s.effect)clearGlobalFire();
 }
 window.shoal.fireworks={draw,hit,action,icon,globalFire,paintGlobal,clearGlobalFire};
 })();

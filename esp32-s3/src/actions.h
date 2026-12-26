@@ -100,6 +100,7 @@ static remote::Reply applyControl(const remote::Request &q) {
 #ifdef CYBERBOX_XIAOZHI_154
         case remote::REFLECT:panel::reflect=q.a;changed();break;
 #ifdef CYBERBOX_SPEAKER
+        case remote::SOUND_UPLOAD:return remote::INVALID; // 上传由主循环分块处理
         case remote::SOUND_CMD:ok=boxSound::command(q.a,q.b);break;
 #endif
         case remote::PRISM:panel::prism=q.a;changed();break;

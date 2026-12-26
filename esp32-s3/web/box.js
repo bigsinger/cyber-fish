@@ -13,7 +13,7 @@ const box=(()=>{
  const extra=$('air').previousElementSibling,fishExtra=extra.innerHTML;
  const send=(op,a=0,b=0)=>command('box',op,a,b);
  const info=()=>S?.game;
- const direct=()=>{const g=info();return !!g&&!!(g.mode||g.fest||g.props.length||g.fx||g.burst)};
+ const direct=()=>{const g=info();return !!g&&!!(g.mode||g.fest||g.props.length||g.fx||g.burst||S?.sound?.power?.enabled)};
  const svg=d=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+d+'"/></svg>';
  let n=-1,m,group=1,atlas,drag=null,skipTap=false;
  function tile(i,cls=''){

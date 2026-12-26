@@ -130,7 +130,11 @@ inline bool clock(uint32_t utc,int offset){
 }
 inline void tick(bool online,bool dma){
     using namespace widgets;
-    if(config.mask && online && !ntp){
+    bool needsTime=config.mask!=0;
+#ifdef CYBERBOX_SPEAKER
+    needsTime=needsTime||boxSound::alarm.enabled;
+#endif
+    if(needsTime && online && !ntp){
         configTime(0,0,"ntp.aliyun.com","time.cloudflare.com","pool.ntp.org");
         ntp=true;
     }

@@ -10,7 +10,7 @@ BOX_CMD,NOTE_FOLLOW,
 #ifdef CYBERBOX_XIAOZHI_154
 PRISM,REFLECT,
 #ifdef CYBERBOX_SPEAKER
-SOUND_CMD,
+SOUND_CMD,SOUND_UPLOAD,
 #endif
 #endif
 #endif
@@ -27,11 +27,13 @@ static bool parse(char *body,Request &q){
     }
 #ifdef CYBERBOX_SPEAKER
     if(!strncmp(body,"sound\n",6)){
-        if(body[6]<'0'||body[6]>'8'||body[7]!='\n'||!isdigit((unsigned char)body[8]))return false;
+        if(!isdigit((unsigned char)body[6]))return false;
         char *end=nullptr;
-        unsigned long v=strtoul(body+8,&end,10);
-        if(*end||v>65535)return false;
-        q.op=SOUND_CMD;q.a=body[6]-'0';q.b=v;return true;
+        unsigned long op=strtoul(body+6,&end,10);
+        if(op>15||*end!='\n'||!isdigit((unsigned char)end[1]))return false;
+        unsigned long v=strtoul(end+1,&end,10);
+        if(*end||v>0x7fffffffu)return false;
+        q.op=SOUND_CMD;q.a=op;q.b=v;return true;
     }
 #endif
     if(!strncmp(body,"prism\n",6)){

@@ -6,60 +6,89 @@ struct Burst {
     uint16_t seed;
     uint8_t fast;
 };
-static Burst shells[12];
-static unsigned fireIndex;
-static void fire(int x,int y,int kind,int size,float delay=0){
-    auto &f=shells[fireIndex++%12];
-    f={t()+delay,uint8_t(x),uint8_t(y),uint8_t(kind),uint8_t(size),uint16_t(rnd(4096)),0};
+// 编排卡沿用原来的 15 位存档。只在选卡时将编号映射成互动演出，
+// 子弹仍按原编号绘制，避免压轴中的锦冠再次触发整套压轴。
+static int programFor(unsigned kind){
+    static constexpr int8_t actions[]={0,1,2,3,4,-1,-1,-1,7,-1,-1,-1,5,6,-1};
+    return kind<15?actions[kind]:-1;
 }
-static float showStart;
+struct FireStage {
+    Burst shells[8];
+    unsigned count=0,next=0;
+    float start=0,end=0;
+    int op=-1;
+    void clear(){
+        count=next=0;op=-1;start=end=0;
+    }
+    void add(float born,int x,int y,int kind,int size,int tint=-1){
+        unsigned seed=rnd(4096);
+        if(tint>=0)seed=(seed&~3u)|(tint&3);
+        shells[next]={born,uint8_t(x),uint8_t(y),uint8_t(kind),uint8_t(size),uint16_t(seed),uint8_t(tint>=0)};
+        next=(next+1)%8;
+        if(count<8)++count;
+    }
+    // 三处入口共用引信、节奏、位置与粒子。手动演出可混搭勾选的弹型。
+    unsigned play(int action,float now,unsigned mask,int x,int y){
+        static constexpr unsigned duration[]={3100,3800,3300,3750,3850,3650,4350,6100};
+        clear();
+        op=action;start=now;end=now+duration[op]*.001f;
+        unsigned unused=mask;
+        auto selected=[&](){
+            if(!unused)unused=mask;
+            int kind=pick(unused);unused&=~(1u<<kind);
+            return kind;
+        };
+        auto cue=[&](int X,int Y,int kind,int r,float delay,int tint){
+            add(now+delay,X,Y,kind,r,tint);
+        };
+        switch(op){
+            case 0:cue(x,y,selected(),64,0,rnd(4));break;
+            case 1:
+                cue(53,88,selected(),41,0,0);cue(187,88,selected(),41,.4f,1);
+                cue(120,68,selected(),57,.81f,3);break;
+            case 2:
+                for(int i=-2;i<=2;i++)
+                    cue(120+i*46,48+abs(i)*29,selected(),i?31:42,0,i+2);
+                break;
+            case 3:
+                cue(120,79,3,57,0,0);cue(36,94,3,23,.42f,0);cue(204,94,3,23,.42f,0);
+                break;
+            case 4:case 6:break; // 星雨与瀑布由连续粒子流绘制
+            case 5:cue(120,78,12,72,0,1);break;
+            case 7:
+                cue(45,89,6,44,0,1);cue(195,89,6,44,0,1);
+                cue(120,64,7,57,.59f,0);
+                cue(67,70,10,48,1.53f,0);cue(173,70,10,48,1.82f,1);
+                cue(120,59,8,80,2.88f,3);break;
+        }
+        return duration[op];
+    }
+    unsigned pattern(unsigned kind,float now,int x,int y){
+        int program=programFor(kind);
+        if(program>=0)return play(program,now,1u<<kind,x,y);
+        if(op>=0)clear();
+        add(now,x,y,kind,54);
+        end=now+3.61f;
+        return 3610;
+    }
+};
+static FireStage feature,overlay;
 static void resetShow(){
-    for(auto &s:shells)s.radius=0;
-    fireIndex=0;showAction=-1;showEnd=0;
+    feature.clear();showAction=-1;showEnd=0;
 }
-// 手动表演抢占专场，停掉旧弹道，组件队列仍可叠放。
-// 单发和点夜空采用短引信，点击后立即在目标处标记落点。
 static void autoFire(){
-    fire(46+rnd(149),52+rnd(55),pick(view().mask),54);
-    nextAuto[Fireworks]=t()+1.1f;
+    static int previous=-1;
+    unsigned mask=view().mask;
+    if(previous>=0&&(mask&(mask-1)))mask&=~(1u<<previous);
+    previous=pick(mask);
+    unsigned ms=feature.pattern(previous,t(),46+rnd(149),52+rnd(55));
+    // 普通单弹可以交错，整场演出播完再接下一场。
+    nextAuto[Fireworks]=t()+(feature.op>=0?ms*.001f:1.1f);
 }
 static void showFire(int op,int x,int y){
-    static constexpr int duration[]={3100,3800,3300,3750,3850,3650,4350,6100};
-    resetShow();
-    showAction=op;showStart=t();showEnd=t()+duration[op]*.001f;
+    feature.play(op,t(),view().mask,x,y);
+    showAction=op;showEnd=feature.end;
     nextAuto[Fireworks]=showEnd+.12f;
-    unsigned mask=view().mask,unused=mask;
-    auto selected=[&](){
-        if(!unused)unused=mask;
-        int kind=pick(unused);unused&=~(1u<<kind);
-        return kind;
-    };
-    auto cue=[&](int X,int Y,int kind,int r,float delay,int tint){
-        fire(X,Y,kind,r,delay);
-        auto &s=shells[(fireIndex-1)%12];
-        s.fast=1;
-        s.seed=(s.seed&~3u)|(tint&3);
-    };
-    switch(op){
-        case 0:cue(x,y,selected(),64,0,rnd(4));break;
-        case 1:
-            cue(53,88,selected(),41,0,0);cue(187,88,selected(),41,.4f,1);
-            cue(120,68,selected(),57,.81f,3);break;
-        case 2:
-            for(int i=-2;i<=2;i++)
-                cue(120+i*46,48+abs(i)*29,selected(),i?31:42,0,i+2);
-            break;
-        case 3:
-            cue(120,79,3,57,0,0);cue(36,94,3,23,.42f,0);cue(204,94,3,23,.42f,0);
-            break;
-        case 4:case 6:break; // 星雨与瀑布由连续粒子流绘制
-        case 5:cue(120,78,12,72,0,1);break;
-        case 7:
-            cue(45,89,6,44,0,1);cue(195,89,6,44,0,1);
-            cue(120,64,7,57,.59f,0);
-            cue(67,70,10,48,1.53f,0);cue(173,70,10,48,1.82f,1);
-            cue(120,59,8,80,2.88f,3);break;
-    }
 }
 
 struct FireLight {
@@ -558,9 +587,8 @@ static void artFire(const Burst &f,const FireLight &light,float age){
 }
 
 // 同一组粒子在不同帧保持速度、位置和颜色连续。用种子推导参数，循环不分配内存。
-static void specialShow(const FireLight &light,float age){
-    const int op=showAction;
-    if(op<0||age<0||showEnd<=t())return;
+static void specialShow(const FireLight &light,const FireStage &stage,float age){
+    const int op=stage.op;
     Burst shell={0,120,77,0,60,763,0};
     const Bloom b(shell,light);
     const int bottom=light.water?165:232;
@@ -666,8 +694,9 @@ static void specialShow(const FireLight &light,float age){
     }
     // 发射前在目标位置画一圈迅速展开的星芒，触屏立刻有反馈。
     if(age<.56f&&op!=4&&op!=6){
-        for(const auto &s:shells){
-            float q=t()-s.born;if(!s.radius||q<0||q>.51f)continue;
+        for(unsigned j=0;j<stage.count;++j){
+            const auto &s=stage.shells[j];
+            float q=age-(s.born-stage.start);if(!s.radius||q<0||q>.51f)continue;
             int a=int(255*unit((.51f-q)*3));
             auto c=op==3?rose:(op==5?b.ink(5):b.warm);
             FireAxis v(q*1.33f,tau/8);
@@ -725,36 +754,33 @@ static void renderFire(const Burst *queue,int count,float now,bool white,bool wa
         }else petals(f,light,f.x,f.y,u,f.kind,f.radius,f.kind==0?70:52,angle);
     }
 }
+static void drawStage(const FireStage &stage,float now,bool white,bool water,bool mirror,int style){
+    renderFire(stage.shells,stage.count,now,white,water,mirror,style);
+    if(stage.op<0||now<stage.start||now>=stage.end)return;
+    float age=now-stage.start;
+    FireLight light{rgb(252,185,65),rgb(20,198,255),white?rgb(112,38,97):uint16_t(65535),
+                    white,water,mirror,int(age*24)};
+    specialShow(light,stage,age);
+}
 static void fireworks(){
     const auto &g=view();
-    renderFire(shells,12,t(),g.bg==4,g.bg<3,g.extra&&g.bg<3,g.style);
-    if(showAction>=0&&t()<showEnd){
-        bool white=g.bg==4,water=g.bg<3;
-        FireLight light{rgb(252,185,65),rgb(20,198,255),white?rgb(112,38,97):uint16_t(65535),
-                        white,water,water&&g.extra,int((t()-showStart)*24)};
-        specialShow(light,t()-showStart);
-    }
+    drawStage(feature,t(),g.bg==4,g.bg<3,g.extra&&g.bg<3,g.style);
 }
 
 // 跨玩法烟花不占烟花专场的队列，也不借用鱼缸、农场或星海的计时。
-static Burst globalShells[8];
 static float globalTime;
-static uint8_t globalNext,globalSize;
-static void clearGlobalFire(){globalNext=globalSize=0;globalTime=0;}
-static void globalFire(unsigned kind,int x,int y){
-    if(kind>=15)return;
-    x=bounded(x,0,W-1);y=bounded(y,0,H-1);
-    globalShells[globalNext]={globalTime,uint8_t(x),uint8_t(y),uint8_t(kind),54,uint16_t(rnd(4096)),0};
-    globalNext=(globalNext+1)%8;
-    if(globalSize<8)++globalSize;
+static void clearGlobalFire(){overlay.clear();globalTime=0;}
+static unsigned globalFire(unsigned kind,int x,int y){
+    if(kind>=15)return 0;
+    return overlay.pattern(kind,globalTime,bounded(x,0,W-1),bounded(y,0,H-1));
 }
 static void drawGlobalFire(float elapsed){
-    if(!globalSize)return;
+    if(overlay.end<=0)return;
     globalTime+=pond::limit(elapsed,0,.16f);
-    if(globalTime-globalShells[(globalNext+7)%8].born>3.61f){
+    if(globalTime>=overlay.end){
         clearGlobalFire();
         return;
     }
     bool water=data.mode==Fireworks&&view().bg<3;
-    renderFire(globalShells,globalSize,globalTime,data.mode!=Fish&&view().bg==4,water,water&&view().extra,data.game[Fireworks].style);
+    drawStage(overlay,globalTime,data.mode!=Fish&&view().bg==4,water,water&&view().extra,data.game[Fireworks].style);
 }

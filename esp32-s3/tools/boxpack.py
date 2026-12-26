@@ -5,7 +5,7 @@ import zlib
 
 BASE = 0xB00000
 COUNT = 180
-LIMIT = 0x500000
+LIMIT = 0x200000  # 0xD00000 之后预留给用户声音，不能随图包覆盖
 HEADER = 16 + COUNT * 12
 
 

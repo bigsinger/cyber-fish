@@ -1,4 +1,4 @@
-"""将小智扬声器扩展的单声道 WAV 压成 16 kHz G.711 μ-law 的只读数组。"""
+"""将小智扬声器扩展的单声道 WAV 原样打包成 16 kHz PCM16 的只读数组。"""
 from array import array
 from pathlib import Path
 import sys
@@ -12,16 +12,10 @@ CLIPS = [
 ]
 
 
-def mulaw(pcm):
-    u = min(abs(pcm), 32635) + 132
-    e = u.bit_length() - 8
-    return ((e << 4) | ((u >> (e + 3)) & 15)) ^ (127 if pcm < 0 else 255)
-
-
 def pack(source, dest):
     if dest.is_symlink():
         raise ValueError("声效头文件不能是符号链接")
-    data = bytearray()
+    data = array("h")
     clips = []
     for key, title in CLIPS:
         with wave.open(str(source / (key + ".wav")), "rb") as inp:
@@ -33,16 +27,16 @@ def pack(source, dest):
             if len(samples) != inp.getnframes() or not any(samples):
                 raise ValueError("声效不完整或静音 " + key)
         clips.append('    {"%s",%du,%du},' % (title, len(data), len(samples)))
-        data.extend(map(mulaw, samples))
-    if len(data) > 1024*1024:
+        data.extend(samples)
+    if len(data)*2 > 1024*1024:
         raise ValueError("扬声器素材超过 1 MiB 预算")
     with dest.open("w", encoding="utf-8", newline="\n") as f:
         f.write('#pragma once\n#include <stdint.h>\nnamespace soundArt {\n')
-        f.write('struct Clip {const char *name;uint32_t offset,bytes;};\n')
+        f.write('struct Clip {const char *name;uint32_t offset,frames;};\n')
         f.write('static constexpr Clip clips[]={\n'+'\n'.join(clips)+'\n};\n')
         f.write('constexpr unsigned count=sizeof(clips)/sizeof(Clip);\n')
-        f.write('alignas(4) static const uint8_t data[]={\n')
+        f.write('alignas(4) static const int16_t data[]={\n')
         for i in range(0, len(data), 64):
             f.write(','.join(map(str,data[i:i+64]))+',\n')
         f.write('};\n}\n')
-    print("扬声器素材 %d 条，%.3f 秒，%d B" % (len(clips), len(data)/16000, len(data)), flush=True)
+    print("扬声器素材 %d 条，%.3f 秒，%d B" % (len(clips), len(data)/16000, len(data)*2), flush=True)

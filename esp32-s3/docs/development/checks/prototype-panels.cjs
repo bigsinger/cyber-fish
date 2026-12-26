@@ -18,20 +18,38 @@ const {resolve}=require('node:path');
   await p.goto('https://demo.invalid/');await tab();
   const heads=$('#components .foldHead'),buttons=$('#components .panelFold');
   assert.deepEqual(await buttons.allTextContents(),['屏幕信息','场景点缀','烟花效果','节日背景','温馨提示']);
-  assert.equal(new Set(await heads.evaluateAll(rows=>rows.map(r=>getComputedStyle(r).backgroundColor))).size,5);
+  assert.deepEqual(await heads.evaluateAll(rows=>[...new Set(rows.map(r=>getComputedStyle(r).backgroundColor))]),['rgb(33, 56, 69)']);
+  assert.equal(await $('#components .panelFold svg[aria-hidden=true]').count(),5);
+  assert.equal(new Set(await $('#components .panelFold path').evaluateAll(paths=>paths.map(path=>path.getAttribute('d')))).size,5);
   assert.equal(await $('#notesContent #player + #noteSelection').count(),1);
   assert.equal(await $('#player').count(),1);
-  for(const width of [320,360,390,768,834,1280]){
+  // 全选时计数最长，窄屏上仍须保留图标和独立操作。
+  await p.evaluate(()=>selectFx(0x7fff));
+  for(const width of [320,360,366,390,768,801,834,1280]){
    await p.setViewportSize({width,height:844});
+   const sizes=await $('#components .panelFold svg').evaluateAll(icons=>icons.map(icon=>icon.getBoundingClientRect().width));
+   assert.deepEqual(sizes,Array(5).fill(width<=365?17:19));
    const overflow=await $('#pane,.foldHead,.panelFold,#player').evaluateAll(nodes=>nodes.filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.id||n.className));
    assert.deepEqual(overflow,[],width+'px 组件溢出 '+overflow);
   }
+  await p.evaluate(()=>selectFx(0));
   await p.setViewportSize({width:390,height:844});
+  // 点副标题、边距或状态文字可折叠。放一朵、清空及开关仍是独立操作。
+  await p.tap('#displayBox .foldHead',{position:{x:235,y:20}});
+  assert.ok(await $('#widgets').isHidden());
+  await p.tap('#displayBox .foldHead',{position:{x:3,y:21}});
+  assert.ok(await $('#widgets').isVisible());
+  await $('#props button').first().tap();await p.tap('#clearProps');
+  assert.ok(await $('#props').isVisible());assert.equal(await $('#props .sel').count(),0);
+  await $('#fxList button').first().tap();await p.tap('#fxPlay');await p.tap('#clearFx');
+  assert.ok(await $('#fxList').isVisible());assert.equal(await $('#fxList .sel').count(),0);
   await p.tap('#notePlay');
   for(let i=0;i<5;i++){
    const button=buttons.nth(i),body=$('#'+await button.getAttribute('aria-controls'));
    assert.ok(await body.isVisible());
-   await button.tap();assert.equal(await button.getAttribute('aria-expanded'),'false');
+   const head=heads.nth(i),rect=await head.boundingBox();
+   await head.tap({position:{x:i===3?rect.width-25:rect.width/2,y:21}});
+   assert.equal(await button.getAttribute('aria-expanded'),'false');
    assert.ok(await body.isHidden());
   }
   assert.ok(await $('#player').isHidden());

@@ -6,9 +6,9 @@
 
 | 芯片 | 版本 | 应用字节 | ZIP 下载 |
 | --- | --- | ---: | --- |
-| ESP32-S3 N16R8 | 赛博盒子 · 八针外接屏 · 原厂美术 | 2,156,016 | [esp32-s3-local.zip](esp32-s3-local.zip) |
-| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜整屏校正与增亮 · 原厂美术 | 2,156,992 | [esp32-s3-local-xiaozhi-154.zip](esp32-s3-local-xiaozhi-154.zip) |
-| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜校正与增亮 · 扬声器扩展 · 原厂美术 | 2,673,040 | [esp32-s3-local-speaker-xiaozhi-154.zip](esp32-s3-local-speaker-xiaozhi-154.zip) |
+| ESP32-S3 N16R8 | 赛博盒子 · 八针外接屏 · 原厂美术 | 2,156,416 | [esp32-s3-local.zip](esp32-s3-local.zip) |
+| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜整屏校正与增亮 · 原厂美术 | 2,157,392 | [esp32-s3-local-xiaozhi-154.zip](esp32-s3-local-xiaozhi-154.zip) |
+| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜校正与增亮 · 扬声器扩展 · 原厂美术 | 3,153,888 | [esp32-s3-local-speaker-xiaozhi-154.zip](esp32-s3-local-speaker-xiaozhi-154.zip) |
 | ESP8266 4 MiB | 原厂美术 · 基础 | 608,112 | [esp8266-local-base.zip](esp8266-local-base.zip) |
 | ESP8266 4 MiB | 原厂美术 · 扩展 | 778,064 | [esp8266-local-extra.zip](esp8266-local-extra.zip) |
 | ESP8266 4 MiB | 自绘美术 · 基础 | 622,096 | [esp8266-public-base.zip](esp8266-public-base.zip) |
@@ -20,7 +20,7 @@
 
 **三款 S3 固件共用玩法和美术包。** 请按[引脚表](../esp32-s3/docs/编译与烧录.md#使用预编译-zip)选择外接屏或一体屏版本。两台都用默认热点时，先让另一台断电再配网。两台加入家庭网络后，可分别用各自的局域网 IP 打开控制台。
 
-**语音声效**　仅 `speaker-xiaozhi-154` 包含[九条音频和两种合成铃音](../esp32-s3/art/speaker/README.md)，支持上传 MP3/WAV、定时、独立闹钟和电量估算。适用于 BCLK 15、WS 16、数据输出 7 的小智一体屏。默认关闭，实机已验证素材上传、重启保留及删除。升级请保留 boxart 尾部的 3 MiB 用户声音区，发布包中没有个人上传的音频。参见[操作说明](https://bigsinger.github.io/cyber-fish/guide/#sound)。
+**语音声效**　仅 `speaker-xiaozhi-154` 包含[九条 PCM16 音频和两首合成曲](../esp32-s3/art/speaker/README.md)，支持上传 MP3/WAV、定时、独立闹钟和电量估算。适用于 BCLK 15、WS 16、数据输出 7 的小智一体屏。默认关闭，实机已验证素材上传、重启保留及删除。升级请保留 boxart 尾部的 3 MiB 用户声音区，发布包中没有个人上传的音频。参见[操作说明](https://bigsinger.github.io/cyber-fish/guide/#sound)。
 
 **天气支持**　ESP8266 两档均停用天气，控制台提示“设备资源有限，天气暂不可用”。S3 与 C3 均可联网自主查询，支持关闭网页后继续更新。详见[组件与测试](../esp32-s3/docs/development/屏幕组件.md)。
 
@@ -50,6 +50,8 @@ Get-Content -LiteralPath '.\SHA256SUMS' -Encoding UTF8 | ForEach-Object {
 ## 选择安装方式
 
 先核对板型、闪存、屏幕和引脚。文件名中的十六进制数是镜像写入起点。每个包只适用于对应芯片和存储布局，ESP8266 移植包不能恢复店家系统。已有设备请先保留完整备份。
+
+**升级组件标题与音质**　上一版大尺寸点缀的两个图包和分区表均未变。校验相同时只更新应用即可。扬声器版内置《生日快乐》和《铃儿响叮当》，原有两首合成音的闹钟与歌单会沿用相同编号。
 
 **升级大尺寸圣诞树和蛋糕**　从旧图包升级时，请一起写入同一 ZIP 的应用（0x10000）和多玩法图包（0xB00000）。只写入图包的实际长度，保留 0xD00000 起的用户声音。鱼缸底图包 `themes-0x800000.bin` 校验相同时可保留。
 

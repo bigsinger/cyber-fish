@@ -13,6 +13,7 @@ const speaker=(()=>{
  for(const [id,field,op] of switches)$(id).onclick=()=>set(op,+!S.sound[field]);
  const available=()=>tracks.reduce((mask,t)=>mask|(1<<t.i),0)>>>0;
  $('soundMode').onchange=e=>set(5,+e.target.value);
+ $('soundTest').onclick=()=>set(S.sound.testing?7:18,0);
  $('soundAll').onclick=()=>set(4,available());
  $('soundNone').onclick=()=>set(4,0);
  $('soundPrev').onclick=()=>set(17,0);
@@ -107,7 +108,8 @@ const speaker=(()=>{
   }
   $('soundOptions').hidden=!a.enabled;
   for(const [id,field] of switches)$(id).setAttribute('aria-checked',String(!!a[field]));
-  $('soundState').textContent=r?.ringing?'闹钟响铃中':!a.enabled?'已关闭':a.error?'扬声器异常':a.running?'连续播放中':a.playing>=0?'播放中':a.timer?'定时开启':'已开启';
+  $('soundTest').textContent=a.testing?'结束测试':'底噪测试 · 4 秒';
+  $('soundState').textContent=a.testing?'底噪测试中':r?.ringing?'闹钟响铃中':!a.enabled?'已关闭':a.error?'扬声器异常':a.running?'连续播放中':a.playing>=0?'播放中':a.timer?'定时开启':'已开启';
   if(!sliding){volume.value=a.volume;percent.textContent=a.volume+'%'}
   if(document.activeElement!==minutes)minutes.value=a.minutes;
   $('soundMode').value=+a.shuffle;
@@ -133,6 +135,7 @@ const speaker=(()=>{
   const name=a.names[a.playing]||'';
   $('soundHint').textContent=r?.ringing?'闹钟响铃中，点中间的停止键可关闭本次响铃。':
    a.error?'扬声器未就绪，请检查连接后重试。':
+   a.testing?'正在输出 4 秒静音。若仍有滋滋声，请对比不同供电方式。':
    a.running?('连播中 · '+name+(a.timer?'，停止后重新计时。':'')):
    !a.enabled?'可先勾选歌单，开启语音声效后即可播放。':
    a.playing>=0?'单曲播放 · '+name:
@@ -145,6 +148,7 @@ const speaker=(()=>{
   $('soundUpload').disabled=converting||!a.total||a.free<1600||a.names.slice(11).filter(Boolean).length>=20;
   $('soundTimer').disabled=!a.enabled||(!a.mask&&!a.timer);
   const mask=available(),ring=!!a.alarm?.ringing;
+  $('soundTest').disabled=!a.enabled||ring||a.running||(!a.testing&&a.playing>=0);
   $('soundAll').disabled=(a.mask&mask)===mask;
   $('soundNone').disabled=!(a.mask&mask);
   const skip=!a.enabled||ring||!(a.mask&mask);

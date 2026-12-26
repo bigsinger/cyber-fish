@@ -47,7 +47,8 @@ assert.ok(html.includes('function boxFrame('));
    assert.ok(z&&v.length===2&&Number.isInteger(a)&&([0,3,4,5].includes(op)||op>=7||z.enabled));
    if(prop)z[prop]=a;
    else if(op===6){z.running=0;z.playing=a}
-   else if(op===7){z.playing=-1;z.running=0;z.alarm.ringing=0}
+   else if(op===18){z.playing=31;z.testing=1}
+   else if(op===7){z.testing=0;z.playing=-1;z.running=0;z.alarm.ringing=0}
    else if(op===9){
     if(a<11)z.hidden|=1<<a;
     else{z.names[a]='';z.free+=z.bytes[a];z.bytes[a]=0}
@@ -141,11 +142,25 @@ assert.ok(html.includes('function boxFrame('));
  await p.waitForFunction(()=>online&&!!library);
  assert.equal(await $('#notes .foldBody #player').count(),1);
  assert.equal(await $('#rail > #player').count(),0);
+ await click('#tab-components');
+ const heads=$('#components .foldHead'),expected=speaker?7:5;
+ assert.equal(await heads.count(),expected);
+ assert.equal(await heads.evaluateAll(a=>new Set(a.map(el=>getComputedStyle(el).backgroundColor)).size),1);
+ assert.equal(await $('.foldHead .panelFold > svg[aria-hidden=true]').count(),expected);
+ assert.equal(await $('.foldHead .panelFold > svg path').evaluateAll(a=>new Set(a.map(el=>el.getAttribute('d'))).size),expected);
+ const info=$('#displayBox .panelFold'),panel=$('#displayBox .foldBody');
+ const hit=async()=>{
+  // 点到标题按钮以外的说明文字区域，触屏也应响应。
+  const r=await $('#displayBox .foldHead').boundingBox();
+  const x=r.x+r.width-18,y=r.y+r.height/2;
+  if(ipad)await p.touchscreen.tap(x,y);else await p.mouse.click(x,y)
+ };
+ await hit();await panel.waitFor({state:'hidden'});
+ await info.press('Enter');assert.ok(await panel.isVisible());
+ await info.press('Space');assert.ok(await panel.isHidden());
+ await hit();await panel.waitFor({state:'visible'});
  if(speaker){
-  await click('#tab-components');
   assert.equal(await $('#soundBox .foldBody #soundPlayer').count(),1);
-  assert.equal(await $('#components .foldHead').count(),7);
-  assert.equal(await $('.foldHead').evaluateAll(a=>new Set(a.map(el=>getComputedStyle(el).backgroundColor)).size),7);
   assert.ok(await $('#soundPlay').isDisabled());
   await click('#soundAll');assert.equal(s.sound.mask,1543);
   await click('#soundNone');assert.equal(s.sound.mask,0);
@@ -157,6 +172,7 @@ assert.ok(html.includes('function boxFrame('));
   assert.equal(await $('#soundEnable').getAttribute('aria-checked'),'false');
   assert.ok(await $('#soundOptions').isHidden());
   await click('#soundEnable');
+  assert.ok(await $('#soundBox .foldBody').isVisible());
   assert.equal(posts.at(-1),'sound\n0\n1');
   assert.equal(await $('#soundTimer').getAttribute('aria-checked'),'false');
   await click('#soundLink');assert.equal(s.sound.linked,1);
@@ -186,7 +202,10 @@ assert.ok(html.includes('function boxFrame('));
   await $('#soundVolume').fill('39');await p.waitForFunction(()=>!busy&&S.sound.volume===39);
   await click(selected.nth(0));await click(selected.nth(1));
   assert.equal(s.sound.mask,0);assert.equal(s.sound.timer,0);assert.ok(await $('#soundTimer').isDisabled());
-  await click(songs.nth(2));assert.equal(s.sound.playing,2);
+  await click('#soundTest');assert.equal(s.sound.testing,1);assert.equal(s.sound.mask,0);
+  assert.match(await $('#soundState').innerText(),/底噪测试/);
+  await click('#soundTest');assert.equal(s.sound.playing,-1);
+  await click(songs.nth(2));assert.equal(s.sound.playing,2);assert.ok(await $('#soundTest').isDisabled());
   await click('#soundEnable');assert.equal(s.sound.playing,-1);assert.ok(await $('#soundOptions').isHidden());assert.ok(await songs.first().isDisabled());
   const f=$('#components .panelFold');
   assert.equal(await f.count(),7);
@@ -202,7 +221,10 @@ assert.ok(html.includes('function boxFrame('));
   await sec.fill('301');await sec.press('Enter');assert.equal(await sec.inputValue(),'30');
   await sec.fill('9');await sec.press('Enter');await p.waitForFunction(()=>!busy&&S.sound.alarm.seconds===9);
   await click('#alarmEnable');assert.equal(s.sound.alarm.enabled,1);assert.equal(s.sound.enabled,0);
-  s.sound.alarm.ringing=1;await p.evaluate(()=>refresh());assert.ok(await $('#soundPlay').isEnabled());
+  s.sound.alarm.ringing=1;await p.evaluate(()=>refresh());
+  // 开启闹钟会异步校时，等本轮请求结束再检查可用状态。
+  await p.waitForFunction(()=>!busy&&S.sound.alarm.ringing&&!document.getElementById('soundPlay').disabled);
+  assert.ok(await $('#soundPlay').isEnabled());
   await click('#soundPlay');assert.equal(posts.at(-1),'sound\n7\n0');assert.equal(s.sound.alarm.ringing,0);
   s.sound.alarm.ringing=1;await p.evaluate(()=>refresh());await click('#alarmStop');assert.equal(s.sound.alarm.ringing,0);
   await click('#powerEnable');assert.equal(s.sound.power.enabled,0);
@@ -226,9 +248,9 @@ assert.ok(html.includes('function boxFrame('));
   await click('#soundRestore summary');await click('#soundRestore button');assert.equal(s.sound.hidden,0);
   await click('#soundEnable');
   await p.evaluate(()=>speaker.paint(null));assert.ok(await $('#soundBox').isHidden());
-  await click('#tab-pets');
   console.log('组件折叠、闹钟、电量、WAV 上传、播放轮播、删除与恢复 OK')
  }
+ await click('#tab-pets');
  if(ipad){
   await ipad.check(p,posts);assert.deepEqual(errors,[]);await p.close();
   return await ipad.demo(b)
@@ -289,7 +311,7 @@ assert.ok(html.includes('function boxFrame('));
  await emptyFx();
  await click(effects.first());await native();
  assert.equal(s.game.fx,1);assert.equal(s.game.fxMask,1);assert.equal(s.automatic,0);
- await click('#fxPlay');assert.equal(posts.at(-1),'box\n14\n0\n0');
+ await click('#fxPlay');assert.ok(await $('#fxBox .foldBody').isVisible());assert.equal(posts.at(-1),'box\n14\n0\n0');
  await click(effects.first());await emptyFx();await aquarium();
  for(let i=0;i<15;i++)await click(effects.nth(i));
  assert.equal(s.game.fxMask,0x7fff);assert.equal(await selectedFx.count(),15);

@@ -33,12 +33,13 @@ static void changed(){}
 namespace snd=boxSound;
 static unsigned output,peak;
 static int i2s_write(int,const void *buf,size_t n,size_t *written,int){
-    const int16_t *p=(const int16_t*)buf;
-    for(unsigned i=0;i<n/2;i++){
-        unsigned v=p[i]<0?-int(p[i]):p[i];
+    assert(n==2048);
+    for(unsigned i=0;i<n/8;i++){
+        int s=sampleQ23(buf,i);
+        unsigned v=s<0?-s:s;
         if(v>peak)peak=v;
     }
-    output+=n/4;*written=n;return ESP_OK;
+    output+=n/8;*written=n;return ESP_OK;
 }
 static void drain(){
     peak=output=0;
@@ -69,11 +70,18 @@ int main(){
         snd::tick(now+=1000);
         assert(snd::alarm.ringing);
         drain(); // 短音频持续循环 30 秒
-        assert(output==480000+5*128&&peak>500);
+        assert(output==30*32000+22*256&&peak>500*256);
         snd::tick(now+=30000);
         assert(!snd::alarm.ringing);
     }
-    assert(snd::command(0,1)&&snd::command(6,4));
+    assert(!snd::command(18,0)&&snd::command(0,1));
+    assert(!snd::command(18,1)&&snd::command(18,0)&&!snd::command(18,0));
+    drain();assert(peak==0&&output>=4*32000);
+    assert(snd::command(6,4)&&!snd::command(18,0));
+    auto stored=speakerDriver::detail::snapshot();
+    assert(stored.bytes==soundArt::clips[4].frames&&stored.read==snd::presetSample);
+    for(unsigned i=0;i<stored.bytes;i++)
+        assert(stored.read(stored.data,i)==soundArt::data[soundArt::clips[4].offset+i]);
     assert(snd::press(40)&&!speakerDriver::playing());
     assert(snd::command(6,2)&&snd::command(7,0)&&!speakerDriver::playing());
     assert(snd::command(9,9)&&!snd::command(6,9)&&snd::command(10,9));
@@ -93,7 +101,7 @@ int main(){
     assert(!snd::alarm.ringing);
     assert(snd::command(6,11));
     drain();
-    assert(output==65536+5*128&&peak>500);
+    assert(output==65536*2+22*256&&peak>500*256);
     assert(snd::command(15,3)&&snd::command(9,11)&&!snd::command(6,11));
     // 检查真实的命令路径，使用模拟 I²S，无物理扬声器。
     assert(snd::command(0,0)&&snd::command(4,0)&&snd::command(5,0));

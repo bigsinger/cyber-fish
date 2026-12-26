@@ -30,7 +30,7 @@ static bool parse(char *body,Request &q){
         if(!isdigit((unsigned char)body[6]))return false;
         char *end=nullptr;
         unsigned long op=strtoul(body+6,&end,10);
-        if(op>17||*end!='\n'||!isdigit((unsigned char)end[1]))return false;
+        if(op>18||*end!='\n'||!isdigit((unsigned char)end[1]))return false;
         unsigned long v=strtoul(end+1,&end,10);
         if(*end||v>0x7fffffffu)return false;
         q.op=SOUND_CMD;q.a=op;q.b=v;return true;

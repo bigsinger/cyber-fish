@@ -68,6 +68,10 @@ inline bool persist(Preferences &store){
     return (store.getULong64(key,0)==v||store.putULong64(key,v)==sizeof(v))&&
            (store.getULong64(extraKey,0)==a||store.putULong64(extraKey,a)==sizeof(a));
 }
+// 预置 WAV 直接读取对齐的有符号样本，上传库仍兼容旧版的 G.711 码字。
+inline int presetSample(const uint8_t *p,uint32_t i){
+    return reinterpret_cast<const int16_t*>(p)[i];
+}
 inline int customSample(const uint8_t *p,uint32_t i){
     const auto &e=*reinterpret_cast<const boxFiles::Entry*>(p);
     unsigned k=e.list[i/boxFiles::page];
@@ -79,19 +83,20 @@ inline bool start(unsigned id,bool byTimer,bool ring=false){
     if(ring&&!speakerDriver::enable())return false;
     unsigned duration=ring?alarm.seconds*16000u:0;
     const uint8_t *samples;
-    uint32_t bytes;
+    uint32_t frames;
     speakerDriver::Reader reader=nullptr;
     if(id<Winter){
         const auto &clip=soundArt::clips[id];
-        samples=soundArt::data+clip.offset;bytes=clip.bytes;
+        samples=reinterpret_cast<const uint8_t*>(soundArt::data+clip.offset);
+        frames=clip.frames;reader=presetSample;
     }else if(id<Custom){
         static const uint8_t ids[]={Winter,Candle};
-        samples=&ids[id-Winter];bytes=boxChime::size(id);reader=boxChime::sample;
+        samples=&ids[id-Winter];frames=boxChime::size(id);reader=boxChime::sample;
     }else{
         const auto &e=boxFiles::entry(id-Custom);
-        samples=reinterpret_cast<const uint8_t*>(&e);bytes=e.bytes;reader=customSample;
+        samples=reinterpret_cast<const uint8_t*>(&e);frames=e.bytes;reader=customSample;
     }
-    if(!speakerDriver::play(samples,bytes,plan.volume,reader,duration))return false;
+    if(!speakerDriver::play(samples,frames,plan.volume,reader,duration))return false;
     track=id;timed=byTimer;
     return true;
 }
@@ -118,6 +123,14 @@ inline bool step(bool forward){
     return true;
 }
 inline bool command(unsigned op,unsigned value){
+    if(op==18){
+        // 只在空闲时短暂打开同一条输出通路，写入数字零，不更改音量或歌单。
+        static constexpr uint8_t silence=255; // G.711 μ-law 的正零
+        if(value||!plan.enabled||alarm.ringing||running||speakerDriver::playing())return false;
+        if(!speakerDriver::play(&silence,1,plan.volume,nullptr,4*16000u))return false;
+        track=count;timed=false;
+        return true;
+    }
     if(op==16){
         if(value>1||alarm.ringing)return false;
         if(!value){stop();return true;}
@@ -255,7 +268,10 @@ template<class Json> void json(Json &j,const Status &s){
              "\"shuffle\":%d,\"linked\":%d,\"playing\":%d,\"wait\":%u,\"error\":%d,",
              s.enabled,s.timer,unsigned(s.minutes),unsigned(s.volume),unsigned(s.mask),
              s.shuffle,s.linked,int(s.playing),unsigned(s.wait),s.error);
-    j.append("\"running\":%d,",s.running);
+    j.append("\"running\":%d,\"testing\":%d,",s.running,s.playing==int(count));
+#ifdef ESP_PLATFORM
+    j.append("\"maxBlockUs\":%u,",unsigned(speakerDriver::detail::maxInterval));
+#endif
     j.append("\"hidden\":%u,\"free\":%u,\"total\":%u,\"lastKey\":%d,\"keys\":%u,",
              unsigned(s.hidden),unsigned(s.free),unsigned(s.total),s.lastKey,unsigned(s.keys));
     j.append("\"power\":{\"enabled\":%d,\"percent\":%d,\"mv\":%d},",s.power,s.level,s.mv);
@@ -268,12 +284,12 @@ template<class Json> void json(Json &j,const Status &s){
     for(unsigned i=0;i<len;i++){
         if(i)j.append(",");
         if(i<Winter)j.string(soundArt::clips[i].name);
-        else if(i<Custom)j.string(i==Winter?"圣诞雪铃":"生日烛光");
+        else if(i<Custom)j.string(i==Winter?"铃儿响叮当":"生日快乐");
         else j.string((s.available&(1u<<i))?s.user[i-Custom].name:"");
     }
     j.append("],\"bytes\":[");
     for(unsigned i=0;i<len;i++){
-        unsigned size=i<Winter?soundArt::clips[i].bytes:
+        unsigned size=i<Winter?soundArt::clips[i].frames*sizeof(int16_t):
             (i>=Custom&&(s.available&(1u<<i)))?s.user[i-Custom].bytes:0;
         j.append("%s%u",i?",":"",size);
     }

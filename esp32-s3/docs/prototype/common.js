@@ -58,8 +58,9 @@ for(const id of ['displayBox','friends','fxBox','festBox','notes']){
  group.append(body);
  toggle.type='button';toggle.className='panelFold';
  toggle.setAttribute('aria-controls',body.id);
- while(title.firstChild)toggle.append(title.firstChild);
- title.append(toggle);
+ toggle.innerHTML=window.foldIcons[id];
+ toggle.append(title.textContent);
+ title.replaceChildren(toggle);
  const storage='cyberbox.fold.'+id;
  function fold(closed){
   body.hidden=closed;

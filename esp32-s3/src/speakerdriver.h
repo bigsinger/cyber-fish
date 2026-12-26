@@ -1,5 +1,8 @@
 #pragma once
 #include <driver/gpio.h>
+#ifdef ESP_PLATFORM
+#include <esp_timer.h>
+#endif
 #include <driver/i2s.h>
 #include <freertos/task.h>
 
@@ -8,7 +11,47 @@ using Reader=int(*)(const uint8_t*,uint32_t);
 namespace detail {
 constexpr i2s_port_t port=I2S_NUM_0;
 constexpr gpio_num_t bclk=GPIO_NUM_15,ws=GPIO_NUM_16,dout=GPIO_NUM_7;
-constexpr unsigned frames=128,buffers=4; // 每块 8 ms，双声道 DMA 总计 2 KiB。
+// 16 kHz 单声道输入，32 kHz 双声道输出。每块仍为 8 ms，六块 DMA 共 12 KiB。
+constexpr unsigned frames=128,outFrames=2*frames,buffers=6;
+constexpr unsigned warmup=14,attack=512;
+static int32_t samples[2*outFrames];
+// 只记录本次最大的送块间隔。主线程可在播放后读取，辅助判断是否出现供数停顿。
+#ifdef ESP_PLATFORM
+static uint32_t lastWrite;
+static volatile uint32_t maxInterval;
+#endif
+
+inline int rounded(int v,unsigned shift){
+    int half=1<<(shift-1);
+    return v<0?-((-v+half)>>shift):(v+half)>>shift;
+}
+// 缩小音量后保留 8 个额外小数位。I²S 的 32 位槽左对齐传输有符号的 24 位数据。
+inline int32_t slot(int value){
+    if(value>8388607)value=8388607;
+    if(value< -8388608)value=-8388608;
+    return int32_t(value)*256;
+}
+
+// 43 点线性相位半带 FIR，截止 8 kHz，Kaiser 窗 β=6.5。
+// 奇相直接取中心样本，偶相取 11 对对称样本。系数以 Q14 归一化，
+// 两相直流增益均为 1，绝对值和 35840，使用 64 位累加避免溢出。
+struct Interpolator {
+    static constexpr unsigned delay=21; // 输出采样点，约 0.66 ms
+    int32_t history[32]={};
+    unsigned cursor=0;
+    void push(int sample,int32_t *out){
+        static constexpr int16_t coef[]={10359,-3270,1757,-1060,653,-394,226,-119,56,-21,5};
+        history[cursor]=sample;
+        const unsigned center=cursor-delay/2;
+        int64_t sum=0;
+        for(unsigned k=0;k<11;++k)
+            sum+=int64_t(coef[k])*(history[(center+k)&31]+history[(center-1-k)&31]);
+        int half=sum<0?-int((-sum+8192)>>14):int((sum+8192)>>14);
+        out[0]=out[1]=slot(half);
+        out[2]=out[3]=slot(history[center&31]);
+        cursor=(cursor+1)&31;
+    }
+};
 
 // 主循环只发布最后一次请求。素材位于只读闪存，生命周期覆盖整个播放过程。
 struct Request {
@@ -37,39 +80,58 @@ inline int decode(uint8_t code){
     return u&128?-amplitude:amplitude;
 }
 
-inline bool writeBlock(const uint32_t *samples){
+inline bool writeBlock(const int32_t *block){
+#ifdef ESP_PLATFORM
+    uint32_t now=uint32_t(esp_timer_get_time());
+    if(lastWrite&&now-lastWrite>maxInterval)maxInterval=now-lastWrite;
+    lastWrite=now;
+#endif
     size_t written=0;
-    const size_t bytes=frames*sizeof(uint32_t);
-    return i2s_write(port,samples,bytes,&written,pdMS_TO_TICKS(80))==ESP_OK && written==bytes;
+    const size_t bytes=sizeof(samples);
+    return i2s_write(port,block,bytes,&written,pdMS_TO_TICKS(80))==ESP_OK && written==bytes;
 }
 
 static bool stream(const Request &clip){
-    uint32_t samples[frames]={};
-    if(!writeBlock(samples))return false; // 功放先收到一块静音。
-    int gain=0;
+    // 只由一个工作任务使用，块缓冲不挤占 4 KiB 任务栈。每条音频重置滤波历史。
+    Interpolator filter;
+    for(auto &s:samples)s=0;
+    if(!writeBlock(samples))return false;
+    int gain=int(clip.volume)*32768/100;
+    unsigned pad=frames;
     for(uint32_t pos=0;pos<clip.duration;){
         Request latest=snapshot();
         bool cancel=latest.version!=clip.version;
         if(cancel && !pos)break;
         int target=cancel?0:int(latest.volume)*32768/100;
-        // 增益在一块内平滑过渡，停止、切换曲目和自然结尾均淡出。
+        pad=0;
         for(unsigned i=0;i<frames;++i){
             int pcm=0;
             if(pos<clip.duration){
-                int g=gain+((target-gain)*int(i+1))/int(frames);
-                uint32_t remaining=clip.duration-pos;
-                if(remaining<=frames)g=g*int(remaining-1)/int(frames);
-                uint32_t at=pos++%clip.bytes;
+                int g=gain+rounded((target-gain)*int(i+1),7);
+                // 每次闹钟循环也在接缝两侧各淡化 8 ms，最后一轮可能被时长截断。
+                uint32_t at=pos%clip.bytes;
+                uint32_t edge=clip.bytes-1-at;
+                if(at<edge)edge=at;
+                if(clip.duration-1-pos<edge)edge=clip.duration-1-pos;
+                // 首次开声留 32 ms 渐入，后续循环只处理短接缝，避免切掉每一拍。
+                if(pos<attack&&(pos+3)/4<=edge)g=rounded(g*int(pos),9);
+                else if(edge<frames)g=rounded(g*int(edge),7);
                 int s=clip.read?clip.read(clip.data,at):decode(clip.data[at]);
-                pcm=s*g/32768;
-            }
-            samples[i]=uint32_t(uint16_t(pcm))*0x10001u;
+                pcm=rounded(s*g,7);
+                ++pos;
+            }else ++pad;
+            filter.push(pcm,samples+4*i);
         }
         if(!writeBlock(samples))return false;
         gain=target;
         if(cancel)break;
     }
-    // 等最后一块穿过 DMA 环后再停时钟，避免切掉尾音。
+    // 42 个输出采样点的尾巴需要 21 个补零输入。末块不足时继续送完尾音。
+    if(pad<Interpolator::delay){
+        for(unsigned i=0;i<frames;++i)filter.push(0,samples+4*i);
+        if(!writeBlock(samples))return false;
+    }
+    // 等最后一块穿过 DMA 环后再停时钟。
     for(auto &s:samples)s=0;
     for(unsigned i=0;i<buffers;++i)if(!writeBlock(samples))return false;
     return true;
@@ -78,13 +140,13 @@ static bool stream(const Request &clip){
 static bool output(const Request &clip){
     i2s_config_t cfg={};
     cfg.mode=i2s_mode_t(I2S_MODE_MASTER|I2S_MODE_TX);
-    cfg.sample_rate=16000;
-    cfg.bits_per_sample=I2S_BITS_PER_SAMPLE_16BIT;
+    cfg.sample_rate=32000;
+    cfg.bits_per_sample=I2S_BITS_PER_SAMPLE_32BIT;
     cfg.channel_format=I2S_CHANNEL_FMT_RIGHT_LEFT;
     cfg.communication_format=I2S_COMM_FORMAT_STAND_I2S;
     cfg.intr_alloc_flags=ESP_INTR_FLAG_LEVEL1;
     cfg.dma_buf_count=buffers;
-    cfg.dma_buf_len=frames;
+    cfg.dma_buf_len=outFrames;
     cfg.tx_desc_auto_clear=true;
     if(i2s_driver_install(port,&cfg,0,nullptr)!=ESP_OK)return false;
     i2s_pin_config_t pins={};
@@ -92,7 +154,15 @@ static bool output(const Request &clip){
     pins.bck_io_num=bclk;
     pins.ws_io_num=ws;
     pins.data_out_num=dout;
-    bool ok=i2s_zero_dma_buffer(port)==ESP_OK && i2s_set_pin(port,&pins)==ESP_OK && stream(clip);
+    bool ok=i2s_zero_dma_buffer(port)==ESP_OK && i2s_set_pin(port,&pins)==ESP_OK;
+#ifdef ESP_PLATFORM
+    lastWrite=0;maxInterval=0;
+#endif
+    // 每次打开时先让时钟和功放在数字零上稳定。和 stream 的首块合计 120 ms。
+    // 等待期间也响应停止和换曲，静音预热不占歌曲采样或闹钟循环的一部分。
+    for(auto &v:samples)v=0;
+    for(unsigned i=0;ok&&i<warmup&&snapshot().version==clip.version;++i)ok=writeBlock(samples);
+    if(ok&&snapshot().version==clip.version)ok=stream(clip);
     // 安装、中断释放和撤销引脚都在同一任务。空闲时停止时钟、释放 DMA。
     if(i2s_driver_uninstall(port)!=ESP_OK)ok=false;
     gpio_config_t idle={};

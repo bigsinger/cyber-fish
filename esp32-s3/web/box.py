@@ -72,21 +72,20 @@ def enhance(html):
     change(start, '<div id="displayBox"><div class="row"><h3>屏幕信息</h3><small>时间、日期与天气</small></div>'+start)
     change('<div id="decor">', '</div><div id="decor">')
     css += """
-#components #displayBox{--accent:#83d8ff;--tint:#193e55}
-#components #alarmBox{--accent:#ffdb8b;--tint:#433827}
-#components #friends{--accent:#79f1cf;--tint:#163f41}
-#components #fxBox{--accent:#ffb598;--tint:#4c3131}
-#components #festBox{--accent:#ffd284;--tint:#443924}
-#components #notes{--accent:#ffaac8;--tint:#472f46}
-#components #soundBox{--accent:#cbb7ff;--tint:#373557}
-#components .foldHead{padding:1px 10px 1px 12px;gap:7px;border-radius:10px;background:var(--tint);box-shadow:inset 3px 0 var(--accent)}
-#components .foldHead small{color:#dae7ef;font-size:12px}
-#components .foldHead .panelFold{color:var(--accent);font-size:16px;font-weight:650}
+#components{--accent:#d5e6ed;--tint:#213845}
+#components .foldHead{position:relative;isolation:isolate;padding:1px 10px 1px 12px;gap:7px;border-radius:10px;background:var(--tint);box-shadow:inset 0 0 0 1px #344e5d}
+#components .foldHead small{color:#adc3ce;font-size:12px}
+#components .foldHead .panelFold{position:static;transform:none;color:var(--accent);font-size:16px;font-weight:600}
+#components .foldHead .panelFold:before{content:"";position:absolute;inset:0;border-radius:10px}
+#components .foldHead .panelFold:focus-visible{outline:none}
+#components .foldHead .panelFold:focus-visible:before{outline:2px solid #8bfbea;outline-offset:1px}
+#components .foldHead>button{position:relative;z-index:1}
+#components .foldHead .panelFold:active:before{background:#cceeff0c}
 #components .componentPlayer{margin:6px 0 3px;padding:0 9px;height:56px;background:#0a202f;border:1px solid var(--rim);border-radius:12px}
 #components .componentPlayer .playerMain{background:var(--accent);width:40px;height:40px}
 #components .componentPlayer label{color:var(--accent)}
 #components .panelFold{display:flex;align-items:center;gap:8px;min-height:42px;padding:0 2px;background:transparent;color:inherit;border:0;font:inherit;white-space:nowrap}
-#components .panelFold svg{margin:0}
+#components .panelFold svg{margin:0;width:19px;height:19px;fill:none;stroke:#a9cbd7;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
 #components .panelFold:after{content:"";display:block;border:solid currentColor;border-width:0 1.6px 1.6px 0;width:7px;height:7px;transform:rotate(225deg);margin:5px 4px 0 1px}
 #components .panelFold[aria-expanded=false]:after{transform:rotate(45deg);margin-top:-4px}
 #components #widgets{padding:0}
@@ -95,7 +94,6 @@ def enhance(html):
 #components .foldBody{padding:4px 1px 6px}
 #components .foldBody>small{margin-top:6px}
 #components .folded :is(#clearProps,#clearFx,#fxPlay){display:none}
-#components h3 .panelFold{font-weight:600}
 #components #displayBox>.row{margin-top:4px}
 @media(max-width:365px){
  #components .foldHead{padding-inline:9px 6px;gap:5px}
@@ -103,7 +101,7 @@ def enhance(html):
  #components .componentPlayer{padding-inline:5px}
  #components .componentPlayer select{padding-inline:24px 18px;font-size:14px}
  #components .componentPlayer button{width:34px}
- #components .panelFold{gap:5px}#components #fxBox .row{gap:4px}#components .panelFold svg{display:none}}
+ #components .panelFold{gap:5px}#components #fxBox .row{gap:4px}#components .panelFold svg{width:17px;height:17px}}
 """
     if speaker:
         change('时间、日期与天气','时间、日期、天气与电量')
@@ -134,6 +132,7 @@ def enhance(html):
 <div id="soundOptions" hidden>
 <div class="row"><h3>跟随互动</h3><button class="wSwitch" role="switch" id="soundLink" aria-label="声效跟随互动" aria-checked="false"></button></div>
 <small>开启后，喂食、放烟花等互动会触发对应声效。</small>
+<div class="row" id="soundCheck"><small>只输出静音，听听有无杂音。</small><button type="button" id="soundTest">底噪测试 · 4 秒</button></div>
 <div class="row timing div"><h3>定时播放</h3><label>每 <input type="number" inputmode="numeric" id="soundMinutes" min="1" max="1440" step="1" required aria-label="声效播放间隔（分钟）"> 分钟</label><button class="wSwitch" role="switch" id="soundTimer" aria-label="定时播放声效" aria-checked="false"></button></div>
 
 </div>
@@ -157,6 +156,9 @@ def enhance(html):
 #soundSelection button{padding:0;min-height:36px;min-width:44px;font-size:14px;color:var(--glow);border:0;background:transparent}
 #soundCount{flex:1}
 #soundPlayer{margin-top:12px}
+#soundCheck{gap:8px;flex-wrap:wrap}
+#soundCheck small{flex:1;min-width:102px}
+#soundTest{font-size:13px;white-space:nowrap;padding-inline:9px}
 #soundSelection + #soundList h3:first-child{margin-top:0}
 #soundHint{overflow-wrap:anywhere}
 #soundHint{margin:4px 0 8px}
@@ -270,7 +272,7 @@ def enhance(html):
         change(' box.paint(s);', ' box.paint(s);speaker.paint(s.sound);')
         change(' noteLocks();\n if(!S||busy||!online)', ' noteLocks();speaker.locks();\n if(!S||busy||!online)')
         script += '\n' + (here / 'speaker.js').read_text('utf8')
-    # 只让标题按钮负责折叠。播放、清空等同排操作不冒泡到标题，轮询不会重置界面。
+    # 标题按钮的点击区覆盖整行，同排开关、播放、清空等操作保持独立。
     script += """
 for(const id of ['displayBox','alarmBox','friends','fxBox','festBox','notes','soundBox']){
  const section=$(id);
@@ -281,8 +283,9 @@ for(const id of ['displayBox','alarmBox','friends','fxBox','festBox','notes','so
  while(row.nextSibling)body.append(row.nextSibling);
  section.append(body);
  button.type='button';button.className='panelFold';button.setAttribute('aria-controls',body.id);
- while(title.firstChild)button.append(title.firstChild);
- title.append(button);
+ button.innerHTML=window.foldIcons[id];
+ button.append(title.textContent.trim());
+ title.replaceChildren(button);
  const key='cyberbox.fold.'+id;
  function fold(closed){
   section.classList.toggle('folded',closed);body.hidden=closed;

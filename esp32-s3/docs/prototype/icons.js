@@ -57,5 +57,15 @@ paths.dogs=[paths.cats[0],paths.cats[1],
  'M2 10l5-6 6 2 4-1 5 5-9 10-4-1-7-9zm6 2 5-6m-3 4 7 6m-9-2 5 5',
  'M4 11a8 8 0 1 1 3 7M4 5v6h6M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
  paths.cats[4],paths.cats[7]];
+// 实机与离线试玩共用组件标题图标。
+window.foldIcons=Object.fromEntries(Object.entries({
+ displayBox:'M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM12 18v3m-4 0h8M7 9h3m-3 4h8',
+ alarmBox:'M20 13a8 8 0 1 1-16 0 8 8 0 0 1 16 0ZM12 9v4l3 2M3 6l4-3m10 0 4 3M7 19l-2 3m12-3 2 3',
+ friends:'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 17l5-5 4 4 4-5 5 6M10 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z',
+ fxBox:'M12 8V3m0 18v-7M9 9 5 5m10 4 4-4M8 12H3m13 0h5M9 15l-4 4m10-4 4 4',
+ festBox:'M4 8h16a1 1 0 0 1 1 1v3H3V9a1 1 0 0 1 1-1ZM5 12v9h14v-9M12 8v13M12 8C12 1 5 2 6 6q0 2 6 2Zm0 0C12 1 19 2 18 6q0 2-6 2Z',
+ notes:'M5 3h14q3 0 3 3v9q0 3-3 3h-7l-5 4v-4H5q-3 0-3-3V6q0-3 3-3Z M12 14l-3.7-3.6C6.3 8 10 5.7 12 8.5c2-2.8 5.7-.5 3.7 1.9Z',
+ soundBox:'M3 9h4l5-4v14l-5-4H3z M16 9q3 3 0 6 M19 6q6 6 0 12'
+}).map(([id,d])=>[id,svg(d)]));
 window.modeIcons=Object.fromEntries(Object.entries(paths).map(([k,a])=>[k,a.map(svg)]))
 })();

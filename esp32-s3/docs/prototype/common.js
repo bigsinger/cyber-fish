@@ -48,6 +48,32 @@ function selectFx(mask){
 }
 listen('clearFx',()=>selectFx(0));
 listen('fxPlay',fireFx);
+// 只在初始化时装配一次。标题负责折叠，切换玩法和勾选选项均不会重置折叠状态。
+for(const id of ['displayBox','friends','fxBox','festBox','notes']){
+ const group=$(id),head=group.firstElementChild,title=head.firstElementChild;
+ const toggle=document.createElement('button'),body=document.createElement('div');
+ head.classList.add('foldHead');
+ body.className='foldBody';body.id=id+'Content';
+ while(head.nextSibling)body.append(head.nextSibling);
+ group.append(body);
+ toggle.type='button';toggle.className='panelFold';
+ toggle.setAttribute('aria-controls',body.id);
+ while(title.firstChild)toggle.append(title.firstChild);
+ title.append(toggle);
+ const storage='cyberbox.fold.'+id;
+ function fold(closed){
+  body.hidden=closed;
+  group.classList.toggle('folded',closed);
+  toggle.setAttribute('aria-expanded',String(!closed))
+ }
+ let closed=false;
+ try{closed=localStorage.getItem(storage)==='1'}catch{}
+ fold(closed);
+ toggle.onclick=()=>{
+  fold(!body.hidden);
+  try{localStorage.setItem(storage,body.hidden?'1':'0')}catch{}
+ }
+}
 function components(){
  $('decor').hidden=profile!=='s3';
  if(profile==='s3'){decorMenu();paintFx(model);festivals()}
@@ -90,7 +116,7 @@ function components(){
 }
 options($('noteDir'),dirs,4);
 for(const m of [1,5,10,15,30])$('noteMinutes').add(new Option('每 '+m+' 分钟',m));
-$('player').innerHTML='<label><span id="noteOrder"></span><select id="noteMode" aria-label="播放模式"><option value="0">循环播放</option><option value="1">随机播放</option></select></label><div><button id="notePrev" aria-label="上一条">'+svg('M5 5v14m14-14v14L8 12z')+'</button><button id="notePlay"></button><button id="noteNext" aria-label="下一条">'+svg('M19 5v14M5 5v14l11-7z')+'</button></div>';
+$('player').innerHTML='<label><span id="noteOrder"></span><select id="noteMode" aria-label="播放模式"><option value="0">循环播放</option><option value="1">随机播放</option></select></label><div><button id="notePrev" aria-label="上一条">'+svg('M5 5v14m14-14v14L8 12z')+'</button><button id="notePlay" class="playerMain"></button><button id="noteNext" aria-label="下一条">'+svg('M19 5v14M5 5v14l11-7z')+'</button></div>';
 function currentNoteGroup(){return 6+Object.keys(modes).indexOf(key)}
 function followedTheme(i){return !!model.notes.follow&&i>=6&&i<builtInNotes()}
 function selectedNote(g,i){return followedTheme(i)?i===currentNoteGroup():g.yes}

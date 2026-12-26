@@ -30,7 +30,7 @@ struct Plan {
         next.start=now;*this=next;return true;
     }
     bool update(unsigned op,unsigned v,uint32_t now){
-        if(op!=Enable && !enabled)return false;
+        if(!enabled&&op!=Enable&&op!=Mask&&op!=Shuffle)return false;
         switch(op){
         case Enable:
             if(v>1)return false;
@@ -74,6 +74,52 @@ struct Plan {
             start=now;last=k;return last;
         }
         return -1;
+    }
+};
+// 控制台播放器使用自己的游标，不占用定时播放的 last 和 start。
+// 重放同一轮时用相同种子重建顺序，跨轮点“上一条”也能回到刚刚听到的那一条。
+template<unsigned N>
+struct Order {
+    uint32_t seed=1,round=0,mask=0;
+    bool shuffle=false;
+    int cursor=-1;
+    uint8_t list[N]={};
+    unsigned size=0;
+    void fill(uint8_t *out,uint32_t cycle)const{
+        unsigned n=0;
+        for(unsigned i=0;i<N;i++)if(mask&(1u<<i))out[n++]=i;
+        if(!shuffle)return;
+        uint32_t x=seed+(n>2?cycle*0x9e3779b9u:0);
+        if(!x)x=1;
+        for(unsigned i=n;i>1;i--){
+            x^=x<<13;x^=x>>17;x^=x<<5;
+            unsigned j=x%i;
+            uint8_t tmp=out[j];out[j]=out[i-1];out[i-1]=tmp;
+        }
+    }
+    void rebuild(){
+        fill(list,round);
+        if(shuffle&&size>2){
+            uint8_t prev[N];
+            fill(prev,round-1);
+            if(prev[size-1]==list[0]){
+                uint8_t tmp=list[0];list[0]=list[1];list[1]=tmp;
+            }
+        }
+    }
+    void reset(const Plan<N> &p,uint32_t entropy,int anchor=-1){
+        seed=entropy;round=0;mask=p.mask;shuffle=p.shuffle;
+        size=__builtin_popcount(mask);cursor=-1;
+        rebuild();
+        for(unsigned i=0;i<size;i++)if(list[i]==anchor)cursor=int(i);
+    }
+    int step(bool forward){
+        if(!size)return -1;
+        if(cursor<0)cursor=forward?0:int(size)-1;
+        else if(forward){
+            if(++cursor==int(size)){++round;cursor=0;rebuild();}
+        }else if(--cursor<0){--round;cursor=int(size)-1;rebuild();}
+        return list[cursor];
     }
 };
 } // namespace boxSound

@@ -6,9 +6,9 @@
 
 | 芯片 | 版本 | 应用字节 | ZIP 下载 |
 | --- | --- | ---: | --- |
-| ESP32-S3 N16R8 | 赛博盒子 · 八针外接屏 · 原厂美术 | 2,154,928 | [esp32-s3-local.zip](esp32-s3-local.zip) |
-| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜整屏校正与增亮 · 原厂美术 | 2,155,744 | [esp32-s3-local-xiaozhi-154.zip](esp32-s3-local-xiaozhi-154.zip) |
-| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜校正与增亮 · 扬声器扩展 · 原厂美术 | 2,670,592 | [esp32-s3-local-speaker-xiaozhi-154.zip](esp32-s3-local-speaker-xiaozhi-154.zip) |
+| ESP32-S3 N16R8 | 赛博盒子 · 八针外接屏 · 原厂美术 | 2,156,016 | [esp32-s3-local.zip](esp32-s3-local.zip) |
+| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜整屏校正与增亮 · 原厂美术 | 2,156,992 | [esp32-s3-local-xiaozhi-154.zip](esp32-s3-local-xiaozhi-154.zip) |
+| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜校正与增亮 · 扬声器扩展 · 原厂美术 | 2,673,040 | [esp32-s3-local-speaker-xiaozhi-154.zip](esp32-s3-local-speaker-xiaozhi-154.zip) |
 | ESP8266 4 MiB | 原厂美术 · 基础 | 608,112 | [esp8266-local-base.zip](esp8266-local-base.zip) |
 | ESP8266 4 MiB | 原厂美术 · 扩展 | 778,064 | [esp8266-local-extra.zip](esp8266-local-extra.zip) |
 | ESP8266 4 MiB | 自绘美术 · 基础 | 622,096 | [esp8266-public-base.zip](esp8266-public-base.zip) |
@@ -16,7 +16,7 @@
 | ESP32-C3 4 MiB | 原厂美术 · 基础 | 1,346,432 | [esp32-c3-local-base.zip](esp32-c3-local-base.zip) |
 | ESP32-C3 4 MiB | 原厂美术 · 扩展 | 1,517,808 | [esp32-c3-local-extra.zip](esp32-c3-local-extra.zip) |
 
-`local` 表示使用归档原厂素材，`public` 表示自绘版。S3 使用赛博盒子，低配移植版沿用浅湾。`extra` 已包含基础包。S3 应用字节数不含独立的 319,844 B 鱼缸主题包和 614,746 B 多玩法美术包。此处没有店家原固件和用户的设备快照。
+`local` 表示使用归档原厂素材，`public` 表示自绘版。S3 使用赛博盒子，低配移植版沿用浅湾。`extra` 已包含基础包。S3 应用字节数不含独立的 319,844 B 鱼缸主题包和 628,247 B 多玩法美术包。此处没有店家原固件和用户的设备快照。
 
 **三款 S3 固件共用玩法和美术包。** 请按[引脚表](../esp32-s3/docs/编译与烧录.md#使用预编译-zip)选择外接屏或一体屏版本。两台都用默认热点时，先让另一台断电再配网。两台加入家庭网络后，可分别用各自的局域网 IP 打开控制台。
 
@@ -51,7 +51,7 @@ Get-Content -LiteralPath '.\SHA256SUMS' -Encoding UTF8 | ForEach-Object {
 
 先核对板型、闪存、屏幕和引脚。文件名中的十六进制数是镜像写入起点。每个包只适用于对应芯片和存储布局，ESP8266 移植包不能恢复店家系统。已有设备请先保留完整备份。
 
-**从全天星座版更新 S3**　新增蛋糕使用了新的玩法图包。应用和 `box-0xb00000.bin` 请一起更新。鱼缸底图包 `themes-0x800000.bin` 校验相同时可保留。
+**升级大尺寸圣诞树和蛋糕**　从旧图包升级时，请一起写入同一 ZIP 的应用（0x10000）和多玩法图包（0xB00000）。只写入图包的实际长度，保留 0xD00000 起的用户声音。鱼缸底图包 `themes-0x800000.bin` 校验相同时可保留。
 
 **S3 下载后从[烧录指南](../esp32-s3/docs/编译与烧录.md)的「使用预编译 ZIP」开始。** 同分区且素材一致时只需写入应用。分区迁移、资源更新、空白板首次写入各有独立步骤。命令要使用解压后的文件名，例如应用为 `app-0x010000.bin`。
 

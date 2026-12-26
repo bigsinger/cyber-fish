@@ -5,7 +5,18 @@ const box=(()=>{
  const ids=Object.keys(modes),games=Object.values(modes);
  const holidays=split('原景 春节 圣诞 中秋 生日 国庆'),props=split('圣诞树 雪人 小企鹅 垂耳兔 小狐狸 水豚 小号蛋糕 中号蛋糕 大号蛋糕');
  // 原点缀的图块和编号保持不变，蛋糕追加在节日预览之后。
- const propIcon=k=>k<6?60+k:85+k-6,cakeRadius=k=>[20,30,39][k-6];
+ const propIcon=k=>k<6?60+k:85+k-6;
+ // 以 240 点屏幕为准，和固件共用可见边界与树冠、蜡烛上方的命中规则。
+ const propBounds=[[72,81],[21,21],[21,21],[21,21],[21,21],[21,21],[40,52],[60,61],[80,82]];
+ function propHit(k,dx,dy){
+  const [w,h]=propBounds[k];
+  dx=Math.abs(dx);
+  if(k>0&&k<6)return dx*dx+dy*dy<22*22;
+  if(dx>w||Math.abs(dy)>h)return false;
+  if(!k)return dx<=Math.min(72,16+Math.floor(Math.max(0,dy+65)*.46));
+  if(dy<-Math.floor(h/3))return dx<=[11,30,40][k-6];
+  return k!==8||dy>=6||dx<=50
+ }
  const effects=['随机喂食、钓鱼和鱼群来访','按选中的花型自动燃放烟花','随机晴雨和小动物来访','猫咪自由活动','狗狗自主玩耍','随机轮播选中的星座，流星不时划过'];
  const firstIcon=[0,1,16,22,28,36],firstScene=[0,66,69,72,75,78];
  const fishTab=$('tab-pets').innerHTML,fishDock=document.querySelector('.dock>svg path').getAttribute('d');
@@ -208,8 +219,7 @@ const box=(()=>{
  }
  function cancelDrag(){drag?.el.remove();drag=null}
  function propAt(x,y){
-  return info().props.slice().reverse().find(([k,px,py])=>k>=6?
-   Math.max(Math.abs(px-x),Math.abs(py-y))<cakeRadius(k):Math.hypot(px-x,py-y)<(k?22:36))
+  return info().props.slice().reverse().find(([k,px,py])=>propHit(k,x-px,y-py))
  }
  function tap(e){
   if(skipTap){skipTap=false;return true}
@@ -233,10 +243,14 @@ const box=(()=>{
   const {p,el,x,y}=drag,[a,b]=point(e),r=frame.getBoundingClientRect();
   if(Math.hypot(a-x,b-y)<3&&!skipTap)return;
   skipTap=true;
-  const r0=p[0]>=6?cakeRadius(p[0]):p[0]?21:35;
-  const clamp=v=>Math.max(r0,Math.min(239-r0,v));
-  drag.left=clamp(p[1]+a-x);drag.top=clamp(p[2]+b-y);
-  el.hidden=false;el.style.width=Math.round(r.width*(p[0]>=6?r0/120:p[0] ? .18 : .3))+'px';
+  const [rx,ry]=propBounds[p[0]];
+  const clamp=(v,d)=>Math.max(d,Math.min(240-d,v));
+  drag.left=clamp(p[1]+a-x,rx);drag.top=clamp(p[2]+b-y,ry);
+  el.hidden=false;
+  // 缩略图包含留白，以可见图案的外框表示落点，保持蜡烛和树顶在框内。
+  el.style.width=Math.round(r.width*rx/120)+'px';
+  el.style.height=Math.round(r.height*ry/120)+'px';
+  if(!p[0]||p[0]>=6)el.style.borderRadius='10px';
   el.style.left=frame.offsetLeft+(S.mirror?239-drag.left:drag.left)*r.width/240+'px';
   el.style.top=frame.offsetTop+drag.top*r.height/240+'px'
  };

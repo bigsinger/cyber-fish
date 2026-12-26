@@ -54,15 +54,32 @@ static void drop(unsigned id){
 static void clear(){for(int i=0;i<count;i++)drop(i);}
 enum Mode {Fish,Fireworks,Farm,Cats,Dogs,Space};
 constexpr unsigned sizes[]={0,15,6,6,8,24};
-// 0～5 沿用旧存档。6～8 为小、中、大号生日蛋糕，按实际图宽限定摆放范围。
-constexpr uint8_t propWidths[]={78,45,39,42,45,42,40,60,78};
+// 图集保留透明边距。圣诞树的可见高度为 160，三款蛋糕的可见宽度分别为 80、120、160。
+// 绘制使用整张图的宽度，摆放与触摸只使用可见区域。
+constexpr uint8_t propWidths[]={184,45,39,42,45,42,114,134,178};
 constexpr unsigned propCount=sizeof(propWidths)/sizeof(propWidths[0]);
 constexpr unsigned firstCake=6;
-static uint8_t propCenter(unsigned k,int v){
-    const int r=k>=firstCake?propWidths[k]/2:0;
-    return uint8_t(v<r?r:v>W-1-r?W-1-r:v);
-}
 struct Prop {uint8_t k,x,y;};
+struct PropBounds {uint8_t x,y;};
+constexpr PropBounds propBounds[]={{72,81},{21,21},{21,21},{21,21},{21,21},{21,21},{40,52},{60,61},{80,82}};
+static_assert(sizeof(propBounds)/sizeof(propBounds[0])==propCount,"prop geometry");
+static uint8_t propCenter(int v,int r){
+    return uint8_t(v<r?r:v>W-r?W-r:v);
+}
+static Prop placed(unsigned k,int x,int y){
+    return {uint8_t(k),propCenter(x,propBounds[k].x),propCenter(y,propBounds[k].y)};
+}
+// 给树冠、蜡烛两侧的透明区域留出空隙，重叠时可以点到下面的一层。
+static bool propHit(const Prop &p,int x,int y){
+    auto b=propBounds[p.k];
+    int dx=abs(x-int(p.x)),dy=y-int(p.y);
+    if(p.k>0&&p.k<firstCake)return dx*dx+dy*dy<22*22;
+    if(dx>b.x||abs(dy)>b.y)return false;
+    if(!p.k)return dx<=min(72,16+max(0,dy+65)*46/100);
+    if(dy<-b.y/3)return dx<=(p.k==6?11:p.k==7?30:40);
+    if(p.k==8&&dy<6)return dx<=50;
+    return true;
+}
 struct Selection {
     uint32_t mask;
     uint8_t bg,style,extra,num;
@@ -181,6 +198,11 @@ static void begin(Preferences &prefs,bool nvs){
     }else writable=nvs;
     if(data.version<3){
         setSky(SkySet::upgrade(data.game[Space].mask));
+    }
+    // 保留旧存档的摆放顺序和有效坐标，仅将放大后会超出屏幕的道具移回边界。
+    for(unsigned i=0;i<decor().num;++i){
+        auto &p=decor().props[i];
+        if(!p.k||p.k>=firstCake)p=placed(p.k,p.x,p.y);
     }
     data.version=4;
     // 不修改烟花主题单独设置的演出列表。公共烟花复用图形、色彩与算法。
@@ -364,20 +386,26 @@ static bool command(unsigned op,unsigned a,unsigned b){
             int j=0;while(j<g.num&&g.props[j].k!=a)++j;
             if(op==9){
                 if(j==g.num||(b&255)>=W||(b>>8)>=H)return false;
-                g.props[j]={uint8_t(a),propCenter(a,b&255),propCenter(a,b>>8)};
+                g.props[j]=placed(a,b&255,b>>8);
             }else if(b==2)g.num=0;
             else if(b==0&&j<g.num){
                 --g.num;for(;j<g.num;j++)g.props[j]=g.props[j+1];
             }else if(b==1&&j==g.num&&j<3){
-                const uint8_t x[]={uint8_t(m==Space?26:120),uint8_t(m==Space?211:47),uint8_t(m==Space?119:193)};
-                const int cy=m==Farm?63:m==Fireworks?171:m==Space?125:175;
-                int slot=0;
-                for(;slot<3;slot++){
-                    bool used=false;
-                    for(int k=0;k<g.num;k++)if(abs(int(g.props[k].x)-x[slot])<39&&abs(int(g.props[k].y)-cy)<42)used=true;
-                    if(!used)break;
+                // 优先使用原有三个落点。大件挡住彼此时，再尝试四角并挑重叠最少的位置。
+                int cy=m==Farm?63:m==Fireworks?171:m==Space?125:175;
+                int xs[]={m==Space?26:120,m==Space?211:47,m==Space?119:193,0,239,0,239};
+                int best=1000000;Prop chosen{};
+                auto r=propBounds[a];
+                for(int slot=0;slot<7&&best;++slot){
+                    auto p=placed(a,xs[slot],slot<3?cy:slot<5?0:239);
+                    int score=0;
+                    for(int k=0;k<g.num;k++){
+                        auto q=g.props[k];auto s=propBounds[q.k];
+                        score+=max(0,r.x+s.x+4-abs(p.x-q.x))*max(0,r.y+s.y+4-abs(p.y-q.y));
+                    }
+                    if(score<best){best=score;chosen=p;}
                 }
-                g.props[g.num++]={uint8_t(a),propCenter(a,x[slot%3]),uint8_t(cy)};
+                g.props[g.num++]=chosen;
             }else if(b>1||(b==1&&j>=3))return false;
             break;
         }

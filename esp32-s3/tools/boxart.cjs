@@ -1,6 +1,7 @@
 // 从本仓库的 Canvas 绘图函数导出 S3 专用 RGB565 图包。
 // 生成需要 Node.js 22.2+、playwright-core、Chrome 和微软雅黑，离线运行。
 // node tools/boxart.cjs         重新生成 art/box.z
+// node tools/boxart.cjs --props 只替换圣诞树和三款蛋糕
 // node tools/boxart.cjs --check 仅校验成品，不需要浏览器
 'use strict';
 const fs = require('node:fs');
@@ -51,13 +52,23 @@ function verify(data) {
       assert.equal(start + w + h, 0);
       continue;
     }
-    if (i >= 144) assert.ok(w === h && w === [40,60,78][i-144], "蛋糕尺寸异常");
+    if (i === 38) assert.ok(w === h && w === 184, "圣诞树尺寸异常");
+    if (i >= 144) assert.ok(w === h && w === [114,134,178][i-144], "蛋糕尺寸异常");
     ++used;
     assert.ok(w && h && w <= 240 && h <= 240 && at === start, '索引异常 ' + i);
-    let opaque = 0;
+    // 点缀按可见像素验收，透明边距不计入屏占比。
+    const extent = i === 38 ? 160 : i >= 144 ? [80,120,160][i-144] : 0;
+    let opaque = 0, lo = 240, hi = -1;
     for (let j = 0; j < w * h; ++j) {
-      if (raw.readUInt16LE(at + 2 * j) !== key) ++opaque;
+      if (raw.readUInt16LE(at + 2 * j) === key) continue;
+      ++opaque;
+      if (extent) {
+        const coord = i === 38 ? Math.floor(j / w) : j % w;
+        lo = Math.min(lo, coord);
+        hi = Math.max(hi, coord);
+      }
     }
+    if (extent) assert.ok(Math.abs(hi - lo + 1 - extent) <= 1, '点缀可见尺寸异常 ' + i);
     assert.ok(opaque > 10 && (i < 12 ? opaque === w * h : opaque < w * h), '透明色异常 ' + i);
     at += w * h * 2;
   }
@@ -71,7 +82,7 @@ function script(name, additions) {
   if (name === 'decor') {
     const end = text.indexOf('function decorMenu(');
     assert.ok(end > 0, '缺少点缀绘制函数');
-    return text.slice(0, end) + '\nwindow.still.decor = propArt; window.still.propSizes = propSizes;';
+    return text.slice(0, end) + '\nwindow.still.decor = propArt;';
   }
   if (!additions) return text;
   const end = text.lastIndexOf('})();');
@@ -89,6 +100,10 @@ async function draw() {
     const page = await browser.newPage({offline: true, locale: 'zh-CN'});
     await page.evaluate(() => { window.still = {}; window.shoal = {}; });
     const add = (name, helpers) => page.addScriptTag({content: script(name, helpers)});
+    if(process.argv.includes('--props')){
+      await add('decor');
+      return await page.evaluate(illustrations,true);
+    }
     await add('fireworks');
     // 直接调用节日装饰的绘图层，排除盖在底图上的整片渐变色雾。
     await add('festivals', '(ctx,id) => [spring,winter,autumn,birthday,national][id](ctx)');
@@ -150,7 +165,7 @@ async function draw() {
 }
 
 // 此函数在空白页面运行。只导出生成的离屏像素，无窗口截屏。
-async function illustrations() {
+async function illustrations(onlyProps=false) {
   const images = [];
   const surface = (width, height) => {
     const canvas = Object.assign(document.createElement('canvas'), {width, height});
@@ -183,6 +198,21 @@ async function illustrations() {
     }
     images[id] = {w,h,pixels:btoa(bytes)};
   }
+  for(let i=0;i<(onlyProps?1:6);i++){
+    const width=i===0?184:80;
+    add(38+i,width,width,2,ctx => {
+      const ratio=(i===0?1.57:1.59)*width/80;
+      ctx.translate(width,width*1.075); ctx.scale(ratio,ratio); still.decor(ctx,i,.15,false);
+    });
+  }
+  // 保留旧编号。三款蛋糕按面板实际尺寸导出，绘制时无需再缩放。
+  for (let i=6; i<9; ++i) {
+    const w=[114,134,178][i-6];
+    add(144+i-6,w,w,4,ctx=>{
+      ctx.translate(2*w,2*w); ctx.scale(w/25,w/25); still.decor(ctx,i,0,false);
+    });
+  }
+  if(onlyProps)return images;
   for (let bg=0; bg<3; ++bg) {
     add(bg,240,240,2,ctx => shoal.fireworks.draw(ctx,{bg,style:1,extra:true,items:[],auto:false,state:{},t:1,fest:0}));
     add(3+bg,240,240,1,ctx => still.farm.backdrop(ctx,bg));
@@ -193,9 +223,6 @@ async function illustrations() {
   for (let i=0; i<6; ++i) {
     add(12+i,40,40,2,ctx => shoal.fireworks.icon(ctx,i));
     add(18+i,42,42,1,ctx => { ctx.scale(.525,.525); shoal.farm.icon(ctx,i); });
-    add(38+i,80,80,2,ctx => {
-      ctx.translate(80,86); ctx.scale(1.59,1.59); still.decor(ctx,i,.15,false);
-    });
     add(128+i,42,42,1,ctx => still.farm.seed(ctx,i));
   }
   for (let i=0; i<5; ++i) add(44+i,240,240,2,ctx => still.festivals(ctx,i));
@@ -271,13 +298,6 @@ async function illustrations() {
       (i<5?still.dogs:still.cats).toy(ctx,136+i);
     });
   });
-  // 保留旧编号。三款蛋糕按面板实际尺寸导出，绘制时无需再缩放。
-  for (let i=6; i<9; ++i) {
-    const w=still.propSizes[i]/2;
-    add(144+i-6,w,w,4,ctx=>{
-      ctx.translate(2*w,2*w); ctx.scale(w/25,w/25); still.decor(ctx,i,0,false);
-    });
-  }
   return images;
 }
 
@@ -286,7 +306,18 @@ async function illustrations() {
     verify(fs.readFileSync(target));
     return;
   }
-  const archive=pack(await draw());
+  const images=await draw();
+  if(process.argv.includes('--props')){
+    // 单独更新四件点缀，保留其他图片的原始像素，避免浏览器与字体版本影响无关图层。
+    const raw=z.inflateSync(fs.readFileSync(target),{maxOutputLength:limit});
+    assert.equal(raw.readUInt32LE(8),z.crc32(raw.subarray(12)));
+    for(let i=0;i<count;i++){
+      if([38,144,145,146].includes(i))continue;
+      const p=16+8*i,at=raw.readUInt32LE(p),w=raw.readUInt16LE(p+4),h=raw.readUInt16LE(p+6);
+      images[i]=at?{w,h,pixels:raw.subarray(at,at+w*h*2).toString('base64')}:null;
+    }
+  }
+  const archive=pack(images);
   verify(archive);
   fs.writeFileSync(target, archive);
 })().catch(e=>{ console.error(e); process.exitCode=1; });

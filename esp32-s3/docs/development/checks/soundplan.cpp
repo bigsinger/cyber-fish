@@ -22,7 +22,9 @@ static void settings() {
     assert(p.wait(1)==0 && p.next(300000,1)==-1);
     const uint64_t factory=0xffu | (5ull<<16) | (25ull<<27);
     assert(p.pack()==factory);
-    for(unsigned op=Timer;op<=Linked;++op)rejected(p,op,1);
+    for(unsigned op=Timer;op<=Linked;++op)if(op!=Mask&&op!=Shuffle)rejected(p,op,1);
+    assert(p.update(Mask,0x81,1)&&p.update(Shuffle,1,1));
+    assert(!p.enabled&&!p.timer&&p.update(Mask,255,1)&&p.update(Shuffle,0,1));
     rejected(p,Enable,2);
     assert(p.update(Enable,1,1));
     assert(p.update(Volume,1,2) && p.volume==1);
@@ -118,7 +120,37 @@ static void shuffle() {
     assert(full.restore(full.pack(),0) && full.next(300000,0)==15);
 }
 
+// 连播与定时独立。覆盖空列表、上下首跨轮回退、随机整轮不重复和最高上传位。
+static void player(){
+    Plan<31> p;
+    Order<31> order;
+    for(unsigned mode=0;mode<2;mode++){
+        for(unsigned mask=0;mask<128;mask++){
+            p.mask=mask|((mask&1)?(1u<<30):0u);p.shuffle=mode;
+            order.reset(p,mask*1457u);
+            if(!mask){assert(order.step(false)==-1&&order.step(true)==-1);continue;}
+            unsigned size=__builtin_popcount(p.mask);
+            int history[80],used=0,last=-1;
+            for(unsigned round=0;round<8;round++){
+                unsigned left=p.mask;
+                for(unsigned n=0;n<size;n++){
+                    int k=order.step(true);
+                    assert(k>=0&&k<31&&(left&(1u<<k)));
+                    assert(size==1||last!=k);
+                    if(!mode)assert(k==__builtin_ctz(left));
+                    left&=~(1u<<k);
+                    history[used++]=last=k;
+                }
+                assert(!left);
+            }
+            while(--used)assert(order.step(false)==history[used-1]);
+            order.reset(p,13,history[0]);
+            assert(order.step(true)>=0&&order.step(false)==history[0]);
+        }
+    }
+}
 int main() {
+    player();
     settings();
     deadlines(1);
     deadlines(1440);

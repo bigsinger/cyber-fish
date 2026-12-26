@@ -158,7 +158,7 @@ const path=resolve(__dirname,'../../prototype/index.html');
    const at=await p.evaluate(()=>model.props[0]);
    await p.mouse.move(x+at.x*u,y+at.y*u);await p.mouse.down();await p.mouse.move(x+126*u,y+190*u,{steps:8});await p.mouse.up();
    await mode(5);assert.equal(await $('#props .sel').innerText(),'圣诞树');
-   assert.ok(await p.evaluate(()=>Math.abs(model.props[0].x-126)<2&&Math.abs(model.props[0].y-190)<2));
+   assert.ok(await p.evaluate(()=>Math.abs(model.props[0].x-144)<2&&Math.abs(model.props[0].y-190)<2));
    await mode(0);assert.equal(await p.evaluate(()=>model.props.length),1)
   }
   for(let k=1;k<=3;k++)await $('#props button').nth(k).click();
@@ -244,7 +244,11 @@ const path=resolve(__dirname,'../../prototype/index.html');
  for(const k of [8,6,7,3])await touch.locator('#props button').nth(k).tap();
  const cakes=await touch.evaluate(()=>model.props);
  assert.deepEqual(cakes.map(p=>p.k),[8,6,7]);
- assert.equal(cakes[0].x,78);
+ assert.equal(cakes[0].x,160);
+ assert.deepEqual(await touch.evaluate(()=>[0,6,7,8].map(k=>{
+  const a=placeProp({k,x:0,y:0}),b=placeProp({k,x:480,y:480});
+  return [a.x,a.y,b.x,b.y]
+ })),[[144,162,336,318],[80,104,400,376],[120,122,360,358],[160,164,320,316]]);
  await touch.reload();await touch.tap('#tab-components');
  assert.deepEqual(await touch.evaluate(()=>model.props),cakes);
  const pic=touch.locator('#frame');await pic.scrollIntoViewIfNeeded();

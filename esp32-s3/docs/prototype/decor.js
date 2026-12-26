@@ -1,7 +1,8 @@
 'use strict';
 // 简单可摆放物件共用局部坐标。只有序号和位置属于存档，动画按当前玩法时间计算。
 const propNames=['圣诞树','雪人','小企鹅','垂耳兔','小狐狸','水豚','小号蛋糕','中号蛋糕','大号蛋糕'];
-const propSizes=[156,90,78,83,89,83,80,120,156];
+// 原型为 480 像素画布。树和蛋糕按实机图包中去掉透明边距后的可见大小绘制。
+const propSizes=[361.1,90,78,83,89,83,228,268,356];
 let propDrag=null,propPulse=null,skipTap=false;
 function propArt(g,k,t,accent){
  const tau=Math.PI*2,s=Math.sin(t*2.8+k),ink='#35283c',red='#ec4943',cream='#fff1d9';
@@ -137,7 +138,41 @@ function propArt(g,k,t,accent){
  if(accent){star(-31,-27,6,t);star(33,-21,4,-t);star(14,-34,5,t)}
  g.restore()
 }
+// 以 240 点屏幕为准，和固件共用可见边界与树冠、蜡烛上方的命中规则。
+const propBounds=[[72,81],[21,21],[21,21],[21,21],[21,21],[21,21],[40,52],[60,61],[80,82]];
+function propHit(k,dx,dy){
+ const [w,h]=propBounds[k];
+ dx=Math.abs(dx);
+ if(k>0&&k<6)return dx*dx+dy*dy<22*22;
+ if(dx>w||Math.abs(dy)>h)return false;
+ if(!k)return dx<=Math.min(72,16+Math.floor(Math.max(0,dy+65)*.46));
+ if(dy<-Math.floor(h/3))return dx<=[11,30,40][k-6];
+ return k!==8||dy>=6||dx<=50
+}
+function placeProp(p,x=p.x,y=p.y){
+ const [w,h]=propBounds[p.k];
+ p.x=clamp(x,w*2,480-w*2);p.y=clamp(y,h*2,480-h*2);
+ return p
+}
+function newProp(k){
+ const xs=key==='space'?[26,211,119]:[120,47,193];
+ const cy=key==='farm'?63:key==='fireworks'?171:key==='space'?125:175;
+ let score=Infinity,choice;
+ const [w,h]=propBounds[k];
+ for(const [x,y] of [...xs.map(x=>[x,cy]),[0,0],[239,0],[0,239],[239,239]]){
+  const a=placeProp({k,x:2*x,y:2*y});
+  let overlap=0;
+  for(const p of model.props){
+   const [u,v]=propBounds[p.k];
+   overlap+=Math.max(0,w+u+4-Math.abs(a.x-p.x)/2)*Math.max(0,h+v+4-Math.abs(a.y-p.y)/2)
+  }
+  if(overlap<score){choice=a;score=overlap}
+  if(!score)break
+ }
+ return choice
+}
 function decorMenu(){
+ for(const p of model.props)if(!p.k||p.k>=6)placeProp(p);
  $('props').replaceChildren();
  propNames.forEach((n,i)=>{
   const has=model.props.some(p=>p.k===i);
@@ -145,11 +180,7 @@ function decorMenu(){
    if(has)model.props=model.props.filter(p=>p.k!==i);
    else{
     if(model.props.length>=3)return toast('最多摆放三种，点已选的可以移除');
-    const xs=key==='space'?[52,422,238]:[240,94,386];
-    const y=key==='farm'?126:key==='fireworks'?342:key==='space'?250:350;
-    const x=xs.find(x=>model.props.every(p=>Math.abs(p.x-x)>=78||Math.abs(p.y-y)>=84))||xs[0];
-    const edge=i>=6?propSizes[i]/2:0;
-    model.props.push({k:i,x:clamp(x,edge,478-edge),y});
+    model.props.push(newProp(i));
    }
    persist();decorMenu()
   },'scene',has);
@@ -161,15 +192,16 @@ function decorMenu(){
 listen('clearProps',()=>{model.props=[];persist();decorMenu()});
 function drawProps(c,v){
  for(const p of model.props){
-  const d=propPulse?.p===p?now-propPulse.start:99,fit=propSizes[p.k]/100,pulse=d<.9;
+  const d=propPulse?.p===p?now-propPulse.start:99,pulse=d<.9;
+  const fit=propSizes[p.k]/100;
   const y=p.y-(pulse?Math.abs(Math.sin(d*6.98))*12:0);
-  c.save();c.translate(p.x,p.k>=6?Math.max(y,propSizes[p.k]/2):y);c.scale(fit,fit);
+  const r=2*propBounds[p.k][1];
+  c.save();c.translate(p.x,clamp(y,r,480-r)+(p.k===0?14:0));c.scale(fit,fit);
   propArt(c,p.k,v.t,pulse);c.restore()
  }
 }
 function propAt(x,y){
- return [...model.props].reverse().find(p=>p.k>=6?
-  Math.max(Math.abs(p.x-x),Math.abs(p.y-y))<propSizes[p.k]/2:Math.hypot(p.x-x,p.y-y)<(p.k?44:72))
+ return [...model.props].reverse().find(p=>propHit(p.k,(x-p.x)/2,(y-p.y)/2))
 }
 function touchedProp(x,y){
  if(skipTap){skipTap=false;return true}
@@ -186,10 +218,9 @@ function wireProps(canvas){
  };
  canvas.onpointermove=e=>{
   if(!propDrag||propDrag.id!==e.pointerId)return;
-  const {p,dx,dy}=propDrag,[x,y]=localPoint(e),r=propSizes[p.k]/2;
+  const {p,dx,dy}=propDrag,[x,y]=localPoint(e);
   if(!skipTap&&Math.hypot(p.x-x-dx,p.y-y-dy)<4)return;
-  const edge=(p.k>=6?478:480)-r;
-  skipTap=true;p.x=clamp(x+dx,r,edge);p.y=clamp(y+dy,r,edge)
+  skipTap=true;placeProp(p,x+dx,y+dy)
  };
  canvas.onlostpointercapture=()=>{if(propDrag)persist();propDrag=null}
 }

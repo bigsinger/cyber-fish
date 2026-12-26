@@ -95,6 +95,31 @@ int main(){
     drain();
     assert(output==65536+5*128&&peak>500);
     assert(snd::command(15,3)&&snd::command(9,11)&&!snd::command(6,11));
+    // 检查真实的命令路径，使用模拟 I²S，无物理扬声器。
+    assert(snd::command(0,0)&&snd::command(4,0)&&snd::command(5,0));
+    assert(!snd::command(16,1)&&!snd::command(17,1));
+    assert(snd::command(4,0x205)&&!snd::command(16,1)); // 0、2、9
+    assert(snd::command(0,1)&&snd::command(1,1)&&snd::command(16,1));
+    assert(snd::running&&snd::track==0);
+    assert(snd::command(17,0)&&snd::track==9&&snd::running);
+    drain();snd::tick(now+=900000u);
+    assert(snd::track==0&&snd::running&&snd::plan.last==-1);
+    assert(snd::command(17,1)&&snd::track==2);
+    assert(snd::command(4,0x200)&&snd::running&&snd::track==9);
+    assert(snd::command(4,0)&&!snd::running&&!snd::plan.timer&&!speakerDriver::playing());
+    assert(!snd::command(16,1)&&!snd::command(17,0));
+    assert(snd::command(4,3)&&snd::command(16,1)&&snd::command(6,4));
+    assert(!snd::running&&snd::track==4);
+    assert(snd::command(17,1)&&snd::track==0&&!snd::running);
+    assert(snd::command(16,1)&&snd::press(0)&&!snd::running);
+    assert(snd::command(16,1)&&snd::command(16,0)&&!snd::running&&!speakerDriver::playing());
+    assert(snd::command(16,1)&&snd::command(0,0)&&!snd::running&&!speakerDriver::playing());
+    assert(snd::command(0,1)&&snd::command(16,1));
+    utc+=86400; snd::tick(now+=5000);
+    assert(snd::alarm.ringing&&snd::track==3&&!snd::running);
+    assert(!snd::command(16,1)&&!snd::command(17,1));
+    assert(snd::command(4,0)&&speakerDriver::playing()&&snd::press(0));
+    assert(!snd::alarm.ringing&&!snd::running);
     snd::Program test;
     assert(test.update(0,1,0)&&test.update(4,1u<<30,0)&&test.update(1,1,0));
     assert(test.restore(test.pack(),0)&&test.next(300000,0)==30);

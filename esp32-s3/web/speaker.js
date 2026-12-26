@@ -11,7 +11,17 @@ const speaker=(()=>{
   if(!await command('sound',op,value)&&S?.sound)paint(S.sound)
  }
  for(const [id,field,op] of switches)$(id).onclick=()=>set(op,+!S.sound[field]);
+ const available=()=>tracks.reduce((mask,t)=>mask|(1<<t.i),0)>>>0;
  $('soundMode').onchange=e=>set(5,+e.target.value);
+ $('soundAll').onclick=()=>set(4,available());
+ $('soundNone').onclick=()=>set(4,0);
+ $('soundPrev').onclick=()=>set(17,0);
+ $('soundNext').onclick=()=>set(17,1);
+ $('soundPlay').onclick=()=>{
+  const a=S.sound;
+  if(a.alarm?.ringing||(!a.running&&a.playing>=0))set(7,0);
+  else set(16,+!a.running)
+ };
  volume.oninput=()=>{sliding=true;percent.textContent=volume.value+'%'};
  volume.onchange=()=>{sliding=false;set(3,+volume.value)};
  volume.onpointercancel=()=>{sliding=false;paint(S?.sound)};
@@ -54,7 +64,7 @@ const speaker=(()=>{
     }
     clip.add(new Option(name,i));
     const row=document.createElement('div'),check=document.createElement('input'),play=document.createElement('button'),text=document.createElement('span');
-    check.type='checkbox';check.setAttribute('aria-label','定时播放'+name);
+    check.type='checkbox';check.setAttribute('aria-label','加入声效歌单'+name);
     check.onchange=()=>set(4,(S.sound.mask^(1<<i))>>>0);
     text.textContent=name;
     if(a.bytes?.[i]){
@@ -97,10 +107,16 @@ const speaker=(()=>{
   }
   $('soundOptions').hidden=!a.enabled;
   for(const [id,field] of switches)$(id).setAttribute('aria-checked',String(!!a[field]));
-  $('soundState').textContent=r?.ringing?'闹钟响铃中':!a.enabled?'已关闭':a.error?'扬声器异常':a.playing>=0?'播放中':a.timer?'定时开启':'已开启';
+  $('soundState').textContent=r?.ringing?'闹钟响铃中':!a.enabled?'已关闭':a.error?'扬声器异常':a.running?'连续播放中':a.playing>=0?'播放中':a.timer?'定时开启':'已开启';
   if(!sliding){volume.value=a.volume;percent.textContent=a.volume+'%'}
   if(document.activeElement!==minutes)minutes.value=a.minutes;
   $('soundMode').value=+a.shuffle;
+  $('soundOrder').innerHTML=orderIcon(!!a.shuffle);
+  $('soundMode').title=a.shuffle?'每轮打乱已选曲目':'按歌单顺序循环';
+  const stop=!!(a.running||a.playing>=0||r?.ringing),button=$('soundPlay');
+  button.title=r?.ringing?'停止闹钟':stop?'停止播放声效':'连续播放已选声效';
+  button.setAttribute('aria-label',button.title);
+  button.innerHTML=transportIcon(stop);
   let count=0,custom=0;
   tracks.forEach(({i,check,play,name})=>{
    const active=i===a.playing;
@@ -114,8 +130,13 @@ const speaker=(()=>{
   $('soundCount').textContent='已选 '+count+' / '+tracks.length;
   const wait=Math.max(0,a.wait||0);
   const next=(wait>=60?Math.floor(wait/60)+' 分 ':'')+(wait%60)+' 秒';
-  $('soundHint').textContent=a.error?'扬声器未就绪，请检查连接后重试。':!a.enabled?'开启语音声效即可试听、勾选和定时播放。':
-   !count?'先勾选声效再开启定时，仍可单独播放。':a.timer?'约 '+next+' 后播放下一条。':'勾选要定时播放的声效，点「播放」让盒子立即发声。'
+  const name=a.names[a.playing]||'';
+  $('soundHint').textContent=r?.ringing?'闹钟响铃中，点中间的停止键可关闭本次响铃。':
+   a.error?'扬声器未就绪，请检查连接后重试。':
+   a.running?('连播中 · '+name+(a.timer?'，停止后重新计时。':'')):
+   !a.enabled?'可先勾选歌单，开启语音声效后即可播放。':
+   a.playing>=0?'单曲播放 · '+name:
+   !count?'未选声效，仍可单独播放。':a.timer?'约 '+next+' 后播放下一条。':'中间的播放键连续播放歌单，每行的播放键只听这一条。'
  }
  function locks(){
   const a=S?.sound,off=!online||busy||!a;
@@ -123,10 +144,13 @@ const speaker=(()=>{
   if(off)return;
   $('soundUpload').disabled=converting||!a.total||a.free<1600||a.names.slice(11).filter(Boolean).length>=20;
   $('soundTimer').disabled=!a.enabled||(!a.mask&&!a.timer);
-  for(const {check,play,i} of tracks){
-   check.disabled=!a.enabled;
-   play.disabled=(!a.enabled||a.alarm?.ringing)&&a.playing!==i
-  }
+  const mask=available(),ring=!!a.alarm?.ringing;
+  $('soundAll').disabled=(a.mask&mask)===mask;
+  $('soundNone').disabled=!(a.mask&mask);
+  const skip=!a.enabled||ring||!(a.mask&mask);
+  $('soundPrev').disabled=$('soundNext').disabled=skip;
+  $('soundPlay').disabled=skip&&!ring&&!a.running&&a.playing<0;
+  for(const {play,i} of tracks)play.disabled=(!a.enabled||ring)&&a.playing!==i
  }
  // 直接让浏览器按 16 kHz 解码、重采样，避免在 S3 端安装 MP3 解码器。
  // 某些内嵌浏览器没有 Web Audio。标准单/双声道 PCM16 WAV 仍可直接解码。

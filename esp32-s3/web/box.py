@@ -47,23 +47,63 @@ def enhance(html):
 <p>在「组件」勾选提示类型，点名称查看、试播或批量编辑。开启「跟随当前玩法」，玩法提示语会随玩法切换，已选通用类型一起参与轮播。要定时播放，请打开「温馨提示」右侧的独立开关。</p>""")
     speaker = (here.parent / '.cyber-fish-work').read_text().strip().endswith('-speaker-xiaozhi-154')
     css = (proto / 'prototype.css').read_text('utf8')
+    # 在各自面板内共用播放器结构和图标，复用基础版的文字播放逻辑。
+    change('<div id="player" hidden></div>', '')
+    change(" $('player').hidden=target!=='components';", '')
+    selection = '<div class="row" id="noteSelection">'
+    change(selection, '<div id="player" class="componentPlayer" role="group" aria-label="提示语播放器"></div>'+selection)
+    html = html.replace('#player #notePlay', '.componentPlayer .playerMain').replace('#player', '.componentPlayer')
+    change('<button id="notePlay">', '<button class="playerMain" id="notePlay">')
+    if speaker:
+        markup = between(html, "$('player').innerHTML=", "noteDirections.forEach")
+        change(markup, markup+"""$('soundPlayer').innerHTML=$('player').innerHTML.replace(/id="note/g,'id="sound');
+ $('soundMode').setAttribute('aria-label','声效播放顺序');
+ $('soundPrev').setAttribute('aria-label','上一条声效');
+ $('soundNext').setAttribute('aria-label','下一条声效');
+""")
+        # 两处的图标状态由各自的播放列表驱动。
+        for id,fn in [('noteOrder','orderIcon'),('notePlay','transportIcon')]:
+            left="$('"+id+"').innerHTML="
+            icon=between(html,left,';')[len(left):]
+            flag='mode' if id=='noteOrder' else 'on'
+            change(left+icon,left+fn+'('+flag+')')
+            change("const noteIcon=path=>", "const "+fn+"="+flag+"=>"+icon+";\nconst noteIcon=path=>")
     start = '<div class="panel" id="widgets">'
     change(start, '<div id="displayBox"><div class="row"><h3>屏幕信息</h3><small>时间、日期与天气</small></div>'+start)
     change('<div id="decor">', '</div><div id="decor">')
     css += """
+#components #displayBox{--accent:#83d8ff;--tint:#193e55}
+#components #alarmBox{--accent:#ffdb8b;--tint:#433827}
+#components #friends{--accent:#79f1cf;--tint:#163f41}
+#components #fxBox{--accent:#ffb598;--tint:#4c3131}
+#components #festBox{--accent:#ffd284;--tint:#443924}
+#components #notes{--accent:#ffaac8;--tint:#472f46}
+#components #soundBox{--accent:#cbb7ff;--tint:#373557}
+#components .foldHead{padding:1px 10px 1px 12px;gap:7px;border-radius:10px;background:var(--tint);box-shadow:inset 3px 0 var(--accent)}
+#components .foldHead small{color:#dae7ef;font-size:12px}
+#components .foldHead .panelFold{color:var(--accent);font-size:16px;font-weight:650}
+#components .componentPlayer{margin:6px 0 3px;padding:0 9px;height:56px;background:#0a202f;border:1px solid var(--rim);border-radius:12px}
+#components .componentPlayer .playerMain{background:var(--accent);width:40px;height:40px}
+#components .componentPlayer label{color:var(--accent)}
 #components .panelFold{display:flex;align-items:center;gap:8px;min-height:42px;padding:0 2px;background:transparent;color:inherit;border:0;font:inherit;white-space:nowrap}
 #components .panelFold svg{margin:0}
-#components .panelFold:after{content:"";display:block;border:solid var(--glow);border-width:0 1.6px 1.6px 0;width:7px;height:7px;transform:rotate(225deg);margin:5px 4px 0 1px}
+#components .panelFold:after{content:"";display:block;border:solid currentColor;border-width:0 1.6px 1.6px 0;width:7px;height:7px;transform:rotate(225deg);margin:5px 4px 0 1px}
 #components .panelFold[aria-expanded=false]:after{transform:rotate(45deg);margin-top:-4px}
 #components #widgets{padding:0}
 #components #decor{padding:0}
-#components #decor>.div,#components #alarmBox,#components #noteBox,#components #soundBox{margin:0;padding:5px 0}
-#components .foldBody{padding:0 0 8px}
+#components #decor>.div,#components #alarmBox,#components #noteBox,#components #soundBox{margin:8px 0 0;padding:0;border:0}
+#components .foldBody{padding:4px 1px 6px}
 #components .foldBody>small{margin-top:6px}
 #components .folded :is(#clearProps,#clearFx,#fxPlay){display:none}
 #components h3 .panelFold{font-weight:600}
 #components #displayBox>.row{margin-top:4px}
-@media(max-width:355px){#components .panelFold{gap:5px}#components #fxBox .row{gap:4px}#components .panelFold svg{display:none}}
+@media(max-width:365px){
+ #components .foldHead{padding-inline:9px 6px;gap:5px}
+ #components .foldHead small{font-size:11px}
+ #components .componentPlayer{padding-inline:5px}
+ #components .componentPlayer select{padding-inline:24px 18px;font-size:14px}
+ #components .componentPlayer button{width:34px}
+ #components .panelFold{gap:5px}#components #fxBox .row{gap:4px}#components .panelFold svg{display:none}}
 """
     if speaker:
         change('时间、日期与天气','时间、日期、天气与电量')
@@ -95,13 +135,16 @@ def enhance(html):
 <div class="row"><h3>跟随互动</h3><button class="wSwitch" role="switch" id="soundLink" aria-label="声效跟随互动" aria-checked="false"></button></div>
 <small>开启后，喂食、放烟花等互动会触发对应声效。</small>
 <div class="row timing div"><h3>定时播放</h3><label>每 <input type="number" inputmode="numeric" id="soundMinutes" min="1" max="1440" step="1" required aria-label="声效播放间隔（分钟）"> 分钟</label><button class="wSwitch" role="switch" id="soundTimer" aria-label="定时播放声效" aria-checked="false"></button></div>
-<div class="row"><small id="soundCount"></small><select id="soundMode" aria-label="声效播放顺序"><option value="0">顺序循环</option><option value="1">随机播放</option></select></div>
+
 </div>
 <div class="row" id="soundStorage"><div><h3>我的音频</h3><small id="soundFree"></small></div>
 <button type="button" id="soundUpload">＋ 上传</button><input hidden id="soundFile" type="file" accept=".wav,.mp3,audio/wav,audio/mpeg"></div>
 <small id="uploadHint">MP3 或 WAV，单个不超过 12 MiB，时长 0.1 到 120 秒，最多 20 条。手机或电脑先在本地转换，盒子仅保存压缩音频。</small>
 <small id="uploadState" role="status"></small>
-<small id="soundHint"></small><div id="soundList" role="group" aria-label="声效列表"></div>
+<div id="soundPlayer" class="componentPlayer" role="group" aria-label="声效播放器"></div>
+<small id="soundHint"></small>
+<div class="row" id="soundSelection"><small id="soundCount"></small><button id="soundAll">全选</button><button id="soundNone">全不选</button></div>
+<div id="soundList" role="group" aria-label="声效列表"></div>
 <details id="soundRestore" hidden><summary>恢复已移除的预置声音</summary><div></div></details>
 </div></div>""" + tail)
         css += """
@@ -111,7 +154,11 @@ def enhance(html):
 #soundBox .row{min-height:42px}
 #soundVolume{min-width:0;flex:1;padding:0;accent-color:var(--glow);min-height:32px}
 #soundPercent{min-width:45px;text-align:right;color:var(--glow);font-variant-numeric:tabular-nums}
-#soundMode{max-width:50%;width:auto;min-height:34px;font-size:14px;padding:4px 9px}
+#soundSelection button{padding:0;min-height:36px;min-width:44px;font-size:14px;color:var(--glow);border:0;background:transparent}
+#soundCount{flex:1}
+#soundPlayer{margin-top:12px}
+#soundSelection + #soundList h3:first-child{margin-top:0}
+#soundHint{overflow-wrap:anywhere}
 #soundHint{margin:4px 0 8px}
 #powerRow{order:2;min-height:42px}
 #powerRow h3{display:flex;align-items:center;gap:9px;font-weight:500;font-size:15px}
@@ -229,6 +276,7 @@ for(const id of ['displayBox','alarmBox','friends','fxBox','festBox','notes','so
  const section=$(id);
  if(!section)continue;
  const row=section.firstElementChild,title=row.firstElementChild,button=document.createElement('button'),body=document.createElement('div');
+ row.classList.add('foldHead');
  body.id=id+'Content';body.className='foldBody';
  while(row.nextSibling)body.append(row.nextSibling);
  section.append(body);

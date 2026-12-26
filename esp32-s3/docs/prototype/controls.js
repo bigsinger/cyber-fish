@@ -288,7 +288,7 @@ function caption(){
 }
 function page(n){
  tab=n;for(const t of tabs){$(t).hidden=t!==n;const b=$('tab-'+t);b.classList.toggle('sel',t===n);b.setAttribute('aria-selected',t===n)}
- $('pane').scrollTop=0;$('player').hidden=tab!=='components';
+ $('pane').scrollTop=0;
  ({pets,layout,interact,global:globalPanel,components,settings})[n]()
 }
 tabs.forEach(t=>listen('tab-'+t,()=>page(t)));

@@ -14,7 +14,8 @@ using Program=Plan<count>;
 static Program plan;
 static int track=-1,lastKey=-1;
 static uint32_t keys,hidden;
-static bool timed=false;
+static bool timed=false,running=false;
+static Order<count> order;
 constexpr char key[]="speaker-v1",extraKey[]="alarm-v1";
 struct Alarm {
     unsigned minute=420,seconds=30,clip=Winter;
@@ -95,17 +96,43 @@ inline bool start(unsigned id,bool byTimer,bool ring=false){
     return true;
 }
 inline void stop(){
-    if(alarm.ringing||speakerDriver::playing())plan.start=millis();
+    if(alarm.ringing||running||speakerDriver::playing())plan.start=millis();
+    running=false;
     alarm.ringing=false;track=-1;timed=false;
     if(plan.enabled)speakerDriver::stop();else speakerDriver::disable();
 }
 inline bool press(unsigned pin){
     lastKey=pin;keys++;
-    if(!alarm.ringing&&!speakerDriver::playing())return false;
+    if(!alarm.ringing&&!running&&!speakerDriver::playing())return false;
     stop();return true;
 }
+inline void resetOrder(int anchor=-1){
+    order.reset(plan,plan.shuffle?esp_random():0,anchor);
+}
+inline bool step(bool forward){
+    if(!plan.enabled||!plan.mask||alarm.ringing)return false;
+    if(order.mask!=plan.mask||order.shuffle!=plan.shuffle)resetOrder(track);
+    int id=order.step(forward);
+    if(id<0||!start(id,false)){running=false;return false;}
+    plan.start=millis();
+    return true;
+}
 inline bool command(unsigned op,unsigned value){
-    if(op==Play)return start(value,false);
+    if(op==16){
+        if(value>1||alarm.ringing)return false;
+        if(!value){stop();return true;}
+        if(!plan.enabled||!plan.mask)return false;
+        resetOrder();
+        running=step(true);
+        return running;
+    }
+    if(op==17)return value<=1&&step(value!=0);
+    if(op==Play){
+        if(!start(value,false))return false;
+        if(running)plan.start=millis();
+        running=false;resetOrder(track);
+        return true;
+    }
     if(op==Stop){if(value)return false;stop();return true;}
     if(op>=9){
         switch(op){
@@ -114,7 +141,9 @@ inline bool command(unsigned op,unsigned value){
             if(track==int(value))stop();
             if(value<Custom)hidden|=1u<<value;
             else if(!boxFiles::removeFile(value-Custom))return false;
-            clean();break;
+            clean();resetOrder(track);
+            if(!plan.mask&&running)stop();
+            break;
         case 10:
             if(value>=Custom)return false;
             hidden&=~(1u<<value);break;
@@ -143,15 +172,24 @@ inline bool command(unsigned op,unsigned value){
     if(!next.update(op,value,millis()))return false;
     if(op==Enable){
         if(value&&!speakerDriver::enable())return false;
-        if(!value&&!alarm.ringing){speakerDriver::disable();track=-1;}
+        if(!value&&!alarm.ringing){speakerDriver::disable();track=-1;timed=running=false;}
     }
-    if((op==Timer||op==Mask)&&plan.timer&&!next.timer&&timed)speakerDriver::stop();
+    const bool reset=next.mask!=plan.mask||next.shuffle!=plan.shuffle;
+    if(plan.timer&&!next.timer&&timed){speakerDriver::stop();timed=false;}
     if(next.pack()!=plan.pack())changed();
     plan=next;
+    if(reset){
+        resetOrder(track);
+        if(running){
+            if(!plan.mask)stop();
+            else if(order.cursor<0)step(true);
+        }else if(timed&&order.cursor<0)stop();
+    }
     return true;
 }
 inline void tick(uint32_t now){
     if(alarm.due()){
+        running=false;
         alarm.ringing=start(alarm.clip,false,true);
         alarm.until=now+alarm.seconds*1000u;
         plan.start=now;
@@ -160,12 +198,18 @@ inline void tick(uint32_t now){
         if(!speakerDriver::playing()||int32_t(now-alarm.until)>=0)stop();
         return;
     }
+    if(running){
+        if(!speakerDriver::playing()){
+            if(speakerDriver::failed()||!step(true))running=false;
+        }
+        return;
+    }
     if(!plan.enabled||!plan.timer||plan.wait(now)||speakerDriver::playing())return;
     int id=plan.next(now,plan.shuffle?esp_random():0);
     if(id>=0)start(id,true);
 }
 inline void event(unsigned id){
-    if(plan.linked&&!speakerDriver::playing())start(id,false);
+    if(plan.linked&&!running&&!speakerDriver::playing())start(id,false);
 }
 
 // 仅响应用户成功触发的动作。后台自动换景、自动烟花等不能触发连续外放。
@@ -188,13 +232,13 @@ struct Status {
     int8_t level,lastKey,playing;
     uint16_t minutes;
     uint8_t volume;
-    bool enabled,timer,shuffle,linked,error,power,synced;
+    bool enabled,timer,shuffle,linked,error,power,synced,running;
     Alarm clock;
     struct CustomStatus {char name[64];unsigned bytes;} user[boxFiles::slots];
 };
 inline void capture(Status &s){
     s.wait=plan.wait(millis());s.mask=plan.mask;s.minutes=plan.minutes;s.volume=plan.volume;
-    s.enabled=plan.enabled;s.timer=plan.timer;s.shuffle=plan.shuffle;s.linked=plan.linked;
+    s.running=running;s.enabled=plan.enabled;s.timer=plan.timer;s.shuffle=plan.shuffle;s.linked=plan.linked;
     s.playing=speakerDriver::playing()?track:-1;s.error=speakerDriver::failed();
     s.clock=alarm;s.synced=alarm.localMinute()>=0;
     s.power=boxPower::enabled;s.level=boxPower::percent();s.mv=boxPower::millivolts();
@@ -211,6 +255,7 @@ template<class Json> void json(Json &j,const Status &s){
              "\"shuffle\":%d,\"linked\":%d,\"playing\":%d,\"wait\":%u,\"error\":%d,",
              s.enabled,s.timer,unsigned(s.minutes),unsigned(s.volume),unsigned(s.mask),
              s.shuffle,s.linked,int(s.playing),unsigned(s.wait),s.error);
+    j.append("\"running\":%d,",s.running);
     j.append("\"hidden\":%u,\"free\":%u,\"total\":%u,\"lastKey\":%d,\"keys\":%u,",
              unsigned(s.hidden),unsigned(s.free),unsigned(s.total),s.lastKey,unsigned(s.keys));
     j.append("\"power\":{\"enabled\":%d,\"percent\":%d,\"mv\":%d},",s.power,s.level,s.mv);

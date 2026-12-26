@@ -70,6 +70,18 @@ void swim(int i,float dt) {
     float osc=sinf(seconds*.75f+f.drift);
     f.boost=limit(f.boost-dt,0,2);
     f.patience-=dt;
+#ifndef FISH_C3
+    // 长距离巡游中只调整速度和深度。按鱼身长度预留转弯空间，避免贴墙停住。
+    const bool gold=f.kind==23;
+    const bool cruising=fishbody::swimmer(f.kind)&&!meeting&&!chasing&&!fleeing&&action!=FEED;
+    if(gold){
+        if(f.patience<0){
+            f.patience=range(5.5f,10.5f);
+            f.pace=range(5.4f,7.4f);
+            f.seekY=f.home+range(-8,8);
+        }
+    }else
+#endif
     if(f.patience<0 || (f.x-f.seekX)*f.dir>0){
         if((f.x-f.seekX)*f.dir>0 || pick(3)==0 || f.x<margin+12 || f.x>228-margin) {
             f.dir=(f.x>120)?-1:1;
@@ -80,6 +92,13 @@ void swim(int i,float dt) {
         f.seekY=limit(f.home+range(-band,band),30,177);
         f.pace=small?range(20,30):range(10,23);
     }
+#ifndef FISH_C3
+    if(cruising){
+        const float room=gold?.62f*f.length+6.5f:margin+8.f;
+        if(f.x<room && f.dir<0){f.dir=1;f.seekX=W-room;}
+        if(f.x>W-room && f.dir>0){f.dir=-1;f.seekX=room;}
+    }
+#endif
     float speed=f.pace*(1+.15f*osc+.12f*sinf(1.64f*seconds+i))*(1+f.boost);
     float dx=f.dir*speed;
     float dy=limit((f.seekY-f.y)*.8f+osc*5,-13,13);
@@ -94,7 +113,14 @@ void swim(int i,float dt) {
     case 17:dx*=.68f;dy+=4.5f*sinf(beat*.40f);break;
     case 18:dx*=1.09f+.33f*cosf(beat);dy+=6*sinf(beat*.88f);break;
     case 21:dx*=1.2f+.20f*cosf(beat);dy+=5*sinf(beat*.8f);break;
-    case 23:dx*=.74f;dy=.57f*dy+2.2f*sinf(beat*.4f);break;
+#ifndef FISH_C3
+    case 23:
+        // 转弯先收力，再顺着头部转向蹬尾。纵向只追随深度目标和缓慢的浮沉。
+        dx=interp(f.face(),float(f.dir),.45f)*f.pace*(1+.13f*osc+.08f*sinf(beat*.48f))*(1+f.boost);
+        dx*=1.f-.006f*(f.length-106.f);
+        dy=limit((f.seekY-f.y)*.38f+1.32f*osc+.74f*sinf(beat*.40f),-4.4f,4.4f);
+        break;
+#endif
     case 19:dx*=.79f;dy+=8*sinf(beat*.60f);break;
     }
     if(ground){dx*=f.kind==6?.8f:f.kind==13?.28f:.10f;dy=0;}
@@ -158,6 +184,10 @@ void swim(int i,float dt) {
         float d2=rx*rx+ry*ry;
         if(d2<1){
             float k=(1-d2)*(small?38:25);
+#ifndef FISH_C3
+            // 大鱼惯性大，混养时让小鱼多避一些，避免擦身而过就突然改变航向。
+            if(gold&&!tracking)k*=.23f;
+#endif
             dy+=(ry+(i>j?.24f:-.24f))*k;
             dx+=rx*k*.65f;
         }
@@ -168,6 +198,14 @@ void swim(int i,float dt) {
     if(ground){dy=(f.home-f.y)*3;dx=limit(dx,-32,32);}
     if(!chasing && !fleeing && !meeting && care::data.oxygen<35){dx*=.72f;dy*=.72f;}
     float gain=tracking?5.6f:small?3.2f:2.15f;
+#ifndef FISH_C3
+    if(gold&&!tracking){
+        gain=1.33f;
+        float top=8.6f*(1.f+f.boost);
+        dx=limit(dx,-top,top);
+        dy=limit(dy,-5,5);
+    }
+#endif
     f.vx+=(dx-f.vx)*dt*gain;
     f.vy+=(dy-f.vy)*dt*gain;
     f.x=limit(f.x+dt*f.vx,margin-7,247-margin);
@@ -176,13 +214,29 @@ void swim(int i,float dt) {
 #ifndef FISH_C3
     // 进入弯道时锁定弯曲方向。迎面时速度短暂波动不会让尾巴突然换边。
     if(old==0.f||old==pi)f.turningLeft=old==0.f;
+    if(cruising&&leader<0){
+        // 先转头再让速度过零。起弯与收尾放缓，中段维持连贯的弧线。
+        const float progress=old*(1.f/pi);
+        const float ramp=.60f+2.16f*progress*(1-progress);
+        const float turn=gold?1.56f:small?4.6f:3.23f;
+        f.yaw=approach(old,f.dir>0?0.f:pi,dt*turn*ramp);
+    }else
 #endif
     if(chasing) f.yaw=approach(f.yaw,fight.dir>0?0.f:pi,dt*6.1f);
     else if(fabsf(f.vx)>3.2f)
         f.yaw=approach(f.yaw,f.vx>=0?0:pi,dt*(tracking?6.1f:small?6:f.kind==23?2.85f:3.95f));
     float inclination=limit(f.vy/(18+fabsf(f.vx)),-.46f,.46f);
+#ifndef FISH_C3
+    if(gold&&!tracking){
+        inclination=limit(f.vy*.035f,-.14f,.14f);
+        f.pitch+=(inclination-f.pitch)*dt*2.05f;
+    }else
+#endif
     f.pitch+=(inclination-f.pitch)*dt*4.5f;
     float rate=f.kind==23?.46f:f.kind==17?.52f:f.kind==15?.66f:f.kind==14?1.44f:f.kind==18?1.27f:1.f;
+#ifndef FISH_C3
+    if(gold&&!tracking)rate=.58f;
+#endif
     f.phase+=dt*rate*((small?6.7f:3.25f)+.104f*(fabsf(f.vx)+fabsf(f.vy)))+fabsf(old-f.yaw)*.45f;
     // Pectoral fins make 18 strokes for 25 tail beats. Wrap both together
     // so the near fin never jumps back at the end of a tail beat.

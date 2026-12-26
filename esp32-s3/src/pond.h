@@ -374,6 +374,15 @@ void syncPets(){
         }
         f.dir=i%2?-1:1; f.yaw=f.dir==1?0:pi;
         f.pace=range(13,19); f.vx=f.dir*f.pace; f.vy=range(-4,4);
+#ifndef FISH_C3
+        if(f.kind==23){
+            // 大金龙鱼从第一帧就以巡游速度入缸，尾鳍靠墙时也留出摆动空间。
+            f.pace=5.7f+.21f*(f.pace-13.f);
+            f.vx=f.dir*f.pace;f.vy*=.28f;
+            float room=.62f*f.length+6.5f;
+            f.x=limit(f.x,room,W-room);
+        }
+#endif
         f.drift=range(0,6.28f); f.phase=range(0,6.28f);
         f.seekX=f.dir==1?199:41; f.seekY=f.y;f.patience=range(2.7f,6.f);
     }

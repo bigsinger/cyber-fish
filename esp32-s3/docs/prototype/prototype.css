@@ -224,3 +224,35 @@ header h1 svg{height:36px;width:36px}
 #global>div+div{margin-top:8px}
 #global .foldBody .panel{padding:0}
 #global .foldBody{padding:8px 1px}
+
+/* 用同一个按钮收放预览，收起后整条标题栏都能点。 */
+.dock .tools,.dock>svg{flex:none}
+.dock #caption{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#previewFold span,.previewFolded #capture,.previewFolded #expand{display:none}
+.previewFolded header,.previewFolded main{width:min(100% - 2 * var(--gap),720px)}
+.previewFolded #home{
+ display:flex;flex-direction:column;align-items:stretch;gap:0;
+ height:calc(100vh - var(--head) - var(--gap));
+ height:calc(100dvh - var(--head) - max(var(--gap),env(safe-area-inset-bottom)))
+}
+.previewFolded .camera{width:auto;flex:none;border-radius:12px 12px 0 0}
+.previewFolded #home .dock{position:relative;inset:auto;padding:0 12px;min-height:44px;background:#0d222f}
+.previewFolded #home #caption{padding:0;color:#bcd4df;font-size:14px;background:none}
+.previewFolded .dock>svg{width:19px;height:19px;color:#94b4c3}
+.previewFolded #previewFold{width:auto;display:flex;align-items:center;gap:8px;padding:0;background:none;color:var(--glow);transform:none}
+.previewFolded #previewFold span{display:block;white-space:nowrap}
+.previewFolded #previewFold svg{width:20px;height:20px;transform:rotate(180deg)}
+.previewFolded #previewFold:before{content:"";position:absolute;inset:0}
+.previewFolded #rail{height:auto;min-height:0;flex:1;width:auto;margin:0;border-top-left-radius:0;border-top-right-radius:0}
+.previewFolded #toast{bottom:calc(18px + env(safe-area-inset-bottom));pointer-events:none}
+@media(min-width:480px) and (max-height:550px) and (orientation:landscape){
+ .previewFolded main,.previewFolded header{width:100%}
+ .previewFolded #home{flex-direction:row;padding-left:env(safe-area-inset-left)}
+ .previewFolded .camera{width:44px;border-radius:0}
+ .previewFolded #home .dock{height:100%;padding:0;justify-content:center}
+ .previewFolded #home #caption,.previewFolded .dock>svg{display:none}
+ .previewFolded .dock .tools{margin:0}
+ .previewFolded #previewFold{flex-direction:column-reverse}
+ .previewFolded #previewFold span{writing-mode:vertical-rl;letter-spacing:2px}
+ .previewFolded #previewFold svg{transform:rotate(90deg)}
+}

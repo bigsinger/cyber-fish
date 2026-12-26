@@ -28,7 +28,9 @@ inline void animal(int k,int color,float x,float y,float len,float facing,float 
     if(look==3)sx*=.80f;
     float cx=x-.094f*len*facing*cs,cy=y-.094f*len*sn;
     if(fixed)cx=x;
-    float hx=66*sx*fabsf(cs)+50*sy*fabsf(sn),hy=66*sx*fabsf(sn)+50*sy*fabsf(cs);
+    // 金龙鱼的实际纹理只占中部 40 行，留出脊线运动余量即可。
+    float radiusY=(k==23?30:50)*sy;
+    float hx=66*sx*fabsf(cs)+radiusY*fabsf(sn),hy=66*sx*fabsf(sn)+radiusY*fabsf(cs);
     int x0=int(cx-hx)-1,x1=int(cx+hx)+1,y0=int(cy-hy)-1,y1=int(cy+hy)+1;
     const int width=spriteSide();
     if(x0<0)x0=0;
@@ -49,16 +51,25 @@ inline void animal(int k,int color,float x,float y,float len,float facing,float 
         if(k==15){gain+=.29f*beat*lever;bend+=2.3f*lever*flutter;}
         if(k==14)bend+=5*push*meal;
         // 记录亚像素偏移，让触须和尾鳍能够连续摆动。
-        float shift=-push*(k==18?8.f:5.f)*beat*beat;
+        float shift=-push*5.f*beat*beat;
+        if(k==23||k==16||k==17||k==18||k==21){
+            // 从鳃盖到尾扇传递半个周期的体波。用两端斜率为零的余弦近似与
+            // 对称正弦近似组合，每列无需再调用三角函数。
+            float t=i<96?(96-i)*(1.f/96):0.f;
+            float m=t*(1-t);
+            float c=1-2*t*t*(3-2*t),s=m*(3.14159f+3.43f*m);
+            float wave=beat*c-flutter*s,side=flutter*c+beat*s;
+            float drive=t*t;
+            float amplitude=k==23?6.9f:k==17?11.f:k==16?5.2f:8.f;
+            bend=drive*amplitude*wave;
+            // 尾扇划到最外侧时缩短投影，回摆时打开。中身起伏小，头部稳定。
+            shift=-drive*(k==23?8.f:6.f)*side*side;
+            gain=1.f+drive*(k==23?.13f:.10f)*side;
+        }
         if(i>94)shift+=(i-94)*.095f*meal;
-        if(k==23){
-            bend*=.52f;
-            // 尾柄先摆，尾扇稍后收拢。让光泽沿成排鳞片移动，避开眼和鳍边。
-            shift*=.85f;
-            if(gold){
-                float amount=1.f-fabsf(i-crest)*.044f;
-                sheen[i]=amount>0 && i>25 && i<94?uint8_t(42*amount*amount):0;
-            }
+        if(gold){
+            float amount=1.f-fabsf(i-crest)*.044f;
+            sheen[i]=amount>0 && i>25 && i<94?uint8_t(42*amount*amount):0;
         }
         if(k==11){bend=flutter*sinf(i*.14f)*3;shift*=.2f;}
         if(fixed){

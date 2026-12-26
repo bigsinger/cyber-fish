@@ -315,9 +315,18 @@ function tickRotation(){
   apply(n,a[(a.indexOf(n?V.style:V.bg)+1)%a.length])
  })
 }
+let previewFrame;
+function schedulePreview(){
+ cancelAnimationFrame(previewFrame);
+ animate.last=undefined;
+ if(!document.body.classList.contains('previewFolded'))previewFrame=requestAnimationFrame(animate)
+}
+window.addEventListener('previewfold',schedulePreview);
 function animate(time){
- const dt=Math.min(.08,(time-(animate.last||time))/1000);
- if(time-animate.last<1000/50){requestAnimationFrame(animate);return}
+ previewFrame=requestAnimationFrame(animate);
+ // 在 60 Hz 屏上保留每一帧。原先 20 ms 的门限会漏掉一半回调。
+ const dt=Math.min(.08,(time-(animate.last??time))/1000);
+ if(dt>0&&dt<.015)return;
  animate.last=time;now+=dt;V.t+=dt;V.dt=dt;
  tickRotation();
  if(model.fxMask&&now>=nextFx)fireFx();
@@ -335,7 +344,6 @@ function animate(time){
  if(model.mirror){ctx.translate(480,0);ctx.scale(-1,1)}
  overlay(ctx);ctx.restore();
  if(model.bright<100){ctx.fillStyle='rgba(0,0,0,'+(1-model.bright/100)+')';ctx.fillRect(0,0,480,480)}
- requestAnimationFrame(animate)
 }
 function localPoint(e){
  const r=cv.getBoundingClientRect(),dx=(e.clientX-r.left)*480/r.width-240,dy=(e.clientY-r.top)*480/r.height-240,a=model.angle*Math.PI/180;
@@ -359,5 +367,5 @@ window.addEventListener('load',()=>{
  const show=location.hash.slice(1);
  // 评审直达链接仅指定打开的玩法，沿用该玩法已有存档。
  switchMode(profile==='s3'&&hasMode(show)?show:model.key);
- if(location.hash==='#choose')showMenu(true);requestAnimationFrame(animate);setInterval(stats,450);setInterval(persist,8000)
+ if(location.hash==='#choose')showMenu(true);schedulePreview();setInterval(stats,450);setInterval(persist,8000)
 })

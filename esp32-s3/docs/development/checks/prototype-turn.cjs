@@ -24,7 +24,7 @@ const root=resolve(__dirname,'../../prototype'),apple=process.argv.includes('--w
     }
    }
    function capture(dir){
-    const state={tank:[{id:1,k:23,hue:0}]},center=((dir?1.5:2.5)*Math.PI/.68-4.8)/.214;
+    const state={tank:[{id:1,k:23,hue:0}]},center=((dir?1.5:2.5)*Math.PI-3.264)/.153;
     const widths=[],colors=[];let face=false;
     for(let i=-36;i<=36;i++){
      eyes.length=fins.length=0;

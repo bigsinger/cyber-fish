@@ -154,6 +154,84 @@ inline void probe(unsigned ticks) {
     }
 }
 
+#ifndef FISH_C3
+// 光通过水体后只留下少量蓝绿亮度。预先量化光强，逐像素叠加时避开通道溢出。
+// 普通海水颜色都在安全范围，换景时只为仍然太亮的像素保留原色。
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+__attribute__((always_inline))
+#endif
+inline void shine(uint16_t &pixel,int light){
+    struct Tint {
+        uint16_t ink;
+        constexpr Tint(unsigned k):ink((((k*12+128)>>8)<<11)|(((k*39+128)>>8)<<5)|((k*17+128)>>8)){}
+    };
+    // 法线亮度上限为 (640+75)*48/512 = 67，投射光不会超过 40。
+    static constexpr Tint gain[]={
+         0, 1, 2, 3, 4, 5, 6, 7, 8, 9,10,11,12,13,14,15,
+        16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,
+        32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,
+        48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,
+        64,65,66,67
+    };
+    unsigned v=pixel,d=gain[light].ink,sum=v+d;
+    if(!((sum^v^d)&0x10820u))pixel=sum;
+}
+// 仰视时，越远的浪面在纵向压缩得越明显。两列斜交的波向不同方向传播，
+// 长涌慢慢抬高水面。用法线起伏调节折射亮度，不改变底图原有的细小纹理。
+inline void openSea(unsigned ticks) {
+    // 鱼缸时钟每 7200 秒回卷，所有波相在这段时间内都走完整周期。
+    const int swell=wave(ticks/2)/4+wave(ticks/3+86)/6;
+    constexpr int horizon=48;
+    for(int y=frameTop;y<frameTop+frameRows && y<horizon;++y){
+        auto *row=canvas+(y-frameTop)*W;
+        int z=y*(130+y)/2+swell;
+        unsigned a=z-ticks*5/8,b=z+z/4+ticks*11/25,c=ticks/3+y*13;
+        // 沿横向每 8 像素计算一次波峰，在相邻采样间插值，避免移动时跳格。
+        auto normal=[=](int x){
+            int slope=wave(a+11*x+(wave(c+7*x)>>2))+wave(b-17*x)+(wave(23*x-c)>>1);
+            return (slope+75)*(horizon-y);
+        };
+        int left=normal(0);
+        for(int x=0;x<W;x+=8){
+            int right=normal(x+8);
+            if(left>0||right>0){
+                int value=left,delta=(right-left)>>3;
+                for(int j=0;j<8;++j,value+=delta){
+                    int light=value>>9;
+                    if(light>2)shine(row[x+j],light);
+                }
+            }
+            left=right;
+        }
+    }
+    // 波面折射的几束光在水中扩散，亮度及投射角缓慢错开，越往深处越淡。
+    static constexpr uint8_t glows[][4]={{91,8,119,18},{117,14,168,29},{166,6,106,16},{188,11,150,23}};
+    for(int i=0;i<4;++i){
+        const auto &g=glows[i];
+        unsigned p=ticks/3+i*227;
+        int center=g[0]*256+wave(p)*8+wave(ticks/5)*7;
+        int slope=g[0]-230+wave(ticks/4+i*57)/12;
+        int power=g[3]*16+wave(p+ticks*7/50)*3/5;
+        int end=frameTop+frameRows<g[2]?frameTop+frameRows:g[2];
+        for(int y=frameTop;y<end;++y){
+            int strength=power*(g[2]-y)/g[2];
+            if(y<32)strength=strength*y/32;
+            if(strength<48)continue;
+            int mid=center+slope*y,r=g[1]+y/14,ox=mid>>8;
+            int gain=strength*4096/(r*r),frac=(mid&255)>>4;
+            int lo=ox>=r?1-r:-ox,hi=ox+r<W?r:W-ox-1;
+            auto *row=canvas+(y-frameTop)*W;
+            for(int x=lo;x<=hi;++x){
+                int d=x*16-frac;
+                int jitter=(((x+ox)^(3*y))&3)*12-10;
+                int light=(strength-((gain*d*d)>>20)+jitter)>>4;
+                if(light>2)shine(row[ox+x],light);
+            }
+        }
+    }
+}
+#endif
+
 } // namespace detail
 
 inline void animate(int scene,float seconds,int timeOfDay) {
@@ -169,7 +247,9 @@ inline void animate(int scene,float seconds,int timeOfDay) {
             water::bubbles(seconds,1);
             detail::drift(ticks,0xbfff,132);
             break;
-        // 28 海底世界只保留水色渐变。打氧和用户投放的生物由各自的图层绘制。
+#ifndef FISH_C3
+        case 28: detail::openSea(ticks); break;
+#endif
     }
 }
 

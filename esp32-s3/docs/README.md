@@ -33,6 +33,7 @@
 | 在鱼缸里放烟花 | [共用组件](https://bigsinger.github.io/cyber-fish/guide/#global-fire) | 「组件 → 烟花效果」选择花型，清空后停止自动燃放 |
 | 选择或暂停留言 | [播放内容](https://bigsinger.github.io/cyber-fish/guide/#tips) | 「全选」「全不选」都会退出跟随。全不选会停播并保存空列表，重新勾选或打开跟随后可恢复 |
 | 只播自己的留言 | [导入留言](https://bigsinger.github.io/cyber-fish/guide/#write-note) | 在「组件 → 温馨提示」点「全不选」，再勾选「我的留言」或自己创建的类型 |
+| 收起预览 | [预览与截图](https://bigsinger.github.io/cyber-fish/guide/#fish) | 点预览右下角的收起按钮。收起后仍可操作，点「展开预览」恢复 |
 | 查帧率或内存 | [预览与截图](https://bigsinger.github.io/cyber-fish/guide/#fish) | 点右上角的「？」。网页帧率和实屏帧率分别统计 |
 
 ## 查看实测与实现

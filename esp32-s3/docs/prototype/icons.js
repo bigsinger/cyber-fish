@@ -72,6 +72,17 @@ const foldPaths={
 };
 // 仅初始化一次，换玩法或操作面板内容时不重置收起状态。
 window.setupFolds=()=>{
+ // 预览仅在当前页面收起。先改变布局，再通知实机流或本地动画暂停、恢复。
+ const preview=document.getElementById('previewFold');
+ preview.onclick=()=>{
+  if(document.getElementById('cinema').open)return;
+  const folded=document.body.classList.toggle('previewFolded');
+  document.getElementById('stage').hidden=folded;
+  preview.setAttribute('aria-expanded',String(!folded));
+  preview.title=folded?'展开预览':'收起预览';
+  preview.setAttribute('aria-label',preview.title);
+  window.dispatchEvent(new CustomEvent('previewfold',{detail:{folded}}))
+ };
  for(const [id,path] of Object.entries(foldPaths)){
   const group=document.getElementById(id);
   if(!group)continue;

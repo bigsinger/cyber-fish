@@ -130,11 +130,11 @@ kbd{font:600 .95em var(--mono);border:1px solid #b5d3cb;padding:.1em .35em;borde
 .view-panel{font-size:13px;line-height:1.6;color:#f2fdfd;background:#0c2438;border-radius:15px;overflow:hidden;padding:0 11px 11px}
 .view-water{margin:0 -11px 9px;padding:14px 16px;background:#001015;color:#68ebff;font:600 15px/1.5 var(--mono)}
 .view-water span{display:block;text-align:right}
-.view-row{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.view-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px}
 .view-row span{color:var(--aqua)}
 .view-row small{color:#b2cbdb;font-size:12px}
-.view-tools{display:grid;grid-template-columns:1fr 1fr;gap:7px}
-.view-tools span{font-size:12px;display:flex;align-items:center;justify-content:center;gap:6px;padding:6px;border:1px solid #437387;border-radius:8px}
+.view-tools{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-left:auto}
+.view-tools span{font-size:12px;display:flex;align-items:center;justify-content:center;gap:4px;padding:6px 4px;white-space:nowrap;border:1px solid #437387;border-radius:8px}
 .view-tools svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .placement{display:grid;grid-template-columns:minmax(205px,31%) 1fr;align-items:center;gap:18px;margin:14px 0 20px}
 .slots{display:grid;grid-template-columns:repeat(3,1fr);place-items:center;row-gap:33px;border:1px solid #15504b;border-radius:14px;padding:9px 0;background:#073537;color:#bbfaf0;font-size:14px;font-weight:660}
@@ -383,26 +383,28 @@ ___V__________·________V__</em></span></pre>
 </div>
 <div id="fish" class="view-guide">
 <figure>
-<div class="view-panel" role="img" aria-label="鱼缸预览示意，右下角可以截图和放大。">
+<div class="view-panel" role="img" aria-label="鱼缸预览示意，右下角从左到右依次是截图、放大和收起。">
 <div class="view-water">&gt;&lt;(((o&gt;　°<span>。　&lt;o)))&gt;&lt;</span></div>
 <div class="view-row"><strong>荧光海</strong>
 <div class="view-tools">
 <span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6.5h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>截图</span>
 <span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>放大</span>
+<span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16M5 17l7-7 7 7"/></svg>收起</span>
 </div></div></div>
 <figcaption>鱼缸预览和右下角的操作图标</figcaption>
 </figure>
 <div>
-<h3>预览、放大和截图</h3>
+<h3>收起预览、放大和截图</h3>
 <p>电脑左侧是预览，右侧是工具栏。手机竖屏时，预览左右贴边，工具栏紧贴画面下沿。切换工具栏顶部的六个页签时，预览会继续播放。往下滑动工具栏，可以看到更多选项。</p>
 <p class="hint">在普通鱼缸场景下，浏览器首次从盒子读取绘图程序、宠物图集和当前背景，以 <strong>480 × 480</strong> 绘制实时动画。点右上角的问号可查看帧率。浏览器会根据开发板发来的位置补出中间动作，所以“网页”和“实屏”的帧率可能不同。其他玩法直接同步实屏，按 240 × 240 逐像素还原。新版自动压缩相邻画面中变化的部分，断线后会重新同步。给鱼缸添加点缀、选用节日装饰或选中烟花花型后，也会转为<a href="#sync">实屏同步</a>，流畅程度会受无线网络影响。</p>
 </div>
 </div>
 <dl>
+<dt>收起预览</dt><dd>手机上要多看几项设置，点<strong>放大图标右边的向上箭头</strong>。预览会缩成一条窄栏，竖屏时在工具栏上方，手机横屏时在左侧。点“展开预览”所在的整条栏都能恢复画面。刷新页面后默认展开。</dd>
 <dt>放大观赏</dt><dd>点画面右下角的<strong>放大图标</strong>，可进入独立观赏模式。手机竖屏时画面已占满宽度，放大后会隐藏工具栏。放大后依然可以点画面互动。点退出按钮或按电脑的 <kbd>Esc</kbd> 键返回。</dd>
 <dt>背景清晰度</dt><dd>仿真背景优先从板子读取原始图片，解码失败时自动改用实屏底图。像素和字符画风会保留方格与硬边。小屏仍按 240 × 240 显示，开机时会增强仿真背景的纹理。</dd>
 <dt>保存截图</dt><dd>点右下角的<strong>相机图标</strong>，浏览器会从开发板取一帧原始画面，保存为 <strong>240 × 240 的 PNG</strong>，与实物屏幕分辨率一致。图中鱼的位置可能和点下按钮时略有不同。</dd>
-<dt>暂停预览</dt><dd>把浏览器切到后台，预览会暂停。回到控制台便会重新同步，盒子仍在运行。</dd>
+<dt>收起后还能操作吗？</dt><dd>可以。收起预览或将浏览器切到后台时，当前页面暂停接收画面，盒子继续运行。在收起状态下仍可切换玩法、换景和调整设置。展开预览后，网页会自动同步最新画面。</dd>
 </dl>
 <h3 id="interact" class="pet-info">赛博鱼缸的互动</h3>
 <p>在工具栏点“互动”。第一行是喂食、钓鱼、鱼群、相遇，第二行是惊鱼、爱心泡泡、鲸鱼、寻宝。下方是打氧开关。其他玩法也各有八个动作和一个专属开关。</p>
@@ -444,8 +446,8 @@ ___V__________·________V__</em></span></pre>
 <h3 id="undersea">在纯净海水里看金龙鱼转身</h3>
 <p>在<a href="#decorate">“布置”</a>里点右下角的<strong>“海底世界”</strong>，宠物画风选<strong>“仿真”</strong>。打开“宠物 → 投放生物”，选金龙鱼。想多看一会儿，按<a href="#fixed">固定画面</a>的步骤关掉自动轮换。</p>
 <ul>
-<li><strong>观察转身</strong>　仿真金龙鱼长大后体长约占屏宽的一半。再投放“海里的鱼”（蓝吊鱼）和小丑鱼，看看游鱼转弯时鱼身怎样从侧面转到正面。切到字符或星露谷画风，鱼会保留相应的风格。</li>
-<li><strong>只看游鱼和海水</strong>　深蓝海水延伸到远处的水雾中，没有光束、海草或礁石。已投放的珊瑚和比奇堡（海底小镇）仍会保留。到“宠物”点对应的卡片，选“放入仓库”即可暂时收起。</li>
+<li><strong>看金龙鱼慢游</strong>　仿真金龙鱼长大后体长约占屏宽的一半。平时它缓慢巡游，转弯时头部先改变方向，身体随之弯曲，尾鳍最后摆过来。再放一条蓝吊鱼（“海里的鱼”）或小丑鱼，看看它们的游速有什么不同。</li>
+<li><strong>只看游鱼和海水</strong>　水面微微起伏，柔和的光影在深蓝海水中缓缓移动，远处渐渐隐入水雾。背景里没有固定的海草或礁石。已投放的珊瑚和比奇堡（海底小镇）仍会保留。到“宠物”点对应的卡片，选“放入仓库”即可暂时收起。</li>
 </ul>
 <p class="hint">还有装饰或气泡？在“组件”清空场景点缀和烟花效果，把节日背景选回“原景”。气泡柱来自“互动 → 打氧”，关闭后请留意溶氧。点缀和节日设置由所有玩法共用。</p>
 <h3 id="trial">投放、换入与互动</h3>
@@ -467,7 +469,7 @@ ___V__________·________V__</em></span></pre>
 <h2><span>05</span>布置鱼缸与字符工坊</h2>
 <p>六种玩法都能在<a href="#scene-decor">组件</a>里叠加装饰和烟花。赛博鱼缸的“布置”页有 <strong>8 类背景，共 29 个场景、9 种宠物画风</strong>。背景决定环境，画风决定宠物的样子。换其中一项时，另一项保持不变，宠物和成长进度也会保留。</p>
 <dl class="options">
-<dt>鱼缸背景</dt><dd>两排，每排四类。第一排是字符背景、像素背景、星露谷背景、仿真背景。第二排是生态草缸、深海探照、珊瑚表盘、<strong>海底世界</strong>。点<a href="#undersea">“海底世界”</a>直接切到纯净的深蓝海水。字符、像素和仿真背景还要再点一次具体的场景缩略图。</dd>
+<dt>鱼缸背景</dt><dd>两排，每排四类。第一排是字符背景、像素背景、星露谷背景、仿真背景。第二排是生态草缸、深海探照、珊瑚表盘、<strong>海底世界</strong>。点<a href="#undersea">“海底世界”</a>直接切到波光轻晃的深蓝海水。字符、像素和仿真背景还要再点一次具体的场景缩略图。</dd>
 <dt>宠物画风</dt><dd>依次可选仿真、电子鱼、像素、星露谷、Q 版、字符、生态草缸、深海探照、珊瑚表盘。想让田园风小鱼游进深海，先选“深海探照”背景，再点“像素”后面的“星露谷”画风。</dd>
 </dl>
 <div class="gallery">
@@ -705,7 +707,7 @@ glimmer　微光</pre>
 <dt>网页掉线，小屏也重新显示启动地址</dt><dd>这可能是开发板重新启动。日常供电无需打开电脑的串口监视器。请用稳定的 USB 电源和短线复测。为了减轻供电负担，当前版本的 Wi-Fi 发射上限为 11 dBm。若隔墙时信号不稳，请先把盒子移近路由器，直连时让手机靠近盒子。</dd>
 <dt>预览加载慢</dt><dd>首次打开或切换背景时，看到“正在同步鱼群”请稍等片刻。若一直显示“等待盒子数据”，请检查 Wi-Fi 连接，把手机移近鱼缸或路由器，关闭多余的遥控器标签页。</dd>
 <dt>升级后帧率低或看不到新星座？</dt><dd>先刷新控制台，让浏览器载入新版页面。比较帧率时，使用相同的场景、亮度和观看设备，暂时关闭其他正在预览的标签页。烟花等画面变化较快，会占用更多带宽。点问号分别查看网页和实屏帧率。</dd>
-<dt id="sync">显示“实屏同步”，怎样恢复鱼缸高清预览？</dt><dd>切到鱼缸，在“组件”分别清空场景点缀和烟花效果，把节日背景改回“原景”。网页会自动尝试恢复<a href="#fish">高清预览</a>。若动画加载失败或浏览器不支持 WebAssembly，网页会继续显示实屏画面，仍可互动和截图。</dd>
+<dt id="sync">显示“实屏同步”，怎样恢复鱼缸高清预览？</dt><dd>切到鱼缸，在“组件”分别清空场景点缀和烟花效果，把节日背景改回“原景”。若启用了电量显示，也请将其关闭。网页会自动尝试恢复<a href="#fish">高清预览</a>。若动画加载失败或浏览器不支持 WebAssembly，网页会继续显示实屏画面，仍可互动和截图。</dd>
 <dt>为什么还在放烟花？</dt><dd>先在“组件 → 烟花效果”点“清空”，等已经升空的烟花燃尽。如果正在玩赛博烟花，还要关闭“全局 → 自动事件”，才能暂停烟花秀本身的自动燃放。</dd>
 <dt>换景和换画风的开关是灰色的</dt><dd>关闭<a href="#global">自动切换主题</a>后，就能分别操作两个开关。</dd>
 <dt>打开了说明，怎么遥控？</dt><dd>当前 HTML 文件可离线阅读。连接盒子热点后点<a href="http://192.168.4.1/">直连控制台</a>。如果已在家庭网络，打开<a href="#home-network">屏幕上显示的地址</a>。项目里的“离线试玩”只操作模拟画面。</dd>

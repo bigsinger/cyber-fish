@@ -11,9 +11,17 @@ const high=existsSync(resolve(viewer,'viewer.wasm'))&&existsSync(resolve(viewer,
 const wasm=high&&readFileSync(resolve(viewer,'viewer.wasm'));
 const sprites=high&&gunzipSync(readFileSync(resolve(viewer,'sprites.gz')));
 let stamp=0;
-function motion(){
- const b=Buffer.alloc(819);b.set([4,0,0,1]);stamp+=65;b.writeUInt32LE(stamp,4);
- b.writeInt32LE(-1,12);b.writeFloatLE(-1,36);b[89]=100;return b
+function motion(scene){
+ const b=Buffer.alloc(819);b.set([scene,0,0,1]);stamp+=65;b.writeUInt32LE(stamp,4);
+ b.writeInt32LE(-1,12);b.writeFloatLE(-1,36);b[89]=100;
+ if(scene===28){
+  // 与 motion::Sample 一致，深蓝海水上一条长 120 像素的金龙鱼。
+  const t=stamp*.001,fish=116;
+  b[2]=1;b.writeFloatLE(t,24);b.writeUInt32LE(2,fish);
+  [120+40*Math.sin(t*.5),90,120,0,0,t,-1,0].forEach((v,i)=>b.writeFloatLE(v,fish+4+i*4));
+  b[fish+36]=23;b[fish+38]=80
+ }
+ return b
 }
 assert.ok(html.includes('function boxFrame('));
 (async()=>{
@@ -38,6 +46,7 @@ assert.ok(html.includes('function boxFrame('));
   s.game=modes[i];Object.assign(s.game,shared,{step:1,total:i===5?3:i?18:261})
  }
  switchGame(0);let seq=0,delta=0;
+ const reads={'/motion':0,'/screen':0,'/plate':0,'/viewer':0,'/sprites':0};
  const lib={rev:1,names,lists,defaults:lists.map((a,i)=>i>0&&i<12?a:[]),used:2,custom:lists.map(()=>[0])};
  function post(txt){
   posts.push(txt);const [k,...v]=txt.split('\n'),[op,a,c]=v.map(Number),g=s.game;
@@ -69,6 +78,7 @@ assert.ok(html.includes('function boxFrame('));
    z.wait=z.timer?z.minutes*60:0
   }
   if(k==='auto')s.automatic=op;
+  if(k==='scene')s.scene=op;
   if(k==='cycle'||k==='styleCycle')s[k]=op;
   if(k==='notemask'){
    assert.equal(a,s.notes.rev);
@@ -106,9 +116,10 @@ assert.ok(html.includes('function boxFrame('));
   const body=(body,contentType='application/octet-stream')=>route.fulfill({body,contentType});
   if(path==='/')return body(html,'text/html; charset=utf-8');
   if(path==='/notes')return route.fulfill({json:lib});
+  if(Object.hasOwn(reads,path))reads[path]++;
   if(path==='/viewer')return body(wasm,'application/wasm');
   if(path==='/sprites')return body(sprites);
-  if(path==='/motion')return body(motion());
+  if(path==='/motion')return body(motion(s.scene));
   if(path==='/plate')return body(Buffer.alloc(115200));
   if(path==='/sound'){
    const buf=req.postDataBuffer();
@@ -140,6 +151,28 @@ assert.ok(html.includes('function boxFrame('));
  const mode=async n=>{await click('#play');await click($('#modes button').nth(n));await p.waitForFunction(i=>S.game.mode===i,n)};
  await p.goto('http://box.invalid/');
  await p.waitForFunction(()=>online&&!!library);
+ await require('./preview-fold.cjs')(p,{touch:!!ipad});
+ // 预览暂停时切到布置页并更换场景，控制和状态更新继续工作。
+ await p.waitForFunction(()=>stream?.ready);
+ await click('#previewFold');await p.waitForFunction(()=>!stream);
+ await p.waitForTimeout(80);const idle={...reads};
+ await click('#tab-layout');await click('#ocean');
+ assert.equal(s.scene,28);await p.evaluate(()=>refresh());
+ await p.waitForTimeout(260);
+ assert.deepEqual(reads,idle);
+ assert.ok(await p.evaluate(()=>S.scene===28&&!stream&&online));
+ await click('#previewFold');
+ if(high){
+  // 旧版误将编号 28 的位姿包判为越界，连续失败后会回退为低频实屏截图。
+  await p.waitForFunction(()=>stream?.ready&&stream.live&&stream.scene===28&&!stream.retry&&frame.width===480);
+  const first=await p.evaluate(()=>stream.stamp);
+  await p.waitForFunction(t=>stream?.ready&&stream.scene===28&&stream.stamp>t,first);
+  assert.ok(reads['/motion']>idle['/motion']&&reads['/plate']>idle['/plate']);
+  for(const asset of ['/viewer','/sprites','/screen'])assert.equal(reads[asset],idle[asset],asset);
+  console.log('海底世界 28 · 金龙鱼位姿包连续更新，恢复时复用图集和 480px WASM')
+ }else await p.waitForFunction(()=>stream?.ready);
+ await click('#classic');await click('#themes [data-scene="4"]');
+ if(high)await p.waitForFunction(()=>stream?.ready&&stream.scene===4);
  assert.equal(await $('#notes .foldBody #player').count(),1);
  assert.equal(await $('#rail > #player').count(),0);
  await click('#tab-global');

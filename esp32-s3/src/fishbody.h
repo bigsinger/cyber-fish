@@ -67,7 +67,7 @@ inline void nose(int k,float x,float y,float len,float f,float depth,float heigh
             for(int j=0;j<=w;j++)blend(nearest(fx+d*i),nearest(yy)+j,
                 j==0?mix565(fin,0xffff,76):fin,int(opacity*(.84f-.32f*p)));
         }
-        float ex=x+d*depth*.78f-f*len*.052f;
+        float ex=x+d*depth*(gold?.66f:.78f)-f*len*(gold?.014f:.052f);
         mark(ex,eyeY,radius*1.35f,fin,opacity);
         mark(ex,eyeY,radius,rgb(13,13,19),opacity);
         if(radius>1.2f)mark(ex+.22f*radius,eyeY-.38f*radius,.5f,0xffff,opacity);
@@ -93,7 +93,8 @@ inline bool project(const Side &paint,int k,int style,float x,float y,float len,
     int cx=nearest(x),cy=nearest(y);
     // 用与目标水体接近的底色作透明识别，保留边缘的混合色。
     uint16_t background=canvas[(cy<0?0:cy>=w?w-1:cy)*w+(cx<0?0:cx>=w?w-1:cx)];
-    for(int j=c-pad;j<c+pad;j++){
+    const int halfFilm=gold?int(len*.29f)+3:pad;
+    for(int j=c-halfFilm;j<c+halfFilm;j++){
         auto row=film+j*w;
         for(int i=c-pad;i<c+pad;i++)row[i]=background;
     }
@@ -108,7 +109,12 @@ inline bool project(const Side &paint,int k,int style,float x,float y,float len,
     const float bend=(left?-1.f:1.f)*towards*towards;
     const float cs=cosf(pitch),sn=sinf(pitch)*(1-.66f*towards*towards);
     const float mid=x-edge*len*f*cs,base=y-edge*len*sn;
-    const float tail=bend*(gold?.43f:.34f)+.10f*towards*sinf(phase);
+    // 尾部仍沿原航向滑行。弯曲分布到中身，最末一段反向回摆，避免整条鱼同时翻面。
+    // 头部越过正面后逐渐解开弯曲，让尾鳍从另一侧游出。
+    const float release=clamp(1.f+(left?f:-f)*1.65f,0.f,1.f);
+    const float tail=bend*(gold?.46f:.38f)*(.36f+.64f*release);
+    const float sweep=(gold?.092f:.080f)*towards*cosf(phase);
+    const float trim=tail*.092f+sweep*.030f;
     int half=int(len*(gold?.19f:k==16?.31f:.54f)+fabsf(sn)*len*.61f)+3;
     int y0=cy-half,y1=cy+half;
     if(y0<0)y0=0;
@@ -125,7 +131,8 @@ inline bool project(const Side &paint,int k,int style,float x,float y,float len,
             r*=.82f+.18f*r;
             r*=clamp((u+.37f)*10,.055f,1.f);
         }
-        float px=u*f*cs+tail*(t*t*t-.065f);
+        float t2=t*t;
+        float px=u*f*cs+tail*t2*(.54f+.46f*t)+sweep*t2*(2*t-1)-trim;
         float scale=1+.29f*u*towards;
         ribs[ix]={u,mid+len*px*scale,1.f/scale,u*len*sn,radius*towards*r};
     }
@@ -138,7 +145,7 @@ inline bool project(const Side &paint,int k,int style,float x,float y,float len,
         auto sample=[&](int i){
             auto &r=ribs[i];
             int offset=int(c+(v-r.slope)*r.invScale);
-            return unsigned(offset-c+pad)<unsigned(span)?film[offset*w+c-pad+i]:background;
+            return unsigned(offset-c+halfFilm)<unsigned(2*halfFilm)?film[offset*w+c-pad+i]:background;
         };
         while(first<last&&sample(first)==background)++first;
         while(last>first&&sample(last)==background)--last;
@@ -171,8 +178,8 @@ inline bool project(const Side &paint,int k,int style,float x,float y,float len,
     }
     float vis=clamp((.48f-fabsf(f))*4.f,0,1);
     if(vis>0&&!ray&&k!=16&&k!=17){
-        float u=gold?.386f:.325f;
-        float center=mid+len*(u*f*cs-tail*.065f)*(1+.29f*u*towards);
+        float u=gold?.42f:.325f;
+        float center=mid+len*(u*f*cs-trim)*(1+.29f*u*towards);
         uint16_t skin=film[c*w+c+int(.2f*len)];
         nose(k,center,base+u*len*sn-(gold?.022f*len:0),len,f,radius,height,phase,skin,int(alpha*vis));
     }

@@ -7,7 +7,7 @@ static int count,head;
 static uint16_t base[W*H],screen[W*H];
 static notes::Book cards;
 static double received,painted;
-static float lag,interval;
+static float lag,interval,jitter;
 static bool atLatest=false;
 static uint32_t rgbaBuffer[480*480],color32[65536];
 #define API(name) extern "C" __attribute__((export_name(#name)))
@@ -27,7 +27,7 @@ API(photo) uint16_t *photo(int id){
 API(input) void *input(){return &incoming;}
 API(capacity) unsigned capacity(){return sizeof(incoming);}
 API(size) int size(){return retina::enabled?480:240;}
-API(reset) void reset(){count=head=0;interval=65;lag=0;atLatest=false;}
+API(reset) void reset(){count=head=0;interval=65;lag=jitter=0;atLatest=false;}
 // 离线回归测试通过此入口按原屏分辨率逐像素比对；控制页默认双倍采样。
 API(nativePixels) void nativePixels(int original){retina::enabled=!original;reset();}
 static Sample &past(int i){return frames[(head-i+8)%8];}
@@ -52,8 +52,13 @@ API(push) int push(unsigned length,double now){
     }
     if(count){
         if(!dt)return 1;
+        // 上次已经播到队尾时，等待网络的空档不能再从新的插值时间中扣掉。
+        // 尖峰后先恢复连续出帧，再缓慢追上实屏。连续迟到的包适当多留一些余量。
+        if(atLatest)painted=now;
         lag+=dt;
-        interval+=.2f*(dt-interval);
+        float deviation=float(dt)-interval;
+        jitter+=.16f*((deviation<0?-deviation:deviation)-jitter);
+        interval+=.2f*deviation;
     }
     atLatest=false;
     if(count<8)++count;
@@ -133,7 +138,7 @@ static void pose(const Sample &a,const Sample &b,float u) {
 API(draw) uint16_t *draw(double now){
     if(!count||atLatest)return nullptr;
     const auto &newest=past(0);
-    float goal=pond::limit(interval*1.45f,85,220);
+    float goal=pond::limit(interval*1.45f+jitter*1.6f,94,220);
     float age=lag+float(now-received);
     float speed=pond::limit(1.f+(age-goal)*.004f,.8f,1.25f);
     lag=pond::limit(lag-speed*float(now-painted),0,goal+140);

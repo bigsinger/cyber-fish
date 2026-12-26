@@ -5,24 +5,41 @@
 #include <cstring>
 static uint16_t target[W*H],backing[W*H],night[W*H];
 static uint16_t pack[themes::byteCount/2];
-// 海底世界的常驻图层应当只有平滑的深蓝水色，随时间不应冒出气泡或光束。
+// 两列交叉行波照亮海面，投射光进入水中后逐渐消散，深水保持原色。
 static void clearOcean(){
     using namespace pond;
     setScene(28);fade=1;canvas=target;
-    for(int i=0;i<3;++i){
-        paintWater(target,7.25f*i);
-        for(int p=0;p<W*H;++p)
-            assert(target[p]==backdropAt(28,nullptr,p));
+    static uint16_t start[W*H];
+    paintWater(target,0);
+    memcpy(start,target,sizeof(start));
+    paintWater(target,1.f/32);
+    int changed=0;
+    for(int p=0;p<W*H;++p){
+        int delta=int((target[p]>>5)&63)-int((start[p]>>5)&63);
+        assert(delta>=-4&&delta<=4);
+        if(start[p]!=target[p])++changed;
     }
+    assert(changed>0&&changed<W*12);
+    paintWater(target,1.25f);
     // 海面有低对比度起伏，水体随深度变暗，不能退回每行只有一种蓝的色带。
-    int surface=0,deep=0,texture=0;
+    int surface=0,deep=0,texture=0,crests=0,light=0;
     for(int y=0;y<H;y++)for(int x=0;x<W;x++){
-        unsigned px=target[y*W+x],r=px>>11,g=px>>5&63,b=px&31;
+        int p=y*W+x;
+        unsigned px=target[p],r=px>>11,g=px>>5&63,b=px&31;
         assert(b>r && b<30 && g<49);
-        if(y<42){surface+=b;if(x&&target[y*W+x-1]!=px)++texture;}
+        if(y<42){surface+=b;if(x&&target[p-1]!=px)++texture;}
         if(y>=H-42)deep+=b;
+        if(y>=168)assert(px==backdropAt(28,nullptr,p));
+        if(start[p]!=px){
+            if(y<48)++crests;
+            else ++light;
+        }
     }
     assert(surface>deep+W*42*4 && texture>W*3);
+    assert(crests>W*6 && light>W*2);
+    // 与固件两个小时的场景时钟同周期，回卷不会跳帧。
+    paintWater(target,7200.f);
+    assert(!memcmp(start,target,sizeof(start)));
 }
 int main(int argc,char**argv){
     if(argc!=2&&argc!=3)return 1;

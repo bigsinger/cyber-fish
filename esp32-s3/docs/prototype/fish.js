@@ -58,11 +58,13 @@ function skin(k){
 }
 // 减速至池边时逐渐朝前看，尾部稍后才跟随转向。互动改变游向时限制角速度。
 function bearing(f,phase,time,target,weight){
- const yaw=(1-sin(clamp(cos(phase)*4.4,-1,1)*PI/2))*PI/2,prev=motion.get(f);
+ const large=f.k===23,turn=clamp(cos(phase)*(large?6:7.6),-1,1);
+ const yaw=(1-turn*(1.23-.23*turn*turn))*PI/2,prev=motion.get(f);
  const dt=time-(prev?.time??0),angle=yaw+(target-yaw)*weight;
  let head=angle,speed=0;
  if(prev&&dt>0&&dt<.2){
-  head=prev.head+clamp(angle-prev.head,-3.3*dt,3.3*dt);
+  const step=(large?1.85+weight*2.3:4.2)*dt;
+  head=prev.head+clamp(angle-prev.head,-step,step);
   speed=prev.speed+(head-prev.head-dt*prev.speed)*Math.min(1/dt,8)
  }
  motion.set(f,{head,time,speed});return [head,speed]
@@ -171,7 +173,7 @@ function smallFace(c,mesh,k,beat,angle){
 function swim(c,f,t,phase,x,y,n,target,weight){
  const mesh=skin(f.k);if(!mesh)return false;
  const [angle,speed]=bearing(f,phase,t,target,weight);
- const beat=t*(f.k===23?3.8:5.3)+f.id;
+ const beat=t*(f.k===23?2.22:5.3)+.23*sin(1.15*t+f.id)+f.id;
  spine(mesh,angle,speed,beat);project(mesh);
  const {canvas,w,W,H,strips}=mesh;
  c.save();c.translate(x,y);c.rotate(.038*sin(phase*3));c.scale(n/w,n/w);
@@ -206,6 +208,43 @@ function ground(c,i){
  c.fillStyle='#010b13';c.fillRect(0,0,480,480);c.fillStyle=palettes[i-19]||'#459bc1';c.font='bold 16px Consolas';c.fillText('~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~',5,52);c.fillText(' ( (  )   ( (  ) ( (     ((   ) ( (    (  )',0,440);
  for(let j=0;j<86;j++)c.fillRect((j*137)%479,(j*j*37)%460,2,2)
 }
+// 以实际屏幕一半的分辨率采样波面法线和投射光，缓存像素，保留底图的深水色。
+let seaLight;
+function shimmer(c,t){
+ if(!seaLight){
+  const tile=document.createElement('canvas');tile.width=120;tile.height=84;
+  const ctx=tile.getContext('2d',{alpha:false});
+  seaLight={tile,ctx,map:ctx.createImageData(120,84),last:-1}
+ }
+ const {tile,ctx,map}=seaLight,frame=Math.floor(t*30);
+ if(frame!==seaLight.last){
+  seaLight.last=frame;
+  const pixels=map.data,tau=PI/512,time=t*256;
+  const wave=u=>256*sin(u*tau),swell=wave(time/2)/4+wave(time/3+86)/6;
+  const fans=[[91,8,119,18],[117,14,168,29],[166,6,106,16],[188,11,150,23]];
+  for(let y=0,i=0;y<168;y+=2){
+   const z=y*(130+y)/2+swell,a=z-time*5/8,b=z*1.25+time*11/25,k=time/3+y*13;
+   for(let x=0;x<240;x+=2,i+=4){
+    const light=y<48?Math.max(0,75+wave(a+11*x+wave(k+7*x)*.25)+wave(b-17*x)+.5*wave(23*x-k))*(48-y)/512:0;
+    pixels[i]=light*.39;pixels[i+1]=light*.61;pixels[i+2]=light*.54;pixels[i+3]=255
+   }
+  }
+  fans.forEach(([x,r,h,level],i)=>{
+   const p=time/3+i*227,origin=x+wave(p)/32+7*wave(time/5)/256;
+   const slope=(x-230+wave(time/4+i*57)/12)/256,glow=level+wave(p+time*.14)*.0375;
+   for(let y=0;y<h;y+=2){
+    const power=glow*(1-y/h)*Math.min(1,y/32),mid=origin+slope*y,width=r+y/14;
+    for(let j=Math.max(0,Math.ceil((mid-width)*.5));j<120&&2*j<mid+width;j++){
+     const d=(2*j-mid)/width,light=power*(1-d*d),n=4*(60*y+j);
+     pixels[n]+=light*.39;pixels[n+1]+=light*.61;pixels[n+2]+=light*.54
+    }
+   }
+  });
+  ctx.putImageData(map,0,0)
+ }
+ c.save();c.globalCompositeOperation='lighter';c.imageSmoothingEnabled=true;
+ c.drawImage(tile,0,0,480,336);c.restore()
+}
 let fx=null,last=0,lastFish=-1;
 function start(i,v,x=236,y=155){
  const swimmers=v.state.tank||[],eligible=swimmers.filter(f=>[0,1,2,3,4,15,16,18,21,23].includes(f.k));
@@ -219,6 +258,7 @@ function start(i,v,x=236,y=155){
 function draw(c,v){
  const {t,state:s,style,extra,bg}=v;
  ground(c,bg);
+ if(bg===28)shimmer(c,t);
  if(bg<19||(bg>=24&&bg!==28)){
   const g=c.createLinearGradient(0,0,0,395);g.addColorStop(0,'#c0fff422');g.addColorStop(1,'#47e8f700');c.fillStyle=g;
   for(let i=0;i<6;i++){const a=60+i*96+20*sin(t*.3+i);c.beginPath();c.moveTo(a,0);c.lineTo(a+13+i*3,0);c.lineTo(a-12,385);c.lineTo(a-146,385);c.fill()}
@@ -259,10 +299,10 @@ function draw(c,v){
    const slot=s.tank.slice(0,i).filter(f=>f.k===20||f.k===22).length;
    fish(k,[96,384,240][slot%3],401-46*Math.floor(slot/3),n,true,style,hue);continue
   }
-  const p=t*(.2+.014*(id%7))+id*4.8;
+  const p=k===23?t*.153+id*3.264:t*(.2+.014*(id%7))+id*4.8;
   let target=0,weight=0;
   let x=240+191*sin(p),y=(lo?397-(id%3)*19:(v.fest?136:86)+((i*113)%(v.fest?222:250)))+16*sin(t*1.12+id*3),r=cos(p)>0;
-  if(k===23){x=240+126*sin(p*.68);y=103+42*sin(t*.37+id);r=cos(p*.68)>0}
+  if(k===23){x=240+109*sin(p);y=126+16*sin(.27*t+id)+4*cos(.62*t+id);r=cos(p)>0}
   if(m===0&&!lo){const a=Math.min(1,d*1.6,(5-d)*.7);x+=(fx.x+sin(id*5)*71-x)*a;y+=(fx.y+cos(id*5)*48+(d-1)*48-y)*a;r=x<fx.x;target=Math.atan2(12,fx.x-x);weight=a}
   if(m===3&&i<2){const a=Math.min(1,d,(5-d)*.7);x+=(198+84*i-x)*a;y+=(221-y)*a;r=!i;target=i*PI;weight=a}
   if(m===4)x+=Math.exp(-.85*d)*sin(p)*170*sin(d*6);
@@ -271,7 +311,7 @@ function draw(c,v){
    x+=(hookX-(k===23?80:25)+sin(d*24)*6-x)*a;y+=(hookY+8+sin(d*15)*3-y)*a;r=true;weight=a;
    if(fx.win&&d>3.18)for(let h=0;h<21;h++)oval(240+sin(h)*92,8+((d-3)*85+h*7)%140,2.5,'#ffe371')
   }
-  if(style===0&&(k<5||[16,17,18,21,23].includes(k))&&swim(c,f,t,k===23?p*.68:p,x,y,n,target,weight))continue;
+  if(style===0&&(k<5||[16,17,18,21,23].includes(k))&&swim(c,f,t,p,x,y,n,target,weight))continue;
   fish(k,x,y,n,r,style,hue)
  }
  // 前 8 个是背景气泡，海底世界只在开启打氧时显示后面的气泡柱。

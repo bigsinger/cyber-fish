@@ -522,7 +522,7 @@ const isPixel=n=>n>=4&&n<=12;
 const spectra=['荧光海','琥珀屏','绿磷屏','星夜蓝','樱花粉'],inks=['#68ebff','#ffd16c','#9dff98','#90c8ff','#ffaacf'];
 const extras=['星露谷','生态草缸','深海探照','珊瑚表盘','海底世界'];
 const files=['meadow','garden','abyss','lagoon','ocean'];
-const captions=['晚霞、风车与农庄溪流','柔光、水草和卵石泥床，光线随昼夜变化','迷你潜艇驶过蓝色深海，灯光扫过海床','缤纷珊瑚与浅滩，在组件中开启时间可变成表盘','深蓝海水与远处的水雾，适合欣赏游鱼'];
+const captions=['晚霞、风车与农庄溪流','柔光、水草和卵石泥床，光线随昼夜变化','迷你潜艇驶过蓝色深海，灯光扫过海床','缤纷珊瑚与浅滩，在组件中开启时间可变成表盘','水面缓缓起伏，柔和的波光在深蓝海水中摇曳'];
 const family=n=>n>=24?n-21:n>=19?2:isPixel(n)?0:1;
 const titleOf=n=>n>=24?extras[n-24]:n>=19?spectra[n-19]:n===3?'赛博之夜':names[locationIndex(n)];
 const urlOf=n=>n>=24?'/'+files[n-24]+'.png':n>=19?'':n===3?'/pcyber.webp':'/themes/'+(isPixel(n)?'p'+locationIndex(n)+'.webp':'r'+locationIndex(n)+'.webp');
@@ -792,8 +792,11 @@ function stopPreview(){
  if(stream.controller)stream.controller.abort();
  stream=null;
 }
+// 收起只暂停对应浏览器的预览。保留底图和解码模块，状态刷新与控制照常进行。
+const previewHidden=()=>document.body.classList.contains('previewFolded');
+window.addEventListener('previewfold',()=>watchPreview(true));
 function watchPreview(kick=false){
- if(!S||!online||awaiting||document.hidden){stopPreview();return}
+ if(!S||!online||awaiting||document.hidden||previewHidden()){stopPreview();return}
  const live=S.live===1&&typeof WebAssembly==='object';
  const key=JSON.stringify([S.build,!!S.locked,live,S.c3,S.esp8266]);
  if(!assets||assets.key!==key){
@@ -937,9 +940,10 @@ async function motion(s){
  if(!assets.viewer)await loadViewer(s);
  if(s!==stream)return;
  if(s.scene<0)await backdrop(s,S.scene);
- const data=await binary(s,'/motion',1600),id=data[0];
+ // 小包超时先重取最新位姿，不让单个丢包占满整个恢复窗口。
+ const data=await binary(s,'/motion',s.ready?650:1600),id=data[0];
  const {v,input,base}=assets.viewer;
- if(data.length<8||data.length>input.length||id>27)throw Error('动作数据异常');
+ if(data.length<8||data.length>input.length||id>=24+extras.length)throw Error('动作数据异常');
  const stamp=new DataView(data.buffer).getUint32(4,true);
  if(id===s.scene&&stamp===s.stamp)return;
  if(id!==s.scene||performance.now()-s.sync>500){
@@ -991,7 +995,7 @@ async function pull(s){
   else if(!live){pauseDraw(s,'等待鱼缸数据');delay=900}
   else if(!assets.viewer||++s.errors>=3){
    retryLive(s);delay=0;
-  }else delay=140;
+  }else delay=70;
  }
  if(s!==stream)return;
  s.loading=false;

@@ -102,6 +102,7 @@ def run():
             parser.error("Generate art/themes.bin before running the full suite")
         check("detail", HERE / "detail.cpp", "art/themes.bin")
         check("themes", HERE / "themes.cpp", "art/themes.bin")
+        check("glide", HERE / "glide.cpp")
         check("turns", HERE / "turns.cpp", defines=("_CRT_SECURE_NO_WARNINGS",))
         check("habitats", HERE / "habitats.cpp", "art/themes.bin", defines=("_CRT_SECURE_NO_WARNINGS",))
         check("preview", root / "preview/preview.cpp", "--test", "art/themes.bin",

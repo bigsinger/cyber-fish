@@ -36,13 +36,15 @@ def enhance(html):
     for word in ['输入鱼缸访问码', '进入鱼缸', '鱼缸联网后', '控制鱼缸', '鱼缸正在连接', '都能访问鱼缸', '鱼缸热点', '鱼缸保存的家庭网络', '等待鱼缸连接', '等待鱼缸数据']:
         html = html.replace(word, word.replace('鱼缸', '盒子'))
     change('放大鱼缸，点画面喂食', '放大预览')
+    change(between(html, '<button id="expand"', '</div>'),
+           between(page, '<button id="expand"', '</div>'))
     change(between(html, '<p>轻点鱼缸喂食', '</dialog>'), """<p id="gameHint"></p>
 <section id="memory" hidden><b>设备资源</b>
 <div><span>程序分区</span><strong id="slotLeft"></strong></div>
 <div><span>片内可用堆</span><strong id="sramLeft"></strong></div>
 <div><span>可用 PSRAM</span><strong id="psramLeft"></strong></div>
 <small>最低值为本次启动以来的可用空间低点</small></section>
-<p>点顶部玩法名称切换。点画面互动，右下角可截图或放大。设置自动保存，请等 3 秒再断电。</p>
+<p>点顶部玩法名称切换。点画面互动，右下角可截图、放大或临时收起预览。设置自动保存，请等 3 秒再断电。</p>
 <p>在「全局」开启自动切换主题，依次体验各玩法。关闭后可分别设置换景和换画风。点缀、烟花效果和节日背景在「组件」中设置，所有玩法共用。点选烟花花型即可燃放，可多选。点「放一朵」立即试放，清空后停止。</p>
 <p>在「组件」勾选提示类型，点名称查看、试播或批量编辑。开启「跟随当前玩法」，玩法提示语会随玩法切换，已选通用类型一起参与轮播。要定时播放，请打开「温馨提示」右侧的独立开关。</p>""")
     speaker = (here.parent / '.cyber-fish-work').read_text().strip().endswith('-speaker-xiaozhi-154')

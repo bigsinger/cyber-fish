@@ -51,6 +51,17 @@ def enhance(html):
     change('</style>', css + '\n' + (here / 'box.css').read_text('utf8') + '\n</style>')
 
     change("['pets','layout','components','interact','settings']", "['pets','layout','interact','components','global','settings']")
+    if (here.parent / '.cyber-fish-work').read_text().strip().endswith('-xiaozhi-154'):
+        change('<small>调节画面明暗，背光保持常亮。</small>', """<small>调节画面明暗，背光保持常亮。</small>
+<h3 class="div">分光镜增亮</h3>
+<div class="grid four" id="prism" role="group" aria-label="分光镜增亮" style="margin:10px 0">
+</div><small>只提亮实屏的暗部和中间色，预览与截图保留原色。</small>""")
+        change("for(let i=0;i<4;i++)makeButton('angles',",
+               "['关闭','柔和','明亮','强效'].forEach((label,i)=>makeButton('prism',label,()=>command('prism',i)));\n"
+               "for(let i=0;i<4;i++)makeButton('angles',")
+        change(" if(!dragging){$('bright').value=s.brightness;",
+               " all('#prism button').forEach((b,i)=>choose(b,i===s.prism));\n"
+               " if(!dragging){$('bright').value=s.brightness;")
     change("let S,tab='components'", "let S,tab='pets'")
     change('End:4,ArrowLeft:(i+4)%5,ArrowRight:(i+1)%5',
            'End:tabs.length-1,ArrowLeft:(i+tabs.length-1)%tabs.length,ArrowRight:(i+1)%tabs.length')

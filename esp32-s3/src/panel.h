@@ -5,15 +5,17 @@
 // ST7789 240 × 240。初始化交给 Adafruit，随后由 displayTask 独占 SPI2。
 namespace panel {
 #ifdef CYBERBOX_XIAOZHI_154
+constexpr uint8_t defaultPrism=2;
+static uint8_t prism=defaultPrism;
 constexpr int sck=9,mosi=10,dc=8,cs=14,rst=18,backlight=13;
 // Arduino-ESP32 2.0.17 在 S3 上将 MISO=-1 解析为 GPIO13。
 // SPI.begin / SPI.end 都会把它改成输入，需要在总线交接完成后再开背光。
 inline void enableBacklight(){
     pinMode(backlight,OUTPUT);
-    gpio_set_drive_capability(static_cast<gpio_num_t>(backlight),GPIO_DRIVE_CAP_0);
     digitalWrite(backlight,HIGH);
 }
 #else
+constexpr uint8_t prism=0;
 constexpr int sck=4,mosi=5,dc=7,cs=15,rst=6;
 inline void enableBacklight(){} // 外接屏的 BL 固定接 3V3。
 #endif
@@ -125,9 +127,10 @@ inline void pack(uint16_t *out,const uint16_t *pixels){
     }
 }
 
-inline bool transfer(const uint16_t *pixels,int brightness){
+inline bool transfer(const uint16_t *pixels,int brightness,uint8_t level){
     Tone tone;
-    if(brightness<100)tone.prepare(brightness,true);
+    const bool adjust=brightness<100||level;
+    if(adjust)tone.prepare(brightness,true,level);
     int pending=0;
     bool ok=true;
     for(int i=0;i<width/rows;i++){
@@ -139,7 +142,7 @@ inline bool transfer(const uint16_t *pixels,int brightness){
             if(done!=jobs+slot){ok=false;break;}
         }
         // 仅转换已归还的块。帧缓冲保留 RGB565LE，屏幕先收高字节。
-        if(brightness<100)tone.copy(data[slot],pixels,block);
+        if(adjust)tone.copy(data[slot],pixels,block);
         else pack(data[slot],pixels);
         pixels+=block;
         if(spi_device_queue_trans(device,jobs+slot,portMAX_DELAY)!=ESP_OK){ok=false;break;}
@@ -152,10 +155,10 @@ inline bool transfer(const uint16_t *pixels,int brightness){
     return ok;
 }
 
-inline bool draw(const uint16_t *pixels,int rot,int mhz,int brightness=100){
+inline bool draw(const uint16_t *pixels,int rot,int mhz,int brightness=100,uint8_t level=0){
     if(!speed(mhz))return false;
     digitalWrite(cs,LOW);
-    bool ok=window(rot)&&transfer(pixels,brightness);
+    bool ok=window(rot)&&transfer(pixels,brightness,level);
     digitalWrite(cs,HIGH);
     return ok;
 }

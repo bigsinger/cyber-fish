@@ -7,6 +7,9 @@ namespace remote {
 enum Op {FEED,CAST,VISIT,MEET,SCENE,STYLE,AUTO,AIR,ROTATE,MIRROR,BRIGHT,LOCK,ADD,NAME,REACT,STORE,TAKE,RELEASE,CLASSIC,WHALE,SCARE,NAP,HEARTS,TREASURE,TAP,DESIGN,CLOCK,CYCLE,STYLE_CYCLE,SCENE_MIN,STYLE_MIN,DEMO,ADMIT,WIDGET,PLACE,FORGET_PLACE,SETTIME,NOTE_AUTO,NOTE_MASK,NOTE_DIR,NOTE_PLAY,NOTE_STOP,NOTE_REMOVE,NOTE_SHUFFLE,NOTE_MINUTES,NOTE_STEP,NOTE_RUN,SYNC,
 #ifdef CYBERBOX_S3
 BOX_CMD,NOTE_FOLLOW,
+#ifdef CYBERBOX_XIAOZHI_154
+PRISM,
+#endif
 #endif
 NOTE_TEXT};
 enum Reply {ACCEPT,BUSY,VISITING,NEED_FISH,INVALID,FULL,EMPTY,NEED_PAIR,NO_SAVE,NOTE_STALE,NOTE_EMPTY,NOTE_READONLY};
@@ -15,6 +18,12 @@ struct Request {uint32_t id;Op op;uint32_t a,b,c;char name[33];uint8_t *body;};
 static bool parse(char *body,Request &q){
     const char *names[]={"feed","cast","visit","meet","scene","style","auto","air","rotate","mirror","bright","lock","add","name","react","store","take","release","classic","whale","scare","nap","hearts","treasure","tap","design","clock","cycle","styleCycle","sceneMinutes","styleMinutes","demo","admit","widget","place","forgetPlace","settime","noteauto","notemask","notedir","noteplay","notestop","noteremove","noteshuffle","noteminutes","notestep","noterun","sync"};
 #ifdef CYBERBOX_S3
+#ifdef CYBERBOX_XIAOZHI_154
+    if(!strncmp(body,"prism\n",6)){
+        if(body[6]<'0'||body[6]>'3'||body[7])return false;
+        q.op=PRISM;q.a=body[6]-'0';return true;
+    }
+#endif
     if(!strcmp(body,"notefollow\n0")||!strcmp(body,"notefollow\n1")){
         q.op=NOTE_FOLLOW;q.a=body[11]-'0';return true;
     }

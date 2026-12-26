@@ -8,6 +8,10 @@ static void persistLayout(uint32_t now){
         bool settings=hasNvs && (prefs.getUInt("layout3",0)==opt || prefs.putUInt("layout3",opt)==sizeof(opt));
         uint32_t plan=pond::rotationPlan.pack();
         settings=settings&&(prefs.getUInt("periods",0)==plan||prefs.putUInt("periods",plan)==sizeof(plan));
+#ifdef CYBERBOX_XIAOZHI_154
+        settings=settings&&(prefs.getUChar("prism",panel::defaultPrism)==panel::prism||
+                             prefs.putUChar("prism",panel::prism)==1);
+#endif
         bool components=hasNvs&&weather::save(prefs);
         remote::saved=saveTank()&&settings&&components;dirty=false;
     }else if(!dirty && int32_t(now-careSaveAt)>=0)remote::saved=saveTank();

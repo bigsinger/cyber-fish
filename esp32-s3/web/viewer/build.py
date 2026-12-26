@@ -91,7 +91,7 @@ write(target / 'bundle.h', '#include <stdint.h>\nstruct Span {uint16_t start; ui
       '\n'.join(members)+'\n};\nstatic Bundle bundle;\n')
 write(src / 'spriteparts.h', '#pragma once\nnamespace live {\nstruct Part {const void *data; unsigned size;};\n'
       'static const Part parts[]={\n'+'\n'.join(parts)+'\n};\n}\n')
-# 浏览器直接加载当前底图，无需将 28 个场景编入模块。
+# 浏览器直接加载当前底图，无需将 29 个场景编入模块。
 write(target / 'meadowdata.h', '#include "scenestorage.h"\nnamespace meadow{static const uint16_t *backdrop;}\n'
       'namespace habitat{static const Plate *plates;}\n')
 from compile_wasm import compile_viewer
@@ -99,7 +99,7 @@ data,compressed=compile_viewer(here, root, target)
 # 版本只由静态资源决定，实时数据、用户内容和访问码不进入缓存键。
 version=hashlib.sha256(data+archive+(root/'art/themes.bin').read_bytes()+
                       (src/'meadowdata.h').read_bytes()+
-                      b''.join((root/'web'/f).read_bytes() for f in ('meadow.png','garden.png','abyss.png','lagoon.png'))+
+                      b''.join((root/'web'/f).read_bytes() for f in ('meadow.png','garden.png','abyss.png','lagoon.png','ocean.png'))+
                       b''.join(p.read_bytes() for p in sorted((root/'web/themes').glob('r*.webp')))).hexdigest()[:16]
 write(src / 'viewerdata.h', '#pragma once\nnamespace live {\nstatic constexpr char build[]="'+version+'";\nstatic const uint8_t module[]={\n'+
       ''.join(','.join(map(str,compressed[i:i+64]))+',\n' for i in range(0,len(compressed),64))+'};\n}\n')

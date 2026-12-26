@@ -66,7 +66,6 @@ header>.row{margin-left:auto}
 #noteFollowRow label{margin:0;color:inherit;font-size:15px;font-weight:600;cursor:pointer}
 #noteFollowHint{margin-top:3px}
 #notes input[type=checkbox]:disabled{cursor:default}
-#notes.follow .match input:disabled{opacity:1}
 #notes.follow .match span:after{content:"自动选中"}
 #noteList{display:none}
 #noteText{width:100%}
@@ -162,6 +161,7 @@ header h1 svg{height:36px;width:36px}
 #clearProps,#clearFx{padding:2px 4px;min-height:28px}
 #props{grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-top:8px}
 #props button{padding:1px 0 5px;font-size:13px;border-radius:9px}
+#props button:nth-child(n+7){grid-column:span 2}
 #props canvas{background:none;width:95%;max-width:61px}
 #frame{touch-action:none}
 @media(max-width:800px){

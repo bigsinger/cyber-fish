@@ -48,6 +48,13 @@ static bool parse(char *body,Request &q){
         next=*end?end+1:nullptr;
         (field==0?q.a:field==1?q.b:q.c)=val;
     }
+#ifdef CYBERBOX_S3
+    // notemask 的可选末行 1 表示直接手选，包括退出跟随。旧请求仍只调整通用项。
+    if(q.op==NOTE_MASK){
+        if(next&&strcmp(next,"1"))return false;
+        q.c=next?1:0;next=nullptr;
+    }
+#endif
     if(q.op==ADD||q.op==NAME||q.op==ADMIT||q.op==PLACE){
         if(next){
             if(strlen(next)>32 || !care::validName(next))return false;

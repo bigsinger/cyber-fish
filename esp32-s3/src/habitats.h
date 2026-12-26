@@ -163,6 +163,16 @@ inline void animate(int scene,float seconds,int timeOfDay) {
         case 26:
             detail::drift(ticks,rgb(122,246,255),201);
             detail::probe(ticks);break;
+#ifndef FISH_C3
+        case 28:
+            water::shafts(ticks,2,rgb(90,173,253));
+            water::ripples(ticks,2,rgb(162,235,255));
+            water::bubbles(seconds,2);
+            detail::drift(ticks,rgb(101,207,255),170);
+            detail::sparkle(31,159,(water::wave(ticks)+256)/3,0xbfff);
+            detail::sparkle(206,201,(water::wave(ticks+360)+256)/3,0x6fff);
+            break;
+#endif
         case 27:
             water::shafts(ticks,1,rgb(200,255,251));
             water::ripples(ticks,1,0xffff);

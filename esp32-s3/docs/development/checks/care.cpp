@@ -57,7 +57,7 @@ static void restoreLegacy() {
     assert(s.count==9 && s.nextId==36);
     const auto full=s;
     // Bad input must not move a resident or change the next ID.
-    assert(!care::admit(7,20,0,"") && !care::admit(7,14,10,""));
+    assert(!care::admit(7,24,0,"") && !care::admit(7,14,10,""));
     assert(!care::admit(13,14,1,"") && !care::admit(7,14,1,"123456789"));
     assert(!memcmp(&full,&s,sizeof(s)));
     assert(care::admit(7,18,9,"小丑鱼"));
@@ -69,7 +69,7 @@ static void restoreLegacy() {
 }
 
 int main() {
- static_assert(care::speciesCount==20 && care::colorCount==10,"update variant coverage");
+ static_assert(care::speciesCount==24 && care::colorCount==10,"update variant coverage");
  restoreLegacy();
  static_assert(std::is_trivially_copyable<care::Save>::value,"NVS");
  static_assert(std::is_standard_layout<care::Save>::value,"NVS-layout");
@@ -122,7 +122,7 @@ int main() {
  for(int i=0;i<500;i++)care::meal(0);
  assert(s.tank[0].hunger==0 && s.tank[0].level==10 && s.tank[0].xp==0);
  while(s.count)assert(care::release(s.tank[0].id));
- assert(!care::add(20,1,"")&&!care::add(0,10,"")&&!care::add(0,-1,"")&&!care::add(-1,0,""));
+ assert(!care::add(24,1,"")&&!care::add(0,10,"")&&!care::add(0,-1,"")&&!care::add(-1,0,""));
  for(int i=0;i<care::speciesCount;i++)for(int j=0;j<care::colorCount;j++){
    assert(care::add(i,j,"测试"));
    const auto p=s.tank[0];
@@ -155,8 +155,8 @@ int main() {
  t=s;t.tank[0].xp=100;assert(!care::valid(t));
  t=s;t.tank[0].level=0;assert(!care::valid(t));
  t=s;t.tank[0].color=-1;assert(!care::valid(t));
- t=s;t.tank[0].species=20;assert(!care::valid(t));
- t=s;t.box[0].species=20;assert(!care::valid(t));
+ t=s;t.tank[0].species=24;assert(!care::valid(t));
+ t=s;t.box[0].species=24;assert(!care::valid(t));
  t=s;t.box[0].species=-1;assert(!care::valid(t));
  t=s;t.tank[0].rewardWait=11;assert(!care::valid(t));
  t=s;t.tank[0].hunger=-1;assert(!care::valid(t));
@@ -185,5 +185,5 @@ int main() {
    }
    assert(care::valid(s));
  }
- printf("OK size %zu all 200 variants + 1,000,000 random operations\n",sizeof(s));
+ printf("OK size %zu all 240 variants + 1,000,000 random operations\n",sizeof(s));
 }

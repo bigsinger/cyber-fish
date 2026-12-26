@@ -3,7 +3,9 @@ const box=(()=>{
  const split=s=>s.split(' ');
  /* PLAYLIST */
  const ids=Object.keys(modes),games=Object.values(modes);
- const holidays=split('原景 春节 圣诞 中秋 生日 国庆'),props=split('圣诞树 雪人 小企鹅 垂耳兔 小狐狸 水豚');
+ const holidays=split('原景 春节 圣诞 中秋 生日 国庆'),props=split('圣诞树 雪人 小企鹅 垂耳兔 小狐狸 水豚 小号蛋糕 中号蛋糕 大号蛋糕');
+ // 原点缀的图块和编号保持不变，蛋糕追加在节日预览之后。
+ const propIcon=k=>k<6?60+k:85+k-6,cakeRadius=k=>[20,30,39][k-6];
  const effects=['随机喂食、钓鱼和鱼群来访','按选中的花型自动燃放烟花','随机晴雨和小动物来访','猫咪自由活动','狗狗自主玩耍','随机轮播选中的星座，流星不时划过'];
  const firstIcon=[0,1,16,22,28,36],firstScene=[0,66,69,72,75,78];
  const fishTab=$('tab-pets').innerHTML,fishDock=document.querySelector('.dock>svg path').getAttribute('d');
@@ -33,35 +35,19 @@ const box=(()=>{
    menu(false);$('play').focus();if(n!==i)send(0,i)
   },'',firstScene[i]);b.setAttribute('role','option')
  });
- $('play').onclick=()=>menu($('modes').hidden);
- document.addEventListener('pointerdown',e=>{if(!e.target.closest('#switcher'))menu(false)});
- $('switcher').onfocusout=e=>{if(!$('switcher').contains(e.relatedTarget))menu(false)};
- $('switcher').onkeydown=e=>{
-  if(e.key==='Escape'){menu(false);$('play').focus()}
-  if(!['ArrowDown','ArrowUp'].includes(e.key))return;e.preventDefault();
-  if($('modes').hidden)return menu(true);
-  const a=[...all('#modes button')];a[(a.indexOf(document.activeElement)+(e.key==='ArrowUp'?-1:1)+a.length)%a.length].focus()
- };
- // 仅锁住玩法类型的复选框。保留手动选择位，关闭跟随后恢复。
+ bindModeMenu(menu);
+ // 通用类型可与当前玩法共同轮播。手动选取玩法类型时，以屏幕上的勾选为准。
  const themeBits=((1<<games.length)-1)<<6;
- const lockedTheme=el=>!!S.notes.follow&&el.type==='checkbox'&&!!(themeBits&(1<<el.value));
  function followNotes(z){
   $('noteFollow').setAttribute('aria-checked',String(!!z.follow));
   $('notes').classList.toggle('follow',!!z.follow);
-  $('noteFollowHint').textContent=z.follow?m.name+'提示语与已选通用类型一起播放。'+(z.enabled?'':'定时请打开上方开关。'):'切换玩法时更换提示语，保留已选通用类型。'
+  $('noteFollowHint').textContent=z.follow?m.name+'提示语与已选通用类型一起播放。全选、全不选或手动更改玩法类型会关闭跟随。':'切换玩法时更换提示语，保留已选通用类型。'
  }
- function manualBits(){
-  return ((1<<library.names.length)-1)&(S.notes.follow?~themeBits:-1)
- }
- function allNotesLabel(){
-  const bits=manualBits(),z=S.notes;
-  $('noteAll').textContent=((z.mask&bits)===bits?'取消全选':'全选')+(z.follow?'通用':'')
+ function chooseNote(f){
+  const z=S.notes,bit=1<<f,manual=!!(themeBits&bit);
+  selectNotes((manual?z.effective:z.mask)^bit,manual)
  }
  $('noteFollow').onclick=()=>command('notefollow',+!S.notes.follow);
- $('noteAll').onclick=()=>{
-  const bits=manualBits(),mask=S.notes.mask;
-  selectNotes((mask&bits)===bits?mask&~bits:mask|bits)
- };
  function markNotes(){all('#noteGroups .noteGroup').forEach((row,k)=>row.classList.toggle('match',k===6+n))}
  function select(mask){
   if(mask)return send(3,mask);
@@ -124,7 +110,7 @@ const box=(()=>{
   const a=info().props,has=a.some(p=>p[0]===i);
   if(!has&&a.length>=3)return message('最多摆放三种，点已选的可以移除');
   send(8,i,has?0:1)
- },'scene',60+i));
+ },'scene',propIcon(i)));
  $('clearProps').onclick=()=>send(8,0,2);
  $('tour').onclick=()=>send(11,+!info().tour);
  const paintFx=fxPanel(i=>tile(firstIcon[1]+i),mask=>send(13,mask));
@@ -222,7 +208,8 @@ const box=(()=>{
  }
  function cancelDrag(){drag?.el.remove();drag=null}
  function propAt(x,y){
-  return info().props.slice().reverse().find(([k,px,py])=>Math.hypot(px-x,py-y)<(k?22:36))
+  return info().props.slice().reverse().find(([k,px,py])=>k>=6?
+   Math.max(Math.abs(px-x),Math.abs(py-y))<cakeRadius(k):Math.hypot(px-x,py-y)<(k?22:36))
  }
  function tap(e){
   if(skipTap){skipTap=false;return true}
@@ -237,7 +224,7 @@ const box=(()=>{
   const [x,y]=point(e);
   const p=propAt(x,y);
   if(!p)return;
-  const el=tile(60+p[0]);el.id='propDrag';el.hidden=true;
+  const el=tile(propIcon(p[0]));el.id='propDrag';el.hidden=true;
   frame.parentNode.append(el);
   drag={p,el,id:e.pointerId,x,y};frame.setPointerCapture(e.pointerId)
  };
@@ -246,10 +233,10 @@ const box=(()=>{
   const {p,el,x,y}=drag,[a,b]=point(e),r=frame.getBoundingClientRect();
   if(Math.hypot(a-x,b-y)<3&&!skipTap)return;
   skipTap=true;
-  const r0=p[0]?21:35;
+  const r0=p[0]>=6?cakeRadius(p[0]):p[0]?21:35;
   const clamp=v=>Math.max(r0,Math.min(239-r0,v));
   drag.left=clamp(p[1]+a-x);drag.top=clamp(p[2]+b-y);
-  el.hidden=false;el.style.width=Math.round(r.width*(p[0] ? .18 : .3))+'px';
+  el.hidden=false;el.style.width=Math.round(r.width*(p[0]>=6?r0/120:p[0] ? .18 : .3))+'px';
   el.style.left=frame.offsetLeft+(S.mirror?239-drag.left:drag.left)*r.width/240+'px';
   el.style.top=frame.offsetTop+drag.top*r.height/240+'px'
  };
@@ -260,5 +247,5 @@ const box=(()=>{
  };
  frame.onlostpointercapture=frame.onpointercancel=cancelDrag;
  hide();
- return {direct,enter,paint,markNotes,lockedTheme,followNotes,allNotesLabel,locks,hide,tap,report}
+ return {direct,enter,paint,markNotes,chooseNote,followNotes,locks,hide,tap,report}
 })();

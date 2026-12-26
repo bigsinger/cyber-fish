@@ -289,7 +289,7 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 #notes .row{gap:9px}
 #noteOptions{margin:7px 0}
 #noteOptions select{width:0;min-width:0;flex:1;min-height:38px;font-size:15px;border-radius:8px}
-#noteAdd,#noteAll,#noteImport,#noteRemove,#noteRestore,#noteClose,#notes .noteGroup button,#noteList button{background:none;border:none;padding:0;min-height:36px;font-weight:500;color:var(--glow,#68efd3);font-size:14px}
+#noteAdd,#noteAll,#noteNone,#noteImport,#noteRemove,#noteRestore,#noteClose,#notes .noteGroup button,#noteList button{background:none;border:none;padding:0;min-height:36px;font-weight:500;color:var(--glow,#68efd3);font-size:14px}
 #noteGroups{margin-top:3px;border-top:1px solid var(--rim,#35505e)}
 .noteGroup{display:flex;align-items:stretch;border-bottom:1px solid var(--rim,#35505e)}
 #notes .noteGroup label{display:grid;place-items:center;flex:none;padding-right:12px;margin:0;min-height:40px}
@@ -301,7 +301,7 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 .noteGroup span,#noteLine{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
 .noteGroup button:after{content:"";width:7px;height:7px;border:solid #abc0cc;border-width:1.5px 1.5px 0 0;transform:rotate(45deg);margin:0 5px 0 2px}
 #noteSample{margin-top:4px}
-#noteAll{font-size:13px;flex:none}
+#noteAll,#noteNone{min-width:44px;flex:none}
 #player{display:flex;align-items:center;justify-content:space-between;flex:none;margin-inline:var(--pad);height:clamp(60px,8.4svh,82px);border-top:1px solid var(--rim,#35505e)}
 #player[hidden]{display:none}
 #player svg{width:20px;height:20px;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:currentColor}
@@ -448,9 +448,10 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 <div class="row" id="noteFollowRow">
 <div><label for="noteFollow">跟随当前玩法</label><small id="noteFollowHint">切换玩法时更换提示语，保留已选通用类型。</small></div>
 <button class="wSwitch" id="noteFollow" role="switch" aria-label="跟随当前玩法" aria-describedby="noteFollowHint" aria-checked="false"></button></div>
-<div class="row"><h3>播放内容</h3><small id="noteCount"></small><button id="noteAdd">＋ 添加类型</button></div>
+<div class="row"><h3>播放内容</h3><button id="noteAdd">＋ 添加类型</button></div>
+<div class="row" id="noteSelection"><small id="noteCount"></small><button id="noteAll">全选</button><button id="noteNone">全不选</button></div>
 <div id="noteGroups"></div>
-<div class="row" id="noteSample"><small id="noteLine"></small><button id="noteAll">全选</button></div>
+<div class="row" id="noteSample"><small id="noteLine"></small></div>
 </div>
 </div></section>
 <section id="interact" hidden>

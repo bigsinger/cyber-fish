@@ -48,12 +48,11 @@ button svg{display:block;width:30px;height:30px;margin:0 auto 5px;stroke:current
 .sample:before,.sample:after{position:absolute;content:"~ ~ ~ ~ ~";top:10%;font-size:12px;opacity:.6}
 .sample:after{content:" ) (   /(@)\\   ( ";top:auto;bottom:9%}
 #styles .charIcon{height:62px;margin-bottom:0;font-size:17px}
-.icon.wide{background-size:2000% 900%;background-image:var(--wideAtlas,url(/pond-atlas.webp?v=10));background-position:var(--ax) var(--ay)}
+.icon.wide{background-size:var(--atlasWidth,2000%) 900%;background-image:var(--wideAtlas,url(/pond-atlas.webp?v=11));background-position:var(--ax) var(--ay)}
 #settings h2{display:flex;align-items:center;gap:10px;font-size:17px}
 #settings h2 svg{flex:none;width:23px;height:23px;stroke:#62f4da;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.75}
 #categories{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;margin-top:13px}
 #categories button{grid-column:span 3;line-height:1.35;padding:8px 0;font-weight:500;font-size:clamp(12px,3.5vw,14px);border-radius:10px}
-#categories button:nth-child(n+5){grid-column:span 4}
 #categories[data-c3="1"] button{grid-column:span 6}
 #categories[data-c3="2"] button{grid-column:span 4}
 #styles{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
@@ -286,7 +285,7 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 #notes .row{gap:9px}
 #noteOptions{margin:7px 0}
 #noteOptions select{width:0;min-width:0;flex:1;min-height:38px;font-size:15px;border-radius:8px}
-#noteAdd,#noteAll,#noteImport,#noteRemove,#noteRestore,#noteClose,#notes .noteGroup button,#noteList button{background:none;border:none;padding:0;min-height:36px;font-weight:500;color:var(--glow,#68efd3);font-size:14px}
+#noteAdd,#noteAll,#noteNone,#noteImport,#noteRemove,#noteRestore,#noteClose,#notes .noteGroup button,#noteList button{background:none;border:none;padding:0;min-height:36px;font-weight:500;color:var(--glow,#68efd3);font-size:14px}
 #noteGroups{margin-top:3px;border-top:1px solid var(--rim,#35505e)}
 .noteGroup{display:flex;align-items:stretch;border-bottom:1px solid var(--rim,#35505e)}
 #notes .noteGroup label{display:grid;place-items:center;flex:none;padding-right:12px;margin:0;min-height:40px}
@@ -298,7 +297,7 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 .noteGroup span,#noteLine{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
 .noteGroup button:after{content:"";width:7px;height:7px;border:solid #abc0cc;border-width:1.5px 1.5px 0 0;transform:rotate(45deg);margin:0 5px 0 2px}
 #noteSample{margin-top:4px}
-#noteAll{font-size:13px;flex:none}
+#noteAll,#noteNone{min-width:44px;flex:none}
 #player{display:flex;align-items:center;justify-content:space-between;flex:none;margin-inline:var(--pad);height:clamp(60px,8.4svh,82px);border-top:1px solid var(--rim,#35505e)}
 #player[hidden]{display:none}
 #player svg{width:20px;height:20px;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:currentColor}
@@ -425,9 +424,10 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 <div class="row"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14q3 0 3 3v9q0 3-3 3h-7l-5 4v-4H5q-3 0-3-3V6q0-3 3-3Z M12 14l-3.7-3.6C6.3 8 10 5.7 12 8.5c2-2.8 5.7-.5 3.7 1.9Z"/></svg>温馨提示</h2><small id="noteState"></small>
 <button class="wSwitch" id="noteAuto" role="switch" aria-label="自动温馨提示" aria-checked="false"></button></div>
 <div class="row" id="noteOptions"><select id="noteMinutes" aria-label="定时间隔"></select><select id="noteDir" aria-label="文字移动方向"></select></div>
-<div class="row"><h3>播放内容</h3><small id="noteCount"></small><button id="noteAdd">＋ 添加类型</button></div>
+<div class="row"><h3>播放内容</h3><button id="noteAdd">＋ 添加类型</button></div>
+<div class="row" id="noteSelection"><small id="noteCount"></small><button id="noteAll">全选</button><button id="noteNone">全不选</button></div>
 <div id="noteGroups"></div>
-<div class="row" id="noteSample"><small id="noteLine"></small><button id="noteAll">全选</button></div>
+<div class="row" id="noteSample"><small id="noteLine"></small></div>
 </div>
 </div></section>
 <section id="interact" hidden>
@@ -500,7 +500,7 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 </dialog><div id="toast" role="status" hidden></div>
 <script>
 const $=id=>document.getElementById(id),all=q=>document.querySelectorAll(q);
-const kinds=['金鱼','孔雀鱼','灯鱼','斗鱼','神仙鱼','虾','螃蟹','龟','水母','河蚌','海星','章鱼','蝾螈','螺','虾米','魔鬼鱼','鲨鱼','鲸鱼','小丑鱼','美人鱼'];
+const kinds=['金鱼','孔雀鱼','灯鱼','斗鱼','神仙鱼','虾','螃蟹','龟','水母','河蚌','海星','章鱼','蝾螈','螺','虾米','魔鬼鱼','鲨鱼','鲸鱼','小丑鱼','美人鱼','珊瑚','海里的鱼','比奇堡','金龙鱼'];
 const traits=['水草丛里的小不点，偶尔快速蹿出。','双翼起伏，缓缓滑行，也能上钩。','背鳍高耸，快速巡游，也能上钩。','留在缸里的鲸鱼，在浅水慢游。','条纹鲜明，喜欢追饵，也能上钩。','长发与尾鳍轻摆，在水中上下游动。'];
 const colors=['金橙','玫红','海蓝','薄荷绿','淡紫','珊瑚橙','柠檬黄','冰白','靛蓝','墨绿'];
 const names=['水草溪流','珊瑚礁','月光深海','沉船遗迹','冰晶洞穴','海底火山','棱镜黑','白沙环礁','失落神殿'];
@@ -512,9 +512,9 @@ let S,tab='components',category=null,online=false,busy=false,secret='',timer,tic
 const locationIndex=n=>n<3?n:n===3?9:n<13?n-4:n-10;
 const isPixel=n=>n>=4&&n<=12;
 const spectra=['荧光海','琥珀屏','绿磷屏','星夜蓝','樱花粉'],inks=['#68ebff','#ffd16c','#9dff98','#90c8ff','#ffaacf'];
-const extras=['星露谷','生态草缸','深海探照','珊瑚表盘'];
-const files=['meadow','garden','abyss','lagoon'];
-const captions=['晚霞、风车与农庄溪流','柔光、水草和卵石泥床，光线随昼夜变化','迷你潜艇驶过蓝色深海，灯光扫过海床','缤纷珊瑚与浅滩，在组件中开启时间可变成表盘'];
+const extras=['星露谷','生态草缸','深海探照','珊瑚表盘','海底世界'];
+const files=['meadow','garden','abyss','lagoon','ocean'];
+const captions=['晚霞、风车与农庄溪流','柔光、水草和卵石泥床，光线随昼夜变化','迷你潜艇驶过蓝色深海，灯光扫过海床','缤纷珊瑚与浅滩，在组件中开启时间可变成表盘','深蓝水域、礁石拱门和荧光海扇，水面洒下跳动的光束'];
 const family=n=>n>=24?n-21:n>=19?2:isPixel(n)?0:1;
 const titleOf=n=>n>=24?extras[n-24]:n>=19?spectra[n-19]:n===3?'赛博之夜':names[locationIndex(n)];
 const urlOf=n=>n>=24?'/'+files[n-24]+'.png':n>=19?'':n===3?'/pcyber.webp':'/themes/'+(isPixel(n)?'p'+locationIndex(n)+'.webp':'r'+locationIndex(n)+'.webp');
@@ -531,9 +531,9 @@ function icon(el,i,style=S?S.style:0){
  // C3 扩展版的后六种生物在像素画风中沿用仿真图集。
  if(S?.c3===2&&style===2&&i>=14)style=0;
  el.style.imageRendering=style===0?'auto':'pixelated';
- const wide=i>=14||style>=4;
+ const wide=i>=14||style>=4||(!S?.c3&&style===0&&i===11);
  el.classList.toggle('wide',wide);
- if(wide){el.style.setProperty('--ax',(i*100/19)+'%');el.style.setProperty('--ay',(style*12.5)+'%')}
+ if(wide){el.style.setProperty('--atlasWidth',S?.c3?'2000%':'2400%');el.style.setProperty('--ax',(i*100/(S?.c3?19:23))+'%');el.style.setProperty('--ay',(style*12.5)+'%')}
  else el.style.setProperty('--x',(i*100/13)+'%');
 }
 function locks(){
@@ -670,7 +670,7 @@ function paint(s){
  paintWidgets();paintNotes(s);
  if(first)page(tab);
  const variant=s.c3?'?v='+encodeURIComponent(s.build||s.c3):'';
- document.documentElement.style.setProperty('--wideAtlas','url(/pond-atlas.webp'+(variant||'?v=10')+')');
+ document.documentElement.style.setProperty('--wideAtlas','url(/pond-atlas.webp'+(variant||'?v=11')+')');
  document.documentElement.style.setProperty('--atlas','url(/pets'+(s.c3||s.style>=4?2:s.style)+'.webp'+variant+')');
  $('caption').textContent=titleOf(s.scene)+' · '+looks[s.style];
 
@@ -1071,7 +1071,9 @@ function noteLocks(){
  const off=busy||!online,ready=library&&library.rev===n.rev,edit=noteDraft;
  for(const id of ['noteAuto','noteDir','noteMinutes','noteMode'])$(id).disabled=off;
  $('noteAdd').disabled=off||!ready||!n.writable||library.names.length>=12;
- $('noteAll').disabled=off||!ready;
+ const selected=n.follow?n.effective:n.mask;
+ $('noteAll').disabled=off||!ready||selected===(1<<library.names.length)-1;
+ $('noteNone').disabled=off||!ready||!selected;
  $('notePlay').disabled=off||(!n.count&&n.playing<0&&!n.running);
  $('notePrev').disabled=$('noteNext').disabled=off||!n.count;
  all('#noteGroups button,#noteGroups input').forEach(el=>el.disabled=off||!ready);
@@ -1134,14 +1136,14 @@ function paintNotes(s){
   el.parentNode.nextSibling.classList.toggle('current',active&&k===n.playing);
  });
  $('noteCount').textContent='已选 '+checked+' 类 · '+n.count+' 条';
- $('noteAll').textContent=checked===checks.length?'取消全选':'全选';
  const text=library.lists[f]?.[i];
- $('noteLine').textContent=$('noteLine').title=(!n.count&&!active)||!text?'请勾选有内容的类型':(active?'正在播放':'下一条')+' · '+text;
+ $('noteLine').textContent=$('noteLine').title=(!n.count&&!active)||!text?(checked?'请勾选有内容的类型':'未选内容，已暂停播放'):(active?'正在播放':'下一条')+' · '+text;
 }
-async function selectNotes(mask){
- if(!await command('notemask',mask,library.rev)&&online)paintNotes(S);
+async function selectNotes(mask,manual=true){
+ if(!await command('notemask',mask,library.rev,...(manual&&S.notes.follow?[1]:[]))&&online)paintNotes(S);
 }
-$('noteAll').onclick=()=>{const mask=(1<<library.names.length)-1;selectNotes(S.notes.mask===mask?0:mask)};
+$('noteAll').onclick=()=>selectNotes((1<<library.names.length)-1);
+$('noteNone').onclick=()=>selectNotes(0);
 $('noteAuto').onclick=()=>command('noteauto',+!S.notes.enabled);
 for(const [id,op] of [['noteMinutes','noteminutes'],['noteMode','noteshuffle'],['noteDir','notedir']])
  $(id).onchange=async e=>{if(!await command(op,e.target.value)&&online)paintNotes(S)};
@@ -1480,12 +1482,13 @@ function catalog(){
  $('alias').href=$('alias').textContent=S.esp8266?'http://lagoon-8266.local/':c3?'http://lagoon-c3.local/':'http://lagoon-ab4c.local/';
  $('clownTip').textContent=base?'和神仙鱼':'、神仙鱼和小丑鱼';
  reason[3]=base?'先放入金鱼、孔雀鱼、灯鱼、斗鱼或神仙鱼':'先放入金鱼、孔雀鱼、灯鱼、斗鱼、神仙鱼、魔鬼鱼、鲨鱼或小丑鱼';
+ if(!c3)reason[3]='先放入一条可咬钩的鱼，例如金龙鱼、海里的鱼或小丑鱼';
  category=null;
  $('categories').replaceChildren();$('categories').dataset.c3=c3||0;
  const labels=['像素背景','仿真背景','字符背景','星露谷背景',...extras.slice(1)];
  const ids=['classic','photo','letters',...files];
- for(const k of [2,0,3,1,4,5,6]){
-  if((c3&&k===1)||(base&&k>=3))continue;
+ for(const k of [2,0,3,1,4,5,6,7]){
+  if((c3&&(k===1||k===7))||(base&&k>=3))continue;
   const b=makeButton('categories',labels[k],async()=>{
    if(k<3||await command('scene',21+k))gallery(k);
   });
@@ -1506,7 +1509,7 @@ function catalog(){
   b.prepend(pic);
  }
  $('species').replaceChildren();
- kinds.slice(0,base?14:kinds.length).forEach((n,i)=>$('species').add(new Option(n,i)));
+ kinds.slice(0,base?14:c3?20:kinds.length).forEach((n,i)=>$('species').add(new Option(n,i)));
 }
 for(let i=0;i<4;i++)makeButton('angles',i*90+'°',()=>command('rotate',i));
 $('bright').oninput=()=>{dragging=true;$('percent').textContent=$('bright').value+'%'};

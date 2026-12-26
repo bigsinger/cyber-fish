@@ -17,7 +17,7 @@ def package(source):
     entries, blocks = bytearray(), bytearray()
     for i in range(COUNT):
         off, w, h = struct.unpack_from('<IHH', raw, 16 + 8*i)
-        if not off and i in (49, 99, *range(144, COUNT)):
+        if not off and i in (49, 99, *range(147, COUNT)):
             entries.extend(bytes(12))
             continue
         if not (0 < w <= 240 and 0 < h <= 240 and off >= 16 + COUNT*8 and off+2*w*h <= size):

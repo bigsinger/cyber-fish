@@ -116,7 +116,7 @@ def main():
             return gzip.decompress(body) if r.getheader("Content-Encoding") == "gzip" else body
 
     state = json.loads(get("state"))
-    if not (0 <= state["scene"] < 28 and 0 <= state["style"] < 9 and 0 <= state["design"] <= 256):
+    if not (0 <= state["scene"] < 29 and 0 <= state["style"] < 9 and 0 <= state["design"] <= 256):
         raise SystemExit("主题编号、画风或造型无效")
     if (state.get("tankLimit"),state.get("boxLimit")) != (9,20) or len(state["tank"])>9 or len(state["box"])>20:
         raise SystemExit("鱼缸或仓库容量不匹配")
@@ -163,7 +163,7 @@ def main():
         elif mode and not 0 < game.get("mask", 0) < 1 << (0, 15, 6, 6, 8, 24)[mode]:
             raise SystemExit("玩法角色选择不正确")
         props = game.get("props", [])
-        if (len(props) > 3 or any(len(p) != 3 or p[0] not in range(6) or
+        if (len(props) > 3 or any(len(p) != 3 or p[0] not in range(9) or
                 any(v not in range(240) for v in p[1:]) for p in props) or
                 len({p[0] for p in props}) != len(props)):
             raise SystemExit("全局点缀坐标或种类异常")
@@ -174,7 +174,7 @@ def main():
         if "tour" in game:
             if game["tour"] not in (0, 1) or game["tour"] and not (state["cycle"] and state["styleCycle"]):
                 raise SystemExit("自动切换主题未联动换景和画风")
-            if game["tour"] and not 1 <= game["step"] <= game["total"] == (252, 18, 18, 18, 18, 3)[mode]:
+            if game["tour"] and not 1 <= game["step"] <= game["total"] == (261, 18, 18, 18, 18, 3)[mode]:
                 raise SystemExit("组合轮换进度异常")
         print(f"多玩法包已加载，当前为{('鱼缸', '烟花', '农场', '猫屋', '汪队', '星海')[mode]}。")
     if not state["saved"] or not state["assets"]:
@@ -199,7 +199,7 @@ def main():
             get("viewer?v=stale", False)
             print("预览资源版本与缓存策略正确。")
         frame = get('motion', False)
-        if len(frame) < 819 or frame[3] != 1 or frame[0] >= 28 or frame[1] >= 9 or frame[2] > 9:
+        if len(frame) < 819 or frame[3] != 1 or frame[0] >= 29 or frame[1] >= 9 or frame[2] > 9:
             raise SystemExit("动画数据格式错误")
         if len(frame) != 819 + 51 * frame[792] or frame[792] > 64:
             raise SystemExit("提示字形长度不符")
@@ -217,12 +217,12 @@ def main():
         print(f"实时预览模块 {len(wasm):,} 字节，图集 {len(sprites):,} 字节，当前动作包 {len(frame)} 字节。")
         print(f"实屏 {state['fps10']/10:.1f} 帧/秒，DMA {'开启' if state.get('dma') else '未开启'}。")
     if args.work:
-        files = ["index.html", "garden.png", "abyss.png", "lagoon.png", "pcyber.png", "meadow.png", "pond-atlas.png"] + [f"pets{i}.png" for i in range(4)]
+        files = ["index.html", "garden.png", "abyss.png", "lagoon.png", "ocean.png", "pcyber.png", "meadow.png", "pond-atlas.png"] + [f"pets{i}.png" for i in range(4)]
         files += [f"themes/{p}{i}.{ext}" for p, ext in [("p", "png"), ("r", "webp")] for i in range(9)]
         if game is not None:
             files.append("box.webp")
         for i, name in enumerate(files):
-            if name not in ("garden.png","abyss.png","lagoon.png","meadow.png"):
+            if name not in ("garden.png","abyss.png","lagoon.png","ocean.png","meadow.png"):
                 name = name.replace(".png", ".webp")
             if get(name if i else "") != (args.work / "web" / name).read_bytes():
                 raise SystemExit("与本次构建不一致的资源为 " + name)

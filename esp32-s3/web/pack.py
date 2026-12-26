@@ -16,12 +16,12 @@ def write_rows(out, values, width):
         out.write(','.join(map(str,values[start:start+width]))+',\n')
 
 
-# 这四张内置底图独立于外置的 18 张主题包，预览与固件共用同一批像素。
+# 这些内置底图独立于外置的 18 张主题包，预览与固件共用同一批像素。
 with Image.open(here/'meadow.png') as img:
     assert img.size==(240,240)
     vals=[(r>>3)<<11|(g>>2)<<5|(b>>3) for r,g,b in img.convert('RGB').getdata()]
 plates=[]
-for file in ('garden','abyss','lagoon'):
+for file in ('garden','abyss','lagoon','ocean'):
     with Image.open(here/(file+'.png')) as img:
         assert img.size==(240,240)
         assert img.mode=='P'
@@ -31,7 +31,7 @@ for file in ('garden','abyss','lagoon'):
         assert max(data)<len(tones)<=256
         plates.append((tones+[0]*(256-len(tones)),data))
 
-# 四个扩展场景的网页缩略图与板上原图共用一份索引 PNG。
+# 五个扩展场景的网页缩略图与板上原图共用一份索引 PNG。
 # 在构建时固定为 8 位索引、单 IDAT、无行滤波。板上不用通用 PNG 解码器。
 def chunk(tag,data):
     return struct.pack('>I',len(data))+tag+data+struct.pack('>I',zlib.crc32(tag+data))
@@ -52,7 +52,7 @@ def indexed_png(path):
                 raise ValueError('PNG 像素不一致 '+path.name)
         return packed,len(header)+8,len(header)+len(colors)+8,len(packet)
 
-assets=['index.html','garden.png','abyss.png','lagoon.png','pcyber.png','meadow.png','pond-atlas.png']+['pets%d.png'%i for i in range(4)]+['themes/%s%d.%s'%(key,i,ext) for key,ext in [('p','png'),('r','webp')] for i in range(9)]
+assets=['index.html','garden.png','abyss.png','lagoon.png','ocean.png','pcyber.png','meadow.png','pond-atlas.png']+['pets%d.png'%i for i in range(4)]+['themes/%s%d.%s'%(key,i,ext) for key,ext in [('p','png'),('r','webp')] for i in range(9)]
 # 只有 S3 构建工作区带多玩法资源，低配入口保持不变。
 box_site=(here.parent/'art/box.bin').is_file() and (here.parent/'.cyber-fish-work').read_text().strip() in ('local','public')
 if box_site:
@@ -65,7 +65,7 @@ if box_site:
         raise ValueError('缺少多玩法预览解码器')
     index.write_bytes(html.encode('utf-8'))
     assets.append('box.webp')
-extras={name+'.png':indexed_png(here/(name+'.png')) for name in ('meadow','garden','abyss','lagoon')}
+extras={name+'.png':indexed_png(here/(name+'.png')) for name in ('meadow','garden','abyss','lagoon','ocean')}
 with (src/'meadowdata.h').open('w', encoding='ascii',newline='\n') as out:
     out.write('#pragma once\n#include "scenestorage.h"\n')
     out.write('#if defined(CONFIG_IDF_TARGET_ESP32S3)\n#include "webdata.h"\nnamespace sceneStorage {\n')
@@ -76,7 +76,7 @@ with (src/'meadowdata.h').open('w', encoding='ascii',newline='\n') as out:
     out.write('default:return false;}}\n}\n')
     out.write('#else\nnamespace meadow { static const uint16_t backdrop[240*240]={\n')
     write_rows(out,vals,32)
-    out.write('}; }\nnamespace habitat { static const Plate plates[3]={\n')
+    out.write('}; }\nnamespace habitat { static const Plate plates[4]={\n')
     for tones,data in plates:
         out.write('{{'+','.join(map(str,tones))+'},{\n')
         write_rows(out,data,64)

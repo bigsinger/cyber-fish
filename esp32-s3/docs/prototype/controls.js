@@ -12,6 +12,23 @@ const modes={
 };
 const plainModes=['fireworks','farm','cats','dogs'];
 for(const id of plainModes)modes[id].bg.push('空白','纯白','纯黑');
+// 实机和试玩共用。iPad 上点按钮时 WebKit 可先失焦到空目标，再派发 click。
+// 只在按下或焦点明确移到菜单外时关闭，保留菜单项的原生点击与键盘操作。
+function bindModeMenu(open){
+ const trigger=$('play'),panel=$('modes'),root=$('switcher');
+ trigger.onclick=()=>open(panel.hidden);
+ function outside(e){if(!panel.hidden&&!root.contains(e.target))open(false)}
+ document.addEventListener('pointerdown',outside);
+ document.addEventListener('focusin',outside);
+ root.onkeydown=e=>{
+  if(e.key==='Escape'){open(false);trigger.focus();return}
+  if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;
+  e.preventDefault();
+  if(panel.hidden)return open(true);
+  const buttons=[...panel.querySelectorAll('button')];
+  buttons[(buttons.indexOf(document.activeElement)+(e.key==='ArrowUp'?-1:1)+buttons.length)%buttons.length].focus()
+ }
+}
 // 两端共用图鉴，翻页不改变轮播列表。每次只传本组 12 或 16 位，允许单组清空。
 const skyGroups=split('黄道十二 常见星座 北天巡游 赤道内外 南天漫步 深南星空'),skyCuts=[0,12,24,40,56,72,88];
 function skyGroup(id){return id<12?0:id<24?1:2+((id-24)>>4)}
@@ -138,6 +155,7 @@ const fireCue=(()=>{
 })();
 const holidays=split('原景 春节 圣诞 中秋 生日 国庆'),tabs=split('pets layout interact components global settings');
 let profile='s3',key='fish',V,M,P,tab='pets',toastId,storeKey='cyberbox.prototype.2.',model,category=0;
+const hasMode=id=>Object.prototype.hasOwnProperty.call(modes,id);
 function builtInNotes(){return 6+(profile==='s3'?noteThemes.length:0)}
 function expandNotes(notes){
  if(profile!=='s3'||notes.themes)return;
@@ -180,7 +198,7 @@ function restore(id){
   }
  }catch{}
  expandNotes(model.notes);
- if(!Object.hasOwn(modes,model.key))model.key='fish';
+ if(!hasMode(model.key))model.key='fish';
  // 兼容旧存档。当前玩法的点缀优先，按种类去重，保留原坐标。
  if(!model.props){
   model.props=[];
@@ -242,15 +260,7 @@ function showMenu(open){
  }
  $('modes').querySelector('[aria-selected="true"]').focus({preventScroll:true})
 }
-listen('play',()=>showMenu($('modes').hidden));
-document.addEventListener('pointerdown',e=>{if(!e.target.closest('#switcher'))showMenu(false)});
-$('switcher').onfocusout=e=>{if(!$('switcher').contains(e.relatedTarget))showMenu(false)};
-$('switcher').onkeydown=e=>{
- if(e.key==='Escape'){showMenu(false);$('play').focus()}
- if(!['ArrowDown','ArrowUp'].includes(e.key)||profile!=='s3')return;e.preventDefault();
- if($('modes').hidden)return showMenu(true);
- const a=all('#modes button');a[(a.indexOf(document.activeElement)+(e.key==='ArrowUp'?-1:1)+a.length)%a.length].focus()
-};
+bindModeMenu(showMenu);
 const dockIcon=document.querySelector('.dock>svg path').getAttribute('d');
 const fishIcon=$('tab-pets').querySelector('svg').outerHTML,fishActions=all('.actions button').map(b=>b.querySelector('svg').outerHTML);
 function switchMode(id){
@@ -326,7 +336,7 @@ function editFish(f,from){
  $('manage').hidden=$('details').hidden=!f;$('error').textContent='';
  $('replaceFields').hidden=!exchange;
  options($('replace'),s.tank.map(f=>f.name||F.kinds[f.k]),0);
- options($('species'),F.kinds.slice(0,profile==='s3'?20:14),f?.k||0);
+ options($('species'),F.kinds.slice(0,profile==='s3'?F.kinds.length:14),f?.k||0);
  options($('color'),split('自然色 玫红 海蓝 薄荷绿 淡紫 珊瑚橙 柠檬黄 冰白 靛蓝 墨绿'),f?.hue||0);
  const update=()=>{let c=$('avatar').getContext('2d');c.clearRect(0,0,80,80);F.icon(c,f?.k??+$('species').value,V.style,80,+$('color').value)};
  $('species').onchange=$('color').onchange=update;update();
@@ -350,9 +360,9 @@ function editFish(f,from){
  listen('react',()=>{P.action(0,V);done()});$('sheet').showModal()
 }
 listen('add',()=>editFish());listen('close',()=>$('sheet').close());
-const fishGroups=[[0,1,2,13,14,15,16,17,18],[3],[4,5,6,7,8,9,10,11,12],[24],[25],[26],[27],[19,20,21,22,23]];
+const fishGroups=[[19,20,21,22,23],[4,5,6,7,8,9,10,11,12,3],[24],[0,1,2,13,14,15,16,17,18],[25],[26],[27],[28]];
 const family=i=>key==='fish'?fishGroups.findIndex(row=>row.includes(i)):0;
-const allowed=()=>profile==='s3'?fishGroups.flat():[...fishGroups[2],...fishGroups[7]];
+const allowed=()=>profile==='s3'?fishGroups.flat():[...fishGroups[1].slice(0,9),...fishGroups[0]];
 const looks=()=>profile!=='s3'?[2,5,4]:key==='fish'?[0,1,2,5,3,4,6,7,8]:M.look.map((_,i)=>i);
 function apply(n,i){
  V[n?'style':'bg']=i;lastChange[n]=now;resetTour();refreshLook()
@@ -373,12 +383,13 @@ function layout(){
  $('themes').classList.toggle('sky',sky);
  $('layout').querySelector('.right h2').textContent=(key==='fireworks'?'烟花色彩':M.noun+'画风');
  $('categories').replaceChildren();$('categories').hidden=!fish;
- if(fish)split('仿真 赛博 像素 星露谷 生态草缸 深海探照 珊瑚表盘 字符').forEach((name,i)=>{
-  if(profile!=='s3'&&![2,7].includes(i))return;
+ if(fish)split('字符背景 像素背景 星露谷背景 仿真背景 生态草缸 深海探照 珊瑚表盘 海底世界').forEach((name,i)=>{
+  if(profile!=='s3'&&i>1)return;
   btn($('categories'),name,()=>{category=i;layout();if(fishGroups[i].length===1)apply(0,fishGroups[i][0])},'',i===category)
  });
  $('themes').replaceChildren();
  for(const i of fish?fishGroups[category]:M.bg.keys()){
+  if(fish&&profile!=='s3'&&i===3)continue;
   let b=btn($('themes'),M.bg[i],()=>apply(0,i),'scene',i===V.bg);b.prepend(thumb(key,i));
   if(!fish&&!sky&&i>=3){let c=b.firstChild.getContext('2d');c.fillStyle=plainColors[i-3];c.fillRect(0,0,192,192)}
   if(sky){b.disabled=true;b.style.opacity=1}

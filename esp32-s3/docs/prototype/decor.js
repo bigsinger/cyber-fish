@@ -1,7 +1,7 @@
 'use strict';
 // 简单可摆放物件共用局部坐标。只有序号和位置属于存档，动画按当前玩法时间计算。
-const propNames=['圣诞树','雪人','小企鹅','垂耳兔','小狐狸','水豚'];
-const propSizes=[156,90,78,83,89,83];
+const propNames=['圣诞树','雪人','小企鹅','垂耳兔','小狐狸','水豚','小号蛋糕','中号蛋糕','大号蛋糕'];
+const propSizes=[156,90,78,83,89,83,80,120,156];
 let propDrag=null,propPulse=null,skipTap=false;
 function propArt(g,k,t,accent){
  const tau=Math.PI*2,s=Math.sin(t*2.8+k),ink='#35283c',red='#ec4943',cream='#fff1d9';
@@ -17,7 +17,76 @@ function propArt(g,k,t,accent){
  }
  g.save();g.lineCap='round';g.lineJoin='round';
  oval(0,39,34,5,'#23354c30');
- if(k===0){
+ if(k>=6){
+  // 蛋糕的局部画布为 100 × 100。图包保留火苗底色，实屏再叠加烛光脉动。
+  const big=k===8,mini=k===6;
+  function band(x,y,r,h,col){
+   const D=r*.2;
+   g.fillStyle=col;g.fillRect(x-r,y,2*r,h);
+   oval(x,y+h,r,D,col);oval(x,y,r,D,col)
+  }
+  function tier(y,r,h,col,shadow,icing){
+   const fill=g.createLinearGradient(-r,0,r,0);
+   fill.addColorStop(0,shadow);fill.addColorStop(.28,col);fill.addColorStop(.65,col);fill.addColorStop(1,shadow);
+   band(0,y,r,h,fill);
+   oval(0,y+h,r,r*.2,shadow);
+   band(0,y,r,h-3,fill);
+   for(let j=-3;j<=3;++j){
+    const a=j*.41,x=r*Math.sin(a),top=y+r*.19*Math.cos(a);
+    oval(x,top+1,(j%2?5:3.3)*Math.cos(a),j%2?5:9,icing)
+   }
+   band(0,y,r+1.3,3,icing);oval(0,y,r,r*.19,'#fff7e4')
+  }
+  function berry(x,y){
+   oval(x,y+2,5,3,'#b52b48');oval(x,y,4.9,5.9,'#ff4554');
+   oval(x-1.5,y-1.6,1.5,2,'#ffb4a3');
+   oval(x+1.5,y-5,4,1.8,'#31a97d',-.53);oval(x-2,y-5,3,1.6,'#067269',.63)
+  }
+  function heart(x,y,n){
+   g.save();g.translate(x,y);g.scale(n,n);
+   path('M0 5C-15-5-4-10 0-5C4-10 15-5 0 5','#bd2047');
+   path('M0 3C-11-5-3-9 0-5C3-9 11-5 0 3','#ff4866');g.restore()
+  }
+  if(mini){
+   path('M-32 8L32 8 24 37Q0 48-24 37Z','#d64a71');
+   path('M-29 10L25 10 19 37Q0 44-22 36Z','#ff87a1');
+   line('M-22 10L-17 35M-11 15L-9 37M0 16V38M11 15L9 37M22 10L17 35','#fff0c3',4);
+   oval(0,9,34,11,'#994055');oval(0,5,35,12,'#ffd99c');
+   oval(0,1,35,12,'#fff4d8');oval(-4,-7,25,10,'#ffae95',-.13);
+   oval(0,-11,28,10,'#fff9ef',-.13);oval(2,-17,16,7,'#ffcbaf');
+   berry(-22,-10);berry(21,-13);heart(0,25,1.4)
+  }else{
+   band(0,33,45,3,'#b76e37');oval(0,32,45,9,'#ffd260');oval(0,31,42,8,cream);
+   if(big){
+    tier(11,39,18,'#ff8cac','#be345c','#ffedcf');
+    tier(-12,23,18,'#ffbf98','#f36762','#fff2df');
+    for(const x of [-29,29])berry(x,7);
+    for(const x of [-24,0,24])heart(x,x?24:27,1);
+    for(const x of [-12,12])star(x,1,4.8);
+    berry(0,-10)
+   }else{
+    tier(-2,38,30,'#64dcdd','#15749f','#e2ffff');
+    line('M-37 14Q0 27 37 14','#2180a4',4);
+    line('M-37 13Q0 26 37 13','#ffe77e',2.5);
+    for(const x of [-27,-13,0,13,27])star(x,28-x*x*.006,4.6);
+    for(const x of [-28,28]){
+     oval(x,-4,6,6,'#483988');oval(x-2,-6,2,2,'#aeb6ff')
+    }
+    berry(-9,1);berry(9,1)
+   }
+  }
+  const n=k-6,dy=mini?-34:big?-35:-29;
+  for(let i=-n;i<=n;++i){
+   const x=i*(big?9:16),y=dy+2*Math.abs(i),h=(mini?17:big?22:26)-2*Math.abs(i);
+   g.fillStyle=i%2?'#fe597b':'#18a9a4';g.fillRect(x-2.5,y,5,h);
+   for(let j=4;j<h;j+=7)line('M'+(x-2)+' '+(y+j)+' l4 -2','#fff1cf',2);
+   line('M'+x+' '+y+'v-3',ink,1.6);
+   const wave=Math.sin(7*t+i*4);
+   g.shadowColor='#ffbe37';g.shadowBlur=6+wave;
+   oval(x,y-6,3.5,5+wave,'#ff8c26',.14*wave);
+   oval(x,y-5,2,3.2,'#fff8a0');g.shadowBlur=0
+  }
+ }else if(k===0){
   g.fillStyle='#945638';g.fillRect(-6,23,12,17);
   for(let i=0;i<4;i++){
    g.save();g.translate(0,31-i*16);g.scale(1-.145*i,.98-.08*i);
@@ -79,7 +148,8 @@ function decorMenu(){
     const xs=key==='space'?[52,422,238]:[240,94,386];
     const y=key==='farm'?126:key==='fireworks'?342:key==='space'?250:350;
     const x=xs.find(x=>model.props.every(p=>Math.abs(p.x-x)>=78||Math.abs(p.y-y)>=84))||xs[0];
-    model.props.push({k:i,x,y});
+    const edge=i>=6?propSizes[i]/2:0;
+    model.props.push({k:i,x:clamp(x,edge,478-edge),y});
    }
    persist();decorMenu()
   },'scene',has);
@@ -92,11 +162,15 @@ listen('clearProps',()=>{model.props=[];persist();decorMenu()});
 function drawProps(c,v){
  for(const p of model.props){
   const d=propPulse?.p===p?now-propPulse.start:99,fit=propSizes[p.k]/100,pulse=d<.9;
-  c.save();c.translate(p.x,p.y-(pulse?Math.abs(Math.sin(d*6.98))*12:0));c.scale(fit,fit);
+  const y=p.y-(pulse?Math.abs(Math.sin(d*6.98))*12:0);
+  c.save();c.translate(p.x,p.k>=6?Math.max(y,propSizes[p.k]/2):y);c.scale(fit,fit);
   propArt(c,p.k,v.t,pulse);c.restore()
  }
 }
-function propAt(x,y){return [...model.props].reverse().find(p=>Math.hypot(p.x-x,p.y-y)<(p.k?44:72))}
+function propAt(x,y){
+ return [...model.props].reverse().find(p=>p.k>=6?
+  Math.max(Math.abs(p.x-x),Math.abs(p.y-y))<propSizes[p.k]/2:Math.hypot(p.x-x,p.y-y)<(p.k?44:72))
+}
 function touchedProp(x,y){
  if(skipTap){skipTap=false;return true}
  const p=propAt(x,y);if(!p)return false;
@@ -114,7 +188,8 @@ function wireProps(canvas){
   if(!propDrag||propDrag.id!==e.pointerId)return;
   const {p,dx,dy}=propDrag,[x,y]=localPoint(e),r=propSizes[p.k]/2;
   if(!skipTap&&Math.hypot(p.x-x-dx,p.y-y-dy)<4)return;
-  skipTap=true;p.x=clamp(x+dx,r,480-r);p.y=clamp(y+dy,r,480-r)
+  const edge=(p.k>=6?478:480)-r;
+  skipTap=true;p.x=clamp(x+dx,r,edge);p.y=clamp(y+dy,r,edge)
  };
  canvas.onlostpointercapture=()=>{if(propDrag)persist();propDrag=null}
 }

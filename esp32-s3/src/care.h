@@ -6,7 +6,12 @@
 // so a second phone cannot accidentally act on a newly occupied tank slot.
 namespace care {
 constexpr int tankLimit=9, boxLimit=20, maxLevel=10;
-constexpr int speciesCount=20, colorCount=10;
+constexpr int colorCount=10;
+#ifdef FISH_C3
+constexpr int speciesCount=20;
+#else
+constexpr int speciesCount=24;
+#endif
 constexpr uint32_t formatV1=0x43415201U, format=0x43415202U;
 
 struct Pet {

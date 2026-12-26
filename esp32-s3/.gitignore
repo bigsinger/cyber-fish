@@ -21,6 +21,7 @@ __pycache__/
 !/web/garden.png
 !/web/abyss.png
 !/web/lagoon.png
+!/web/ocean.png
 !/web/pond-atlas.png
 /src/meadowdata.h
 /firmware/

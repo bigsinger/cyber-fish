@@ -20,7 +20,7 @@ async function check(browser,c3,width,options={}){
  if(c3)Object.assign(state,{c3,noteUpload:8192});
  if(options.esp8266)Object.assign(state,{esp8266:1,noteUpload:6144,weatherAvailable:0});
  const lib={rev:5,used:0,names:['我的留言'],lists:[[]],defaults:[[]],custom:[[]]};
- const extras=['meadow','garden','abyss','lagoon'];
+ const extras=['meadow','garden','abyss','lagoon',...(c3?[]:['ocean'])];
  const images=new Set(['/pond-atlas.webp','/pets2.webp']);
  for(let i=0;i<9;i++){
   images.add('/themes/p'+i+'.webp');
@@ -104,7 +104,7 @@ async function check(browser,c3,width,options={}){
  assert.equal(await page.getAttribute('#avatar','data-kind'),'19');
  await page.click('#close');
  await page.click('#add');
- const count=c3===1?14:20;
+ const count=c3===1?14:c3?20:24;
  assert.deepEqual(await page.locator('#species option').evaluateAll(o=>o.map(v=>+v.value)),Array.from({length:count},(_,i)=>i));
  await page.selectOption('#species',String(count-1));
  assert.equal(await page.getAttribute('#avatar','data-kind'),String(count-1));

@@ -49,7 +49,7 @@ def workspace(path, mode):
 
 def prepare(work, local):
     paths = [Path(name) for name in ("platformio.ini", "partitions.csv", "src/main.cpp",
-             "web/index.html", "web/pack.py", "web/pcyber.png", "web/meadow.png", "web/garden.png", "web/abyss.png", "web/lagoon.png", "web/pond-atlas.png", "preview/preview.cpp")]
+             "web/index.html", "web/pack.py", "web/pcyber.png", "web/meadow.png", "web/garden.png", "web/abyss.png", "web/lagoon.png", "web/ocean.png", "web/pond-atlas.png", "preview/preview.cpp")]
     paths += [Path("docs/prototype")/n for n in ("index.html","controls.js","space.js","icons.js","prototype.css")]
     paths += [Path("web")/n for n in ("box.py","box.js","box.css","box.webp","boxframe.js")]
     paths.extend([Path("art/box.z"),Path("art/skytext.z")])
@@ -83,7 +83,7 @@ def prepare(work, local):
     themes = (work / "art/themes.bin").read_bytes()
     if len(themes) != THEME_SIZE:
         raise ValueError("主题包大小异常，应为 18 张 240 × 240 RGB565 图像。")
-    python(ROOT / "art/reef_hd.py",work,cwd=work)
+    python(ROOT / "art/reef_hd.py",work,"--ocean",cwd=work)
     build_sky(work)
     packet=box_package(work/"art/box.z")
     (work/"art/box.bin").write_bytes(packet)

@@ -9,7 +9,7 @@ static unsigned long combinations;
 static void play(unsigned mode,unsigned scenes,unsigned styles,unsigned start,unsigned x,unsigned y){
     Round r={};
     r.begin(mode,start/styles,start%styles,styles);
-    bool seen[256]={};
+    bool seen[Round::capacity]={};
     uint32_t now=UINT32_MAX-37999,sceneAt=now,styleAt=now;
     unsigned total=scenes*styles;
     for(unsigned i=0;i<total;i++){
@@ -21,7 +21,7 @@ static void play(unsigned mode,unsigned scenes,unsigned styles,unsigned start,un
             Round restored;memcpy(&restored,&r,sizeof(r));
             assert(restored.valid(mode,r.scene,r.style,scenes,styles));
             restored.step=0;assert(!restored.valid(mode,r.scene,r.style,scenes,styles));
-            restored=r;restored.visited[7]|=0x80000000;
+            restored=r;restored.visited[8]|=0x80000000;
             assert(!restored.valid(mode,r.scene,r.style,scenes,styles));
         }
         uint32_t wait=y*60000u-(now-styleAt);
@@ -38,8 +38,18 @@ static void play(unsigned mode,unsigned scenes,unsigned styles,unsigned start,un
     for(unsigned j=0;j<total;j++)assert(seen[j]);
 }
 int main(){
+    LegacyRound legacy={};
+    for(unsigned i=0;i<252;++i)legacy.visited[i/32]|=1u<<(i%32);
+    legacy.scene=27;legacy.style=8;legacy.step=252;
+    Round migrated={};migrated.restore(legacy);
+    assert(migrated.valid(0,27,8,29,9));
+    for(int i=253;i<=261;++i){
+        assert(migrated.advance(29,9,true,true));
+        assert(migrated.step==i&&migrated.scene==28);
+    }
+    assert(!migrated.advance(29,9,true,true));
     for(unsigned m=0;m<6;++m){
-        unsigned scenes=!m?28:m==5?1:6,styles=m?3:9;
+        unsigned scenes=!m?29:m==5?1:6,styles=m?3:9;
         for(unsigned i=0;i<scenes*styles;++i){
             play(m,scenes,styles,i,60,30);
             play(m,scenes,styles,i,1,1);

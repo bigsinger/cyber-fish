@@ -1,6 +1,6 @@
 /* 入口、场景、动物、点缀共用 10 × 10 缩略图集。 */
 .tile{display:block;overflow:hidden;position:relative;aspect-ratio:1;flex:none;border-radius:8px}
-.tile:before{content:"";position:absolute;left:0;top:50%;width:100%;aspect-ratio:1;transform:translateY(-50%);background:url(/box.webp?v=3) var(--tile) / 1000% 1000%}
+.tile:before{content:"";position:absolute;left:0;top:50%;width:100%;aspect-ratio:1;transform:translateY(-50%);background:url(/box.webp?v=4) var(--tile) / 1000% 1000%}
 #modes .tile{width:53px;aspect-ratio:1.13}
 #pane .tile.cellArt{height:auto;max-width:100%}
 #pane #tank.pack .tile{width:min(100%,66px)}

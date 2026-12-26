@@ -59,5 +59,5 @@ int main(int argc,char**argv){
         }
         fclose(out);
     }
-    puts("OK 28 scenes x 9 styles with nine residents");
+    puts("OK 29 scenes x 9 styles with nine residents");
 }

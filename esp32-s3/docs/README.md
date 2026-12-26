@@ -15,17 +15,21 @@
 | 有光但没有画面 | 按[点屏记录](点屏与排障.md)分别检查背光、复位、片选和屏幕驱动。先保留现有存档。 |
 | 想做外壳 | 查[外壳与底座](enclosure/README.md)、[A4 纸样](enclosure/纸样.html)和[底座设计器](enclosure/底座设计器.html)。建议先用纸样核对尺寸，尚未验证打印装配。 |
 
-## 在手机上查操作
+## 在手机和 iPad 上查操作
 
 打开[在线使用说明](https://bigsinger.github.io/cyber-fish/guide/)，点[操作目录](https://bigsinger.github.io/cyber-fish/guide/#directory)按需跳转。准备连接盒子热点时，建议先保存[单文件说明](赛博鱼缸使用说明.html)或从固件 ZIP 中解压 `使用说明.html`。离线打开也能查看二维码、接线图和实机样片。
 
 | 想做什么 | 在说明中选择 | 在控制台操作 |
 | --- | --- | --- |
 | 用家里多台设备遥控 | [家庭网络、六位访问码](https://bigsinger.github.io/cyber-fish/guide/#lan) | 直连热点后打开「设置」，接入 2.4 GHz Wi-Fi，记下数字地址 |
+| iPad 选了玩法没切换 | [Safari 触屏菜单](https://bigsinger.github.io/cyber-fish/guide/#ipad) | 刷新页面，点顶部玩法名再选目标。使用旧版实机时先[升级 S3](编译与烧录.md) |
+| 布置海底世界 | [新伙伴与投放](https://bigsinger.github.io/cyber-fish/guide/#undersea) | 8 类背景每排 4 个，第二排最右是深蓝色海底世界。到「宠物」从 24 种伙伴中挑选金龙鱼或蓝吊鱼「海里的鱼」 |
+| 做生日贺卡 | [生日祝福](https://bigsinger.github.io/cyber-fish/guide/#birthday) | 九种点缀最多同时摆三件。选小号、中号或大号蛋糕，搭配生日背景、爱心烟花和留言 |
 | 固定当前鱼缸或星空 | [轮换与固定](https://bigsinger.github.io/cyber-fish/guide/#global) | 「全局」先关自动切换主题，再按需关闭自动换景和自动换画风 |
 | 学认星座 | [全天 88 星座](https://bigsinger.github.io/cyber-fish/guide/#sky) | 「星座」选择分组和卡片，「互动」描星或认星 |
 | 在鱼缸里放烟花 | [共用组件](https://bigsinger.github.io/cyber-fish/guide/#global-fire) | 「组件 → 烟花效果」选择花型，清空后停止自动燃放 |
-| 播放自己的留言 | [导入留言](https://bigsinger.github.io/cyber-fish/guide/#write-note) | 「组件 → 温馨提示」按类型勾选，关闭跟随后可以只播自己的内容 |
+| 选择或暂停留言 | [播放内容](https://bigsinger.github.io/cyber-fish/guide/#tips) | 「全选」「全不选」都会退出跟随。全不选会停播并保存空列表，重新勾选或打开跟随后可恢复 |
+| 只播自己的留言 | [导入留言](https://bigsinger.github.io/cyber-fish/guide/#write-note) | 在「组件 → 温馨提示」点「全不选」，再勾选「我的留言」或自己创建的类型 |
 | 查帧率或内存 | [预览与截图](https://bigsinger.github.io/cyber-fish/guide/#fish) | 点右上角的「？」。网页帧率和实屏帧率分别统计 |
 
 ## 查看实测与实现

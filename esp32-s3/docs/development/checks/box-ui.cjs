@@ -1,11 +1,12 @@
 // 传入经过 web/pack.py 处理的 S3 工作目录。仅用路由拦截模拟设备，不访问真实网络。
-const {chromium}=require('playwright-core'),assert=require('node:assert/strict');
+const ipad=process.argv.includes('--ipad')&&require('./ipad.cjs');
+const {chromium,webkit}=require('playwright-core'),assert=require('node:assert/strict');
 const {resolve}=require('node:path'),{readFileSync,existsSync}=require('node:fs');
 const {gunzipSync}=require('node:zlib');
 const entry=resolve(process.argv[2],'web/index.html');
 const html=readFileSync(entry,'utf8');
 // 有完整构建副本时，实际运行 WASM，验证点缀和烟花结束后回到 480px 鱼缸。
-const viewer=resolve(process.argv[3]||process.argv[2],'viewer');
+const viewer=resolve((process.argv[3]==='--ipad'?null:process.argv[3])||process.argv[2],'viewer');
 const high=existsSync(resolve(viewer,'viewer.wasm'))&&existsSync(resolve(viewer,'sprites.gz'));
 const wasm=high&&readFileSync(resolve(viewer,'viewer.wasm'));
 const sprites=high&&gunzipSync(readFileSync(resolve(viewer,'sprites.gz')));
@@ -16,9 +17,9 @@ function motion(){
 }
 assert.ok(html.includes('function boxFrame('));
 (async()=>{
- const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--disable-background-networking','--no-proxy-server']});
+ const b=ipad?await webkit.launch():await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--disable-background-networking','--no-proxy-server']});
  try{
- const p=await b.newPage({viewport:{width:1190,height:825},offline:true});
+ const p=await b.newPage(ipad?ipad.options:{viewport:{width:1190,height:825},offline:true});
  const errors=[],posts=[],names=['我的留言','爱人表白','为自己加油','英语单词','生活关怀','晚安好梦','鱼缸','烟花','农场','猫屋','汪队','星海','自建'];
  const lists=names.map(n=>[n+'测试']);
  const s={scene:4,live:+high,style:0,cycle:1,styleCycle:1,brightness:100,angle:0,automatic:true,widgetMask:0,synced:1,net:2,ip:'192.168.3.22',nearby:[],saved:1,assets:1,
@@ -28,7 +29,7 @@ assert.ok(html.includes('function boxFrame('));
  const modes=Array.from({length:6},(_,mode)=>({mode,ready:true,bg:0,style:0,mask:mode===5?0xffffffff:3,skyMasks:[0xffffffff,0xffffffff,0xffffff],extra:1,fest:0,star:12,quiz:false,props:[],pats:1,harvest:1,ripe:3}));
  const shared={tour:1,fest:0,props:[],fx:0,fxMask:0,burst:0};
  function switchGame(i){
-  s.game=modes[i];Object.assign(s.game,shared,{step:1,total:i===5?3:i?18:252})
+  s.game=modes[i];Object.assign(s.game,shared,{step:1,total:i===5?3:i?18:261})
  }
  switchGame(0);let seq=0,delta=0;
  const lib={rev:1,names,lists,defaults:lists.map((a,i)=>i>0&&i<12?a:[]),used:2,custom:lists.map(()=>[0])};
@@ -36,7 +37,11 @@ assert.ok(html.includes('function boxFrame('));
   posts.push(txt);const [k,...v]=txt.split('\n'),[op,a,c]=v.map(Number),g=s.game;
   if(k==='auto')s.automatic=op;
   if(k==='cycle'||k==='styleCycle')s[k]=op;
-  if(k==='notemask')s.notes.mask=op;
+  if(k==='notemask'){
+   assert.equal(a,s.notes.rev);
+   if(c===1)s.notes.follow=0;
+   s.notes.mask=s.notes.follow?(s.notes.mask&0xfc0)|(op&~0xfc0):op
+  }
   if(k==='notefollow')s.notes.follow=op;
   if(k==='noteauto')s.notes.enabled=op;
   if(k!=='box')return;
@@ -93,11 +98,15 @@ assert.ok(html.includes('function boxFrame('));
  const mode=async n=>{await click('#play');await click($('#modes button').nth(n));await p.waitForFunction(i=>S.game.mode===i,n)};
  await p.goto('http://box.invalid/');
  await p.waitForFunction(()=>online&&!!library);
+ if(ipad){
+  await ipad.check(p,posts);assert.deepEqual(errors,[]);await p.close();
+  return await ipad.demo(b)
+ }
  assert.deepEqual(await $('#nav button').allTextContents(),['宠物','布置','互动','组件','全局','设置']);
  assert.match(await $('#tank').innerText(),/斑斑/);assert.match(await $('#box').innerText(),/星星/);
  await click('#tab-global');await click('#auto');assert.equal(s.automatic,0);
  assert.equal(await $('#tour').getAttribute('aria-checked'),'true');
- assert.equal(await $('#tourStep').innerText(),'1 / 252 组');
+ assert.equal(await $('#tourStep').innerText(),'1 / 261 组');
  for(const id of ['cycle','styleCycle']){
   assert.ok(await $('#'+id).isDisabled());
   assert.equal(await $('#'+id).getAttribute('aria-checked'),'true')
@@ -114,7 +123,7 @@ assert.ok(html.includes('function boxFrame('));
  await click(groups.nth(9));await click(groups.nth(12));await click('#noteFollow');
  assert.equal(posts.at(-1),'notefollow\n1');
  assert.deepEqual(await checked(),[2,6,12]);assert.equal(s.notes.mask,4612);
- assert.equal(await $('.noteGroup input:disabled').count(),6);
+ assert.equal(await $('.noteGroup input:disabled').count(),0);
  await click($('.noteGroup button').nth(9));assert.ok(await $('#noteList').isVisible());await click('#noteClose');
  await click('#noteAuto');assert.equal(s.notes.follow,1);assert.equal(s.notes.enabled,0);
  assert.ok(await p.evaluate(()=>!box.direct()&&$('noteBox').previousElementSibling.id==='decor'));
@@ -154,6 +163,18 @@ assert.ok(html.includes('function boxFrame('));
  assert.equal(await $('#fests .sel').innerText(),'中秋');
  assert.equal(await $('#props .sel').innerText(),'圣诞树');
  await click('#clearProps');
+ // 三款蛋糕追加在旧图块后，检查 ID、实际尺寸命中和边缘坐标。
+ assert.deepEqual((await $('#props button').allTextContents()).slice(6),['小号蛋糕','中号蛋糕','大号蛋糕']);
+ for(const [i,r] of [20,30,39].entries()){
+  await click($('#props button').nth(i+6));
+  assert.equal(posts.at(-1),'box\n8\n'+(i+6)+'\n1');
+  const {x,y,width}=await $('#frame').boundingBox(),z=width/240;
+  await p.mouse.move(x+(120+r-3)*z,y+171*z);await p.mouse.down();
+  await p.mouse.move(x+z,y+z,{steps:5});await p.mouse.up();
+  await p.waitForFunction(r=>S.game.props[0]?.[1]===r,r);
+  assert.deepEqual(s.game.props,[[i+6,r,r]]);
+  await click('#clearProps')
+ }
  for(const n of [1,2,3,4,5,0]){
   await mode(n);assert.equal(await $('#auto').getAttribute('aria-checked'),'false');
   await click('#tab-pets');
@@ -223,11 +244,21 @@ assert.ok(html.includes('function boxFrame('));
   console.log(n,'OK')
  }
  assert.ok(delta>0);await mode(5);
- await click('#tab-components');await click('#noteAll');assert.equal(s.notes.mask,4671);
- assert.deepEqual(await checked(),[0,1,2,3,4,5,11,12]);await click('#noteAll');
- assert.deepEqual(await checked(),[11]);assert.equal(s.notes.mask,512);
- await click(groups.nth(3));await click('#noteFollow');assert.equal(posts.at(-1),'notefollow\n0');
- assert.deepEqual(await checked(),[3,9]);assert.equal(await $('.noteGroup input:disabled').count(),0);
+ await click('#tab-components');
+ // 单选通用类型不影响跟随。主动关闭跟随后，原先的手选玩法仍在。
+ await click(groups.nth(3));assert.deepEqual(await checked(),[2,3,11,12]);assert.equal(s.notes.follow,1);
+ await click('#noteFollow');assert.deepEqual(await checked(),[2,3,9,12]);
+ await click('#noteFollow');await click('#noteAll');assert.equal(posts.at(-1),'notemask\n8191\n1\n1');
+ assert.equal(s.notes.mask,8191);assert.equal(s.notes.follow,0);assert.equal((await checked()).length,13);
+ assert.equal(await $('#noteAll').isDisabled(),true);
+ await click('#noteFollow');await click('#noteNone');assert.equal(posts.at(-1),'notemask\n0\n1\n1');
+ assert.deepEqual(await checked(),[]);assert.equal(s.notes.follow,0);assert.equal(s.notes.mask,0);
+ assert.equal(await $('#noteCount').innerText(),'已选 0 类 · 0 条');
+ for(const id of ['noteNone','notePlay','noteNext','notePrev'])assert.ok(await $('#'+id).isDisabled());
+ await click('#noteFollow');assert.deepEqual(await checked(),[11]);
+ await click(groups.nth(11));assert.deepEqual(await checked(),[]);assert.equal(s.notes.follow,0);
+ await click('#noteFollow');await click(groups.nth(9));assert.deepEqual(await checked(),[9,11]);
+ assert.equal(s.notes.follow,0);await click('#noteNone');assert.deepEqual(await checked(),[]);
  await click('#noteAll');assert.equal(s.notes.mask,8191);await click('#noteFollow');
  await click($('.noteGroup button').nth(11));assert.ok(await $('#noteList').isVisible());
  await click('#noteSecondary');assert.equal(await $('#noteRemove').isVisible(),false);await click('#noteClose');

@@ -67,11 +67,9 @@ def enhance(html):
     heading = '<div class="row"><h3>播放内容</h3>'
     change(heading, between(page, '<div class="row" id="noteFollowRow">', heading) + heading)
     change("['noteAuto','noteDir'", "['noteFollow','noteAuto','noteDir'")
-    change("el=>el.disabled=off||!ready);", "el=>el.disabled=off||!ready||box.lockedTheme(el));")
+    change("check.onchange=()=>selectNotes(S.notes.mask^(1<<f));", "check.onchange=()=>box.chooseNote(f);")
     change(" $('noteAuto').setAttribute", " box.followNotes(n);\n $('noteAuto').setAttribute")
     change("el.checked=!!(n.mask&", "el.checked=!!(n.effective&")
-    change("$('noteAll').textContent=checked===checks.length?'取消全选':'全选';", "box.allNotesLabel();")
-    change(between(html, "$('noteAll').onclick=", "$('noteAuto').onclick="), "")
     change('library.names.length>=12', 'library.names.length>=18')
     change('hidden=fresh||f<6', 'hidden=fresh||!f||!!d.lib.defaults[f]?.length')
     change("!s.automatic?'自动事件已关':", '')

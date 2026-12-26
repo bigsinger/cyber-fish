@@ -21,7 +21,11 @@ function paint(p,col,stroke,w=1.6){
 const path=(d,...pen)=>paint(new Path2D(d),...pen),line=(d,s,w)=>path(d,null,s,w);
 function oval(x,y,rx,ry,...a){const p=new Path2D;p.ellipse(x,y,rx,ry,0,0,tau);paint(p,...a)}
 function dot(x,y,r,...a){oval(x,y,r,r,...a)}
-function box(x,y,w,h,col,r=0,s,l){const p=new Path2D;p.roundRect(x,y,w,h,r);paint(p,col,s,l)}
+function box(x,y,w,h,col,r=0,s,l){
+ const p=new Path2D();
+ if(p.roundRect)p.roundRect(x,y,w,h,r);else roundedPath(p,x,y,w,h,r);
+ paint(p,col,s,l)
+}
 function light(x,y,r,h){
  const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,h);g.addColorStop(1,h.slice(0,7)+'00');dot(x,y,r,g)
 }

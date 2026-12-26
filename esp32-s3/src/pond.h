@@ -72,7 +72,12 @@ static unsigned feeds,casts,visits,meals,caught,escaped;
 static int lastResult,lastKind;
 static bool extrasReady=true,autoPlay=true,mirror=false;
 static int style=0,brightness=100;
-constexpr int valley=24,sceneCount=28,styleCount=9;
+constexpr int valley=24,styleCount=9;
+#ifdef FISH_C3
+constexpr int sceneCount=28;
+#else
+constexpr int sceneCount=29;
+#endif
 static float showcase=0;
 inline bool isAscii(int index){return index>=19&&index<valley;}
 inline bool inValley(){return scene==valley;}
@@ -96,8 +101,9 @@ inline void drawResident(int k,int color,int look,float x,float y,float len,floa
     if(look==5||k>=speciesCountC3)paintMeadowPet(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
     else c3art::pet(k,color,x,y,len,facing,pitch,phase,alpha,bite);
 #else
-    if(look>=6)life::paint(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
-    else if(look==0 && k>=14)shoal::animal(k,color,x,y,len,facing,pitch,phase,alpha,bite);
+    if(k>=20 || (look==0 && (k>=14||k==11)))
+        shoal::animal(k,color,x,y,len,facing,pitch,phase,alpha,bite,look);
+    else if(look>=6)life::paint(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
     else if(look==5 || k>=14)paintMeadowPet(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
     else paintPet(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
 #endif
@@ -171,8 +177,9 @@ static uint32_t lastBiterId=0;
 constexpr float swimBackAt=2.88f, returnSpan=1.54f;
 
 inline int visibleKind(int i){return care::data.tank[i].species;}
-inline bool bottom(int k){return k==6||k==9||k==10||k==13;}
-inline bool fishable(int k){return unsigned(k)<=4 || k==15 || k==16 || k==18;}
+inline bool anchored(int k){return k==20||k==22;}
+inline bool bottom(int k){return k==6||k==9||k==10||k==13||anchored(k);}
+inline bool fishable(int k){return unsigned(k)<=4 || k==15 || k==16 || k==18 || k==21 || k==23;}
 inline bool canCast(){
     for(int i=0;i<care::data.count;i++)if(fishable(visibleKind(i)))return true;
     return false;
@@ -311,7 +318,11 @@ void visit(){
     visits++;
 }
 inline float petSize(const care::Pet& p){
-    const uint8_t sizes[]={54,44,30,54,43,41,46,51,38,36,34,45,53,34,31,60,72,77,42,61};
+    const uint8_t sizes[]={54,44,30,54,43,41,46,51,38,36,34,45,53,34,31,60,72,77,42,61
+#ifndef FISH_C3
+        ,68,54,83,106
+#endif
+    };
     static_assert(sizeof(sizes)==care::speciesCount,"missing pet length");
     return sizes[p.species]*(1+.018f*(p.level-1));
 }
@@ -330,9 +341,29 @@ void syncPets(){
         f.id=p.id;f.kind=p.species;f.length=petSize(p);
         bool low=f.kind==5||f.kind==7||f.kind==12||f.kind==14;
         f.home=bottom(f.kind)?202+i%3*6:low?159+i%3*8:levels[i];
+        if(f.kind==23)f.home=58+12*(i%4);
+        if(anchored(f.kind))f.home=f.kind==20?203:198;
         if(f.kind==17)f.home=47+9*(i%3);
         if(f.kind==15)f.home=111+12*(i%3);
         f.x=initial[i];f.y=f.home;f.bite=-1;
+        if(anchored(f.kind)){
+            // 每层优先左右两端，再居中。按坐标而非数组下标识别已经占用的位置。
+            unsigned slots=0;
+            const float places[]={48,192,120};
+            for(int j=0;j<care::data.count;++j){
+                if(j==i)continue;
+                const Body *resident=j<i?group+j:nullptr;
+                if(!resident)for(const auto &b:prior)if(b.id==care::data.tank[j].id){resident=&b;break;}
+                if(!resident||!anchored(resident->kind))continue;
+                const Body &other=*resident;
+                for(unsigned n=0;n<9;++n){
+                    float py=(other.kind==20?203:198)-float(n/3)*46;
+                    if(other.x==places[n%3]&&other.home==py)slots|=1u<<n;
+                }
+            }
+            unsigned at=0;while(at<8&&(slots&(1u<<at)))++at;
+            f.x=places[at%3];f.home-=float(at/3)*46;f.y=f.home;
+        }
         f.dir=i%2?-1:1; f.yaw=f.dir==1?0:pi;
         f.pace=range(13,19); f.vx=f.dir*f.pace; f.vy=range(-4,4);
         f.drift=range(0,6.28f); f.phase=range(0,6.28f);
@@ -421,8 +452,8 @@ bool fishOnLine(float t,float dt){
     hookY=interp(fight.hookStartY,-85,pull)+struggle*6*sinf(18*r);
     // 星露谷把水面下移 56 像素并缩短水深。收竿末段多提一截，
     // 确保满级鲨鱼的尾巴也离开画面，再从侧面回游。
-    if(fight.land && inValley()){
-        float extra=120.f*ease((r-1.6f)/.83f);
+    if(fight.land && (inValley()||group[biting].kind==23)){
+        float extra=((inValley()?120.f:0.f)+(group[biting].kind==23?60.f:0.f))*ease((r-1.6f)/.83f);
         topY-=extra;hookY-=extra;
     }
     if(!fight.resolved && (fight.land ? hookY<9.f : r>=fight.breakAt))

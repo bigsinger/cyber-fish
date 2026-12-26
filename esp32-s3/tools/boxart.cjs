@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const z = require('node:zlib');
 const repo = path.resolve(__dirname, '..');
 const target = path.join(repo, 'art', 'box.z');
-const count = 180, first = 16 + 8 * count, key = 0xf81f, limit = 4 * 1024 * 1024;
+const count = 180, first = 16 + 8 * count, key = 0xf81f, limit = 5 * 1024 * 1024;
 
 // 四字节签名、解压总字节数、从偏移 12 开始的 CRC32、条目数。
 // 每项为绝对偏移 u32、宽高 u16（均小端）。保留项的三个字段全零。
@@ -47,10 +47,11 @@ function verify(data) {
     const pos = 16 + 8 * i;
     const start = raw.readUInt32LE(pos);
     const w = raw.readUInt16LE(pos + 4), h = raw.readUInt16LE(pos + 6);
-    if (i === 49 || i === 99 || i >= 144) {
+    if (i === 49 || i === 99 || i >= 147) {
       assert.equal(start + w + h, 0);
       continue;
     }
+    if (i >= 144) assert.ok(w === h && w === [40,60,78][i-144], "蛋糕尺寸异常");
     ++used;
     assert.ok(w && h && w <= 240 && h <= 240 && at === start, '索引异常 ' + i);
     let opaque = 0;
@@ -70,7 +71,7 @@ function script(name, additions) {
   if (name === 'decor') {
     const end = text.indexOf('function decorMenu(');
     assert.ok(end > 0, '缺少点缀绘制函数');
-    return text.slice(0, end) + '\nwindow.still.decor = propArt;';
+    return text.slice(0, end) + '\nwindow.still.decor = propArt; window.still.propSizes = propSizes;';
   }
   if (!additions) return text;
   const end = text.lastIndexOf('})();');
@@ -270,6 +271,13 @@ async function illustrations() {
       (i<5?still.dogs:still.cats).toy(ctx,136+i);
     });
   });
+  // 保留旧编号。三款蛋糕按面板实际尺寸导出，绘制时无需再缩放。
+  for (let i=6; i<9; ++i) {
+    const w=still.propSizes[i]/2;
+    add(144+i-6,w,w,4,ctx=>{
+      ctx.translate(2*w,2*w); ctx.scale(w/25,w/25); still.decor(ctx,i,0,false);
+    });
+  }
   return images;
 }
 

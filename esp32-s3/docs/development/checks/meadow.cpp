@@ -5,7 +5,7 @@
 #include "swim.h"
 
 namespace {
-static_assert(pond::sceneCount==28 && pond::valley==24 && pond::styleCount==9,
+static_assert(pond::sceneCount==29 && pond::valley==24 && pond::styleCount==9,
               "update scene and style coverage");
 uint16_t front[W*H+2], back[W*H], neon[W*H], previousFrame[W*H];
 void frame(float dt) {
@@ -29,7 +29,7 @@ void valley() {
     assert(!pond::classic() && pond::inValley());
     assert(pond::surfaceY(0)>0 && pond::surfaceY(218)<H);
     pond::setScene(-1);
-    pond::setScene(28);
+    pond::setScene(29);
     assert(pond::scene==24 && pond::style==5);
     for(int i=0;i<10;++i) frame(.1f);
     assert(pond::background(24)==meadow::backdrop);
@@ -50,7 +50,7 @@ void valley() {
     pond::cycleTheme();
     assert(pond::scene==4);
     pond::setScene(24);
-    for(int id=25;id<=27;++id){
+    for(int id=25;id<=28;++id){
         pond::cycleTheme();
         assert(pond::scene==id && pond::style==5);
         for(int i=0;i<10;++i) frame(.1f);

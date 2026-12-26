@@ -425,7 +425,9 @@ inline remote::Reply handle(const remote::Request &q){
             if(q.b!=revision)return NOTE_STALE;
             if(q.a>=(1u<<book->library.folders))return INVALID;
 #if defined(CYBERBOX_S3)
-            if(following()){
+            // 在一次版本检查、一次存档内退出跟随并采用明确的手选列表，允许零项。
+            if(q.c>1)return INVALID;
+            if(following()&&!q.c){
                 config.mask=(config.mask&(followBit|themeBits))|(q.a&~themeBits);
                 reselect();break;
             }

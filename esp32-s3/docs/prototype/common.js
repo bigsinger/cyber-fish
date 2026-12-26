@@ -71,32 +71,38 @@ function components(){
  check($('noteAuto'),n.enabled);$('noteMinutes').value=n.minutes;$('noteDir').value=n.dir;
  $('noteFollowRow').hidden=profile!=='s3';
  check($('noteFollow'),n.follow);$('notes').classList.toggle('follow',!!n.follow);
- $('noteFollowHint').textContent=n.follow?M.name+'提示语与已选通用类型一起播放。'+(n.enabled?'':'定时请打开上方开关。'):'切换玩法时更换提示语，保留已选通用类型。';
+ $('noteFollowHint').textContent=n.follow?M.name+'提示语与已选通用类型一起播放。全选、全不选或手动更改玩法类型会关闭跟随。':'切换玩法时更换提示语，保留已选通用类型。';
  $('noteGroups').replaceChildren();n.groups.forEach((g,i)=>{
   let row=document.createElement('div');row.className='noteGroup';
   row.innerHTML='<label><input type="checkbox"></label><button><span>'+html(g.name)+'</span><small>'+g.lines.length+' 条</small></button>';
   const cb=row.querySelector('input');row.classList.toggle('match',profile==='s3'&&i===currentNoteGroup());
-  cb.disabled=lockedTheme(i);cb.checked=selectedNote(g,i);cb.setAttribute('aria-label',g.name);cb.onchange=()=>{g.yes=cb.checked;resetQueue();components();persist()};
+  cb.checked=selectedNote(g,i);cb.setAttribute('aria-label',g.name);
+  cb.onchange=()=>{
+   // 手动改动玩法勾选时，接续可见的选择，不把之前隐藏的其他玩法带回来。
+   if(followedTheme(i)){n.groups.forEach((item,k)=>item.yes=selectedNote(item,k));n.follow=false}
+   g.yes=cb.checked;resetQueue();components();persist()
+  };
   row.querySelector('button').onclick=()=>editNotes(i);$('noteGroups').append(row)
  });
- $('noteAll').textContent=(manualNotes().every(g=>g.yes)?'取消全选':'全选')+(n.follow?'通用':'');
- $('noteCount').textContent='已选 '+n.groups.filter(selectedNote).length+' 类 · '+playlist().length+' 条';
+ const checked=n.groups.filter(selectedNote).length;
+ $('noteAll').disabled=checked===n.groups.length;$('noteNone').disabled=!checked;
+ $('noteCount').textContent='已选 '+checked+' 类 · '+playlist().length+' 条';
  $('noteMode').value=+n.random;noteStatus()
 }
 options($('noteDir'),dirs,4);
 for(const m of [1,5,10,15,30])$('noteMinutes').add(new Option('每 '+m+' 分钟',m));
 $('player').innerHTML='<label><span id="noteOrder"></span><select id="noteMode" aria-label="播放模式"><option value="0">循环播放</option><option value="1">随机播放</option></select></label><div><button id="notePrev" aria-label="上一条">'+svg('M5 5v14m14-14v14L8 12z')+'</button><button id="notePlay"></button><button id="noteNext" aria-label="下一条">'+svg('M19 5v14M5 5v14l11-7z')+'</button></div>';
 function currentNoteGroup(){return 6+Object.keys(modes).indexOf(key)}
-function lockedTheme(i){return !!model.notes.follow&&i>=6&&i<builtInNotes()}
-function selectedNote(g,i){return lockedTheme(i)?i===currentNoteGroup():g.yes}
-function manualNotes(){return model.notes.groups.filter((g,i)=>!lockedTheme(i))}
+function followedTheme(i){return !!model.notes.follow&&i>=6&&i<builtInNotes()}
+function selectedNote(g,i){return followedTheme(i)?i===currentNoteGroup():g.yes}
+function manualNotes(){return model.notes.groups.filter((g,i)=>!followedTheme(i))}
 function playlist(){
  const n=model.notes,lines=manualNotes().filter(g=>g.yes).flatMap(g=>g.lines);
  return n.follow?n.groups[currentNoteGroup()].lines.concat(lines):lines
 }
 function refreshPlaylist(){
  pointer=-1;queue=[];playing=null;
- if(continuous)playNext(1);
+ if(continuous&&playlist().length)playNext(1);else continuous=false;
 }
 let pointer=-1;
 function resetQueue(){pointer=-1;queue=[];continuous=false;playing=null;deadline=now+model.notes.minutes*60}
@@ -113,15 +119,21 @@ function playNext(step){
 }
 function noteStatus(){
  if(tab!=='components')return;
- const n=model.notes;
+ const n=model.notes,lines=playlist();
+ $('notePrev').disabled=$('noteNext').disabled=!lines.length;
+ $('notePlay').disabled=!playing&&!lines.length;
  $('notePlay').innerHTML=svg(playing?'M6 6h12v12H6z':'M6 4v16l14-8z');$('notePlay').setAttribute('aria-label',playing?'停止播放':'连续播放');
- $('noteState').textContent=playing?'播放中':n.enabled?'每 '+n.minutes+' 分钟':'定时已关';
- $('noteLine').textContent=playing?playing.line:queue[(pointer+1)%queue.length]||playlist()[0]||'请选择播放内容';
+ $('noteState').textContent=playing?'播放中':!n.enabled?'定时已关':lines.length?'每 '+n.minutes+' 分钟':'暂无内容';
+ $('noteLine').textContent=playing?playing.line:queue[(pointer+1)%queue.length]||lines[0]||(n.groups.some(selectedNote)?'请勾选有内容的类型':'未选内容，已暂停播放');
  $('noteOrder').innerHTML=svg(n.random?'M3 6h4l10 12h4m-4-4 4 4-4 4M3 18h4L17 6h4m-4-4 4 4-4 4':'M17 2l4 4-4 4M3 11V9q0-3 3-3h15M7 22l-4-4 4-4m14-1v2q0 3-3 3H3')
 }
 listen('notePrev',()=>playNext(-1));listen('noteNext',()=>playNext(1));listen('notePlay',()=>{if(playing){continuous=false;playing=null;noteStatus()}else{continuous=true;playNext(1)}});
 listen('noteFollow',()=>{if(profile!=='s3')return;model.notes.follow=!model.notes.follow;refreshPlaylist();components();persist()});
-listen('noteAll',()=>{const a=manualNotes(),yes=!a.every(g=>g.yes);a.forEach(g=>g.yes=yes);resetQueue();components();persist()});
+function selectAllNotes(yes){
+ model.notes.follow=false;model.notes.groups.forEach(g=>g.yes=yes);
+ resetQueue();components();persist()
+}
+listen('noteAll',()=>selectAllNotes(true));listen('noteNone',()=>selectAllNotes(false));
 listen('noteAuto',()=>{const n=model.notes;n.enabled=!n.enabled;deadline=now+60*n.minutes;components();persist()});
 $('noteMode').onchange=e=>{model.notes.random=!!+e.target.value;resetQueue();noteStatus();persist()};
 $('noteDir').onchange=e=>{model.notes.dir=+e.target.value;persist()};
@@ -157,6 +169,14 @@ function editNotes(i){
   model.notes.groups=next;done()
  });modal.showModal()
 }
+// 旧版 WebKit 的 Path2D 和画布上下文都可能没有 roundRect。
+// 试玩菜单需要先画猫屋和汪队的缩略图，使用相同半径的圆角路径兜底。
+function roundedPath(p,x,y,w,h,r){
+ if(!r)return p.rect(x,y,w,h);
+ r=Math.min(r,w/2,h/2);
+ p.moveTo(x+r,y);p.arcTo(x+w,y,x+w,y+h,r);p.arcTo(x+w,y+h,x,y+h,r);
+ p.arcTo(x,y+h,x,y,r);p.arcTo(x,y,x+w,y,r);p.closePath()
+}
 function overlay(c){
  const date=new Date(),num=i=>String(i).padStart(2,'0');
  const label=[num(date.getHours())+':'+num(date.getMinutes()),['多云 22°C','晴 24°C','晴 15°C','小雨 26°C'][model.city],
@@ -165,7 +185,8 @@ function overlay(c){
  model.slots.forEach((pos,i)=>{
   if(!model.open[i])return;
   const x=[73,240,407][pos%3],y=pos<3?31:449,w=c.measureText(label[i]).width+27;
-  c.fillStyle='#021827aa';c.beginPath();c.roundRect(x-w/2,y-17,w,34,10);c.fill();c.fillStyle='white';c.fillText(label[i],x,y)
+  c.fillStyle='#021827aa';c.beginPath();if(c.roundRect)c.roundRect(x-w/2,y-17,w,34,10);else roundedPath(c,x-w/2,y-17,w,34,10);
+  c.fill();c.fillStyle='white';c.fillText(label[i],x,y)
  });
  if(!playing&&model.notes.enabled&&now>deadline&&model.notes.groups.some((g,i)=>selectedNote(g,i)&&g.lines.length))playNext(1);
  if(playing){
@@ -192,7 +213,7 @@ function resetTour(resume=false){
  if(!model.tour){delete model.route;return}
  lastChange=[now,now];
  const current=V.bg*M.look.length+looks().indexOf(V.style),a=model.route;
- if(resume&&Array.isArray(a)&&a.at(-1)===current&&a.every(i=>Number.isInteger(i)&&i>=0&&i<M.bg.length*M.look.length)){
+ if(resume&&Array.isArray(a)&&a[a.length-1]===current&&a.every(i=>Number.isInteger(i)&&i>=0&&i<M.bg.length*M.look.length)){
   for(const i of a)visited.add(i)
  }else{
   visited.add(current);model.route=[current]
@@ -271,6 +292,6 @@ window.addEventListener('load',()=>{
  resetQueue();
  const show=location.hash.slice(1);
  // 评审直达链接仅指定打开的玩法，沿用该玩法已有存档。
- switchMode(profile==='s3'&&Object.hasOwn(modes,show)?show:model.key);
+ switchMode(profile==='s3'&&hasMode(show)?show:model.key);
  if(location.hash==='#choose')showMenu(true);requestAnimationFrame(animate);setInterval(stats,450);setInterval(persist,8000)
 })

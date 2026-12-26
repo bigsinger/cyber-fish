@@ -15,14 +15,19 @@ inline uint32_t spread(unsigned c){
 }
 struct Strip {int16_t x,gain;int32_t bias;};
 inline void animal(int k,int color,float x,float y,float len,float facing,float pitch,float phase,
-                   int alpha,float bite){
-    if(k<14||k>19||len<1||alpha<=0)return;
-    unsigned id=k-14;
+                   int alpha,float bite,int look=0){
+    if((k!=11&&(k<14||k>23))||len<1||alpha<=0)return;
+    unsigned id=k==11?10:k-14;
+    const bool fixed=k==20||k==22;
+    if(fixed){facing=1;pitch=0;}
+    if(look==3&&k>=20)len*=1.08f;
     float dir=facing>=0?1.f:-1.f;
     float sn=sinf(pitch),cs=cosf(pitch);
     float beat=sinf(phase),flutter=cosf(phase),meal=bite>=0&&bite<1?sinf(3.14159265f*bite):0;
     float sy=len*(1.f/112),sx=sy*sqrtf(.16f+.84f*facing*facing);
+    if(look==3)sx*=.80f;
     float cx=x-.094f*len*facing*cs,cy=y-.094f*len*sn;
+    if(fixed)cx=x;
     float hx=66*sx*fabsf(cs)+50*sy*fabsf(sn),hy=66*sx*fabsf(sn)+50*sy*fabsf(cs);
     int x0=int(cx-hx)-1,x1=int(cx+hx)+1,y0=int(cy-hy)-1,y1=int(cy+hy)+1;
     const int width=spriteSide();
@@ -43,6 +48,11 @@ inline void animal(int k,int color,float x,float y,float len,float facing,float 
         // 记录亚像素偏移，让触须和尾鳍能够连续摆动。
         float shift=-push*(k==18?8.f:5.f)*beat*beat;
         if(i>94)shift+=(i-94)*.095f*meal;
+        if(k==23){bend*=.60f;shift*=.64f;}
+        if(k==11){bend=flutter*sinf(i*.14f)*3;shift*=.2f;}
+        if(fixed){
+            shift=k==20?1.3f*beat:0;gain=1;bend=k==20?.45f*flutter:0;
+        }
         strips[i]={int16_t(256*shift),int16_t(256*gain+.5f),int32_t((48-bend)*65536.f)};
     }
     // 生成器会验证第 4 行之前和第 83 行之后均为空。使用原图坐标做变形，
@@ -58,6 +68,12 @@ inline void animal(int k,int color,float x,float y,float len,float facing,float 
         if(color>0&&color<10){
             int l=((c>>11)*3+((c>>5)&63)*3+(c&31))/10;
             c=mix565(c,tint[color],(l<16?l:31-l)*11);
+        }
+        if(look>0 && look<9){
+            // 复用一张透明索引图，按画风换色，不重复存放整套高分辨率图块。
+            static constexpr uint16_t water[]={0,0x47bf,0,0xfd98,0,0xff48,0x6f52,0x257f,0x3fdf};
+            if(water[look])c=mix565(c,water[look],look==1?100:look==7?74:39);
+            if(look==2||look==5)c=(c&0xe71c)|0x0841;
         }
         dyed[n]=spread(c);
         opacity[n]=((a>>16)*(alpha+1))>>8;
@@ -76,6 +92,9 @@ inline void animal(int k,int color,float x,float y,float len,float facing,float 
             const auto &s=strips[u>>12];
             int tx=(u>>4)+s.x,ty=(s.bias+(v>>4)*s.gain)>>8;
             ty-=top*256;
+            if(look==2||look==5){
+                tx=(tx&~511)+128;ty=(ty&~511)+128;
+            }
             unsigned sum,cover;
             if(footprint.rx){
                 if(!footprint.filter<128,rows,false>(skin,dyed,opacity,tx,ty,sum,cover))continue;

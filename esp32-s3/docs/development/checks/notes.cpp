@@ -310,7 +310,8 @@ static void powerAndConcurrency(){
 }
 static void playlist(){
     assert(cmd(NOTE_MASK,0,ns::revision)==ACCEPT);
-    assert(ns::status().count==0&&cmd(NOTE_STEP,1)==NOTE_EMPTY);
+    boot();
+    assert(ns::status().mask==0&&ns::status().count==0&&cmd(NOTE_STEP,1)==NOTE_EMPTY);
     assert(cmd(NOTE_MASK,6,ns::revision)==ACCEPT&&ns::status().count==9);
     assert(cmd(NOTE_MINUTES,1)==ACCEPT&&ns::remaining==60000);
     assert(cmd(NOTE_AUTO,1)==ACCEPT);
@@ -391,6 +392,21 @@ static void followNotes(){
     assert(replace(11,"空星海",{})==ACCEPT);
     assert(ns::status().count==0&&cmd(NOTE_RUN,1)==NOTE_EMPTY);
     ns::setMode(1);assert(ns::status().count==8);
+    // 旧版仅清除通用项。明确手选请求会一次性退出跟随并替换整个列表。
+    assert(cmd(NOTE_RUN,1)==ACCEPT&&ns::running);
+    assert(cmd(NOTE_MASK,0,ns::revision+1,1)==NOTE_STALE);
+    assert(cmd(NOTE_MASK,0,ns::revision,2)==INVALID);
+    assert(ns::status().follow&&ns::status().running);
+    assert(cmd(NOTE_MASK,0,ns::revision,1)==ACCEPT);
+    assert(!ns::status().follow&&!ns::status().running&&ns::status().playing<0);
+    boot();ns::setMode(3);step(ns::last+600000);
+    assert(ns::status().enabled&&!ns::status().follow&&!ns::status().mask);
+    assert(ns::status().playing<0&&ns::status().count==0&&cmd(NOTE_RUN,1)==NOTE_EMPTY);
+    assert(cmd(NOTE_FOLLOW,1)==ACCEPT&&ns::status().effective==(1u<<9));
+    const unsigned all=(1u<<ns::book->library.folders)-1;
+    assert(cmd(NOTE_MASK,all,ns::revision,1)==ACCEPT);
+    boot();assert(!ns::status().follow&&ns::status().effective==all);
+    assert(ns::status().count==81);
 }
 static void boxNotes(){
     static_assert(ns::groups==18&&ns::presetGroups==12&&ns::tracks==120,"S3 catalog");

@@ -153,7 +153,15 @@ inline void fish(int k,int color,float x,float y,float len,float facing,float pi
                 movingLetter(x+sign*dx,y+dy+pitch*dx,sign>0?str[i]:reverse(str[i]),ink,alpha,zoom);
             }
         };
-        if(k==14){
+        if(k==20){
+            stripe(-10," Y Y ",2);stripe(0," \\|/ ",2);stripe(11,"_|||_",2);
+        }else if(k==21){
+            stripe(0,"><(=o>",2);
+        }else if(k==22){
+            stripe(-11," /\\  /\\ ",2);stripe(0,"|oo||oo|",2);stripe(12,"=U====U=",2);
+        }else if(k==23){
+            stripe(-10,"    ___  ",2);stripe(0,">((((((o>",2);stripe(9,bob>0?"  ~~~~~ ":"  _____ ",1);
+        }else if(k==14){
             stripe(0,"~{o>",1);stripe(6,bob>0?" // ":" \\\\ ",1);
         }else if(k==15){
             stripe(-6+bob*4," /\\ ",1);stripe(0,"~<oo>",2);stripe(6-bob*4," \\/ ",1);

@@ -30,7 +30,7 @@ int main(int argc,char **argv){
         for(int k=0;k<styleCount;k++){
             style=k;mirror=k%2;brightness=k%3?100:73;
             for(int i=0;i<care::data.count;i++){
-                care::data.tank[i].species=group[i].kind=(bg*7+i)%20;
+                care::data.tank[i].species=group[i].kind=(bg*7+i)%care::speciesCount;
                 care::data.tank[i].color=(bg+i)%10;
             }
             if(k==0){visit();heartsLeft=3.4f;}

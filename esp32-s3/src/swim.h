@@ -53,6 +53,17 @@ void swim(int i,float dt) {
     if(i==biting && hooked()){onLine(f,dt);return;}
     bool chasing=i==biting && action==FISHING && reelT<0;
     bool fleeing=i==biting && action==FISHING && fight.resolved && !fight.land;
+    // 固着的伙伴不追逐饲料或掉头。保留饿度、互动爱心和枝梢摆动。
+    if(anchored(f.kind)){
+        if(action==FEED)for(auto &p:food){
+            if(!p.active||p.delay>actionTime||p.y<f.y-18||fabsf(f.x-p.x)>.33f*f.length)continue;
+            p.active=false;meals++;f.bite=0;care::meal(i);ripple(p.x,p.y);break;
+        }
+        f.vx=f.vy=f.yaw=f.pitch=0;
+        f.phase+=dt*1.6f;
+        if(f.phase>50*pi)f.phase-=50*pi;
+        return;
+    }
     bool small=f.kind==2,ground=bottom(f.kind);
     bool meeting=pair.type && (i==pair.a||i==pair.b);
     float margin=f.length*.46f+6;
@@ -82,6 +93,8 @@ void swim(int i,float dt) {
     case 16:dx*=1.38f;dy*=.66f;break;
     case 17:dx*=.68f;dy+=4.5f*sinf(beat*.40f);break;
     case 18:dx*=1.09f+.33f*cosf(beat);dy+=6*sinf(beat*.88f);break;
+    case 21:dx*=1.2f+.20f*cosf(beat);dy+=5*sinf(beat*.8f);break;
+    case 23:dx*=.74f;dy=.57f*dy+2.2f*sinf(beat*.4f);break;
     case 19:dx*=.79f;dy+=8*sinf(beat*.60f);break;
     }
     if(ground){dx*=f.kind==6?.8f:f.kind==13?.28f:.10f;dy=0;}
@@ -165,7 +178,7 @@ void swim(int i,float dt) {
         f.yaw=approach(f.yaw,f.vx>=0?0:pi,dt*(tracking?6.1f:small?6:3.95f));
     float inclination=limit(f.vy/(18+fabsf(f.vx)),-.46f,.46f);
     f.pitch+=(inclination-f.pitch)*dt*4.5f;
-    float rate=f.kind==17?.52f:f.kind==15?.66f:f.kind==14?1.44f:f.kind==18?1.27f:1.f;
+    float rate=f.kind==23?.46f:f.kind==17?.52f:f.kind==15?.66f:f.kind==14?1.44f:f.kind==18?1.27f:1.f;
     f.phase+=dt*rate*((small?6.7f:3.25f)+.104f*(fabsf(f.vx)+fabsf(f.vy)))+fabsf(old-f.yaw)*.45f;
     // Pectoral fins make 18 strokes for 25 tail beats. Wrap both together
     // so the near fin never jumps back at the end of a tail beat.

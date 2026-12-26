@@ -6,7 +6,7 @@
 namespace {
 uint16_t back[W*H], city[W*H];
 constexpr float dt=0.01667f;
-constexpr int speciesCount=20;
+constexpr int speciesCount=24;
 static_assert(care::speciesCount==speciesCount,"update event coverage");
 
 void reset(int first, int second, unsigned seed) {
@@ -29,7 +29,7 @@ void occupancy() {
             assert(pond::action==pond::CRUISE && !pond::encounter());
         }
         const bool eligible=species==-1 || (species>=0 && species<5) ||
-                            species==15 || species==16 || species==18;
+                            species==15 || species==16 || species==18 || species==21 || species==23;
         if(species>=0) assert(pond::fishable(species)==eligible);
         assert(pond::canCast()==eligible);
         assert(pond::nap()==eligible);
@@ -51,7 +51,7 @@ void occupancy() {
         assert(!!pond::feeds==(care::data.count!=0));
         assert(care::valid(care::data));
     }
-    puts("OK 22 tank configurations, nap eligibility, 5000 steps each");
+    puts("OK 26 tank configurations, nap eligibility, 5000 steps each");
 }
 
 void pairs() {
@@ -66,7 +66,7 @@ void pairs() {
         assert(!pond::pair.type);
         assert(care::valid(care::data));
     }
-    printf("OK 210 pairs, greeting/cleaning/orbit/touch/pass");
+    printf("OK 300 pairs, greeting/cleaning/orbit/touch/pass");
     for(int k=1;k<=5;++k) { assert(coverage[k]); printf(" %u",coverage[k]); }
     puts("");
 }
@@ -116,7 +116,7 @@ void fishing() {
     unsigned landed=0,lost=0;
     unsigned successes[2]={},attempts[2]={};
     int longest=0;
-    const int kinds[]={0,1,2,3,4,15,16,18};
+    const int kinds[]={0,1,2,3,4,15,16,18,21,23};
     for(int species:kinds) {
       unsigned previousCaught=landed,previousEscaped=lost;
       for(unsigned seed=0;seed<300;++seed) {
@@ -157,12 +157,12 @@ void fishing() {
       assert(landed>previousCaught && lost>previousEscaped);
       printf("OK species %d, 1500 casts, caught=%u escaped=%u\n",species,landed-previousCaught,lost-previousEscaped);
     }
-    assert(landed && lost && landed+lost==12000);
+    assert(landed && lost && landed+lost==15000);
     for(int i=0;i<2;i++){
-        assert(attempts[i]==6000 && successes[i]>2820 && successes[i]<3180);
+        assert(attempts[i]==7500 && successes[i]>3520 && successes[i]<3980);
         printf("OK %s casts=%u caught=%u escaped=%u\n",i?"auto":"manual",attempts[i],successes[i],attempts[i]-successes[i]);
     }
-    printf("OK 12000 casts, caught=%u escaped=%u longest=%.2fs\n",landed,lost,longest*dt);
+    printf("OK 15000 casts, caught=%u escaped=%u longest=%.2fs\n",landed,lost,longest*dt);
 }
 
 // 九个位置轮流放三条可钓鱼，验证交换顺序后仍能按身份定位。

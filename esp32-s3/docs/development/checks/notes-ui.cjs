@@ -145,8 +145,8 @@ async function check(browser,width){
  assert.equal(await p.inputValue('#noteDir'),'4');
  assert.equal(await p.getAttribute('#noteAuto','aria-checked'),'false');
  assert.match(await p.innerText('#noteLine'),/内置文案 2/);
- await fits('html,#notes,#noteGroups,#noteSample,#player');
- for(const id of ['noteAuto','noteDir','noteMinutes','noteAdd','notePlay','notePrev','noteNext'])await unobstructed('#'+id);
+ await fits('html,#notes,#noteGroups,#noteSelection,#noteSample,#player');
+ for(const id of ['noteAuto','noteDir','noteMinutes','noteAdd','noteAll','noteNone','notePlay','notePrev','noteNext'])await unobstructed('#'+id);
  await click('#noteAuto','noteauto\n1');
  assert.equal(await p.getAttribute('#noteAuto','aria-checked'),'true');
  const before=polls;
@@ -164,7 +164,14 @@ async function check(browser,width){
  await click('#notePrev','notestep\n0');
  await click('#notePlay','notestop');
  await click('#noteAll','notemask\n63\n123');
- await click('#noteAll','notemask\n0\n123');
+ assert(await p.isDisabled('#noteAll'));
+ await click('#noteNone','notemask\n0\n123');
+ assert(await p.isDisabled('#noteNone'));
+ assert.equal(await p.locator('#noteGroups input:checked').count(),0);
+ assert.equal(await p.innerText('#noteCount'),'已选 0 类 · 0 条');
+ assert(await p.isDisabled('#notePrev')&&await p.isDisabled('#noteNext'));
+ await click(check(2),'notemask\n4\n123');
+ await click(check(2),'notemask\n0\n123');
  assert(await p.isDisabled('#notePlay'));
  await click(check(2),'notemask\n4\n123');
  await open(2);

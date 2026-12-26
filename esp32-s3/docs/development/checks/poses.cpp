@@ -6,10 +6,10 @@
 #include "pond.h"
 
 int main() {
-    static_assert(care::speciesCount==20 && care::colorCount==10 && pond::styleCount==9,
+    static_assert(care::speciesCount==24 && care::colorCount==10 && pond::styleCount==9,
                   "update pose coverage");
-    // 直接核对生成的六张仿真图。每张首尾均留透明行，色板索引不能越界。
-    static_assert(sizeof(shoal::marks)==6*128*80 && sizeof(shoal::tones)==6*192*4,
+    // 直接核对生成的十一张仿真图。每张首尾均留透明行，色板索引不能越界。
+    static_assert(sizeof(shoal::marks)==11*128*80 && sizeof(shoal::tones)==11*192*4,
                   "reef atlas layout disagrees with the renderer");
     for(unsigned i=0;i<sizeof(shoal::marks);++i){
         unsigned row=i/128%80;
@@ -29,7 +29,7 @@ int main() {
         care::Pet pet={};
         pet.species=species; pet.level=10;
         const float length=pond::petSize(pet);
-        assert(length>0 && length<96);
+        assert(length>0 && length<124);
         for(int i=0;i<80;++i) {
             const float phase=i*.31f;
             const float meal=i<40?-1.f:(i-40)*.025f;
@@ -65,8 +65,8 @@ int main() {
         assert(std::all_of(buffer,canvas,intact));
         assert(std::all_of(canvas+W*H,canvas+W*H+guard,intact));
     }
-    assert(total==144000);
-    printf("OK %u pet poses, 9 styles, 20 species, 10 colors, edge guards intact",total);
+    assert(total==172800);
+    printf("OK %u pet poses, 9 styles, 24 species, 10 colors, edge guards intact",total);
 #ifdef CHECK_POSE_INDEX
     printf(", original atlas indices checked");
 #endif

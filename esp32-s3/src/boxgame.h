@@ -54,6 +54,14 @@ static void drop(unsigned id){
 static void clear(){for(int i=0;i<count;i++)drop(i);}
 enum Mode {Fish,Fireworks,Farm,Cats,Dogs,Space};
 constexpr unsigned sizes[]={0,15,6,6,8,24};
+// 0～5 沿用旧存档。6～8 为小、中、大号生日蛋糕，按实际图宽限定摆放范围。
+constexpr uint8_t propWidths[]={78,45,39,42,45,42,40,60,78};
+constexpr unsigned propCount=sizeof(propWidths)/sizeof(propWidths[0]);
+constexpr unsigned firstCake=6;
+static uint8_t propCenter(unsigned k,int v){
+    const int r=k>=firstCake?propWidths[k]/2:0;
+    return uint8_t(v<r?r:v>W-1-r?W-1-r:v);
+}
 struct Prop {uint8_t k,x,y;};
 struct Selection {
     uint32_t mask;
@@ -70,13 +78,14 @@ struct Save {
     Plot plots[12];
     uint8_t star,tour,pad[2];
 };
-// 保持 box1、box2 二进制前缀。首次改动才写入独立的 box3，保留升级前存档。
+// box4 扩容轮换计数，兼容读取旧存档。首次修改才写新键，保留原始数据。
+struct LegacyRecord {Save state;boxtour::LegacyRound route;uint32_t high[2];};
 struct Record {Save state;boxtour::Round route;uint32_t high[2];};
 static SkySet skySet(const Record &r){return {{r.state.game[Space].mask,r.high[0],r.high[1]}};}
 static Record current,previous;
 static Save &data=current.state;
 static boxtour::Round &route=current.route;
-static_assert(pond::sceneCount*pond::styleCount<=255,"tour bitmap capacity");
+static_assert(pond::sceneCount*pond::styleCount<=boxtour::Round::capacity,"tour bitmap capacity");
 static bool writable,dirty,quiz;
 static uint32_t saveAfter;
 static SkySet starPool;
@@ -111,14 +120,14 @@ static bool valid(const Record &r){
         unsigned seen=0;
         for(unsigned j=0;j<d.num;++j){
             const auto &p=d.props[j];
-            if(p.k>=6||p.x>=W||p.y>=H||(seen&(1u<<p.k)))return false;
+            if(p.k>=(v.version<4?firstCake:propCount)||p.x>=W||p.y>=H||(seen&(1u<<p.k)))return false;
             seen|=1u<<p.k;
         }
     }
     for(int i=1;i<=Space;i++){
         const auto &g=v.game[i];
         if(((i!=Space||v.version<3)&&(!g.mask||g.mask>choices(i)))||g.style>=3||g.bg>=(i==Space?1:6)||g.extra>1||g.num>3||(i==Space&&g.num))return false;
-        for(int j=0;j<g.num;j++)if(g.props[j].k>=6||g.props[j].x>=W||g.props[j].y>=H)return false;
+        for(int j=0;j<g.num;j++)if(g.props[j].k>=firstCake||g.props[j].x>=W||g.props[j].y>=H)return false;
     }
     for(auto &p:v.plots)if(p.crop>6||p.age>100)return false;
     return true;
@@ -136,16 +145,20 @@ static void begin(Preferences &prefs,bool nvs){
     if(!mount()){Serial.println("CBX1 missing, aquarium only");return;}
     data.tour=1;
     Record saved={};
-    if(nvs&&prefs.isKey("box3")){
-        if(prefs.getBytesLength("box3")==sizeof(saved)&&
-           prefs.getBytes("box3",&saved,sizeof(saved))==sizeof(saved)&&
-           saved.state.version==3&&valid(saved)){current=saved;writable=true;}
-    }else if(nvs&&prefs.isKey("box2")){
-        constexpr size_t oldSize=offsetof(Record,high);
-        if(prefs.getBytesLength("box2")==oldSize&&
-           prefs.getBytes("box2",&saved,oldSize)==oldSize&&
-           saved.state.version==2&&valid(saved)){
-            current=saved;writable=true;
+    if(nvs&&prefs.isKey("box4")){
+        if(prefs.getBytesLength("box4")==sizeof(saved)&&
+           prefs.getBytes("box4",&saved,sizeof(saved))==sizeof(saved)&&
+           saved.state.version==4&&valid(saved)){current=saved;writable=true;}
+    }else if(nvs&&(prefs.isKey("box3")||prefs.isKey("box2"))){
+        const bool v3=prefs.isKey("box3");
+        const char *key=v3?"box3":"box2";
+        LegacyRecord legacy={};
+        size_t length=v3?sizeof(legacy):offsetof(LegacyRecord,high);
+        if(prefs.getBytesLength(key)==length&&prefs.getBytes(key,&legacy,length)==length&&
+           legacy.state.version==(v3?3:2)){
+            saved.state=legacy.state;saved.route.restore(legacy.route);
+            memcpy(saved.high,legacy.high,sizeof(saved.high));
+            if(valid(saved)){current=saved;writable=true;}
         }
     }else if(nvs&&prefs.isKey("box1")){
         auto &old=saved.state;
@@ -168,8 +181,8 @@ static void begin(Preferences &prefs,bool nvs){
     }else writable=nvs;
     if(data.version<3){
         setSky(SkySet::upgrade(data.game[Space].mask));
-        data.version=3;
     }
+    data.version=4;
     // 不修改烟花主题单独设置的演出列表。公共烟花复用图形、色彩与算法。
     // 兼容早期 box2 的独立开关。关闭时旧花型仅是预选，不能在升级后自动燃放。
     if(!decor().extra)decor().mask=0;
@@ -180,7 +193,7 @@ static void change(){if(!dirty)saveAfter=millis()+2400;dirty=true;}
 static bool persist(Preferences &p,uint32_t now){
     if(!dirty||int32_t(now-saveAfter)<0)return true;
     if(!memcmp(&current,&previous,sizeof(current))){dirty=false;return true;}
-    if(writable&&p.putBytes("box3",&current,sizeof(current))==sizeof(current)){previous=current;dirty=false;return true;}
+    if(writable&&p.putBytes("box4",&current,sizeof(current))==sizeof(current)){previous=current;dirty=false;return true;}
     saveAfter=now+60000;return false;
 }
 // 鱼缸画风按照控制台的显示顺序遍历。
@@ -230,7 +243,8 @@ struct Snapshot {
     Selection sel;
     SkySet sky;
     uint32_t pats,harvest;
-    uint8_t mode,fest,star,ripe,tour,step,total;
+    uint8_t mode,fest,star,ripe,tour;
+    uint16_t step,total;
     bool quiz,ready,fx,burst;
     uint16_t fxMask,remain;
     int8_t show;
@@ -345,12 +359,12 @@ static bool command(unsigned op,unsigned a,unsigned b){
             else tap(a,b);
             break;
         case 8:case 9:{
-            if(a>=6)return false;
+            if(a>=propCount)return false;
             auto &g=decor();
             int j=0;while(j<g.num&&g.props[j].k!=a)++j;
             if(op==9){
                 if(j==g.num||(b&255)>=W||(b>>8)>=H)return false;
-                g.props[j]={uint8_t(a),uint8_t(b),uint8_t(b>>8)};
+                g.props[j]={uint8_t(a),propCenter(a,b&255),propCenter(a,b>>8)};
             }else if(b==2)g.num=0;
             else if(b==0&&j<g.num){
                 --g.num;for(;j<g.num;j++)g.props[j]=g.props[j+1];
@@ -363,7 +377,7 @@ static bool command(unsigned op,unsigned a,unsigned b){
                     for(int k=0;k<g.num;k++)if(abs(int(g.props[k].x)-x[slot])<39&&abs(int(g.props[k].y)-cy)<42)used=true;
                     if(!used)break;
                 }
-                g.props[g.num++]={uint8_t(a),x[slot%3],uint8_t(cy)};
+                g.props[g.num++]={uint8_t(a),propCenter(a,x[slot%3]),uint8_t(cy)};
             }else if(b>1||(b==1&&j>=3))return false;
             break;
         }

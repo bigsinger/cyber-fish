@@ -6,7 +6,7 @@
 
 int main() {
     static uint16_t front[W*H], back[W*H], sky[W*H], other[W*H];
-    static_assert(pond::sceneCount==28, "Update theme coverage after adding scenes");
+    static_assert(pond::sceneCount==29, "Update theme coverage after adding scenes");
     care::init();
     pond::init(back,0xC013u,sky);
     pond::autoPlay=false;

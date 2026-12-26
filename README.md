@@ -4,9 +4,9 @@
 
 **[在线使用说明](https://bigsinger.github.io/cyber-fish/guide/)**　·　**[在线试玩](https://bigsinger.github.io/cyber-fish/demo/)**　·　**[下载 S3 固件 ZIP](https://github.com/bigsinger/cyber-fish/raw/refs/heads/main/firmware/esp32-s3-local.zip)**　·　[接线照片](esp32-s3/docs/点屏与排障.md)　·　[安装与升级](esp32-s3/docs/编译与烧录.md)
 
-| 赛博之夜 · 电子鱼 | 经典字符鱼 · 动图 | 星露谷 · 像素背景 |
+| 海底世界 · 金龙鱼 | 经典字符鱼 · 动图 | 星露谷 · 像素背景 |
 | :---: | :---: | :---: |
-| ![霓虹夜景中的电子鱼](esp32-s3/docs/images/neon.webp) | ![黑底青色的字符鱼群](esp32-s3/docs/images/ascii.webp) | ![星露谷的风车与鱼群](esp32-s3/docs/images/valley.webp) |
+| ![深蓝海水中的金龙鱼、蓝吊鱼与章鱼](esp32-s3/docs/images/ocean.webp) | ![黑底青色的字符鱼群](esp32-s3/docs/images/ascii.webp) | ![星露谷的风车与鱼群](esp32-s3/docs/images/valley.webp) |
 
 ## 先选你的开发板
 
@@ -33,7 +33,7 @@
 
 | 玩法 | 第一次试试 |
 | --- | --- |
-| [赛博鱼缸](https://bigsinger.github.io/cyber-fish/demo/#fish) | 用 28 个背景与 9 种宠物画风自由搭配。20 种生物可选，缸中 9 个位置，仓库 20 个。钓起和脱钩各有 50% 的机会。 |
+| [赛博鱼缸](https://bigsinger.github.io/cyber-fish/demo/#fish) | 选深蓝色「海底世界」，放一条金龙鱼。8 类共 29 个背景可搭配 9 种宠物画风。24 种伙伴可选，缸里能住 9 只，仓库能存 20 只。 |
 | [赛博烟花](https://bigsinger.github.io/cyber-fish/demo/#fireworks) | 点夜空指定落点，或在「互动」点「压轴」看约 6 秒的烟花秀。[八种互动实机图](esp32-s3/docs/images/fire-interactions.jpg) |
 | [赛博农场](https://bigsinger.github.io/cyber-fish/demo/#farm) | 选种子，点空地播种、点幼苗浇水，成熟后点地块收获。 |
 | [赛博猫屋](https://bigsinger.github.io/cyber-fish/demo/#cats) | 点猫咪摸头，点空地召唤它们，再试试毛线球和追光。 |
@@ -44,10 +44,13 @@
 
 上图由 S3 输出的 12 张画面拼合，按采集时的屏幕亮度补偿后压缩。星图用于学习辨认星形，不显示当地实时天象。
 
-- **留在一个场景**　「全局」默认开启自动切换主题。想固定画面，依次关闭自动切换主题、自动换景和自动换画风。保留自动事件，鱼群或星空仍会活动。
-- **让六种玩法一起过节**　在「组件」选节日背景、拖动点缀、勾选烟花。最多摆放 3 件点缀，15 种烟花可多选，也可清空。
-- **给家人留句话**　「组件 → 温馨提示」支持按类型勾选、逐行批量导入和随机播放。开启「跟随当前玩法」后，当前玩法的提示会与勾选的通用、自建类型一起播放。
+- **布置海底世界**　在「布置」第二排最右侧选择[海底世界](https://bigsinger.github.io/cyber-fish/guide/#decorate)。到「宠物 → 投放生物」挑珊瑚、海里的鱼（蓝吊鱼）、比奇堡（原创海底小镇）或金龙鱼。仿真章鱼也换了新造型。现在有 [10 种鱼能上钩](https://bigsinger.github.io/cyber-fish/guide/#fishing)，每竿钓起和脱钩的机会各半。
+- **留在一个场景**　「全局」默认开启自动切换主题。鱼缸有 261 组搭配，六种玩法合计 336 组。想固定画面，依次关闭自动切换主题、自动换景和自动换画风。保留自动事件，鱼群或星空仍会活动。
+- **做一张生日贺卡**　在「组件」选生日背景，将[大号蛋糕](https://bigsinger.github.io/cyber-fish/guide/#birthday)拖到画面下方，再勾选「爱心」烟花。9 种点缀中包括小、中、大三款蛋糕，最多摆放 3 件。15 种烟花可多选，也可清空。
+- **给家人留句话**　「组件 → 温馨提示」支持按类型勾选、逐行批量导入和随机播放。开启「跟随当前玩法」后，当前玩法的提示会与勾选的通用、自建类型一起播放。点「全选」或「全不选」会退出跟随，清空勾选后立即停播，留言仍保留。
 - **看预览和资源**　右上角「？」分别显示网页与实屏帧率。普通鱼缸支持 480 × 480 浏览器动画，其他玩法和带装饰的鱼缸同步 240 × 240 实屏。[本版实测与测试方法](esp32-s3/docs/development/赛博盒子实机升级.md)
+
+**iPad 上点了玩法却没切换？** 新版改进了触屏菜单，也兼顾了旧版 Safari。先刷新页面。实机控制台由开发板提供，仍在用旧版固件时请先看[升级指南](esp32-s3/docs/编译与烧录.md)，再重新打开设备网址。
 
 ## 资料与开发
 

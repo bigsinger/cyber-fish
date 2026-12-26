@@ -27,16 +27,19 @@ const {writeFileSync}=require('node:fs');
     shoal[k].icon(a.getContext('2d'),i);put(a)
    }
    if(tile!==60)throw Error('玩法图标数异常');
-   // 60..65 为点缀，66..78 为场景，79..84 为节日。
-   for(let i=0;i<6;i++){
+   // 60..65 为原六种点缀，66..78 为场景，79..84 为节日，85 起为新点缀。
+   function prop(i){
     const a=document.createElement('canvas');a.width=a.height=84;
     const g=a.getContext('2d');g.translate(42,43);g.scale(.77,.77);propArt(g,i,0,false);put(a)
    }
+   for(let i=0;i<6;i++)prop(i);
    for(const k of games)for(let i=0;i<(k==='space'?1:3);i++)put(thumb(k,i));
    for(let i=0;i<6;i++){
     const a=document.createElement('canvas');a.width=120;a.height=72;
     festThumb(a.getContext('2d'),i);put(a)
    }
+   if(tile!==85)throw Error('保留图块位置已变化');
+   for(let i=6;i<propNames.length;i++)prop(i);
    return atlas.toDataURL('image/webp',.77)
   });
   if(!data.startsWith('data:image/webp;base64,'))throw Error('无法导出 WebP');

@@ -11,7 +11,7 @@ function send(to,n){
 const unpacked=require('node:zlib').gunzipSync(fs.readFileSync(path.join(process.argv[2],'viewer/sprites.gz')));
 assert.deepEqual(data.subarray(0,v.spriteBytes()),unpacked);
 send(v.sprites(),v.spriteBytes());
-for(let bg=0;bg<28;bg++){
+for(let bg=0;bg<29;bg++){
  send(v.plate(),115200);
  for(let style=0;style<9;style++){
   const n=data.readUInt32LE(pos);pos+=4;
@@ -38,4 +38,4 @@ for(let bg=0;bg<28;bg++){
 }
 assert.equal(pos,data.length);
 console.log('480px distinct subpixel samples',detail);
-console.log('252 cases, mean different pixels '+(sum/252).toFixed(2)+', peak '+max+'/57600');
+console.log('261 cases, mean different pixels '+(sum/261).toFixed(2)+', peak '+max+'/57600');

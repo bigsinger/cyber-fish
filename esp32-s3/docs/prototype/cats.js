@@ -15,7 +15,9 @@ function oval(x,y,a,b,c,l,w,r=0){let p=new Path2D();p.ellipse(x,y,a,b,r,0,tau);p
 function dot(x,y,a,c){oval(x,y,a,a,c)}
 function box(x,y,w,h,c,r,l,d){
  if(!r){g.fillStyle=c;g.fillRect(x,y,w,h);return}
- let p=new Path2D();p.roundRect(x,y,w,h,r);paint(p,c,l,d);
+ const p=new Path2D();
+ if(p.roundRect)p.roundRect(x,y,w,h,r);else roundedPath(p,x,y,w,h,r);
+ paint(p,c,l,d)
 }
 function shape(d,c,l,w){paint(new Path2D(d),c,l,w)}
 function line(d,c,w){shape(d,null,c,w)}

@@ -85,7 +85,7 @@ static bool tapProp(int x,int y){
     for(int j=g.num-1;j>=0;j--){
         const auto &p=g.props[j];
         int dx=p.x-x,dy=p.y-y,r=p.k?22:36;
-        if(dx*dx+dy*dy<r*r){
+        if(p.k>=firstCake?max(abs(dx),abs(dy))<propWidths[p.k]/2:dx*dx+dy*dy<r*r){
             lit=p.k;flashAt=t();
             return true;
         }
@@ -108,6 +108,18 @@ static void festival(float time,bool sky){
         dot(x,y,i%3==0,data.fest==2?65535:rgb(255,211,90),sky?76:152);
     }
 }
+// 蛋糕图保留烛焰轮廓。只给点亮的蜡烛叠加暖色晕光，避免反复生成整张图。
+static void cakeLights(int k,int x,int y,float time,bool sky){
+    const int n=k-firstCake,step=n==1?10:7,top=n==0?16:n==1?21:32;
+    for(int j=-n;j<=n;++j){
+        const int px=x+j*step,py=y-top+(n==2?3*abs(j)/2:abs(j));
+        float wave=sinf(time*7+j*4);
+        int strength=int((sky?90:135)+52*wave);
+        dot(px,py,3+n,rgb(255,154,37),strength/3);
+        dot(px,py,1,rgb(255,255,172),strength);
+        blend(px,py-2-(wave>.25f),rgb(255,212,76),strength);
+    }
+}
 static void props(float time,bool sky){
     const auto &g=decor();
     float progress=unit((time-flashAt)*1.2f);
@@ -117,8 +129,11 @@ static void props(float time,bool sky){
         float u=lit==k?progress:1;
         float sway=sinf(time*2+i);
         int y=p.y-int(10*fabsf(sinf(u*tau)))+int(1.7f*sway);
-        const int widths[]={78,45,39,42,45,42};
-        sprite(38+k,p.x,y,widths[k],0,0,false,k==0?0:int(3*sway),sky?174:255);
+        if(k>=firstCake){
+            y=propCenter(k,y);
+            sprite(144+k-firstCake,p.x,y,0,0,0,false,0,sky?174:255);
+            cakeLights(k,p.x,y,time,sky);
+        }else sprite(38+k,p.x,y,propWidths[k],0,0,false,k==0?0:int(3*sway),sky?174:255);
         if(k==0)for(int a=0;a<6;a++)
             dot(p.x+int(sinf(a*12.2f)*(5+3*a)),y-15+8*a,1,65535,int(139+107*sinf(time*4+a)));
         if(u<1)sprite(140,p.x+16,y-16-int(16*u),13);

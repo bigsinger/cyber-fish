@@ -68,8 +68,8 @@ paths.city=[plane,'M2 21h20M2 6l5 3 6-6 2 1-2 7 8 3-1 3-17-5Z',car,car+'M9 2h6',
 paths.faith=[spark,'M8 12h8v9H8ZM12 2q-6 8 0 8t0-8',wing,star,sun,'M6 18a4 4 0 1 1 0-8 6 6 0 0 1 12 0 4 4 0 1 1 0 8Z',star,spark+'M2 20h20'];
 // 两端共用一个分类栏和一套点缀边界。节日里的烟花和快捷入口共用同一份选择。
 window.sceneAccents=(()=>{
- const names='暖阳 雷雨 飞雪 金斑蝶 蓝闪蝶 紫粉蝶 白云 夕照云 紫霞云 小雀 白鸽 鸽群 篝火 蓝焰 紫焰'.split(' ');
- const bounds=[[28,28],[36,36],[38,38],[18,18],[24,24],[31,31],[27,16],[36,20],[44,23],[19,18],[28,22],[39,26],[17,26],[24,30],[33,40]];
+ const names='暖阳 雷雨 飞雪 金斑蝶 蓝闪蝶 紫粉蝶 白云 夕照云 紫霞云 小雀 白鸽 鸽群 小号壁炉火 中号壁炉火 大号壁炉火'.split(' ');
+ const bounds=[[28,28],[36,36],[38,38],[18,18],[24,24],[31,31],[27,16],[36,20],[44,23],[19,18],[28,22],[39,26],[48,40],[72,60],[96,80]];
  const groups='节日 天气 蝴蝶 云彩 飞鸟 烟花 火焰'.split(' '),starts=[0,9,12,15,18,21,21,24];
  const el=id=>document.getElementById(id);
  function icon(k){
@@ -94,8 +94,13 @@ window.sceneAccents=(()=>{
    color=v?'#fffcf0':'#91cdf0';
    art=v===2?'<g transform="translate(18 0) scale(.55)">'+bird+'</g><g transform="translate(0 27) scale(.5)">'+bird+'</g><g transform="translate(31 33) scale(.46)">'+bird+'</g>':bird;
   }else{
-   color=['#ff6429','#0a9dfc','#ac51fc'][v];
-   art='<path d="M36 4Q36 17 48 25L50 18C58 42 49 57 32 58C15 59 9 43 13 27L19 33Q18 16 36 4Z"/><path fill="'+body+'" d="M26 23Q45 32 43 46Q36 61 25 54Q16 46 26 23Z"/><path fill="white" d="M30 38Q41 53 31 54Q25 54 30 38Z"/>';
+   color='#ff6928';
+   const scale=[.62,.81,1][v];
+   art='<g transform="translate(32 59) scale('+scale+') translate(-32 -59)">'+
+    '<ellipse cx="32" cy="51" rx="29" ry="6" fill="#bd411d"/><path d="M16 47Q4 39 11 22Q12 30 18 30C12 16 33 14 29 2Q43 11 39 25Q49 23 46 14Q61 32 49 46Z"/>'+
+    '<path fill="#ffbf35" d="M20 47Q12 38 21 29L26 35Q24 24 32 16Q31 24 40 32L46 26Q53 40 44 47Z"/><path fill="#fff3a0" d="M24 46L30 28Q39 36 40 46Z"/>'+
+    '<path stroke="#853b21" stroke-width="9" stroke-linecap="round" d="M10 45L51 54M12 55L54 45"/><path stroke="#e98b43" stroke-width="2" stroke-linecap="round" d="M10 43L31 48M13 53L53 43"/>'+
+    '<g fill="#ffd27d"><circle cx="11" cy="55" r="4"/><circle cx="52" cy="54" r="4"/><circle cx="19" cy="14" r="2"/><circle cx="43" cy="7" r="1.5"/></g></g>';
   }
   i.innerHTML='<svg viewBox="0 0 64 64" style="fill:'+color+';stroke:none">'+art+'</svg>';
   return i

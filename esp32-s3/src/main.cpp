@@ -457,7 +457,6 @@ void loop() {
         ascii::timeOfDay=fmod(ascii::timeOfDay+elapsed,86400.);
     }
 #ifdef CYBERBOX_S3
-    updateQuiet();
     boxgame::tick(millis());
 #ifdef CYBERBOX_SPEAKER
     boxPower::tick(millis());
@@ -521,7 +520,7 @@ void loop() {
         frame.brightness=quiet::state.black?0:10;
     }
 #endif
-    remote::publish();
+    remote::publish(false);
     uint32_t usec=micros()-now;
 #endif
     renderTotal+=usec; if(usec>renderHigh)renderHigh=usec;

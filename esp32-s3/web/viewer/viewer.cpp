@@ -11,6 +11,45 @@ static float lag,interval,jitter;
 static bool atLatest=false;
 static uint32_t rgbaBuffer[480*480],color32[65536];
 #define API(name) extern "C" __attribute__((export_name(#name)))
+#ifdef FISH_VIEWER
+// 仅 S3 的浏览器模块启用。控制台用 /state 的坐标驱动装饰，不扩展 /motion 位姿包。
+namespace fishDecor {
+constexpr float tau=6.2831853f;
+inline int bounded(int x,int lo,int hi){return x<lo?lo:x>hi?hi:x;}
+inline float unit(float x){return x<0?0:x>1?1:x;}
+static void line(int x,int y,int X,int Y,uint16_t c,int a=255){
+    int dx=abs(X-x),dy=abs(Y-y),n=dx>dy?dx:dy;
+    const int sx=x<X?1:-1,sy=y<Y?1:-1;
+    int u=0,v=0;
+    for(int k=0;k<=n;k++){
+        blend(x,y,c,a);
+        if((u+=dx)>=n){u-=n;x+=sx;}
+        if((v+=dy)>=n){v-=n;y+=sy;}
+    }
+}
+// 高清预览的 blend 在 480 × 480 画布上混合对应的四个底图像素。
+#define WORLDVIEW 1
+#include "worlddraw.h"
+#undef WORLDVIEW
+static float now;
+static unsigned slots[3];
+static void overlay(){
+    static constexpr uint8_t radius[]={WORLD_PROP_HEIGHTS};
+    static_assert(sizeof(radius)==15,"invalid decoration bounds");
+    for(int i=0;i<3;++i){
+        const unsigned item=slots[i],k=item&255;
+        if(k<9||k>23)continue;
+        const int x=(item>>8)&255,y=(item>>16)&255,r=radius[k-9];
+        const int cy=bounded(k>=21?y:y+int(1.7f*sinf(now*2+i)),r,H-r);
+        livingProp(k,x,cy,now,0);
+    }
+}
+}
+API(decor) void decor(float time,unsigned prop0,unsigned prop1,unsigned prop2){
+    fishDecor::now=time;
+    fishDecor::slots[0]=prop0;fishDecor::slots[1]=prop1;fishDecor::slots[2]=prop2;
+}
+#endif
 API(sprites) void *sprites(){return &bundle;}
 API(spriteBytes) unsigned spriteBytes(){return sizeof(bundle);}
 API(plate) void *plate(){return base;}

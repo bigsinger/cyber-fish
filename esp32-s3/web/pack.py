@@ -64,7 +64,10 @@ if box_site:
     if 'function boxFrame(' not in html:
         raise ValueError('缺少多玩法预览解码器')
     index.write_bytes(html.encode('utf-8'))
-    assets.append('box.webp')
+    import base64
+    wasm=base64.b64decode((here/'worldlive.js').read_text('utf8').split("'")[1],validate=True)
+    (here/'world.wasm').write_bytes(wasm)
+    assets.extend(['box.webp','world.wasm'])
 extras={name+'.png':indexed_png(here/(name+'.png')) for name in ('meadow','garden','abyss','lagoon','ocean')}
 with (src/'meadowdata.h').open('w', encoding='ascii',newline='\n') as out:
     out.write('#pragma once\n#include "scenestorage.h"\n')
@@ -108,7 +111,7 @@ with (src/'webdata.h').open('w',encoding='ascii') as f:
             if dest.is_symlink():raise ValueError('拒绝写入符号链接 '+path)
             dest.write_bytes(b)
         url='/'+path if i else '/'
-        mime='text/html; charset=utf-8' if not i else 'image/'+path.split('.')[-1]
+        mime='text/html; charset=utf-8' if not i else 'application/wasm' if path.endswith('.wasm') else 'image/'+path.split('.')[-1]
         f.write('static const uint8_t f%d[]={\n'%i)
         for offset in range(0,len(b),40):f.write(','.join(map(str,b[offset:offset+40]))+',\n')
         f.write('};\n')

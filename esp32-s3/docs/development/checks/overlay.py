@@ -42,6 +42,9 @@ static Selection &decor(){static Selection state{}; return state;}
 static float flashAt=-8;
 static float t(){return 0;}
 static int lit=-1;
+// 静态图集不释放资源。此处仅渲染蛋糕，误入动态点缀分支应立即失败。
+static void dropProp(int){}
+static void livingProp(int,int,int,float,float){assert(false);}
 static bool propCommand(unsigned op,unsigned a,unsigned b,int m=Space){
     switch(op){
     // PROP_COMMAND
@@ -90,22 +93,23 @@ int main(){
         assert(fread(picture(id),2,im.pixels.size(),stdin)==im.pixels.size());
     }
     // 真实点缀指令，检查三款蛋糕的插入、互斥、上限、触摸命中和拖至角落。
-    assert(!propCommand(8,9,1));
+    assert(!propCommand(8,propCount,1));
     for(int id:{8,6,7})assert(propCommand(8,id,1));
     assert(decor().num==3 && !propCommand(8,0,1));
-    assert(decor().props[0].x==39); // 星空左边槽位不足时向内收
+    assert(decor().props[0].x==propBounds[8].x); // 星空左边槽位不足时向内收
     assert(propCommand(8,0,2)&&!decor().num);
     for(int id:{6,7,8}){
         const auto &im=art->images[144+id-6];
-        const int r=propWidths[id]/2;
-        assert(im.w==2*r && im.h==im.w);
+        const int r=propBounds[id].x, h=propBounds[id].y;
+        assert(im.w==propWidths[id] && im.h==im.w);
         assert(propCommand(8,id,1)&&propCommand(8,id,1)&&decor().num==1);
         assert(!propCommand(9,id,240));
         for(int edge:{0,239}){
             assert(propCommand(9,id,257*edge));
-            int c=edge?239-r:r;
-            assert(decor().props[0].x==c && decor().props[0].y==c);
-            assert(!tapProp(c+r,c) && tapProp(c+r-1,c) && lit==id);
+            const int x=edge?W-r:r, y=edge?H-h:h, side=edge?-1:1;
+            assert(decor().props[0].x==x && decor().props[0].y==y);
+            // 取下层蛋糕朝屏内的边缘，避开蜡烛和透明边距。
+            assert(!tapProp(x+side*(r+1),y+7) && tapProp(x+side*r,y+7) && lit==id);
             for(bool sky:{false,true}){
                 memcpy(test,seed,sizeof(test));canvas=test+pad;
                 props(.125f,sky);

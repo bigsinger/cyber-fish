@@ -58,10 +58,13 @@ inline int encode(const uint16_t *base,const uint16_t *frame){
 }
 // 浏览器可选的紧凑格式。只编码变化像素，一段 1..16 点，短跳距和长度共一字节。
 // 255 表示紧随 RGB565 原值，其他值命中本包颜色表。哈希碰撞只增加字节，绝不量化。
+// p=2 允许单字节跳过 15..255 个像素。连续同色可写一个颜色和一个长度。
+// 模板生成两版，不增加常驻缓冲。跨过未变化的同色像素也能精确还原。
+template<bool grouped>
 #if defined(__GNUC__) && defined(__XTENSA__)
 __attribute__((optimize("O2")))
 #endif
-inline int compact(const uint16_t *base,const uint16_t *frame){
+inline int pack(const uint16_t *base,const uint16_t *frame){
     uint16_t colors[256]={};
     auto *bytes=(uint8_t*)out;
     int n=10,x=0;
@@ -73,11 +76,21 @@ inline int compact(const uint16_t *base,const uint16_t *frame){
             if(x<pixels&&base[x]==frame[x])++x;
         }
         if(x>=pixels)break;
-        if(n+3+48>=words*2)return 0;
+        if(n+4+48>=words*2)return 0;
         int skip=x-first,token=n++,start=x;
-        if(skip>=15){bytes[n++]=skip;bytes[n++]=skip>>8;skip=15;}
-        do{
-            unsigned c=frame[x++];
+        if(skip>=15){
+            if(!grouped){bytes[n++]=skip;bytes[n++]=skip>>8;}
+            else if(skip<256)bytes[n++]=skip;
+            else if(skip<3840){bytes[n++]=skip>>8;bytes[n++]=skip;}
+            else {bytes[n++]=0;bytes[n++]=skip;bytes[n++]=skip>>8;}
+            skip=15;
+        }
+        unsigned c=frame[x];
+        if(grouped&&x+2<pixels&&frame[x+1]==c&&frame[x+2]==c){
+            x+=3;
+            while(x<pixels&&x-start<258&&frame[x]==c)++x;
+            bytes[token]=(skip<<4)|15;
+            bytes[n++]=x-start-3;
             unsigned idx=((c*40503u)>>8)&255;
             if(idx==255)idx=0;
             if(colors[idx]==c)bytes[n++]=idx;
@@ -85,12 +98,23 @@ inline int compact(const uint16_t *base,const uint16_t *frame){
                 colors[idx]=c;
                 bytes[n++]=255;bytes[n++]=c;bytes[n++]=c>>8;
             }
-        }while(x<pixels&&x-start<16&&base[x]!=frame[x]);
+            continue;
+        }
+        do{
+            c=frame[x++];
+            unsigned idx=((c*40503u)>>8)&255;
+            if(idx==255)idx=0;
+            if(colors[idx]==c)bytes[n++]=idx;
+            else{
+                colors[idx]=c;
+                bytes[n++]=255;bytes[n++]=c;bytes[n++]=c>>8;
+            }
+        }while(x<pixels&&x-start<(grouped?15:16)&&base[x]!=frame[x]);
         bytes[token]=(skip<<4)|(x-start-1);
     }
     if(n==10)return 4;
-    // 普通差分首个跳距最大 57599。两个保留值区分有无末尾补齐。
-    out[4]=uint16_t(0xfffe + (n&1));
+    // 普通差分首个跳距最大 57599。每版用一对保留值，低位表示末尾是否补齐。
+    out[4]=uint16_t((grouped?0xfffc:0xfffe) + (n&1));
     if(n&1)bytes[n++]=0;
     return n/2;
 }
@@ -117,7 +141,11 @@ inline esp_err_t send(httpd_req_t *r,uint16_t *&frame){
     int n=0;
     if(ref&&base.id==ref){
         if(!out)out=allocate();
-        if(out)n=!strcmp(tail,"&p=1")?compact(base.frame,frame):encode(base.frame,frame);
+        if(out){
+            if(!strcmp(tail,"&p=2"))n=pack<true>(base.frame,frame);
+            else if(!strcmp(tail,"&p=1"))n=pack<false>(base.frame,frame);
+            else n=encode(base.frame,frame);
+        }
     }
     if(!sequence)sequence=esp_random()|1;
     do{++sequence;}while(!sequence||sequence==bases[0].id||sequence==bases[1].id);

@@ -70,26 +70,27 @@ static void sprite(unsigned id,int cx,int cy,int w=0,int h=0,int style=0,bool fl
 }
 // 新主题图片编入应用，按需解码一张，旧美术分区、声音库不变。
 static bool worldBackdrop(int index){
-    static uint16_t *pixels=nullptr;
-    static int active=-1;
     if(index<0||index>=20)return false;
-    if(active!=index){
+    if(activeWorld!=index){
+        if(!worldPixels){
+            worldPixels=static_cast<uint16_t*>(ps_malloc(W*H*2));
+            if(!worldPixels)return false;
+            cached+=W*H*2;
+        }
         const auto *a=worldArt::start;
-        auto *p=sceneStorage::decode(worldArt::bytes+a[index],a[index+1]-a[index],W*H*2,true);
-        if(!p)return false;
-        if(pixels)free(pixels);
-        pixels=reinterpret_cast<uint16_t*>(p);
-        active=index;
+        if(!sceneStorage::inflateInto(worldArt::bytes+a[index],a[index+1]-a[index],
+                                       reinterpret_cast<uint8_t*>(worldPixels),W*H*2,true)){
+            forgetWorld();return false;
+        }
+        activeWorld=index;
     }
-    memcpy(canvas,pixels,W*H*2);return true;
+    memcpy(canvas,worldPixels,W*H*2);
+    return true;
 }
 static void background(){
     const auto &g=view();const int m=data.mode;
     const int total=scenes[m]-3;
-    if(m!=Space&&g.bg<total&&m>Pets){
-        constexpr int faith[]={10,11,18,12,13,14,15,16,17,19};
-        if(worldBackdrop(m==Faith?faith[g.bg]:(m==Grass?0:m==Market?3:6)+g.bg))return;
-    }
+    if(hasWorld(m)&&g.bg<total&&worldBackdrop(worldId(m,g.bg)))return;
     if(m<=Pets&&g.bg<total){
         const unsigned id=3*(m-1)+g.bg;
         auto *p=picture(id);
@@ -148,7 +149,7 @@ static void props(float time,bool sky){
         const auto &p=g.props[i];int k=p.k;
         float u=lit==k?progress:1;
         float sway=sinf(time*2+i);
-        int y=p.y-int(10*fabsf(sinf(u*tau)))+int(1.7f*sway);
+        int y=k>=21?p.y:p.y-int(10*fabsf(sinf(u*tau)))+int(1.7f*sway);
         if(!k||k>=firstCake)y=propCenter(y,propBounds[k].y);
         if(k>=9){livingProp(k,p.x,y,time,1-u);}
         else if(k>=firstCake){

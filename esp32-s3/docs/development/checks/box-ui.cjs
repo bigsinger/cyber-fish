@@ -10,7 +10,8 @@ const viewer=resolve((process.argv[3]==='--ipad'?null:process.argv[3])||process.
 const high=existsSync(resolve(viewer,'viewer.wasm'))&&existsSync(resolve(viewer,'sprites.gz'));
 const wasm=high&&readFileSync(resolve(viewer,'viewer.wasm'));
 const sprites=high&&gunzipSync(readFileSync(resolve(viewer,'sprites.gz')));
-let stamp=0;
+let stamp=0,worldTime=0,skipWorld=false;
+const worldPath=resolve(process.argv[2],'web/world.wasm');
 function motion(scene){
  const b=Buffer.alloc(819);b.set([scene,0,0,1]);stamp+=65;b.writeUInt32LE(stamp,4);
  b.writeInt32LE(-1,12);b.writeFloatLE(-1,36);b[89]=100;
@@ -117,6 +118,15 @@ assert.ok(html.includes('function boxFrame('));
   if(path==='/')return body(html,'text/html; charset=utf-8');
   if(path==='/notes')return route.fulfill({json:lib});
   if(Object.hasOwn(reads,path))reads[path]++;
+  if(path==='/world.wasm')return body(readFileSync(worldPath),'application/wasm');
+  if(path==='/world'){
+   if(u.searchParams.has('art'))return body(Buffer.alloc(115200,0x55));
+   if(skipWorld)return body(Buffer.alloc(0));
+   const g=s.game;
+   worldTime+=95;
+   return body(Buffer.from(new Int32Array([g.mode,g.bg,g.style,g.extra,g.mask,worldTime,
+    -1,100000,120,120,70,0,12|120<<8|175<<16,0,0,[0,0,0,0,0,0,3,6,10][g.mode]]).buffer))
+  }
   if(path==='/viewer')return body(wasm,'application/wasm');
   if(path==='/sprites')return body(sprites);
   if(path==='/motion')return body(motion(s.scene));
@@ -151,6 +161,21 @@ assert.ok(html.includes('function boxFrame('));
  const mode=async n=>{await click('#play');await click($('#modes button').nth(n));await p.waitForFunction(i=>S.game.mode===i,n)};
  await p.goto('http://box.invalid/');
  await p.waitForFunction(()=>online&&!!library);
+ if(high&&existsSync(worldPath)){
+  // 老版状态不含 dynamic，以下只在支持此协议的“固件”中启用共享前景。
+  s.dynamic=1;
+  for(const m of [4,6,7,8]){
+   await mode(m);
+   await p.waitForFunction(n=>stream?.ready&&stream.world?.p[0]===n&&frame.width===240&&stream.frames>2,m);
+  }
+  // 组件遮罩或灯效临时接管，先收实屏，再恢复动作同步。
+  const before=reads['/screen'];
+  skipWorld=true;await p.waitForFunction(()=>!stream.world&&stream.ready&&stream.baseId>0);
+  assert.ok(reads['/screen']>before);
+  skipWorld=false;await p.waitForFunction(()=>stream.world&&stream.ready);
+  delete s.dynamic;await mode(0);await p.waitForFunction(()=>stream?.live&&stream.ready);
+  console.log('四个新场景共享前景、差分回退与恢复 OK')
+ }
  await require('./preview-fold.cjs')(p,{touch:!!ipad});
  // 预览暂停时切到布置页并更换场景，控制和状态更新继续工作。
  await p.waitForFunction(()=>stream?.ready);

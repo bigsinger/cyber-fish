@@ -38,6 +38,7 @@ static const void *art=&clockMs;
 static bool mount(){return true;}
 static void drop(unsigned){}
 static void clear(){}
+static void forgetWorld(){}
 static void fishOverlay(float){}
 // INSERT_BOXGAME
 static void resetShow(){}

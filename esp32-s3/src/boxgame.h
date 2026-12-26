@@ -52,22 +52,38 @@ static void drop(unsigned id){
         cached-=b.w*b.h*2;free(images[id]);images[id]=nullptr;
     }
 }
-static void clear(){for(int i=0;i<count;i++)drop(i);}
+// 扩展主题和旧图集共享场景生命周期。换玩法后不再保留 115200 字节的底图。
+static uint16_t *worldPixels=nullptr;
+static int activeWorld=-1;
+static void forgetWorld(){
+    if(worldPixels){free(worldPixels);worldPixels=nullptr;cached-=W*H*2;}
+    activeWorld=-1;
+}
+static void clear(){forgetWorld();for(int i=0;i<count;i++)drop(i);}
 // 编号 0–3 和 5 保持旧值，4 在迁移旧汪队后交给草原。
 enum Mode {Fish,Fireworks,Farm,Pets,Grass,Space,Market,City,Faith,ModeCount};
 constexpr unsigned scenes[]={0,6,6,9,6,1,6,7,13};
 static_assert(ModeCount==9,"mode catalog");
+static bool hasWorld(int m){return m==Grass||m==Market||m==City||m==Faith;}
+// 返回应用内图号，-1/-2/-3 表示三种素色底图。供实机和预览共用。
+static int worldId(int m,int bg){
+    if(!hasWorld(m)||bg<0||bg>=scenes[m])return -3;
+    const int total=scenes[m]-3;
+    if(bg>=total)return total-bg-1;
+    constexpr int faith[]={10,11,18,12,13,14,15,16,17,19};
+    return m==Faith?faith[bg]:(m==Grass?0:m==Market?3:6)+bg;
+}
 constexpr unsigned sizes[]={0,15,6,18,6,24,12,8,6};
 // 图集保留透明边距。圣诞树的可见高度为 160，三款蛋糕的可见宽度分别为 80、120、160。
 // 绘制使用整张图的宽度，摆放与触摸只使用可见区域。
-constexpr uint8_t propWidths[]={184,45,39,42,45,42,114,134,178,56,72,76,36,47,62,54,72,87,38,56,78,34,48,66};
+constexpr uint8_t propWidths[]={184,45,39,42,45,42,114,134,178,56,72,76,36,47,62,54,72,87,38,56,78,96,144,192};
 constexpr unsigned propCount=sizeof(propWidths)/sizeof(propWidths[0]);
 constexpr unsigned firstCake=6;
 struct Prop {uint8_t k,x,y;};
 struct PropBounds {uint8_t x,y;};
 constexpr PropBounds propBounds[]={{72,81},{21,21},{21,21},{21,21},{21,21},{21,21},{40,52},{60,61},{80,82},
     {28,28},{36,36},{38,38},{18,18},{24,24},{31,31},{27,16},{36,20},{44,23},
-    {19,18},{28,22},{39,26},{17,26},{24,30},{33,40}};
+    {19,18},{28,22},{39,26},{48,40},{72,60},{96,80}};
 static_assert(sizeof(propBounds)/sizeof(propBounds[0])==propCount&&propCount<=32,"prop hit map");
 static_assert(sizeof(propBounds)/sizeof(propBounds[0])==propCount,"prop geometry");
 static uint8_t propCenter(int v,int r){
@@ -313,6 +329,10 @@ struct Snapshot {
     uint16_t step,total;
     bool quiz,ready,fx,burst;
     uint16_t fxMask,remain;
+    float seconds,effect;
+    int16_t aimX,aimY;
+    int8_t action;
+    bool dynamic;
     int8_t show;
 };
 static void capture(Snapshot &s){
@@ -324,6 +344,10 @@ static void capture(Snapshot &s){
     s.sel.num=decor().num;memcpy(s.sel.props,decor().props,sizeof(s.sel.props));
     s.tour=data.tour;s.step=data.tour?route.step:0;s.total=backgrounds()*styles();
     s.star=quiz?255:data.star;s.quiz=quiz;s.ready=art!=nullptr;
+    s.seconds=t();s.effect=effectAt[s.mode];s.action=action[s.mode];
+    s.aimX=aimX[s.mode];s.aimY=aimY[s.mode];
+    s.dynamic=!s.fest&&!s.fx&&!s.burst&&(lit<0||s.seconds-flashAt>=.84f);
+    for(int i=0;i<s.sel.num;i++)if(s.sel.props[i].k<9)s.dynamic=false;
     s.pats=data.mode==Pets?data.pats[0]:0;
     s.harvest=data.harvest;s.ripe=ripe();
 }
@@ -368,8 +392,14 @@ static void farmOp(int op,int target){
 static void start(int op,int x=120,int y=76,int target=-1);
 static void tap(int x,int y);
 static bool tapProp(int x,int y);
+static void dropProp(int k){
+    if(k<6)drop(38+k);
+    else if(k<9)drop(144+k-firstCake);
+}
 static void changeBg(int i){
     auto &g=view();
+    if(g.bg==i)return;
+    if(hasWorld(data.mode)&&worldId(data.mode,i)<0)forgetWorld();
     if(data.mode<=Farm&&g.bg<3)drop((data.mode-1)*3+g.bg);
     if(data.mode==Pets&&g.bg<6)drop(6+g.bg);
     if(data.mode==City&&g.bg!=i){action[City]=-1;effectAt[City]=-100;}
@@ -440,8 +470,11 @@ static bool command(unsigned op,unsigned a,unsigned b){
             if(op==9){
                 if(j==g.num||(b&255)>=W||(b>>8)>=H)return false;
                 g.props[j]=placed(a,b&255,b>>8);
-            }else if(b==2)g.num=0;
-            else if(b==0&&j<g.num){
+            }else if(b==2){
+                for(unsigned k=0;k<g.num;k++)dropProp(g.props[k].k);
+                g.num=0;
+            }else if(b==0&&j<g.num){
+                dropProp(a);
                 --g.num;for(;j<g.num;j++)g.props[j]=g.props[j+1];
             }else if(b==1&&j==g.num&&j<3){
                 // 优先使用原有三个落点。大件挡住彼此时，再尝试四角并挑重叠最少的位置。
@@ -449,8 +482,11 @@ static bool command(unsigned op,unsigned a,unsigned b){
                 int xs[]={m==Space?26:120,m==Space?211:47,m==Space?119:193,0,239,0,239};
                 int best=1000000;Prop chosen{};
                 auto r=propBounds[a];
-                for(int slot=0;slot<7&&best;++slot){
-                    auto p=placed(a,xs[slot],slot<3?cy:slot<5?0:239);
+                // 木柴初始落在底边，先居中，再尝试两端减小遮挡。摆放后允许自由拖动。
+                const bool hearth=a>=21;
+                for(int slot=0;slot<(hearth?3:7)&&best;++slot){
+                    auto p=hearth?placed(a,slot==0?120:slot==1?0:239,239)
+                                 :placed(a,xs[slot],slot<3?cy:slot<5?0:239);
                     int score=0;
                     for(int k=0;k<g.num;k++){
                         auto q=g.props[k];auto s=propBounds[q.k];

@@ -1,7 +1,8 @@
-"""把固件动态前景编成单个可在 file:// 下使用的离线脚本。"""
+"""生成离线试玩透明前景，或使用 --live 生成实机控制台 240×240 原色绘制模块。"""
 import argparse
 import base64
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -37,8 +38,9 @@ WRAPPER = """// 由 tools/worldview.py 生成，绘图源码在 src/worlddraw.h�
  }
  function accent(c,k,x,y,t,tap=0){
   ready();engine.accent(k,t,tap);
-  ctx.putImageData(frame,0,0,69,69,102,102);
-  c.drawImage(tile,70,70,100,100,x-100,y-100,200,200)
+  const r=k>=21?100:50;
+  ctx.putImageData(frame,0,0,119-r,119-r,2*r+2,2*r+2);
+  c.drawImage(tile,120-r,120-r,2*r,2*r,x-2*r,y-2*r,4*r,4*r)
  }
  shoal.worlds={draw,companion,accent}
 })();
@@ -48,7 +50,18 @@ WRAPPER = """// 由 tools/worldview.py 生成，绘图源码在 src/worlddraw.h�
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true', help='只检查生成脚本是否已同步')
+    parser.add_argument('--live', action='store_true', help='生成实机预览 web/worldlive.js')
     args = parser.parse_args()
+    output = ROOT / 'web/worldlive.js' if args.live else OUTPUT
+    extra = []
+    if args.live:
+        source = (ROOT/'src/boxgame.h').read_text('utf8')
+        table = source.split('constexpr PropBounds propBounds[]=', 1)[1].split(';', 1)[0]
+        heights = re.findall(r'\{\s*\d+\s*,\s*(\d+)\s*\}', table)
+        if len(heights) != 24:
+            raise ValueError('请核对动态点缀与固件边界表')
+        extra = ['-DWORLDLIVE=1', '-Wl,-z,stack-size=16384',
+                 '-DWORLD_PROP_HEIGHTS=' + ','.join(heights[9:])]
     zig = os.getenv('ZIG') or shutil.which('zig')
     if not zig:
         import ziglang
@@ -60,16 +73,17 @@ def main():
                         '-ffreestanding', '-mbulk-memory', '-nostdlib', '-fno-exceptions',
                         '-fno-rtti', '-fno-threadsafe-statics', '-Wl,--no-entry', '-Wl,--strip-all',
                         '-I'+str(ROOT/'web/viewer/include'), '-I'+str(ROOT/'src'),
-                        str(ROOT/'tools/worldview.cpp'), '-o', 'worlds.wasm'],
+                        *extra, str(ROOT/'tools/worldview.cpp'), '-o', 'worlds.wasm'],
                        cwd=folder, env=env, check=True)
         data = Path(folder, 'worlds.wasm').read_bytes()
-    src = WRAPPER.replace('MODULE', base64.b64encode(data).decode('ascii')).encode('utf8')
+    wrapper = "const worldWasm='MODULE';\n" if args.live else WRAPPER
+    src = wrapper.replace('MODULE', base64.b64encode(data).decode('ascii')).encode('utf8')
     if args.check:
-        if not OUTPUT.exists() or src != OUTPUT.read_bytes():
-            raise SystemExit('前景脚本与代码不同步，请使用与打包相同的 Zig 运行 tools/worldview.py')
+        if not output.exists() or src != output.read_bytes():
+            raise SystemExit('前景脚本与代码不同步，请使用与打包相同的 Zig 运行 tools/worldview.py' + (' --live' if args.live else ''))
     else:
-        OUTPUT.write_bytes(src)
-    print(f'前景绘制模块 {len(data)} B，试玩脚本 {len(src)} B')
+        output.write_bytes(src)
+    print(f'前景绘制模块 {len(data)} B，{output.name} {len(src)} B')
 
 
 if __name__ == '__main__':

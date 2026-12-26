@@ -61,7 +61,7 @@ def run():
         for name, start, end in (
             ("WORKSPACE", "struct Workspace {", "static QueueHandle_t requests"),
             ("CAPTURE", "static void capture(", "static void live("),
-            ("PUBLISH", "void publish(){", "static esp_err_t fail("),
+            ("PUBLISH", "void publish(", "static esp_err_t fail("),
             ("JSON", "struct Json {", "static esp_err_t json("),
             ("SCREEN", "static esp_err_t screen(", "static bool readBody("),
         ):

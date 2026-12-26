@@ -160,7 +160,8 @@ function newProp(k){
  const cy=key==='farm'?63:key==='fireworks'?171:key==='space'?125:175;
  let score=Infinity,choice;
  const [w,h]=propBounds[k];
- for(const [x,y] of [...xs.map(x=>[x,cy]),[0,0],[239,0],[0,239],[239,239]]){
+ const slots=k>=21?[[120,239],[0,239],[239,239]]:[...xs.map(x=>[x,cy]),[0,0],[239,0],[0,239],[239,239]];
+ for(const [x,y] of slots){
   const a=placeProp({k,x:2*x,y:2*y});
   let overlap=0;
   for(const p of model.props){
@@ -196,7 +197,7 @@ listen('clearProps',()=>{model.props=[];persist();decorMenu()});
 function drawProps(c,v){
  for(const p of model.props){
   const d=propPulse?.p===p?now-propPulse.start:99,pulse=d<.9;
-  const y=p.y-(pulse?Math.abs(Math.sin(d*6.98))*12:0);
+  const y=p.y-(p.k<21&&pulse?Math.abs(Math.sin(d*6.98))*12:0);
   const r=2*propBounds[p.k][1];
   if(p.k>=9){
    window.shoal.worlds.accent(c,p.k,p.x,clamp(y,r,480-r),v.t,pulse?1-d/.9:0);continue

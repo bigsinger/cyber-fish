@@ -9,6 +9,8 @@
 #include "celebrate.h"
 #ifdef CYBERBOX_S3
 namespace boxgame { static void fishOverlay(float); }
+#elif defined(FISH_VIEWER)
+namespace fishDecor { static void overlay(); }
 #endif
 
 namespace pond {
@@ -706,6 +708,8 @@ void frame(uint16_t *target,float elapsed) {
     }
 #ifdef CYBERBOX_S3
     boxgame::fishOverlay(elapsed);
+#elif defined(FISH_VIEWER)
+    fishDecor::overlay();
 #endif
     target=canvas;
     const int side=spriteSide();

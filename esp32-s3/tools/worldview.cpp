@@ -1,8 +1,14 @@
-// 只把交互前景带到离线试玩。背景、旋转、节庆叠加和宠物选择均由现有网页控制。
+// 两个入口共享相同的绘制过程。试玩只输出透明前景，实机预览在 RGB565LE 底图上作画。
+// 模型、时钟、互动参数由调用方提供。这里不推进事件或改变设备状态。
 #include <stdint.h>
 #include <math.h>
 #include <string.h>
+#ifdef WORLDLIVE
+#include "pixels.h"
+#include "paneltone.h"
+#else
 #define WORLDVIEW 1
+#endif
 #ifdef __wasm__
 #define OUT(fn) extern "C" __attribute__((export_name(#fn)))
 #else
@@ -10,10 +16,14 @@
 #define OUT(fn) extern "C"
 #endif
 namespace boxgame {
-constexpr int W=240,H=240;
 constexpr float tau=6.2831853f;
 inline int bounded(int a,int lo,int hi){return a<lo?lo:a>hi?hi:a;}
 inline float unit(float x){return x<0?0:x>1?1:x;}
+#ifdef WORLDLIVE
+// JS 只在切换底图时写入 base。屏幕画布始终与底图分离。
+static uint16_t base[H*W],frame[H*W];
+#else
+constexpr int W=240,H=240;
 constexpr uint16_t rgb(int r,int g,int b){
     return uint16_t((r&248)<<8|(g&252)<<3|(b>>3));
 }
@@ -32,6 +42,7 @@ static void blend(int x,int y,uint16_t c,int alpha){
     p[2]=(blue*alpha+p[2]*rear)/total;
     p[3]=total;
 }
+#endif
 static void line(int x,int y,int X,int Y,uint16_t c,int a=255){
     int dx=abs(X-x),dy=abs(Y-y),n=dx>dy?dx:dy;
     int sx=x<X?1:-1,sy=y<Y?1:-1,u=0,v=0;
@@ -50,14 +61,45 @@ static float clockTime,effectAt[9];
 static int action[9],aimX[9],aimY[9];
 static float t(){return clockTime;}
 #include "worlddraw.h"
-OUT(frameAddress) unsigned char *frameAddress(){return frame;}
-OUT(draw) void draw(int mode,int bg,int style,int extra,unsigned mask,float now,int op,float age,int x,int y){
-    memset(frame,0,sizeof(frame));
-    if(mode<0||mode>8)return;
+static void render(int mode,int bg,int style,int extra,unsigned mask,float now,int op,float age,int x,int y){
+    if(mode!=Grass&&mode!=Market&&mode!=City&&mode!=Faith)return;
     data.mode=mode;
     options={mask,bg,style,extra};
     clockTime=now;effectAt[mode]=now-age;action[mode]=op;aimX[mode]=x;aimY[mode]=y;
     worldDraw(0.f);
+}
+OUT(frameAddress) void *frameAddress(){return frame;}
+#ifdef WORLDLIVE
+OUT(baseAddress) void *baseAddress(){return base;}
+OUT(draw) void draw(int mode,int bg,int style,int extra,unsigned mask,float now,int op,float age,int x,int y,int brightness,int mirror,
+                    uint32_t prop0,uint32_t prop1,uint32_t prop2){
+    canvas=frame;
+    memcpy(frame,base,sizeof(frame));
+    render(mode,bg,style,extra,mask,now,op,age,x,y);
+    // 与 boxdraw.h 的 props() 共用事件时钟。只在无触摸反馈时走此路径。
+    const uint32_t props[]={prop0,prop1,prop2};
+    // 竖直边距由 tools/worldview.py 从 boxgame.h 中的 propBounds 读取。
+    static constexpr uint8_t margin[]={WORLD_PROP_HEIGHTS};
+    static_assert(sizeof(margin)==15,"check live decoration geometry");
+    for(int i=0;i<3;i++){
+        const int k=props[i]&255;
+        if(k<9||k>23)continue;
+        const int px=(props[i]>>8)&255,py=(props[i]>>16)&255,r=margin[k-9];
+        const int v=bounded(k>=21?py:py+int(1.7f*sinf(now*2+i)),r,H-r);
+        livingProp(k,px,v,now,0);
+    }
+    // 与远端 /screen 同步。分光镜增益、整屏反射及免打扰只作用于物理面板。
+    if(brightness<100||mirror){
+        panel::Tone tone;
+        tone.prepare(bounded(brightness,0,100),false);
+        if(mirror)tone.reflected<W>(frame,frame,H);
+        else tone.copy(frame,frame,H*W);
+    }
+}
+#else
+OUT(draw) void draw(int mode,int bg,int style,int extra,unsigned mask,float now,int op,float age,int x,int y){
+    memset(frame,0,sizeof(frame));
+    render(mode,bg,style,extra,mask,now,op,age,x,y);
 }
 OUT(accent) void accent(int k,float now,float tap){
     memset(frame,0,sizeof(frame));
@@ -68,4 +110,5 @@ OUT(pet) void pet(int k,int w,int h,int style,int flip,int turn,float now){
     clockTime=now;
     companion(k,120,120,bounded(w,2,168),bounded(h,2,168),style,flip!=0,turn);
 }
+#endif
 } // namespace boxgame

@@ -74,7 +74,7 @@ static int httpd_send(httpd_req_t*,const char *p,int length){
 #include "paneltone.h"
 namespace boxgame {
  struct { int mode,fest; } data={1,0};
- struct Props{int num,extra;};
+ struct Props{int num,extra; struct {int k;} props[3];};
  static Props decor(){return {};}
  static bool burstActive;
 }
@@ -194,6 +194,22 @@ function plan(){
   if(n%12>3)for(let i=0;i<1250;i++)pixels[random()%N]=random()>>>19;
   next(n%3?a:b,0,n%17===0);requests.at(-1).uri+='&p=1'
  }
+ // 新编码混合短跳、两个长跳边界、同色段跨越不变像素、连续整屏和强制全帧。
+ for(let turn=0;turn<7;turn++){
+  pixels.fill(turn*3123);
+  next(a);requests.at(-1).uri+='&p=2';
+  for(const skip of [0,1,14,15,255,256,3839,3840,57599]){
+   for(let i=skip;i<Math.min(N,skip+3+turn*64);i++)pixels[i]^=0x5bc3;
+   next(a);requests.at(-1).uri+='&p=2'
+  }
+  for(let j=0;j<N;j++)pixels[j]=random()>>>16;
+  next(b);requests.at(-1).uri+='&p=2';
+  for(let i=0;i<200;i++){
+   let p=random()%N;
+   pixels.fill(random()>>>16,p,p+random()%26)
+  }
+  next(b);requests.at(-1).uri+='&p=2'
+ }
  return requests;
 }
 
@@ -229,7 +245,7 @@ async function replay(requests,output){
   else if(n===8)++still;
   else ++diffs;
   const frame=load(async (client,url)=>{
-   assert.equal(client,q.client);assert.equal(url,q.uri.replace('&p=1','')+'&p=1');
+   assert.equal(client,q.client);assert.equal(url,q.uri.replace(/&p=[12]$/,'')+'&p=2');
    if(q.drop)throw Error('丢帧');
    return packet;
   });
@@ -245,6 +261,7 @@ async function replay(requests,output){
  console.log('PSRAM 分配 '+allocs+' 次，共 '+bytes+' 字节。');
  // 短包、奇数长度、残缺首帧、错误基准、差分越界、长度零、尾部截断、跳过缺少长度。
  for(const bad of [new Uint8Array(7),new Uint8Array(9),...[ [1,0,0,0], [2,0,9,0], [2,0,1,0,57599,2,3,4], [2,0,1,0,65534,65535], [2,0,1,0,65535,0], [2,0,1,0,65534,65280],
+  [2,0,1,0,65532,15],[2,0,1,0,65533,0x1f0],[2,0,1,0,65532,0xf0],[2,0,1,0,65532,0xff,57599,0],
   [2,0,1,0,0,0], [2,0,1,0,0,2,7], [2,0,1,0,0] ].map(a=>new Uint16Array(a))]){
   const s={baseId:1,rgb:new Uint16Array(N)};
   await assert.rejects(load(async()=>bad)(s));

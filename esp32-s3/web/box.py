@@ -1,5 +1,6 @@
 """只在 S3 的独立打包副本内组合实机控制台。沿用原有认证、鱼缸、组件和联网逻辑。"""
 from pathlib import Path
+import hashlib
 import json
 import re
 
@@ -217,7 +218,11 @@ def enhance(html):
     change('library=data;showGroups();paintNotes(S);noteLocks();',
            'library=data;showGroups();box.markNotes();paintNotes(S);noteLocks();')
 
-    # 常规鱼缸继续使用位姿 + WebAssembly，其余画面跟随实屏，切换时作废旧请求。
+    # 共享绘制器的玩法只同步动作，其余画面跟随实屏。全分辨率快照一直取自设备。
+    change('  const p=v.rgba?v.rgba(now):v.draw(now);',
+           '  if(v.decor)worldSync.fish(v,now);\n  const p=v.rgba?v.rgba(now):v.draw(now);')
+    change(' s.timer=setTimeout(()=>pull(s),s.save?0:',
+           ' if(s.world)delay=95;\n s.timer=setTimeout(()=>pull(s),s.save?0:')
     change(" const live=S.live===1&&typeof WebAssembly==='object';",
            " const live=!box.direct()&&S.live===1&&typeof WebAssembly==='object';")
     change('const key=JSON.stringify([S.build,!!S.locked,live,S.c3,S.esp8266]);',
@@ -227,14 +232,15 @@ def enhance(html):
     change("  display(image);rates();s.ready=true;\n  $('shot').textContent='实屏同步 · 点画面喂食';",
            """  display(image);box.report(s);s.ready=true;
   $('shot').textContent='实屏同步 · '+frame.title;""")
-    change('s.live?520:S.esp8266?480:240', 's.live?520:box.direct()?36:240')
+    change('s.live?520:S.esp8266?480:240', 's.live?520:box.direct()?27:240')
     change('Math.max(10,delay-(performance.now()-start))',
            'Math.max(!s.live&&box.direct()?0:10,delay-(performance.now()-start))')
     change("$('frame').onclick=e=>{",
            "$('frame').onclick=e=>{\n if(box.tap(e))return;")
     change("a.download='cyber-fish-'", "a.download='赛博盒子-'")
     change(between(html, " const data=await binary(s,'/screen'", " if(save){"),
-           """ const data=!save&&box.direct()&&typeof boxFrame==='function'?await boxFrame(s):
+           """ if(!save&&await worldSync.paint(s))return;
+ const data=!save&&box.direct()&&typeof boxFrame==='function'?await boxFrame(s):
    new Uint16Array((await binary(s,'/screen',5500)).buffer);
  const image=convert(data,240,s);
 """)
@@ -254,6 +260,8 @@ def enhance(html):
         change(' box.paint(s);', ' box.paint(s);speaker.paint(s.sound);')
         change(' noteLocks();\n if(!S||busy||!online)', ' noteLocks();speaker.locks();\n if(!S||busy||!online)')
         script += '\n' + (here / 'speaker.js').read_text('utf8')
+    version = hashlib.sha256((here/'worldlive.js').read_bytes()).hexdigest()[:16]
+    script += '\n' + (here/'worldsync.js').read_text('utf8').replace('WORLDHASH',version)
     script += '\nwindow.setupFolds();\n'
     script += (proto / 'quiet.js').read_text('utf8').split('// 仅试玩。',1)[0]
     script += "\nconst paintQuiet=window.createQuietPanel((...a)=>command('quiet',...a),message);\n"

@@ -101,8 +101,12 @@ static void capture(const uint16_t* p
     xSemaphoreGive(frameLock);
 #else
 #ifdef CYBERBOX_S3
-    if(online&&!boxgame::data.mode&&!boxgame::data.fest&&!boxgame::decor().num&&
-       !boxgame::decor().extra&&!boxgame::burstActive)live::publish();
+    if(online&&!boxgame::data.mode&&!boxgame::data.fest&&!boxgame::decor().extra&&!boxgame::burstActive){
+        const auto &d=boxgame::decor();
+        bool supported=true;
+        for(int i=0;i<d.num;i++)if(d.props[i].k<9)supported=false;
+        if(supported)live::publish();
+    }
 #else
     if(online)live::publish();
 #endif
@@ -145,9 +149,18 @@ static void live(State& s){
     s.assets=themes::available()&&pond::extrasReady;s.scan=lan::scanStatus;s.names=lan::nearbyCount;
     memcpy(s.nearby,lan::nearby,sizeof(s.nearby));
 }
-void publish(){
+void publish(bool force=true){
     if(!snapshots)return;
     auto &s=work->render.state;
+#ifdef CYBERBOX_S3
+    // 避免每帧复制网络、闹钟等整份控制台状态。写操作、锁定变化立即同步。
+    static uint32_t next=0;
+    const uint32_t now=millis();
+    if(!force&&s.locked==lan::locked&&int32_t(now-next)<0)return;
+    next=now+60;
+#else
+    (void)force;
+#endif
     live(s);
     xQueueOverwrite(snapshots,&s);
 }
@@ -236,6 +249,7 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
     j.append("\"build\":\"%s\",\"live\":%d,\"dma\":%d,\"fps10\":%u,",::live::build,::live::lock?1:0,int(panelDma),unsigned(panelFps10));
 #ifdef CYBERBOX_S3
     boxgame::json(j,s.game);
+    j.append("\"clockMs\":%u,\"dynamic\":%d,",unsigned(s.game.seconds*1000.f),int(s.game.dynamic));
     quiet::json(j,s.quietPlan);
     resources(j);
 #ifdef CYBERBOX_XIAOZHI_154
@@ -331,7 +345,7 @@ static esp_err_t screen(httpd_req_t *r){
     bool fresh=false;
 #ifdef CYBERBOX_S3
     const bool delta=!strncmp(r->uri,"/screen?delta=",14);
-    const bool ahead=delta&&strstr(r->uri+14,"&p=1");
+    const bool ahead=delta&&(strstr(r->uri+14,"&p=2")||strstr(r->uri+14,"&p=1"));
     static bool armed;
     static uint32_t requested,revision;
 #endif
@@ -558,6 +572,40 @@ static bool route(const char *url,httpd_method_t method,esp_err_t (*handler)(htt
     httpd_uri_t r={};r.uri=url;r.method=method;r.handler=handler;r.user_ctx=ctx;
     return httpd_register_uri_handler(server,&r)==ESP_OK;
 }
+#ifdef CYBERBOX_S3
+// 与本机共用 RGB565 底图及 worlddraw.h。完整状态包可丢帧重连，不依赖上次响应。
+static esp_err_t world(httpd_req_t *r){
+    if(!permitted(r))return fail(r,"401 Unauthorized","pin");
+    ::live::binary(r);
+    if(httpd_req_get_url_query_len(r)){
+        char query[32],key[4];
+        if(httpd_req_get_url_query_str(r,query,sizeof(query))!=ESP_OK||
+           httpd_query_key_value(query,"art",key,sizeof(key))!=ESP_OK)
+            return fail(r,"400 Bad Request","art");
+        char *end=nullptr;
+        const long id=strtol(key,&end,10);
+        if(end==key||*end||id<0||id>=20)return fail(r,"400 Bad Request","art");
+        httpd_resp_set_hdr(r,"Content-Encoding","deflate");
+        const auto *a=worldArt::start;
+        return httpd_resp_send(r,(const char*)(worldArt::bytes+a[id]),a[id+1]-a[id]);
+    }
+    const auto &s=work->http.state;
+    const auto &g=s.game;
+    if(!boxgame::hasWorld(g.mode)||!g.dynamic||s.settings.mask||s.tips.playing>=0
+#ifdef CYBERBOX_SPEAKER
+       ||s.sound.power
+#endif
+    )return httpd_resp_send(r,"",0);
+    const auto &v=g.sel;
+    int32_t p[16]={g.mode,v.bg,v.style,v.extra,int32_t(v.mask),int32_t(g.seconds*1000.f),
+        g.action,int32_t((g.seconds-g.effect)*1000.f),g.aimX,g.aimY,s.brightness,s.mirror};
+    for(int i=0;i<v.num;i++){
+        const auto &a=v.props[i];p[12+i]=a.k|(a.x<<8)|(a.y<<16);
+    }
+    p[15]=boxgame::worldId(g.mode,v.bg);
+    return httpd_resp_send(r,(const char*)p,sizeof(p));
+}
+#endif
 static esp_err_t animation(httpd_req_t *r){
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");
     return ::live::serve(r);
@@ -598,7 +646,7 @@ bool begin(){
     cfg.stack_size=8192;cfg.max_open_sockets=5;
     cfg.max_uri_handlers=sizeof(webdata::files)/sizeof(webdata::files[0])+12;
 #else
-    cfg.stack_size=12288;cfg.max_open_sockets=9;cfg.max_uri_handlers=44;
+    cfg.stack_size=12288;cfg.max_open_sockets=9;cfg.max_uri_handlers=sizeof(webdata::files)/sizeof(webdata::files[0])+14;
 #endif
     cfg.core_id=0;cfg.lru_purge_enable=true;
     cfg.open_fn=connected;
@@ -608,6 +656,9 @@ bool begin(){
     online=route("/state",HTTP_GET,getState)&&route("/screen",HTTP_GET,screen)
         &&route("/medium",HTTP_GET,screen)&&route("/fast",HTTP_GET,screen)
         &&route("/notes",HTTP_GET,listNotes)&&route("/notes",HTTP_POST,post)
+#ifdef CYBERBOX_S3
+        &&route("/world",HTTP_GET,world)
+#endif
         &&route("/motion",HTTP_GET,animation)&&route("/viewer",HTTP_GET,animation)
         &&route("/plate",HTTP_GET,animation)&&route("/sprites",HTTP_GET,animation)
 #ifdef CYBERBOX_SPEAKER

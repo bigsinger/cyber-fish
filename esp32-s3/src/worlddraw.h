@@ -30,8 +30,21 @@ inline void fill(int x,int X,int y,uint16_t c,int a=255){
     for(int i=x;i<=X;i++)blend(i,y,c,a);
 #else
     uint16_t *row=canvas+W*y;
-    if(a>=255)for(int i=x;i<=X;i++)row[i]=c;
-    else for(int i=x;i<=X;i++)row[i]=mix565(row[i],c,a);
+    if(a>=255){
+        for(int i=x;i<=X;i++)row[i]=c;
+    }else if(a>2){
+        // 逐通道按 mix565 的舍入方式计算。目标色与权重在一条扫描线内不变。
+        // 权重 1 和 2 的最大变化分别为 63/256、126/256，舍入后均为原色。
+        const uint32_t rb0=((c&31u)|((c&0xf800u)<<3))*a+0x200080u;
+        const uint32_t g0=(c&0x7e0u)*a+0x1000u;
+        const uint32_t inv=256-a;
+        for(int i=x;i<=X;++i){
+            const uint32_t p=row[i];
+            const uint32_t rb=rb0+((p&31u)|((p&0xf800u)<<3))*inv;
+            const uint32_t g=g0+(p&0x7e0u)*inv;
+            row[i]=((rb>>11)&0xf800u)|((g>>8)&0x7e0u)|((rb>>8)&31u);
+        }
+    }
 #endif
 }
 struct Mark{
@@ -44,7 +57,18 @@ struct Mark{
     int tiltY(int u)const{return ((u-x)*tilt+128)>>8;}
     void span(int a,int b,int j,uint16_t c,int o)const{
         if(!tilt){fill(a,b,j,c,o);return;}
+        if(a<0)a=0;
+        if(b>=W)b=W-1;
         int pos=(a-x)*tilt+128;
+#ifndef WORLDVIEW
+        if(o>=255){
+            for(int i=a;i<=b;++i,pos+=tilt){
+                int y=j+(pos>>8);
+                if((unsigned)y<H)canvas[y*W+i]=c;
+            }
+            return;
+        }
+#endif
         for(int i=a;i<=b;++i,pos+=tilt)blend(i,j+(pos>>8),c,o);
     }
     uint16_t tint(Ink c) const {return color(c,style);}
@@ -57,6 +81,7 @@ struct Mark{
     }
     void oval(int a,int b,int rx,int ry,Ink c,int o=255)const{
         int l=px(a),h=py(b),w=len(rx),k=len(ry);
+        if(l+w<0||l-w>=W)return;
         uint16_t q=tint(c);
         if(!k){span(l-w,l+w,h,q,o);return;}
         int v=0;
@@ -70,10 +95,15 @@ struct Mark{
     }
     void disk(int a,int b,int r,Ink c,int o=255)const {oval(a,b,r,r,c,o);}
     void bar(int a,int b,int d,int e,Ink c,int o=255)const{
-        line(px(a),py(b)+tiltY(px(a)),px(d),py(e)+tiltY(px(d)),tint(c),o);
+        const int x0=px(a),x1=px(d),y0=py(b)+tiltY(x0),y1=py(e)+tiltY(x1);
+        if(y0==y1)fill(x0<x1?x0:x1,x0<x1?x1:x0,y0,tint(c),o);
+        else line(x0,y0,x1,y1,tint(c),o);
     }
     // 上下宽度分别可控的平行截面。高度任意，适合车窗、帆、机翼和蹄部。
     void fan(int a,int d,int b,int l,int r,int e,Ink c,int o=255)const{
+#ifndef WORLDVIEW
+        if(o<=2)return;
+#endif
         const int top=py(b),high=py(e)-top;
         int first=px(dir>0?a:d),last=px(dir>0?d:a);
         const uint16_t q=tint(c);
@@ -98,7 +128,13 @@ static void glint(int x,int y,int r,Ink c,int a){
 }
 
 // 振翅时先改变腕部高度，翼尖延迟约四分之一周期。折叠羽片围绕肩膀转动。
+// 整个角色都在屏幕外才跳过。边距按模型最大水平跨度计算，并给模型缩放留出取整余量。
+inline bool outside(int x,int scale,int extent){
+    const int margin=(scale*extent+255)>>8;
+    return x+margin<0||x-margin>=W;
+}
 static void flight(int x,int y,int scale,float phase,bool eagle,int style,bool flip,Ink feather=0){
+    if(outside(x,scale,30))return;
     Mark m(x,y,scale,style,flip);
     Ink back=feather?0xadbbcf:eagle?0x382f31:0x284360,front=feather?feather:eagle?0x543a2c:0x426587;
     int wrist=ir(9*sinf(phase))-6,tip=ir(15*sinf(phase-.9f))-5;
@@ -135,6 +171,7 @@ static void drift(float now,int pieces,Ink bright,Ink shade,int alpha=255){
 // 牛、羊、马、鹿以身体中心接地位置为原点。四拍步态落蹄顺序为同侧后、前、对侧后、前。
 // 抬蹄时弯曲腕与飞节，奔跑时前后足改为成对收展。
 static void grazer(int k,int x,int ground,int scale,float gait,float lift,bool flip,int style,bool gallop=false,float walk=1){
+    if(outside(x,scale,56))return;
     const bool cow=k==0,sheep=k==1,horse=k==2,stag=k==5;
     int tall=cow?26:sheep?21:30;
     int bob=ir((gallop?3.f:1.f)*walk*sinf(gait*2));
@@ -367,12 +404,19 @@ static void stall(int x,int y,int size,int k,int style,float now,int op,float ag
     auto c=awning[k];
     Mark m(x,y,size,style);
     m.oval(0,1,35,3,0x100c29,135);
-    m.box(-31,-71,31,-2,0x341630);
-    m.box(-28,-64,28,-6,0x913d38);
-    m.box(-27,-61,27,-22,0xcc6828);
-    m.box(-27,-61,27,-40,0xffbb47);
-    // 暖黄灯箱、后架与摊主在卷闸门后面。
-    m.box(-27,-61,27,-55,0xffde82);
+    // 原来五个不透明矩形层层覆盖。只画最终可见的色带，每个摊位底板写一遍。
+    // 先换算实际像素边界，保持不同摊位尺寸下的接缝与原有绘制顺序一致。
+    const int a=m.px(-31),b=m.px(-28),l=m.px(-27),r=m.px(27),d=m.px(28),e=m.px(31);
+    const int top=m.py(-64),end=m.py(-6),p=m.py(-61),q=m.py(-55),u=m.py(-40),v=m.py(-22);
+    const uint16_t edge=m.tint(0x341630),shelf=m.tint(0x913d38),
+                   counter=m.tint(0xcc6828),awningLight=m.tint(0xffbb47),signColor=m.tint(0xffde82);
+    for(int row=m.py(-71);row<=m.py(-2);++row){
+        if(row<top||row>end){fill(a,e,row,edge);continue;}
+        fill(a,b-1,row,edge);fill(d+1,e,row,edge);
+        if(row<p||row>v){fill(b,d,row,shelf);continue;}
+        fill(b,l-1,row,shelf);fill(r+1,d,row,shelf);
+        fill(l,r,row,row<=q?signColor:row<=u?awningLight:counter);
+    }
     for(int i=-22;i<=22;i+=7){
         m.box(i-1,-47,i+1,-42,i%3?0xb55225:cream);
         m.pin(i,-48,cream);
@@ -434,6 +478,7 @@ static void stall(int x,int y,int size,int k,int style,float now,int op,float ag
 }
 static void shopper(int k,int x,int y,int size,int style,float phase,bool flip,int mood,bool pair=false){
     Mark m(x,y,size,style,flip);
+    if(outside(x,size,32))return;
     const Ink clothes[]={0x4da7bd,0xf35a74,0x78b9ea,0xa888db,0xad5563,0xffc732};
     Ink shirt=pair?(k==1?0x6dcab1:0xffbe36):clothes[k];
     Ink hair=k==4?0xddd4c5:pair||k==1?0x552d35:dark;
@@ -548,6 +593,7 @@ static void wheels(const Mark &m,int x,int y,int r,float spin,Ink rim){
     m.pin(x,y,white);
 }
 static void jet(int x,int y,int scale,int style,float now,bool cargo,float pitch,float travel,bool reverse){
+    if(outside(x,scale,64))return;
     Mark m(x,y,scale,style,reverse);
     Ink accent=cargo?0xff875c:0x2c77d7,detail=cargo?0xfec753:0x83faff;
     int gear=ir(6*unit(1.f-pitch*1.5f));
@@ -608,6 +654,7 @@ static void jet(int x,int y,int scale,int style,float now,bool cargo,float pitch
 }
 static void vehicle(int x,int y,int s,int style,float now,bool bus,float move,int door){
     Mark m(x,y,s,style);
+    if(outside(x,s,89))return;
     int width=bus?54:38;
     Ink paint=bus?0x3587dc:0xff367e;
     m.oval(0,1,width,4,coal,164);
@@ -697,6 +744,7 @@ static void railway(int front,int scale,int style,float now,bool local,int door,
     (void)now;
 }
 static void vessel(int x,int y,int scale,int style,float now,bool cargo,float speed){
+    if(outside(x,scale,118))return;
     Mark m(x,y+ir(1.5f*sinf(2.1f*now+scale)),scale,style);
     if(cargo){
         static constexpr Ink colors[]={0xe96449,0x38b4c3,0xf3aa2f,0x5367cd,0xe04881,0x1a899d};
@@ -880,12 +928,31 @@ static void faith(float now,int op,float age,unsigned mask,int bg,int style,bool
     if(extra||op==4||op==0){
         // 扇形光线向外展开，静态画面中央仍然清晰。
         int alpha=op==4?ir(106*w):32;
+        // 每排有 8 层半透明光，沿扫描线顺序合成，减少整列往返读取 PSRAM。
+        // 左右光线保持原先的绘制顺序以及 8.8 定点步幅。
+        int bases[4];
+        for(int j=0;j<4;j++)bases[j]=ir(21*sinf(now*.81f+j*1.7f)+28*j);
+        const uint16_t tint=color(light,0);
         for(int edge=0;edge<2;edge++){
             Mark m(edge?239:0,0,256,0,edge!=0);
-            for(int j=0;j<4;j++){
-                float wave=sinf(now*.81f+j*1.7f);
-                int x=ir(21*wave+28*j);
-                for(int k=0;k<8;k++)m.fan(12,16,0,x+k*3,x+1+k*3,157,light,alpha*(8-k)/24);
+            for(int x:bases){
+                struct Layer {int left,right,dx,dy,weight;} rays[8];
+                int layers=0;
+                for(int k=0;k<8;k++){
+                    int a=alpha*(8-k)/24;
+#ifndef WORLDVIEW
+                    if(a<=2)break;
+#endif
+                    int end=x+k*3;
+                    int left=edge?223:12,right=left+4;
+                    rays[layers++]={left*256+128,right*256+128,
+                        ((edge?238-end:end)-left)*256/157,((edge?239-end:end+1)-right)*256/157,a};
+                }
+                for(int row=0;row<=157;row++)for(int k=0;k<layers;k++){
+                    auto &beam=rays[k];
+                    fill(beam.left>>8,beam.right>>8,row,tint,beam.weight);
+                    beam.left+=beam.dx;beam.right+=beam.dy;
+                }
             }
             m.glow(14,14,33,light,alpha);
         }
@@ -1014,10 +1081,11 @@ static void parrot(const Mark &m,float phase,bool shut){
 }
 static void snake(const Mark &m,float phase,bool shut){
     int turn=ir(3*sinf(phase*1.3f));
+    // 盘绕的躯干轮廓不变，只有颈部随头摆动。
+    static constexpr int8_t coil[][2]={{0,25},{4,25},{8,25},{12,24},{15,23},{18,22},{20,21},{22,20},{23,19},{23,18},{22,16},{21,15},{19,14},{17,13},{13,12},{10,12},{6,11},{2,11},{-2,11},{-6,11},{-10,12},{-14,12},{-17,13},{-19,14},{-21,15},{-22,17},{-23,18},{-23,19},{-22,20},{-20,21},{-18,22},{-15,23},{-11,24},{-8,25},{-4,25},{0,25},{4,25},{8,25},{12,24},{15,23}};
     for(int k=0;k<=55;k++){
-        float a=k*.18f;
-        int x=k<40?ir(23*sinf(a)):ir(12*sinf(1.4f+(k-40)*.24f)+turn);
-        int y=k<40?ir(18+7*cosf(a)):18-(k-40)*2;
+        int x=k<40?coil[k][0]:ir(12*sinf(1.4f+(k-40)*.24f)+turn);
+        int y=k<40?coil[k][1]:18-(k-40)*2;
         int r=k<12?2+k/3:7;
         m.disk(x,y,r+1,0x733023);m.disk(x,y,r,0xffb24d);
         m.disk(x-1,y-1,r-1,k%8<4?0xd34522:0xff8532);
@@ -1045,6 +1113,7 @@ static void pet(int k,int x,int y,int w,int h,int style,bool flip,int turn,float
     if(k==17)hamster(m,now,shut);
 }
 } // namespace worldink
+#ifndef FISH_VIEWER
 static void companion(int k,int x,int y,int w,int h,int style,bool flip,int turn){
     worldink::pet(k,x,y,w,h,style,flip,turn,t());
 }
@@ -1060,6 +1129,9 @@ static void worldDraw(float dt){
     }
     (void)dt;
 }
+#endif
+
+#include "hearth.h"
 
 // 9–23 为动态点缀。位置、长宽与控制台的可拖动边界一一对应，按下时加快摆动。
 static void livingProp(int k,int x,int y,float time,float tap){
@@ -1123,25 +1195,6 @@ static void livingProp(int k,int x,int y,float time,float tap){
         if(v<2)flight(x,y,151+v*62,3*p,v==1,0,false,v?white:0);
         else for(int j=0;j<3;j++)flight(x+22*(j-1),y+(j==1?-9:8),137,3*p-j*.9f,false,0,false,white);
     }else{
-        Ink edge[]={0xfb5623,0x008fff,0xaa22fe},flame[]={0xffdb56,0x6fffee,0xff8ebd};
-        int h=22+7*v;
-        Mark m(x,y);
-        m.glow(0,6,h*3/4,edge[v],183);
-        // 焰舌从同一根部上升，越接近火尖，侧向扰动越明显。
-        for(int i=0;i<3;i++){
-            int a=h-3-i*3;
-            for(int j=0;j<2*a;j++){
-                float u=(float)j/(2*a),rise=unit(u*5.f);
-                int cx=ir(h*(.18f*sinf(6*u+p*3)+.09f*sinf(13*u-p*2))*rise*u);
-                int r=ir(h*(.65f-.11f*i)*sinf(3.14159f*u)*(.95f-.55f*u));
-                if(2*j>a)cx+=ir(2*sinf(p+j*.3f));
-                int xx=x+cx,yy=y+h-5-j+(i==2?2:0);
-                fill(xx-r,xx+r,yy,color(i==0?edge[v]:i==1?flame[v]:cream,0),i==0?208:247);
-            }
-        }
-        for(int j=0;j<6;j++){
-            int xx=(j*17)%(h*13/10)-(h*13/20),yy=ir(h*(.5f-1.4f*cycle(time*1.2f+j*.17f)));
-            m.disk(xx,yy,j&1,flame[v],217);
-        }
+        hearth::fire(x,y,v,time,tap);
     }
 }

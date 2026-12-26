@@ -3,14 +3,19 @@
 #define CYBERBOX_S3 1
 #include <stdio.h>
 #include <assert.h>
+#if defined(_MSC_VER)
+#include <intrin.h>
+#define __builtin_popcount __popcnt
+static int __builtin_ctz(unsigned v){unsigned long i=0;_BitScanForward(&i,v);return int(i);}
+#endif
 #include "notes.h"
 #include "powerstatus.h"
 namespace boxgame {
-enum Mode {Fish,Fireworks,Farm,Cats,Dogs,Space};
+enum Mode {Fish,Fireworks,Farm,Pets,Grass,Space,Market,City,Faith};
 struct Archive { unsigned size; };
 static const Archive image={614746};
 static const Archive *art=&image;
-static struct {unsigned mode;} data;
+static struct {unsigned mode;struct {unsigned mask=0xc3;} game[9];} data;
 static int lit=-1,flashAt=-1;
 static unsigned firstCake=6;
 inline int t(){return 0;}
@@ -56,9 +61,9 @@ int main(){
     flashMock::reset();
     Preferences prefs;
     snd::restore(prefs,true);
-    static_assert(snd::Retired==9&&snd::Candle==10&&snd::Custom==11,"preserve existing clip IDs");
+    static_assert(snd::Woodbell==9&&snd::Candle==10&&snd::Custom==11,"preserve existing clip IDs");
     assert(snd::alarm.seconds==30&&!snd::alarm.enabled&&!snd::plan.enabled&&snd::alarm.clip==10);
-    assert(!snd::exists(9)&&!(snd::plan.mask&(1u<<9)));
+    assert(snd::exists(9)&&(snd::plan.mask&(1u<<9)));
     // 老存档中已开启的闹钟绑定了停用的 9 号。保留时间与时长，关掉闹钟，不替用户换铃开播。
     snd::Program old;
     old.enabled=old.timer=true;
@@ -68,13 +73,13 @@ int main(){
     snd::restore(prefs,true);
     assert(!snd::alarm.enabled&&snd::alarm.clip==10&&snd::alarm.minute==480&&snd::alarm.seconds==30);
     assert(snd::plan.enabled&&snd::plan.timer&&snd::plan.mask==((1u<<10)|(1u<<4)));
-    assert(!snd::command(6,9)&&!snd::command(9,9)&&!snd::command(10,9)&&!snd::command(15,9));
-    assert(!snd::command(4,1u<<9)&&!snd::command(4,old.mask)&&!speakerDriver::playing());
+    assert(snd::command(6,9)&&snd::command(9,9)&&snd::command(10,9));
+    assert(snd::command(4,1u<<9)&&snd::command(4,old.mask)&&!speakerDriver::playing());
     // 如果歌单只剩这一条，升级后清空歌单，同时停掉定时。
     old.mask=1u<<9;
     prefs.playlist=old.pack();
     snd::restore(prefs,true);
-    assert(!snd::plan.mask&&!snd::plan.timer&&!snd::alarm.enabled&&!snd::exists(9));
+    assert(!snd::plan.mask&&!snd::plan.timer&&!snd::alarm.enabled&&snd::exists(9));
     assert(snd::command(0,0)&&snd::command(4,snd::visible()));
     assert(!snd::command(13,1440)&&!snd::command(14,0)&&!snd::command(14,301));
     assert(!snd::command(15,31)&&!snd::command(15,11));
@@ -105,14 +110,14 @@ int main(){
         static int16_t cached[boxChime::size(id)];
         auto &c=snd::score;
         c.pcm=cached;
-        assert(!c.append(snd::Retired,128)&&!c.ready(snd::Retired)&&!c.filled);
+        assert(!c.append(snd::Woodbell,128)&&!c.ready(snd::Woodbell)&&!c.filled);
         assert(c.append(id,119)==119&&!c.ready(id));
         // 旧编号长度为零，切勿让 size(id)-filled 回绕后覆盖缓存。
-        assert(!c.append(snd::Retired,128)&&!c.ready(snd::Retired)&&c.filled==119);
+        assert(!c.append(snd::Woodbell,128)&&!c.ready(snd::Woodbell)&&c.filled==119);
         assert(snd::command(6,id)&&speakerDriver::detail::snapshot().read==boxChime::sample);
         while(c.append(id,128)){}
         assert(c.ready(id)&&speakerDriver::detail::snapshot().read==boxChime::sample);
-        assert(!c.append(snd::Retired,128)&&!c.ready(snd::Retired)&&c.ready(id)==cached);
+        assert(!c.append(snd::Woodbell,128)&&!c.ready(snd::Woodbell)&&c.ready(id)==cached);
         assert(snd::command(6,id));
         auto data=speakerDriver::detail::snapshot();
         assert(data.read==snd::presetSample&&data.bytes==boxChime::size(id));
@@ -184,16 +189,29 @@ int main(){
         assert(unsigned(snd::track)==farm[i]);
         assert(snd::press(0)&&!speakerDriver::playing()&&!snd::press(0));
     }
-    const unsigned theme[]={snd::Bubbles,snd::Firework,snd::Hen,snd::Cat,snd::Dog,snd::Meteor};
-    for(unsigned m=0;m<6;++m){
+    const unsigned theme[]={snd::Bubbles,snd::Firework,snd::Hen,snd::Cat,snd::Birds,snd::Meteor,snd::Grill,snd::Meteor,snd::Woodbell};
+    for(unsigned m=0;m<9;++m){
         boxgame::data.mode=m;snd::game(6,0);
         assert(speakerDriver::playing()&&unsigned(snd::track)==theme[m]);
         assert(snd::press(0));
     }
+    boxgame::data.mode=boxgame::Space;
     assert(snd::command(9,snd::Meteor));
     snd::game(6,3);assert(!speakerDriver::playing()); // 尊重已移除的预置音
     assert(snd::command(10,snd::Meteor)&&snd::command(snd::Enable,0));
     snd::game(6,3);assert(!speakerDriver::playing());
+    // 进入免打扰立即结束普通音效。被禁止的闹钟当日不补响，次日允许豁免。
+    assert(snd::command(0,1)&&snd::command(6,4)&&speakerDriver::playing());
+    quiet::state.mute=quiet::state.blockAlarm=true;
+    utc+=86400;snd::tick(now+=5000);
+    assert(!snd::alarm.ringing&&!speakerDriver::playing()&&!snd::command(6,4));
+    quiet::state.blockAlarm=false;snd::tick(now+=100);
+    assert(!snd::alarm.ringing&&!speakerDriver::playing());
+    utc+=86400;snd::tick(now+=5000);
+    assert(snd::alarm.ringing&&speakerDriver::playing());
+    quiet::state.blockAlarm=true;snd::tick(now+=100);
+    assert(!snd::alarm.ringing&&!speakerDriver::playing());
+    quiet::state={};
     snd::Program test;
     assert(test.update(0,1,0)&&test.update(4,1u<<30,0)&&test.update(1,1,0));
     assert(test.restore(test.pack(),0)&&test.next(300000,0)==30);

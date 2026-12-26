@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict'),{resolve}=require('node:path');
 const {devices}=require('playwright-core');
 const options={...devices['iPad Pro 11'],serviceWorkers:'block'};
-const names=['赛博鱼缸','赛博烟花','赛博农场','赛博猫屋','赛博汪队','赛博星海'];
+const names=['赛博鱼缸','赛博烟花','赛博农场','赛博萌宠','赛博草原','赛博星海','赛博夜市','赛博之城','信仰之光'];
 
 async function check(p,posts){
  const title=p.locator('#play b'),menu=p.locator('#modes'),options=menu.locator('button');
@@ -22,7 +22,7 @@ async function check(p,posts){
  };
  for(const {width,height} of [{width:834,height:1194},{width:1194,height:834}]){
   await p.setViewportSize({width,height});
-  for(const i of [1,2,3,4,5,0])await choose(i);
+  for(const i of [1,2,3,4,5,6,7,8,0])await choose(i);
   await open();await p.tap('#play');assert.equal(await menu.isVisible(),false);
   await open();await p.tap('#brand');assert.equal(await menu.isVisible(),false);
   await open();await p.focus('#help');assert.equal(await menu.isVisible(),false);
@@ -30,7 +30,7 @@ async function check(p,posts){
   assert.equal(await options.last().evaluate(b=>b===document.activeElement),true);
   await p.keyboard.press('Escape');assert.equal(await menu.isVisible(),false);
   assert.equal(await title.innerText(),names[0]);
-  console.log(posts?'S3 模拟接口':'浏览器试玩',width,height,'六种玩法、收起、键盘 OK')
+  console.log(posts?'S3 模拟接口':'浏览器试玩',width,height,'九种玩法、收起、键盘 OK')
  }
 }
 

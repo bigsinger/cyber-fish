@@ -13,6 +13,10 @@ static remote::Reply applyControl(const remote::Request &q) {
     if(q.op<remote::NOTE_AUTO && q.op!=remote::SETTIME && q.op!=remote::DEMO)pond::showcase=0;
     switch(q.op){
 #ifdef CYBERBOX_S3
+        case remote::QUIET_CMD:
+            ok=quiet::apply(q);
+            if(ok&&quiet::modified)changed();
+            break;
         case remote::BOX_CMD:
             if(!boxgame::command(q.a,q.b,q.c))reply=remote::INVALID;
             else pond::showcase=0;

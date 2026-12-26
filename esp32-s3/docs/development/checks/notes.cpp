@@ -172,7 +172,7 @@ static int nvs_get_blob(nvs_handle_t,const char *key,void *data,size_t *len){
 }
 struct Preferences {
     size_t putBytes(const char *key,const void *data,size_t len){
-        if(failIndex&&(!strcmp(key,"tips2")||!strcmp(key,"tips3")))return 0;
+        if(failIndex&&(!strcmp(key,"tips2")||!strcmp(key,"tips4")))return 0;
         const uint8_t *p=static_cast<const uint8_t*>(data);
         nvs[key]=Bytes(p,p+len);return len;
     }
@@ -365,29 +365,36 @@ static void followNotes(){
     step(300000,false);assert(ns::playing==11&&ns::automaticCard);
     ns::setMode(2);assert(ns::playing==-1&&ns::remaining==300000);
     assert(cmd(NOTE_RUN,1)==ACCEPT&&ns::playing==8);
-    for(unsigned m=0;m<6;m++){
+    for(unsigned m=0;m<9;m++){
         ns::setMode(m);step(300001+m);
         assert(ns::status().running&&ns::playing==int(m+6)&&ns::indexNow==0);
         assert(ns::status().effective==(2u|(1u<<(m+6))));
     }
+    assert(cmd(NOTE_MASK,2|(1u<<15),ns::revision)==ACCEPT);
+    assert(ns::status().count==40&&ns::status().follow);
+    ns::setMode(9);assert(ns::theme==14);
+    ns::setMode(3);assert(ns::status().count==48&&ns::status().follow);
+    ns::setMode(5);step(300015);
+    assert(cmd(NOTE_MASK,2,ns::revision)==ACCEPT);
+    step(300016);
     assert(cmd(NOTE_STOP)==ACCEPT);
     for(int i=1;i<=8;i++)assert(cmd(NOTE_STEP,1)==ACCEPT&&ns::playing==(i==8?1:11));
     assert(cmd(NOTE_MASK,4,ns::revision)==ACCEPT);
     assert(ns::status().mask==selection+2&&ns::status().effective==(4|2048));
-    assert(replace(12,"通用一",{record("早安",2)})==ACCEPT);
-    assert(replace(13,"通用二",{record("晚安",2)})==ACCEPT);
-    assert(cmd(NOTE_REMOVE,12,ns::revision)==ACCEPT);
+    assert(replace(16,"通用一",{record("早安",2)})==ACCEPT);
+    assert(replace(17,"通用二",{record("晚安",2)})==ACCEPT);
+    assert(cmd(NOTE_REMOVE,16,ns::revision)==ACCEPT);
     boot();assert(ns::status().follow&&ns::writable&&ns::status().count==17);
-    assert(ns::status().mask==selection+2+4096&&ns::status().effective==(4|2048|4096));
+    assert(ns::status().mask==selection+2+65536&&ns::status().effective==(4|2048|65536));
     assert(cmd(NOTE_SHUFFLE,1)==ACCEPT);
     bool seen[ns::tracks]={};
     for(int i=0;i<17;i++){
         assert(cmd(NOTE_STEP,1)==ACCEPT);
-        assert(ns::playing==2||ns::playing==11||ns::playing==12);
+        assert(ns::playing==2||ns::playing==11||ns::playing==16);
         unsigned id=ns::idAt(ns::playing,ns::indexNow);assert(!seen[id]);seen[id]=true;
     }
     assert(cmd(NOTE_FOLLOW,0)==ACCEPT);boot();
-    assert(!ns::status().follow&&ns::status().count==25&&ns::status().effective==selection+2+4096);
+    assert(!ns::status().follow&&ns::status().count==33&&ns::status().effective==selection+2+65536);
     assert(cmd(NOTE_FOLLOW,1)==ACCEPT&&cmd(NOTE_MASK,0,ns::revision)==ACCEPT);
     assert(replace(11,"空星海",{})==ACCEPT);
     assert(ns::status().count==0&&cmd(NOTE_RUN,1)==NOTE_EMPTY);
@@ -406,16 +413,16 @@ static void followNotes(){
     const unsigned all=(1u<<ns::book->library.folders)-1;
     assert(cmd(NOTE_MASK,all,ns::revision,1)==ACCEPT);
     boot();assert(!ns::status().follow&&ns::status().effective==all);
-    assert(ns::status().count==81);
+    assert(ns::status().count==137);
 }
 static void boxNotes(){
-    static_assert(ns::groups==18&&ns::presetGroups==12&&ns::tracks==120,"S3 catalog");
+    static_assert(ns::groups==22&&ns::presetGroups==16&&ns::tracks==176,"S3 catalog");
     internal=notestore::detail::buffer;
     assert(notestore::begin());
     boot();
     for(unsigned f=1;f<ns::presetGroups;f++){
-        assert(ns::count(f)==8);
-        for(unsigned i=0;i<8;i++){
+        assert(ns::count(f)==(f==15?24:f==9?16:8));
+        for(unsigned i=0;i<ns::presets(f);i++){
             const auto &p=notepresets::groups[f-1][i];
             assert(ns::play(f,i,0,false));
             assert(ns::book->card.category<6&&ns::book->card.rows>0);
@@ -440,38 +447,68 @@ static void boxNotes(){
     auto player=old.initial;player.mask=8|(1<<11);player.cursor=1;player.minutes=15;
     prefs.putBytes("tipsPlay",&player,sizeof player);
     const int writes=mutations;boot();
-    assert(ns::writable&&ns::book->library.folders==18&&mutations==writes&&!nvs.count("tips3"));
-    assert(ns::config.mask==(8|(1u<<17))&&ns::status().mask==ns::config.mask);
-    assert(ns::status().count==2&&ns::status().folder==17&&ns::status().minutes==15);
-    assert(strcmp(ns::book->library.names[6],ns::book->library.names[12]));
-    assert(!strcmp(ns::book->library.names[12],notepresets::themes[0]));
-    assert(!strcmp(ns::text(17,0),"明天见"));
+    assert(ns::writable&&ns::book->library.folders==22&&mutations==writes&&!nvs.count("tips4"));
+    assert(ns::config.mask==(8|(1u<<21))&&ns::status().mask==ns::config.mask);
+    assert(ns::status().count==2&&ns::status().folder==21&&ns::status().minutes==15);
+    assert(strcmp(ns::book->library.names[6],ns::book->library.names[16]));
+    assert(!strcmp(ns::book->library.names[16],notepresets::themes[0]));
+    assert(!strcmp(ns::text(21,0),"明天见"));
     assert(ns::count(3)==1&&ns::idAt(3,0)==48&&ns::count(2)==0);
-    for(unsigned f=6;f<12;f++)assert(ns::count(f)==8);
+    for(unsigned f=6;f<16;f++)assert(ns::count(f)==ns::presets(f));
     // 关闭随机互动时，定时留言按自己的计时器播放。
-    ns::tick(ns::last+15*60000,false);assert(ns::playing==17);
-    assert(cmd(NOTE_MASK,(1u<<18)-1,ns::revision)==ACCEPT);
-    boot();assert(ns::status().count==50&&ns::status().mask==262143);
-    assert(cmd(NOTE_MASK,1u<<18,ns::revision)==INVALID);
+    ns::tick(ns::last+15*60000,false);assert(ns::playing==21);
+    assert(cmd(NOTE_MASK,(1u<<22)-1,ns::revision)==ACCEPT);
+    boot();assert(ns::status().count==106&&ns::status().mask==4194303);
+    assert(cmd(NOTE_MASK,1u<<22,ns::revision)==INVALID);
     assert(cmd(NOTE_REMOVE,11,ns::revision)==INVALID);
-    assert(replace(18,"溢出",{})==INVALID);
+    assert(replace(22,"溢出",{})==INVALID);
     assert(replace(11,"星空",{text,{1,128}})==ACCEPT);
-    boot();assert(ns::count(11)==2&&!strcmp(ns::text(11,0),"明天见")&&ns::idAt(11,1)==113);
+    boot();assert(ns::count(11)==2&&!strcmp(ns::text(11,0),"明天见")&&ns::idAt(11,1)==121);
     failIndex=true;assert(replace(11,"星空",{record("早安",2)})==NO_SAVE);failIndex=false;
     boot();assert(ns::count(11)==2&&!strcmp(ns::text(11,0),"明天见"));
-    assert(cmd(NOTE_REMOVE,12,ns::revision)==ACCEPT);
-    boot();assert(ns::config.mask==131071&&!strcmp(ns::text(16,0),"明天见"));
-    nvs["tips3"].pop_back();boot();assert(!ns::writable);
+    assert(cmd(NOTE_REMOVE,16,ns::revision)==ACCEPT);
+    boot();assert(ns::config.mask==2097151&&!strcmp(ns::text(20,0),"明天见"));
+    nvs["tips4"].pop_back();boot();assert(!ns::writable);
+    nvs.clear();flash.assign(span,255);boot();
+    // 上一版 S3 的猫狗预置、用户改写的狗留言、重名的通用组均应保留。
+    assert(notestore::write(0,text.data(),text.size()));
+    ns::v3::Directory old3={};
+    old3.initial={2,701,0,0,3,1,3,0,5,0};old3.count=13;
+    for(unsigned f=0;f<13;++f){
+        strcpy(old3.names[f],ns::book->library.names[f]);
+        old3.offset[f+1]=f<9?0:f==9?1:f==10?3:4;
+    }
+    strcpy(old3.names[9],"猫屋来信");strcpy(old3.names[10],"汪队出动");
+    strcpy(old3.names[12],"毛主席语录");
+    old3.id[0]=97;old3.id[1]=0;old3.id[2]=110;old3.id[3]=119;
+    prefs.putBytes("tips3",&old3,sizeof old3);
+    auto oldPlayer=old3.initial;
+    for(unsigned sel:{1u<<9,1u<<10,3u<<9}){
+        oldPlayer.mask=sel|(1u<<11)|(1u<<12)|ns::followBit;
+        prefs.putBytes("tipsPlay3",&oldPlayer,sizeof oldPlayer);
+        boot();assert(ns::writable&&ns::book->library.folders==17&&!nvs.count("tips4"));
+        assert(ns::following()&&ns::manual(ns::config)==((1u<<9)|(1u<<11)|(1u<<16)));
+        assert(ns::count(9)==3&&ns::idAt(9,0)==97&&ns::idAt(9,2)==110);
+        assert(!strcmp(ns::text(9,1),"明天见")&&ns::idAt(11,0)==127);
+        assert(!strcmp(ns::book->library.names[9],"萌宠来信"));
+        assert(!strcmp(ns::book->library.names[16],"毛主席语录"));
+        assert(!strcmp(ns::book->library.names[15],"毛主席语录 1"));
+    }
+    std::vector<Bytes> refs;
+    for(unsigned k=0;k<24;k++)refs.push_back({uint8_t(23-k),128});
+    assert(replace(15,"语录倒序",refs)==ACCEPT);
+    boot();assert(ns::count(15)==24&&ns::idAt(15,0)==175&&ns::idAt(15,23)==152);
+    assert(ns::writable&&nvs.count("tips4")&&nvs.count("tips3"));
     nvs.clear();flash.assign(span,255);boot();
     // 满载时检查编辑、全选、打乱和掉电后的队列。
     std::vector<Bytes> slots(32,text);
     assert(replace(0,"我的留言",slots)==ACCEPT);
-    assert(cmd(NOTE_MASK,4095,ns::revision)==ACCEPT&&ns::status().count==120);
+    assert(cmd(NOTE_MASK,65535,ns::revision)==ACCEPT&&ns::status().count==176);
     assert(cmd(NOTE_SHUFFLE,1)==ACCEPT);
     int prev=-1;
     for(int round=0;round<8;round++){
-        bool seen[120]={};
-        for(int i=0;i<120;i++){
+        bool seen[176]={};
+        for(int i=0;i<176;i++){
             if(i%24==0){ns::dirty=true;ns::persist(prefs,true);boot();}
             assert(cmd(NOTE_STEP,1)==ACCEPT);
             int id=ns::idAt(ns::playing,ns::indexNow);
@@ -509,7 +546,7 @@ int main() {
     canvas=target;
 #if defined(CYBERBOX_S3)
     records();boxNotes();followNotes();
-    printf("PASS notes S3: %zu B host, 18 folders, 88 presets, migration, 120 tracks, follow mode and custom playlists\n",sizeof(ns::Book));
+    printf("PASS notes S3: %zu B host, 22 folders, 144 presets, migration, 176 tracks, follow mode and custom playlists\n",sizeof(ns::Book));
 #else
     schedule();presets();records();library();powerAndConcurrency();playlist();
     printf("PASS notes: %zu B idle book on host, 12 folders, 40 presets, 32 custom slots, atomic edits, migration, 128 shuffled rounds and restored cursor\n",sizeof(ns::Book));

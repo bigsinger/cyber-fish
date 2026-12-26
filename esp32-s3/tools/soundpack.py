@@ -9,6 +9,7 @@ CLIPS = [
     ("firework", "烟花绽放"), ("party", "生日欢呼和彩炮"), ("bubbles", "鱼缸泡泡"),
     ("farm", "农场咯咯鸡"), ("cat", "猫咪撒娇"), ("dog", "小狗问好"),
     ("meteor", "流星划过"), ("christmas", "圣诞铃铛 · 原创"), ("birthday", "生日快乐 · 音乐盒"),
+    ("woodbell", "木鱼与寺钟"), ("orchard", "草原鸟鸣"), ("griddle", "铁板滋响"), ("express", "列车掠过"),
 ]
 
 
@@ -28,8 +29,8 @@ def pack(source, dest):
                 raise ValueError("声效不完整或静音 " + key)
         clips.append('    {"%s",%du,%du},' % (title, len(data), len(samples)))
         data.extend(samples)
-    if len(data)*2 > 1024*1024:
-        raise ValueError("扬声器素材超过 1 MiB 预算")
+    if len(data)*2 > 2*1024*1024:
+        raise ValueError("扬声器素材超过 2 MiB 预算")
     with dest.open("w", encoding="utf-8", newline="\n") as f:
         f.write('#pragma once\n#include <stdint.h>\nnamespace soundArt {\n')
         f.write('struct Clip {const char *name;uint32_t offset,frames;};\n')

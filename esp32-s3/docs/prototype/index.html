@@ -7,7 +7,7 @@
 <link rel="icon" href="data:,">
 <title>赛博盒子 · 多玩法控制台原型</title>
 <!-- 独立交互原型，复用 S3 版控制台页面结构，禁止发起网络连接。 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 
 <style>
 :root{color-scheme:dark;--glow:#62f4da;--ink:#eaf7ff;--quiet:#9fbaca;--card:#112c40;--rim:#214056;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:#071928}
@@ -429,6 +429,28 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 <h3 class="div">屏幕旋转</h3><div class="grid four" id="angles" style="margin-top:10px"></div>
 <div class="row div"><h3>左右镜像</h3><button class="wSwitch" id="mirror" role="switch" aria-label="左右镜像" aria-checked="false" data-flip="mirror"></button></div></div>
 </div>
+<div id="quietBox" hidden>
+<div class="row"><h2>免打扰模式</h2><small id="quietStatus" role="status"></small><button class="wSwitch" id="quietMaster" role="switch" aria-checked="false" aria-label="免打扰模式"></button></div>
+<small id="quietHint"></small>
+<div id="quietList"></div>
+<button id="quietAdd" type="button" class="full">＋ 添加时段</button>
+<div id="quietEditor" hidden>
+<div class="row"><h3 id="quietEditTitle">添加免打扰时段</h3><button id="quietOn" class="wSwitch" role="switch" aria-label="启用这个时段" aria-checked="true"></button></div>
+<label for="quietName">时段名称</label><input id="quietName" maxlength="16" autocomplete="off" placeholder="最多 8 个字">
+<div class="row"><h3>开始时间</h3><select id="quietStartH" aria-label="开始小时"></select>∶<select id="quietStartM" aria-label="开始分钟"></select></div>
+<div class="row"><h3>结束时间</h3><select id="quietEndH" aria-label="结束小时"></select>∶<select id="quietEndM" aria-label="结束分钟"></select></div>
+<div class="row"><label for="quietScreen">屏幕</label><select id="quietScreen"><option value="0">背光模式</option><option value="2">黑屏模式</option></select></div>
+<small id="quietHelp"></small>
+<div id="quietAudio">
+<div class="row"><h3>声效静音</h3><button id="quietMute" class="wSwitch" role="switch" aria-label="声效静音" aria-checked="true"></button></div>
+<div class="row"><h3>允许闹钟响铃</h3><button id="quietAlarm" class="wSwitch" role="switch" aria-label="允许闹钟响铃" aria-checked="true"></button></div>
+</div>
+<small id="quietWarn" role="alert"></small>
+<div class="grid"><button id="quietCancel" type="button">取消</button><button id="quietSave" type="button" class="primary">保存时段</button></div>
+<button id="quietRemove" hidden type="button" class="warn full">删除时段</button>
+</div>
+<small id="quietOverlap"></small>
+</div>
 </section>
 <section id="components" hidden>
 <div class="shared">组件和留言在所有玩法中同步显示</div><div id="displayBox">
@@ -485,7 +507,7 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 <a class="address" id="address"></a><a class="address" id="alias" hidden></a><p class="note" id="guide"></p>
 </div>
 <div class="panel"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8.5 16q3.5-3 7 0"/><circle cx="12" cy="19" r="1"/></svg>直连设备</h2>
-<p class="note">连接热点 <b>cyber-fish</b> 后访问</p><a class="address" >http://192.168.4.1/</a><small>手机提示无互联网时，选择保持连接。</small></div>
+<p class="note">连接热点 <b>CyberBox</b> 后访问</p><a class="address" >http://192.168.4.1/</a><small>手机提示无互联网时，选择保持连接。</small></div>
 <div class="panel"><div class="row"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>六位访问码</h2><button class="wSwitch" id="lock" role="switch" aria-label="六位访问码" aria-checked="false"></button></div>
 <p class="note">开启后，按住 BOOT 约 3 秒，在设备屏幕上查看访问码。每次重启都会更换。</p>
 <small>关闭后，同网设备均可控制设备。请仅在可信网络中使用。</small></div>
@@ -495,7 +517,7 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 <button id="shrink" aria-label="退出放大" autofocus><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6"/></svg><span>退出放大</span></button>
 </dialog>
 <dialog id="helpBox"><div class="row"><h2 id="board">赛博盒子</h2><button id="closeHelp" aria-label="关闭帮助">×</button></div>
-<div id="helpInfo"></div><p>点顶部玩法名称切换。各玩法分别保存进度，切换后沿用全局选项、组件和设备设置。点击预览画面即可互动。右下角可截图、放大或临时收起预览。在「全局」开启自动切换主题，依次体验各玩法。</p>
+<div id="helpInfo"></div><p>点顶部玩法名称切换。各玩法分别保存进度，切换后沿用全局选项、组件和设备设置。点击预览画面即可互动。右下角可截图、放大或临时收起预览。模拟 S3 时，在「全局」开启自动切换主题，可依次体验九种玩法的 405 组背景与画风。在「组件 → 场景点缀」选「节日」可换节日背景，选「烟花」可直接挑花型。</p>
 <p>原型数据仅保存在当前浏览器。页面不连接开发板，设备地址与天气均为示例。</p>
 <label for="hardware">模拟机型</label><select id="hardware"><option value="s3">ESP32-S3 · 完整版</option><option value="c3">ESP32-C3 · 鱼缸基础版</option><option value="8266">ESP8266 · 鱼缸基础版</option></select>
 <p id="profileHint"></p>
@@ -538,8 +560,12 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 <script src="dogs.js"></script>
 <script src="space.js"></script>
 <script src="festivals.js"></script>
+<script src="quiet.js"></script>
 <script src="icons.js"></script>
 <script src="controls.js"></script>
+<script src="worlds.js"></script>
+<script src="worldart.js"></script>
+<script src="expansion.js"></script>
 <script src="decor.js"></script>
 <script src="common.js"></script>
 </html>

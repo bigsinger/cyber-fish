@@ -81,7 +81,7 @@ node tests/console.cjs "$work\local-base" "$work\local-extra"
 | RST / DC | D0（GPIO16） / D2（GPIO4） |
 | CS / BL | D1（GPIO5） / 3V3，限支持此接法的背光模块 |
 
-软件约定可选常开按键接 GPIO0 与地。启动时保持松开。板子只有 RST 时可直接通过网页操作。热点 `cyber-fish`，密码 `12345678`，访问 [直连控制台](http://192.168.4.1/)。配置家庭网络后使用屏幕上的 IP 或 [局域网域名](http://lagoon-8266.local/)。同名热点并存时请核对网页帮助中的芯片和版本。
+软件约定可选常开按键接 GPIO0 与地。启动时保持松开。板子只有 RST 时可直接通过网页操作。热点 `CyberBox`，密码 `12345678`，访问 [直连控制台](http://192.168.4.1/)。配置家庭网络后使用屏幕上的 IP 或 [局域网域名](http://lagoon-8266.local/)。同名热点并存时请核对网页帮助中的芯片和版本。
 
 本版程序从 `0x000000` 开始。保存区 `0x320000–0x32FFFF`，留言区 `0x330000–0x36FFFF`。它们位于 [4m1m 文件系统预留范围](https://arduino-esp8266.readthedocs.io/en/3.1.2/filesystem.html)内，不能再挂载或格式化该文件系统。本版无 OTA。旧店家系统不能直接按此布局升级，不能混用其 LittleFS 文件或恢复镜像。
 

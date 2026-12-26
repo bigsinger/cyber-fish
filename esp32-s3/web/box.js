@@ -3,22 +3,27 @@ const box=(()=>{
  const split=s=>s.split(' ');
  /* PLAYLIST */
  const ids=Object.keys(modes),games=Object.values(modes);
- const holidays=split('原景 春节 圣诞 中秋 生日 国庆'),props=split('圣诞树 雪人 小企鹅 垂耳兔 小狐狸 水豚 小号蛋糕 中号蛋糕 大号蛋糕');
+ const holidays=split('原景 春节 圣诞 中秋 生日 国庆'),props=split('圣诞树 雪人 小企鹅 垂耳兔 小狐狸 水豚 小号蛋糕 中号蛋糕 大号蛋糕').concat(window.sceneAccents.names);
  // 原点缀的图块和编号保持不变，蛋糕追加在节日预览之后。
- const propIcon=k=>k<6?60+k:85+k-6;
+ const propIcon=k=>k<9?tile(k<6?60+k:85+k-6):window.sceneAccents.icon(k);
  // 以 240 点屏幕为准，和固件共用可见边界与树冠、蜡烛上方的命中规则。
- const propBounds=[[72,81],[21,21],[21,21],[21,21],[21,21],[21,21],[40,52],[60,61],[80,82]];
+ const propBounds=[[72,81],[21,21],[21,21],[21,21],[21,21],[21,21],[40,52],[60,61],[80,82]].concat(window.sceneAccents?.bounds||[]);
  function propHit(k,dx,dy){
   const [w,h]=propBounds[k];
   dx=Math.abs(dx);
   if(k>0&&k<6)return dx*dx+dy*dy<22*22;
   if(dx>w||Math.abs(dy)>h)return false;
+  if(k>=9)return true;
   if(!k)return dx<=Math.min(72,16+Math.floor(Math.max(0,dy+65)*.46));
   if(dy<-Math.floor(h/3))return dx<=[11,30,40][k-6];
   return k!==8||dy>=6||dx<=50
  }
- const effects=['随机喂食、钓鱼和鱼群来访','按选中的花型自动燃放烟花','随机晴雨和小动物来访','猫咪自由活动','狗狗自主玩耍','随机轮播选中的星座，流星不时划过'];
- const firstIcon=[0,1,16,22,28,36],firstScene=[0,66,69,72,75,78];
+ const effects=['随机喂食、钓鱼和鱼群来访','按选中的花型自动燃放烟花','随机晴雨和小动物来访','伙伴自主玩耍','牧群漫步与风雨变化','随机轮播选中的星座，流星不时划过','夜市开张与游客走动','当前站点载具进出','光影和花雨交替'];
+ const firstIcon=[0,1,16,22,0,36],firstScene=[0,66,69,72,0,78];
+ function picture(k){
+  const a=document.createElement('i');a.className='tile worldThumb';
+  a.style.backgroundImage='url('+worldTiles[k]+')';a.setAttribute('aria-hidden','true');return a
+ }
  const fishTab=$('tab-pets').innerHTML,fishDock=document.querySelector('.dock>svg path').getAttribute('d');
  const actions=[...all('.actions button')],fishActions=actions.map(b=>b.innerHTML);
  const extra=$('air').previousElementSibling,fishExtra=extra.innerHTML;
@@ -44,7 +49,7 @@ const box=(()=>{
  games.forEach((d,i)=>{
   const b=add($('modes'),'<div>'+d.name+'<small>'+d.desc+'</small></div>',()=>{
    menu(false);$('play').focus();if(n!==i)send(0,i)
-  },'',firstScene[i]);b.setAttribute('role','option')
+  },'',d.tiles?-1:firstScene[i]);if(d.tiles)b.prepend(picture(d.tiles[0]));b.setAttribute('role','option')
  });
  bindModeMenu(menu);
  // 通用类型可与当前玩法共同轮播。手动选取玩法类型时，以屏幕上的勾选为准。
@@ -61,8 +66,10 @@ const box=(()=>{
  $('noteFollow').onclick=()=>command('notefollow',+!S.notes.follow);
  function markNotes(){all('#noteGroups .noteGroup').forEach((row,k)=>row.classList.toggle('match',k===6+n))}
  function select(mask){
-  if(mask)return send(3,mask);
-  message('至少保留一种'+m.noun);selection()
+  const next=m.list.filter((_,i)=>mask&(1<<i));
+  const issue=pickLimit(m,next.length,m.list.slice(0,6).filter((_,i)=>mask&(1<<i)).length);
+  if(issue){message(issue);return selection()}
+  return send(3,mask)
  }
  // 仅绘制当前页的缩略图。沿用 S3 的星点与连线，不再扩展静态图集。
  function starIcon(ctx,i){
@@ -80,12 +87,17 @@ const box=(()=>{
   const tank=$('tank');
   atlas=null;$('skyTools')?.remove();$('progress')?.remove();$('quick')?.remove();
   tank.replaceChildren();delete tank.dataset.version;
-  tank.classList.toggle('collection',!!n);tank.classList.toggle('pack',n===4);tank.classList.toggle('skyList',n===5);
+  tank.classList.toggle('collection',!!n);tank.classList.toggle('pack',n===3);tank.classList.toggle('skyList',n===5);
   if(!n)return;
   if(n===5){
    atlas=skyGrid(group,stars,starIcon,i=>{group=i;items();selection()},i=>send(10,i),(i,bits)=>send(15,i,bits),message)
   }else{
-   m.list.forEach((name,i)=>add(tank,'<b>'+name+'</b>',()=>select(info().mask^(1<<i)),'pet',firstIcon[n]+i));
+   m.list.forEach((name,i)=>{
+    collectionHeading(m,tank,i);
+    const sym=m.symbols?.[n===3?i-14:i];
+    const b=add(tank,'<b>'+name+'</b>',()=>select(info().mask^(1<<i)),'pet',sym?-1:firstIcon[n]+i);
+    if(sym)b.insertAdjacentHTML('afterbegin','<span aria-hidden="true" class="symbol">'+sym+'</span>')
+   });
    tank.insertAdjacentHTML('afterend','<div class="row div" id="progress"></div>');
    add($('pets'),'去互动　→',()=>page('interact'),'primary full').id='quick'
   }
@@ -101,18 +113,21 @@ const box=(()=>{
    $('tcount').textContent=m.section+'　'+count+' / '+m.list.length;
    $('tip').textContent=m.hint;
    all('#tank button').forEach((b,i)=>choose(b,a&(1<<i)));
-   $('progress').textContent=n===1?'已选 '+count+' 种花型':n===2?'成熟 '+g.ripe+' / 12　·　已收获 '+g.harvest+' 份':'已抚摸 '+g.pats+' 次'
+   $('progress').textContent=n===1?'已选 '+count+' 种花型':n===2?'成熟 '+g.ripe+' / 12　·　已收获 '+g.harvest+' 份':n===3?'已抚摸 '+g.pats+' 次':'已选 '+count+' 种'+m.noun
   }
  }
  function layout(){
+  $('faithGroups')?.remove();
   if(!n)return;
   $('categories').hidden=true;$('themes').replaceChildren();$('themes').classList.remove('one');
   m.bg.forEach((label,i)=>{
    const b=add($('themes'),label,()=>send(1,i),'scene');
-   const pic=tile(i<3?firstScene[n]+i:0);
-   if(i>=3){pic.classList.add('solid');pic.style.setProperty('--base',['#092334','#fff','#000'][i-3])}
+   const full=n===5?1:m.bg.length-3;
+   const pic=i<full&&m.tiles?picture(m.tiles[i]):tile(i<full?firstScene[n]+i:0);
+   if(i>=full){pic.classList.add('solid');pic.style.setProperty('--base',['#092334','#fff','#000'][i-full])}
    b.prepend(pic)
   });
+  faithTabs(m,info()?.bg??0);
   $('styles').replaceChildren();
   m.look.forEach((label,i)=>add($('styles'),'<i class="swatch" style="background:linear-gradient(105deg,'+m.color[i].split(' ').join(',')+')"></i>'+label,()=>send(2,i),'choice'))
  }
@@ -121,7 +136,7 @@ const box=(()=>{
   const a=info().props,has=a.some(p=>p[0]===i);
   if(!has&&a.length>=3)return message('最多摆放三种，点已选的可以移除');
   send(8,i,has?0:1)
- },'scene',propIcon(i)));
+ },'scene').prepend(propIcon(i)));
  $('clearProps').onclick=()=>send(8,0,2);
  $('tour').onclick=()=>send(11,+!info().tour);
  const paintFx=fxPanel(i=>tile(firstIcon[1]+i),mask=>send(13,mask));
@@ -179,7 +194,11 @@ const box=(()=>{
   if(g.ready)paintFx(g);
   all('#fests button').forEach((b,i)=>choose(b,g.fest===i));
   all('#props button').forEach((b,i)=>choose(b,g.props.some(p=>p[0]===i)));
+  window.sceneAccents.apply();
   if(n){
+   if(n===8&&$('themes').dataset.faith!==String(g.bg)){
+    $('themes').dataset.faith=String(g.bg);faithTabs(m,g.bg)
+   }
    $('where').textContent=m.bg[g.bg];
    $('caption').textContent=m.bg[g.bg]+' · '+m.look[g.style];
    all('#themes button').forEach((b,i)=>choose(b,g.bg===i));
@@ -234,7 +253,7 @@ const box=(()=>{
   const [x,y]=point(e);
   const p=propAt(x,y);
   if(!p)return;
-  const el=tile(propIcon(p[0]));el.id='propDrag';el.hidden=true;
+  const el=propIcon(p[0]);el.id='propDrag';el.hidden=true;
   frame.parentNode.append(el);
   drag={p,el,id:e.pointerId,x,y};frame.setPointerCapture(e.pointerId)
  };

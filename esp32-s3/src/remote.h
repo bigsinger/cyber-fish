@@ -17,6 +17,7 @@ namespace remote {
 struct State {
 #ifdef CYBERBOX_S3
     boxgame::Snapshot game;
+    quiet::Report quietPlan;
 #endif
     care::Save pets;
     lan::Network network;
@@ -49,9 +50,9 @@ struct Workspace {
         uint16_t rows[3072];
     };
 #elif defined(CYBERBOX_SPEAKER)
-    char payload[11264]; // 另含声效名称和当前状态。
+    char payload[12288]; // 另含声效名称和当前状态。
 #else
-    char payload[6656]; // 设备资源、宠物名、12 个附近网络及转义字符。
+    char payload[7680]; // 设备资源、宠物名、12 个附近网络及转义字符。
 #endif
 };
 static Workspace *work;
@@ -120,6 +121,7 @@ static void capture(const uint16_t* p
 static void live(State& s){
 #ifdef CYBERBOX_S3
     boxgame::capture(s.game);
+    s.quietPlan={quiet::plan,quiet::state};
 #ifdef CYBERBOX_XIAOZHI_154
     s.prism=panel::prism;
     s.reflect=panel::reflect;
@@ -234,6 +236,7 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
     j.append("\"build\":\"%s\",\"live\":%d,\"dma\":%d,\"fps10\":%u,",::live::build,::live::lock?1:0,int(panelDma),unsigned(panelFps10));
 #ifdef CYBERBOX_S3
     boxgame::json(j,s.game);
+    quiet::json(j,s.quietPlan);
     resources(j);
 #ifdef CYBERBOX_XIAOZHI_154
     j.append("\"prism\":%u,\"reflect\":%d,",unsigned(s.prism),int(s.reflect));

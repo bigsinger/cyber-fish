@@ -189,7 +189,7 @@ async function check(browser,width,setup,secure=false){
  await click('[data-tab=layout]');
  assert.equal(await p.locator('#onlyValley,#valley').count(),0);
  assert.deepEqual(await p.locator('#categories button').allTextContents(),
-                  ['字符背景','像素背景','星露谷背景','仿真背景','生态草缸','深海探照','珊瑚表盘']);
+                  ['字符背景','像素背景','仿真背景','生态鱼缸']);
  assert.deepEqual(await p.locator('#styles button').evaluateAll(bs=>bs.map(b=>[+b.dataset.style,b.lastChild.textContent])),
                   [[0,'仿真'],[1,'电子鱼'],[2,'像素'],[5,'星露谷'],[3,'Q 版'],[4,'字符'],[6,'生态草缸'],[7,'深海探照'],[8,'珊瑚表盘']]);
  await fits('布置');
@@ -214,11 +214,14 @@ async function check(browser,width,setup,secure=false){
   assert.equal(await p.locator('#styles .sel').getAttribute('data-style'),String(style));
   await p.waitForFunction(()=>document.querySelector('#themes .sel img')?.naturalWidth>0);
  };
- await choose('#meadow',24,0);
- await choose('[data-style="5"]',24,5);
+ await choose('#garden',25,0);
+ await choose('[data-style="5"]',25,5);
  await click('#classic');await choose('[data-scene="4"]',4,5);
- for(const [name,scene,style] of [['garden',25,6],['abyss',26,7],['lagoon',27,8]]){
-  await choose('#'+name,scene,style-1);
+ await choose('#garden',25,5);
+ await choose('[data-style="6"]',25,6);
+ await click('#classic');
+ for(const [scene,style] of [[26,7],[27,8]]){
+  await choose('[data-scene="'+scene+'"]',scene,style-1);
   await choose('[data-style="'+style+'"]',scene,style);
  }
  await choose('[data-style="7"]',27,7);

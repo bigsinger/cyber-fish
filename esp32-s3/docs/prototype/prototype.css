@@ -161,6 +161,13 @@ header h1 svg{height:36px;width:36px}
 #props{grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-top:8px}
 #props button{padding:1px 0 5px;font-size:13px;border-radius:9px}
 #props button:nth-child(n+7){grid-column:span 2}
+#propKinds{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin:6px 0}
+#propKinds button{position:relative;padding:0;min-height:36px;font-size:13px;border-radius:8px;background:transparent;border-color:transparent}
+#propKinds button.sel{color:var(--glow);border-color:#327074;background:#123d45}
+#propKinds button.hasProp:after{content:"";position:absolute;left:calc(50% - 2px);bottom:2px;width:4px;height:4px;border-radius:100%;background:var(--glow)}
+#props .accentArt{display:block;width:94%;max-width:61px;margin:2px auto}
+.accentArt svg{display:block;width:100%;height:100%}
+#friends #fxBox,#friends #festBox{margin-top:9px;padding-top:9px}
 #props canvas{background:none;width:95%;max-width:61px}
 #frame{touch-action:none}
 @media(max-width:800px){
@@ -256,3 +263,23 @@ header h1 svg{height:36px;width:36px}
  .previewFolded #previewFold span{writing-mode:vertical-rl;letter-spacing:2px}
  .previewFolded #previewFold svg{transform:rotate(90deg)}
 }
+
+/* 免打扰时段。时间与开关留出单独的触摸区域，避免修改后误开总开关。 */
+#quietStatus{margin-left:auto}
+#quietMaster{margin-left:0}
+#quietBox small{line-height:1.55}
+#quietBox .quietPeriod{border-bottom:1px solid var(--rim);gap:8px;padding:3px 0}
+#quietBox .quietPeriod>button:first-child{flex:1;min-width:0;padding:7px 0;border:0;text-align:left;background:none;white-space:normal;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 9px}
+#quietBox .quietPeriod b{max-width:100%;overflow-wrap:anywhere;font-size:15px}
+#quietBox .quietPeriod span{font-size:14px;font-weight:500;font-variant-numeric:tabular-nums}
+#quietBox .quietPeriod small{width:100%;margin:0;font-size:13px;font-weight:400}
+#quietBox .quietPeriod.active small,#quietAdd{color:var(--glow)}
+#quietBox .full{width:100%;margin-top:9px}
+#quietEditor .row{min-height:49px;gap:6px}
+#quietEditor label,#quietEditor h3{font-size:15px;font-weight:500;margin:0 auto 0 0}
+#quietEditor input{width:100%;margin:5px 0 3px}
+#quietEditor select{width:65px;min-width:0;font-size:16px;line-height:1.35;padding:7px;font-variant-numeric:tabular-nums;margin:0}
+#quietEditor #quietScreen{width:128px}
+#quietWarn{color:#ffd3a1;margin-bottom:6px}
+#quietEditor .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#quietRemove{color:#ffb3ab}

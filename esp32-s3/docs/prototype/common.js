@@ -18,10 +18,10 @@ $('nameDemo').onchange=e=>{
  document.title=label+' · 多玩法控制台原型'
 };
 function hardwareInfo(){
- sw.value=profile;$('profileHint').textContent=profile==='s3'?'S3 提供六种玩法。各机型的演示进度分别保存。':profile==='c3'?'C3 仅提供赛博鱼缸，保留天气组件。':'8266 仅提供赛博鱼缸，天气组件暂不可用。'
+ sw.value=profile;$('profileHint').textContent=profile==='s3'?'S3 提供九种玩法，背景与画风共 405 组。各机型的演示进度分别保存。':profile==='c3'?'C3 仅提供赛博鱼缸，保留天气组件。':'8266 仅提供赛博鱼缸，天气组件暂不可用。'
 }
 listen('help',()=>{hardwareInfo();$('helpBox').showModal()});listen('closeHelp',()=>$('helpBox').close());
-sw.onchange=()=>{persist();restore(sw.value);resetQueue();hardwareInfo();switchMode(model.key);$('helpBox').close()};
+sw.onchange=()=>{persist();restore(sw.value);refreshQuiet();resetQueue();hardwareInfo();switchMode(model.key);$('helpBox').close()};
 // 组件独立计时，不改动烟花玩法的编排。切换玩法时从当前勾选中放一朵。
 let lastFx=-1,nextFx=0;
 function fireFx(){
@@ -49,6 +49,7 @@ function selectFx(mask){
 listen('clearFx',()=>selectFx(0));
 listen('fxPlay',fireFx);
 window.setupFolds();
+const refreshQuiet=window.makeDemoQuiet(()=>profile==='s3'?model:null,persist,toast);
 function components(){
  $('decor').hidden=profile!=='s3';
  if(profile==='s3'){decorMenu();paintFx(model);festivals()}
@@ -93,7 +94,7 @@ options($('noteDir'),dirs,4);
 for(const m of [1,5,10,15,30])$('noteMinutes').add(new Option('每 '+m+' 分钟',m));
 $('player').innerHTML='<label><span id="noteOrder"></span><select id="noteMode" aria-label="播放模式"><option value="0">循环播放</option><option value="1">随机播放</option></select></label><div><button id="notePrev" aria-label="上一条">'+svg('M5 5v14m14-14v14L8 12z')+'</button><button id="notePlay" class="playerMain"></button><button id="noteNext" aria-label="下一条">'+svg('M19 5v14M5 5v14l11-7z')+'</button></div>';
 function currentNoteGroup(){return 6+Object.keys(modes).indexOf(key)}
-function followedTheme(i){return !!model.notes.follow&&i>=6&&i<builtInNotes()}
+function followedTheme(i){return !!model.notes.follow&&i>=6&&i<6+Object.keys(modes).length}
 function selectedNote(g,i){return followedTheme(i)?i===currentNoteGroup():g.yes}
 function manualNotes(){return model.notes.groups.filter((g,i)=>!followedTheme(i))}
 function playlist(){
@@ -187,7 +188,7 @@ function editNotes(i){
  });modal.showModal()
 }
 // 旧版 WebKit 的 Path2D 和画布上下文都可能没有 roundRect。
-// 试玩菜单需要先画猫屋和汪队的缩略图，使用相同半径的圆角路径兜底。
+// 试玩菜单需要先画萌宠的缩略图，使用相同半径的圆角路径兜底。
 function roundedPath(p,x,y,w,h,r){
  if(!r)return p.rect(x,y,w,h);
  r=Math.min(r,w/2,h/2);
@@ -278,15 +279,17 @@ function resetTour(resume=false){
  visited.clear();
  if(!model.tour){delete model.route;return}
  lastChange=[now,now];
- const current=V.bg*M.look.length+looks().indexOf(V.style),a=model.route;
- if(resume&&Array.isArray(a)&&a[a.length-1]===current&&a.every(i=>Number.isInteger(i)&&i>=0&&i<M.bg.length*M.look.length)){
+ const scenes=key==='fish'?allowed():null;
+ const current=(scenes?scenes.indexOf(V.bg):V.bg)*M.look.length+looks().indexOf(V.style),a=model.route;
+ if(resume&&Array.isArray(a)&&a[a.length-1]===current&&a.every(i=>Number.isInteger(i)&&i>=0&&i<(scenes?scenes.length:M.bg.length)*M.look.length)){
   for(const i of a)visited.add(i)
  }else{
   visited.add(current);model.route=[current]
  }
 }
 function tickTour(){
- const rows=M.bg.length,cols=M.look.length;
+ const scenes=key==='fish'?allowed():null;
+ const rows=scenes?scenes.length:M.bg.length,cols=M.look.length;
  const bg=rows>1&&now>=lastChange[0]+60*model.mins[0],style=now>=lastChange[1]+60*model.mins[1];
  if(!bg&&!style)return;
  if(visited.size>=rows*cols){
@@ -295,14 +298,14 @@ function tickTour(){
  }
  if(bg)lastChange[0]+=60*model.mins[0];
  if(style)lastChange[1]+=60*model.mins[1];
- const order=looks(),r=(V.bg+bg)%rows,c=(order.indexOf(V.style)+style)%cols;
+ const order=looks(),r=((scenes?scenes.indexOf(V.bg):V.bg)+bg)%rows,c=(order.indexOf(V.style)+style)%cols;
  // 与固件 boxtour::Round 一致。仅换景时先试同画风，其他情况先试同背景。
  for(let i=0;i<rows*cols;i++){
   const x=(r+(style?Math.floor(i/cols):i))%rows;
   const y=(c+(style?i:Math.floor(i/rows)))%cols;
   const next=x*cols+y;
   if(visited.has(next))continue;
-  visited.add(next);model.route.push(next);V.bg=x;V.style=order[y];break
+  visited.add(next);model.route.push(next);V.bg=scenes?scenes[x]:x;V.style=order[y];break
  }
  refreshLook()
 }
@@ -363,8 +366,9 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)persist()})
 window.addEventListener('pagehide',persist);
 window.addEventListener('load',()=>{
  restore('s3');if(location.hash==='#c3')restore('c3');if(location.hash==='#8266')restore('8266');
+ refreshQuiet();setInterval(refreshQuiet,3000);
  resetQueue();
- const show=location.hash.slice(1);
+ const hash=location.hash.slice(1),show=['dogs','cats'].includes(hash)?'pets':hash;
  // 评审直达链接仅指定打开的玩法，沿用该玩法已有存档。
  switchMode(profile==='s3'&&hasMode(show)?show:model.key);
  if(location.hash==='#choose')showMenu(true);schedulePreview();setInterval(stats,450);setInterval(persist,8000)

@@ -73,7 +73,8 @@ void swim(int i,float dt) {
 #ifndef FISH_C3
     // 长距离巡游中只调整速度和深度。按鱼身长度预留转弯空间，避免贴墙停住。
     const bool gold=f.kind==23;
-    const bool cruising=fishbody::swimmer(f.kind)&&!meeting&&!chasing&&!fleeing&&action!=FEED;
+    const bool startled=ascii::shake>0&&action==CRUISE&&!meeting;
+    const bool cruising=!startled&&fishbody::swimmer(f.kind)&&!meeting&&!chasing&&!fleeing&&action!=FEED;
     if(gold){
         if(f.patience<0){
             f.patience=range(5.5f,10.5f);
@@ -174,6 +175,21 @@ void swim(int i,float dt) {
         dy=interp(dy,limit((181.f-f.y)*3.f,0,74)+7*sinf(23*u),strength);
         gap=.55f;tracking=true;
     }
+#ifndef FISH_C3
+    if(startled){
+        // 分批反应，快速俯冲后减速滑行。用实际速度推动鱼、朝向与尾拍，不挪动画布。
+        float t=frightSpan-ascii::shake-.039f*((i*3)%5);
+        float power=ease(t/.085f)*(1-ease((t-.22f)/1.18f));
+        if(f.x<margin+5 && f.dir<0)f.dir=1;
+        if(f.x>235-margin && f.dir>0)f.dir=-1;
+        float side=f.dir*(ground?22.f:gold?37.f:small?98.f:73.f);
+        float dive=f.home>126?-1.f:1.f;
+        float curve=(i%2?1.f:-1.f)*16.f*sinf(5.3f*t);
+        dx=interp(dx,side,power);
+        if(!ground)dy=interp(dy,(gold?44.f:59.f)*dive+curve,power);
+        tracking=power>.03f;gap=.72f;
+    }
+#endif
     // Elliptical separation. Move apart vertically rather than blocking
     // another swimmer for the entire length of the tank.
     for(int j=0;j<care::data.count;j++) if(i!=j && !chasing && !meeting && !(j==biting && hooked())){
@@ -199,6 +215,7 @@ void swim(int i,float dt) {
     if(!chasing && !fleeing && !meeting && care::data.oxygen<35){dx*=.72f;dy*=.72f;}
     float gain=tracking?5.6f:small?3.2f:2.15f;
 #ifndef FISH_C3
+    if(startled&&tracking)gain=8.5f;
     if(gold&&!tracking){
         gain=1.33f;
         float top=8.6f*(1.f+f.boost);
@@ -236,6 +253,7 @@ void swim(int i,float dt) {
     float rate=f.kind==23?.46f:f.kind==17?.52f:f.kind==15?.66f:f.kind==14?1.44f:f.kind==18?1.27f:1.f;
 #ifndef FISH_C3
     if(gold&&!tracking)rate=.58f;
+    if(startled&&tracking)rate*=gold?1.88f:1.36f;
 #endif
     f.phase+=dt*rate*((small?6.7f:3.25f)+.104f*(fabsf(f.vx)+fabsf(f.vy)))+fabsf(old-f.yaw)*.45f;
     // Pectoral fins make 18 strokes for 25 tail beats. Wrap both together
@@ -283,6 +301,27 @@ inline void drawFish(int k,float x,float y,float length,float dir,float pitch,fl
 #endif
 }
 void visitors() {
+#ifndef FISH_C3
+    if(school.count>1){
+        // 前导鱼、两翼和尾队共享一条弯曲的泳道。每列延迟转向，各条鱼的相位不完全一致。
+        constexpr int8_t slots[][2]={{0,0},{1,-1},{1,1},{2,0},{2,-2},{2,2},{3,-1},{3,1},
+                                      {3,-3},{3,3},{4,-2},{4,2},{4,0},{5,1},{5,-1},{6,0}};
+        for(int j=school.count-1;j>=0;--j){
+            int column=slots[j][0],row=slots[j][1];
+            float sway=school.phase*.155f-column*.72f;
+            float a=school.phase*.27f+j*2.35f;
+            float scale=.82f+.039f*((j*11)%8);
+            float behind=column*(style==4?43.f:26.f)+2.7f*sinf(a)+fabsf(float(row))*1.8f;
+            float x=school.x-school.dir*behind;
+            if(x< -36.f||x>276.f)continue;
+            float y=school.y+row*(10.4f+2.5f*cosf(sway*.7f))+13*sinf(sway)+3*cosf(a);
+            float tilt=.26f*cosf(sway)-.09f*sinf(a);
+            drawFish(school.kind,x,y,school.length*scale,float(school.dir),tilt,
+                     school.phase+.91f*j,255-11*column);
+        }
+        return;
+    }
+#endif
     for(int i=0;i<school.count;i++){
         float x=school.x-school.dir*i*21;
         float y=school.y+(i%2?7:-4)+5*sinf(school.phase*.24f-i*.85f);
@@ -295,6 +334,112 @@ void visitors() {
 void suspended(float x,float y,uint16_t ink,int a){
     water::glint(rnd(x*16),rnd(y*16),ink,a);
 }
+#ifndef FISH_C3
+// 两端共用 whale / shake / school 的动画时钟，预览不用额外传粒子坐标。
+inline void whalePass(){
+    const float age=ascii::whale;
+    if(age<0.f)return;
+    // 先上浮，呼气后滑入深水。背部出水时推进速度放缓，尾鳍仍有余摆。
+    float rise=ease((age-.55f)/3.35f)-ease((age-6.35f)/3.55f);
+    float x=283-32*age+35*ease((age-3)/4.f);
+    float y=surfaceY(132-57*rise+3.2f*cosf(age*2.08f));
+    float size=109.f+30.f*rise;
+    float pitch=.039f*cosf(age*2.3f)-.31f*sinf(pi*limit((age-.55f)/3.35f,0,1))
+               +.36f*sinf(pi*limit((age-6.35f)/3.55f,0,1));
+    const float beat=age*2.68f;
+    bool letters=style==4;
+    if(letters){
+        // 字符鱼缸保留字符鲸，大号多行轮廓随呼吸上下浮动。
+        auto p=ascii::pal;
+        int offset=rnd(3*sinf(beat));
+        ascii::row(x-4,y-15,"   _______   ",p->light,218,2);
+        ascii::row(x-4,y-7," /         \\ ",p->main,238,2);
+        ascii::row(x-4,y,"( O         )",p->main,255,2);
+        ascii::row(x-4,y+7," \\___  ____/ ",p->light,245,2);
+        ascii::row(x,y+15,"     \\/     ",p->accent,237,2);
+        ascii::row(x+67,y+offset,"><",p->light,248,2);
+    }else{
+#ifdef __wasm__
+        SpritePass pass(x,y,size);
+#endif
+        shoal::animal(17,0,x,y,size,-1,pitch,beat,246,-1,style);
+    }
+    // 尾涡气泡按尾拍逐个脱落，离开鲸尾后上升并消散。
+    for(int i=0;i<22;i++){
+        float u=fmodf(age*.81f+i*.41421f,1.f);
+        float bx=x+size*(letters?.48f:.52f)+28*u+4*sinf(i*1.8f+age);
+        float by=y+6*cosf(beat-1.7f*u)-pitch*size*.46f-29*u*u;
+        water::bead(rnd(bx*16),rnd(by*16),11+i%4*6,int(164*(1-u)),0xd7ff);
+    }
+    // 喷气孔分两次呼气。各束水珠沿抛物线散开，初段密、末段化成薄雾。
+    const float ox=x-size*.155f,oy=y-size*(letters?.11f:.158f);
+    for(int puff=0;puff<2;puff++){
+        float t=age-3.5f-puff*1.7f;
+        if(t<0||t>1.92f)continue;
+        // 喷柱先向上收束再分叉，侧面给一层青蓝阴影，在明亮的水草缸里也能看清。
+        float force=ease(t/.27f)*(1-ease((t-.72f)/.61f));
+        int height=rnd((puff?21:29)*force);
+        for(int j=0;j<height;j++){
+            float h=j/30.f;
+            float width=.75f+12.f*h*h*h;
+            float drift=.45f*sinf(7*t+h*2);
+            int a=int(248*force*(1-.47f*h));
+            for(int sign=-1;sign<=1;sign+=2){
+                float px=ox+drift+sign*width;
+                suspended(px+sign,oy-j,0x049b,a*2/3);
+                suspended(px,oy-j,0xffff,a);
+                if(j<14)suspended(px-sign*.85f,oy-j,0xdfff,a);
+            }
+        }
+        for(int j=0;j<108;j++){
+            float u=t-((j*47)%109)*.009f;
+            if(u<=0||u>=.91f)continue;
+            float strength=(j%9)*.027f+.79f;
+            float spread=float((j*13)%59-29);
+            float px=ox+u*(spread*1.55f+5);
+            float py=oy-(puff?142.f:168.f)*strength*u+181.f*u*u;
+            if(py>oy)continue;
+            int a=int((245-137*u)*(1-.19f*t));
+            water::bead(rnd(px*16),rnd(py*16),13+(j%4)*4,a,j%3?0xdfff:0xffff);
+            if(u<.27f)suspended(px,py+1,0xffff,a);
+        }
+    }
+}
+inline void startledWater(){
+    if(ascii::shake<=0)return;
+    float t=frightSpan-ascii::shake;
+    for(int ring=0;ring<3;ring++){
+        float u=t-ring*.16f;
+        if(u<0||u>1.04f)continue;
+        float r=9+151*u;
+        for(int i=0;i<=144;i++){
+            unsigned phase=unsigned(i*512/144);
+            float x=120+r*water::wave(phase+256)/256.f;
+            float y=11+r*water::wave(phase)/256.f;
+            int a=int((1-u*.94f)*(i%7?202:235));
+            suspended(x,surfaceY(y)+1,0x0413,a/2);
+            suspended(x,surfaceY(y),0xefff,a);
+        }
+    }
+    for(int i=0;i<care::data.count;i++){
+        const auto &f=group[i];if(anchored(f.kind))continue;
+        // 依据已发送到浏览器的偏航角、俯仰角和反应时间计算尾流。
+        // 无需另传九条鱼的实时速度，也不会在预览丢失这一层。
+        float age=t-.039f*((i*3)%5);
+        if(age<=.05f||age>=1.6f)continue;
+        float power=ease((age-.05f)/.18f)*(1-ease((age-.45f)/1.15f));
+        float extent=f.kind==23?10.f:bottom(f.kind)?5.f:f.kind==2?19.f:15.f;
+        float heading=f.face();
+        for(int j=0;j<8;j++){
+            float u=fmodf(t*2.6f+j*.127f,1.f);
+            float x=f.x-heading*(.44f*f.length+extent*u);
+            float y=f.y-f.pitch*(.35f*f.length+extent*u)+4*sinf(i+j*8+t*5);
+            water::bead(rnd(x*16),rnd(surfaceY(y)*16),13+4*(j%3),
+                        int(220*(1-u)*power),0xcfff);
+        }
+    }
+}
+#endif
 void prizeSplash(float age){
     if(age<0 || age>=1.6f)return;
     if(age<.92f){
@@ -528,7 +673,12 @@ void frame(uint16_t *target,float elapsed) {
     while(dt>.017f){step(.01667f);dt-=.01667f;}
     if(dt>0) step(dt);
     paintWater(target,seconds);
+#ifdef FISH_C3
     ascii::drawWhale(inValley()?46.f:0.f);
+#else
+    whalePass();
+    startledWater();
+#endif
     if(school.count && !school.near)visitors();
     tackle();
     const int order[]={3,4,5,6,7,8,2,1,0};

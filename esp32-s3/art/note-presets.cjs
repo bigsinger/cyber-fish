@@ -69,7 +69,7 @@ const groups=[
   '下雨了，菜地也在大口喝水。',
   '收一筐玉米，分一半给邻居。',
   '南瓜熟了，今晚来碗热汤吧。'],
- // 猫屋来信
+ // 萌宠来信，保留原来猫屋与汪队的全部内容
  ['喵，沙发上给你留了个暖窝。',
   '放下鼠标，借我一只手挠下巴。',
   '你慢慢忙，我负责把阳光睡暖。',
@@ -77,9 +77,8 @@ const groups=[
   '跟我一起，伸一个长长的懒腰。',
   '我慢慢眨眼的时候，也在说喜欢你。',
   '今天的呼噜声，送给辛苦的你。',
-  '关灯吧，我在被角陪你。'],
- // 汪队出动
- ['听见钥匙响，我的尾巴先到门口。',
+  '关灯吧，我在被角陪你。',
+  '听见钥匙响，我的尾巴先到门口。',
   '球捡回来啦，再扔一次好不好？',
   '穿上鞋，我们去闻闻雨后的草地。',
   '把手给我，今天也要击个掌。',
@@ -87,6 +86,15 @@ const groups=[
   '飞盘交给我，烦恼先放在长椅上。',
   '合影倒数三秒，谁的耳朵竖得最高？',
   '不开心的话，我把下巴搁在你膝上。'],
+ // 草原牧歌
+ ['草尖挂着晨露，马蹄刚好绕过它。',
+  '白云在山腰，白羊在山脚。',
+  '牧场的风，吹得耳朵痒痒的。',
+  '远处传来铃声，是牛群回家了。',
+  '顺着鹰的影子，去看看山那边。',
+  '风吹过去，草地也有了海浪。',
+  '小马低下头，碰了碰水里的云。',
+  '夕阳把归途，铺成一条金色小路。'],
  // 星海夜读
  ['连成一线的三颗星，是猎户的腰带。',
   '北斗七星藏在大熊座里。',
@@ -95,9 +103,38 @@ const groups=[
   '织女星住在天琴座，你找到它了吗？',
   '牛郎星两侧，各有一颗较暗的星。',
   '人马座像一把茶壶，壶嘴朝哪儿呢？',
-  '流星划过时，记得许个小小的愿。']
+  '流星划过时，记得许个小小的愿。'],
+ // 夜市烟火
+ ['热锅刚响，巷口就多了一排人。',
+  '来，第一串糖葫芦分给你。',
+  '今天的烦恼，少放一点辣。',
+  '一手提着小吃，一手牵着你。',
+  '趁面还热，坐下来慢慢吃吧。',
+  '灯笼下那张空凳子，留给晚归的你。',
+  '小摊收了，烤红薯的香气还在。',
+  '夜深了，留一盏灯等摊主回家。'],
+ // 城市旅程
+ ['起飞啦！窗边的云离你近了一点。',
+  '列车靠站，记得带好一路的好心情。',
+  '等红灯时，看看路旁开了什么花。',
+  '码头响了一声汽笛，有船回来了。',
+  '车停好了，剩下这段路一起散步吧。',
+  '在出站口踮脚找你的人，是我。',
+  '晚班机落地了，接你的人也到了。',
+  '车窗掠过万家灯火，总有一盏为你亮。'],
+ // 信仰之光
+ ['清晨的第一声钟响，送给远方的你。',
+  '愿心里有光，脚下有路。',
+  '静静坐一会儿，听一听风声。',
+  '愿今天相遇的人，都被温柔相待。',
+  '一盏灯可以点亮另一盏灯。',
+  '今天，向帮助过你的人说声谢谢。',
+  '愿所念之人，平安归来。',
+  '在心里给自己留一小片安静。'],
+ // 独立的通用分类，不参与自动跟随。
+ require('./mao.json')
 ];
-const themes=['鱼缸日记','烟花心愿','农场四季','猫屋来信','汪队出动','星海夜读'];
+const themes=['鱼缸日记','烟花心愿','农场四季','萌宠来信','草原牧歌','星海夜读','夜市烟火','城市旅程','信仰之光','毛主席语录'];
 const core=5; // 低配版只打包原有五组。原字形顺序和预设编号不变。
 (async()=>{
  const html=fs.readFileSync(path.join(root,'web/index.html'),'utf8');
@@ -118,19 +155,24 @@ const core=5; // 低配版只打包原有五组。原字形顺序和预设编号
    h+='{'+w+',{'+bits.join(',')+'}},\n';
   }
   h+='#endif\n';
-  h+='};\nstruct Phrase {const char *text;uint8_t count;uint16_t glyphs[32];};\nstatic const Phrase groups[][8] FISH_ROM={\n';
+  h+='};\nstruct Phrase {const char *text;uint8_t count;uint16_t glyphs[32];};\n';
   assert.equal(groups.length,core+themes.length);
-  assert.equal(new Set(groups.flat()).size,groups.length*8);
+  assert.equal(new Set(groups.flat()).size,groups.flat().length);
   for(const [f,group] of groups.entries()){
    if(f===core)h+='#if defined(CYBERBOX_S3)\n';
-   assert.equal(group.length,8);
-   h+='{\n';
+   assert.equal(group.length,f===8?16:f===14?24:8);
+   h+='static const Phrase group'+f+'[] FISH_ROM={\n';
    for(const text of group){
     const ids=Array.from(text,ch=>dict.get(ch));assert(ids.length<=32);
     h+='{'+JSON.stringify(text)+','+ids.length+',{'+ids.join(',')+'}},\n';
    }
-   h+='},\n';
+   h+='};\n';
   }
+  h+='#endif\nstatic const Phrase *const groups[] FISH_ROM={\n';
+  for(const i of groups.keys())h+=(i===core?'#if defined(CYBERBOX_S3)\n':'')+'group'+i+',\n';
+  h+='#endif\n};\nconstexpr uint8_t offsets[]={0,0,\n';
+  let count=0;
+  for(const [i,g] of groups.entries())h+=(i===core?'#if defined(CYBERBOX_S3)\n':'')+(count+=g.length)+',\n';
   h+='#endif\n};\n#if defined(CYBERBOX_S3)\n';
   h+='constexpr const char *themes[]={'+themes.map(t=>JSON.stringify(t)).join(',')+'};\n';
   h+='#endif\n} // namespace notepresets\n';
@@ -139,9 +181,9 @@ const core=5; // 低配版只打包原有五组。原字形顺序和预设编号
   if(fs.existsSync(art)){
    const source=fs.readFileSync(art,'utf8'),i=source.indexOf('window.presets=['),j=source.indexOf('window.plainColors=');
    assert(i>=0&&j>i);
-   const raw=fs.readFileSync(__filename,'utf8').split('const groups=')[1].split(';\nconst themes=')[0];
+   const raw='[\n'+groups.map(g=>' '+JSON.stringify(g)).join(',\n')+'\n]';
    fs.writeFileSync(art,source.slice(0,i)+'window.presets='+raw+';\nwindow.noteThemes='+JSON.stringify(themes)+';\n'+source.slice(j),'utf8');
   }
-  console.log('生成 '+groups.length*8+' 条留言，共 '+chars.length+' 个字形，基础版 '+baseChars.size+' 个。');
+  console.log('生成 '+groups.flat().length+' 条留言，共 '+chars.length+' 个字形，基础版 '+baseChars.size+' 个。');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

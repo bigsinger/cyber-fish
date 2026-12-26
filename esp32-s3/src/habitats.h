@@ -70,6 +70,7 @@ inline int nightLevel(int timeOfDay) {
 inline void garden(unsigned ticks,int timeOfDay) {
     int k=nightLevel(timeOfDay);
     grasses(ticks);
+#ifdef FISH_C3
     if(k){
         int twilight=k<128?k:256-k;
         // 在同一次遍历中压暗红绿色，叠加冷蓝或晨昏的暖色调。
@@ -89,6 +90,22 @@ inline void garden(unsigned ticks,int timeOfDay) {
     water::shafts(ticks,0,k>128?rgb(154,209,255):rgb(230,255,186));
     water::ripples(ticks,0,rgb(180,246,214));
     drift(ticks,k>128?rgb(148,255,235):rgb(251,255,185),148+k/3);
+#else
+    // 全天保持与缩略图相同的青绿色。日落只微调水面反射和浮游微粒，不再覆盖蓝色滤镜。
+    water::shafts(ticks,0,mix565(rgb(225,253,188),rgb(196,249,217),k));
+    water::ripples(ticks,0,rgb(189,244,208));
+    drift(ticks,mix565(rgb(244,255,195),rgb(191,250,214),k),115);
+    // 沉木、蕨叶和水草尖端的小气泡先膨大，随后脱离叶片，上升时缓慢横摆。
+    static constexpr uint8_t roots[][2]={{22,151},{46,185},{71,174},{87,196},{196,140},{221,165},{202,97}};
+    for(unsigned i=0;i<7;i++){
+        unsigned t=(ticks+i*497u)&2047u;
+        int rise=t>480?int(t)-480:0;
+        int x=roots[i][0]*16+wave(t/2+i*337)*rise/2600;
+        int y=roots[i][1]*16-((rise*rise)>>10);
+        int intensity=t>1740?(2048-t)*2/3:190;
+        water::bead(x,y,t<480?8+t/24:28,intensity,0xdbff);
+    }
+#endif
     water::bubbles(ticks/256.f,0);
 }
 

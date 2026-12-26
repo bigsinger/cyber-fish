@@ -32,3 +32,6 @@
 #memory div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px 8px;margin:7px 0;color:#c6dce8}
 #memory strong{color:var(--glow);font-weight:600}
 #memory small{display:block;font-size:12px}
+.tile.worldThumb{background-size:cover;background-position:center}
+.tile.worldThumb:before{display:none}
+#tank .symbol{display:grid;place-items:center;font-size:clamp(26px,7.5vw,40px);min-height:54px}

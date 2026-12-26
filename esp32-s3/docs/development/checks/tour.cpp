@@ -42,14 +42,12 @@ int main(){
     for(unsigned i=0;i<252;++i)legacy.visited[i/32]|=1u<<(i%32);
     legacy.scene=27;legacy.style=8;legacy.step=252;
     Round migrated={};migrated.restore(legacy);
-    assert(migrated.valid(0,27,8,29,9));
-    for(int i=253;i<=261;++i){
-        assert(migrated.advance(29,9,true,true));
-        assert(migrated.step==i&&migrated.scene==28);
-    }
-    assert(!migrated.advance(29,9,true,true));
-    for(unsigned m=0;m<6;++m){
-        unsigned scenes=!m?29:m==5?1:6,styles=m?3:9;
+    // 旧轮换位图记录了新目录中不存在的组合，不能把这份进度当成新版继续。
+    assert(migrated.valid(0,27,8,28,9));
+    assert(!migrated.valid(0,27,8,27,9));
+    constexpr unsigned backgrounds[]={27,6,6,9,6,1,6,7,13};
+    for(unsigned m=0;m<sizeof(backgrounds)/sizeof(*backgrounds);++m){
+        unsigned scenes=backgrounds[m],styles=m?3:9;
         for(unsigned i=0;i<scenes*styles;++i){
             play(m,scenes,styles,i,60,30);
             play(m,scenes,styles,i,1,1);
@@ -58,5 +56,5 @@ int main(){
             play(m,scenes,styles,i,7,13);
         }
     }
-    printf("PASS %lu combinations, 6 modes, single and simultaneous timers, rollover, recovery\n",combinations);
+    printf("PASS %lu combinations, 9 modes, single and simultaneous timers, rollover, recovery\n",combinations);
 }

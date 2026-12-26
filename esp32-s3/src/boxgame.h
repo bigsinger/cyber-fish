@@ -1,5 +1,6 @@
 #pragma once
 #include "boxversion.h"
+#include "worldart.h"
 #include "boxtour.h"
 #include "skypick.h"
 #include <string.h>
@@ -52,16 +53,22 @@ static void drop(unsigned id){
     }
 }
 static void clear(){for(int i=0;i<count;i++)drop(i);}
-enum Mode {Fish,Fireworks,Farm,Cats,Dogs,Space};
-constexpr unsigned sizes[]={0,15,6,6,8,24};
+// 编号 0–3 和 5 保持旧值，4 在迁移旧汪队后交给草原。
+enum Mode {Fish,Fireworks,Farm,Pets,Grass,Space,Market,City,Faith,ModeCount};
+constexpr unsigned scenes[]={0,6,6,9,6,1,6,7,13};
+static_assert(ModeCount==9,"mode catalog");
+constexpr unsigned sizes[]={0,15,6,18,6,24,12,8,6};
 // 图集保留透明边距。圣诞树的可见高度为 160，三款蛋糕的可见宽度分别为 80、120、160。
 // 绘制使用整张图的宽度，摆放与触摸只使用可见区域。
-constexpr uint8_t propWidths[]={184,45,39,42,45,42,114,134,178};
+constexpr uint8_t propWidths[]={184,45,39,42,45,42,114,134,178,56,72,76,36,47,62,54,72,87,38,56,78,34,48,66};
 constexpr unsigned propCount=sizeof(propWidths)/sizeof(propWidths[0]);
 constexpr unsigned firstCake=6;
 struct Prop {uint8_t k,x,y;};
 struct PropBounds {uint8_t x,y;};
-constexpr PropBounds propBounds[]={{72,81},{21,21},{21,21},{21,21},{21,21},{21,21},{40,52},{60,61},{80,82}};
+constexpr PropBounds propBounds[]={{72,81},{21,21},{21,21},{21,21},{21,21},{21,21},{40,52},{60,61},{80,82},
+    {28,28},{36,36},{38,38},{18,18},{24,24},{31,31},{27,16},{36,20},{44,23},
+    {19,18},{28,22},{39,26},{17,26},{24,30},{33,40}};
+static_assert(sizeof(propBounds)/sizeof(propBounds[0])==propCount&&propCount<=32,"prop hit map");
 static_assert(sizeof(propBounds)/sizeof(propBounds[0])==propCount,"prop geometry");
 static uint8_t propCenter(int v,int r){
     return uint8_t(v<r?r:v>W-r?W-r:v);
@@ -75,6 +82,7 @@ static bool propHit(const Prop &p,int x,int y){
     int dx=abs(x-int(p.x)),dy=y-int(p.y);
     if(p.k>0&&p.k<firstCake)return dx*dx+dy*dy<22*22;
     if(dx>b.x||abs(dy)>b.y)return false;
+    if(p.k>=9)return true;
     if(!p.k)return dx<=min(72,16+max(0,dy+65)*46/100);
     if(dy<-b.y/3)return dx<=(p.k==6?11:p.k==7?30:40);
     if(p.k==8&&dy<6)return dx<=50;
@@ -87,16 +95,19 @@ struct Selection {
     uint8_t pad[3];
 };
 struct Plot {uint8_t crop,age;};
-struct Save {
+template<unsigned N> struct SaveData {
     uint16_t version;
     uint8_t mode,fest;
-    Selection game[6];
+    Selection game[N];
     uint32_t pats[2],harvest;
     Plot plots[12];
     uint8_t star,tour,pad[2];
 };
 // box4 扩容轮换计数，兼容读取旧存档。首次修改才写新键，保留原始数据。
-struct LegacyRecord {Save state;boxtour::LegacyRound route;uint32_t high[2];};
+using OldSave=SaveData<6>;
+using Save=SaveData<ModeCount>;
+struct OldRecord {OldSave state;boxtour::Round route;uint32_t high[2];};
+struct LegacyRecord {OldSave state;boxtour::LegacyRound route;uint32_t high[2];};
 struct Record {Save state;boxtour::Round route;uint32_t high[2];};
 static SkySet skySet(const Record &r){return {{r.state.game[Space].mask,r.high[0],r.high[1]}};}
 static Record current,previous;
@@ -111,8 +122,8 @@ static void setSky(const SkySet &set){
     data.game[Space].mask=set.bits[0];
     current.high[0]=set.bits[1];current.high[1]=set.bits[2];starPool={};
 }
-static float clockAt[6],nextAuto[6],effectAt[6],meteorAt,starAt,flashAt=-8,water[12],rainUntil,glowUntil;
-static int action[6],focus[6],aimX[6],aimY[6],lit=-1;
+static float clockAt[ModeCount],nextAuto[ModeCount],effectAt[ModeCount],meteorAt,starAt,flashAt=-8,water[12],rainUntil,glowUntil;
+static int action[ModeCount],focus[ModeCount],aimX[ModeCount],aimY[ModeCount],lit=-1;
 static unsigned rnd(unsigned n){return n?esp_random()%n:0;}
 static unsigned choices(unsigned i){return (1u<<sizes[i])-1;}
 // 原来鱼缸的角色由宠物仓库管理，空出的第 0 组统一保存全局点缀。
@@ -128,44 +139,66 @@ static int pick(uint32_t mask){
 static unsigned ripe(){
     unsigned n=0;for(auto &p:data.plots)n+=p.crop&&p.age>=100;return n;
 }
+static bool validSet(unsigned mode,unsigned mask){
+    if(!mask||mask>choices(mode))return false;
+    if(mode==Market)return (mask&63)&&__builtin_popcount(mask&63)<=3;
+    if(mode==Pets)return __builtin_popcount(mask)<=14;
+    return true;
+}
 static bool valid(const Record &r){
     const auto &v=r.state;
-    if(v.mode>Space||v.fest>5||!skySet(r).has(v.star)||r.high[1]>0xffffffu)return false;
+    if(v.mode>=(v.version<5?6:ModeCount)||v.fest>5||!skySet(r).has(v.star)||r.high[1]>0xffffffu)return false;
     if(v.version>=2){
         const auto &d=v.game[Fish];
         if(v.tour>1||d.num>3||d.extra>1||d.mask>choices(Fireworks))return false;
         unsigned seen=0;
         for(unsigned j=0;j<d.num;++j){
             const auto &p=d.props[j];
-            if(p.k>=(v.version<4?firstCake:propCount)||p.x>=W||p.y>=H||(seen&(1u<<p.k)))return false;
+            if(p.k>=(v.version<4?firstCake:v.version<5?9:propCount)||p.x>=W||p.y>=H||(seen&(1u<<p.k)))return false;
             seen|=1u<<p.k;
         }
     }
-    for(int i=1;i<=Space;i++){
+    for(int i=1;i<(v.version<5?6:ModeCount);i++){
         const auto &g=v.game[i];
-        if(((i!=Space||v.version<3)&&(!g.mask||g.mask>choices(i)))||g.style>=3||g.bg>=(i==Space?1:6)||g.extra>1||g.num>3||(i==Space&&g.num))return false;
+        if(((i!=Space||v.version<3)&&(v.version<5?(!g.mask||g.mask>(i==3?63u:i==4?255u:choices(i))):!validSet(i,g.mask)))||g.style>=3||g.bg>=(v.version<5?(i==Space?1:6):scenes[i])||g.extra>1||g.num>3||(i==Space&&g.num))return false;
         for(int j=0;j<g.num;j++)if(g.props[j].k>=firstCake||g.props[j].x>=W||g.props[j].y>=H)return false;
     }
     for(auto &p:v.plots)if(p.crop>6||p.age>100)return false;
     return true;
 }
+static void importState(Save &out,const OldSave &old){
+    out.version=old.version;out.mode=old.mode;out.fest=old.fest;
+    memcpy(out.game,old.game,sizeof(old.game));
+    memcpy(out.pats,old.pats,sizeof(old.pats));out.harvest=old.harvest;
+    memcpy(out.plots,old.plots,sizeof(old.plots));
+    out.star=old.star;out.tour=old.tour;
+}
 static void begin(Preferences &prefs,bool nvs){
-    data.version=2;
-    for(int i=1;i<=Space;i++){
+    data.version=5;
+    for(int i=1;i<ModeCount;i++){
         auto &g=data.game[i];g.extra=1;g.mask=choices(i);
         effectAt[i]=-100;action[i]=-1;nextAuto[i]=3;
     }
     data.game[1].style=1;data.game[1].mask=0x7fcf; // 前四种与九种特效
-    data.game[3].mask=data.game[4].mask=7;
+    data.game[Pets].mask=0xc3;
+    data.game[Market].mask=0x5c7;
+    data.game[Faith].mask=9;
     data.star=12;
     for(int i=0;i<12;i++)data.plots[i]={uint8_t(1+i%6),uint8_t(i%4?15+i*6:100)};
     if(!mount()){Serial.println("CBX1 missing, aquarium only");return;}
     data.tour=1;
-    Record saved={};
-    if(nvs&&prefs.isKey("box4")){
-        if(prefs.getBytesLength("box4")==sizeof(saved)&&
-           prefs.getBytes("box4",&saved,sizeof(saved))==sizeof(saved)&&
-           saved.state.version==4&&valid(saved)){current=saved;writable=true;}
+    Record saved=current;
+    if(nvs&&prefs.isKey("box5")){
+        if(prefs.getBytesLength("box5")==sizeof(saved)&&
+           prefs.getBytes("box5",&saved,sizeof(saved))==sizeof(saved)&&
+           saved.state.version==5&&valid(saved)){current=saved;writable=true;}
+    }else if(nvs&&prefs.isKey("box4")){
+        OldRecord old={};
+        if(prefs.getBytesLength("box4")==sizeof(old)&&prefs.getBytes("box4",&old,sizeof(old))==sizeof(old)){
+            importState(saved.state,old.state);
+            memcpy(saved.high,old.high,sizeof(old.high));
+            if(old.state.version==4&&valid(saved)){current=saved;writable=true;}
+        }
     }else if(nvs&&(prefs.isKey("box3")||prefs.isKey("box2"))){
         const bool v3=prefs.isKey("box3");
         const char *key=v3?"box3":"box2";
@@ -173,15 +206,15 @@ static void begin(Preferences &prefs,bool nvs){
         size_t length=v3?sizeof(legacy):offsetof(LegacyRecord,high);
         if(prefs.getBytesLength(key)==length&&prefs.getBytes(key,&legacy,length)==length&&
            legacy.state.version==(v3?3:2)){
-            saved.state=legacy.state;saved.route.restore(legacy.route);
+            importState(saved.state,legacy.state);saved.route.restore(legacy.route);
             memcpy(saved.high,legacy.high,sizeof(saved.high));
             if(valid(saved)){current=saved;writable=true;}
         }
     }else if(nvs&&prefs.isKey("box1")){
-        auto &old=saved.state;
+        OldSave old={};
         if(prefs.getBytesLength("box1")==sizeof(old)&&
-           prefs.getBytes("box1",&old,sizeof(old))==sizeof(old)&&old.version==1&&valid(saved)){
-            data=old;data.version=2;data.tour=1;writable=true;
+           prefs.getBytes("box1",&old,sizeof(old))==sizeof(old)&&old.version==1&&(importState(saved.state,old),valid(saved))){
+            data=saved.state;data.version=2;data.tour=1;writable=true;
             // 当前主题已摆放的优先，其他主题依次补齐，保留坐标并按种类去重。
             decor()={};
             unsigned used=0;
@@ -204,7 +237,18 @@ static void begin(Preferences &prefs,bool nvs){
         auto &p=decor().props[i];
         if(!p.k||p.k>=firstCake)p=placed(p.k,p.x,p.y);
     }
-    data.version=4;
+    if(data.version<5){
+        auto &pets=data.game[Pets];const Selection dogs=data.game[Grass];
+        pets.mask|=dogs.mask<<6;
+        data.pats[0]+=data.pats[1];data.pats[1]=0;
+        if(data.mode==Grass){
+            data.mode=Pets;pets.bg=dogs.bg+3;
+            pets.style=dogs.style;pets.extra=dogs.extra;
+        }else if(pets.bg>=3)pets.bg+=3;
+        data.game[Grass]={};data.game[Grass].mask=choices(Grass);data.game[Grass].extra=1;
+        route={};
+    }
+    data.version=5;
     // 不修改烟花主题单独设置的演出列表。公共烟花复用图形、色彩与算法。
     // 兼容早期 box2 的独立开关。关闭时旧花型仅是预选，不能在升级后自动燃放。
     if(!decor().extra)decor().mask=0;
@@ -215,15 +259,15 @@ static void change(){if(!dirty)saveAfter=millis()+2400;dirty=true;}
 static bool persist(Preferences &p,uint32_t now){
     if(!dirty||int32_t(now-saveAfter)<0)return true;
     if(!memcmp(&current,&previous,sizeof(current))){dirty=false;return true;}
-    if(writable&&p.putBytes("box4",&current,sizeof(current))==sizeof(current)){previous=current;dirty=false;return true;}
+    if(writable&&p.putBytes("box5",&current,sizeof(current))==sizeof(current)){previous=current;dirty=false;return true;}
     saveAfter=now+60000;return false;
 }
 // 鱼缸画风按照控制台的显示顺序遍历。
 constexpr uint8_t looks[]={0,1,2,5,3,4,6,7,8};
 static_assert(sizeof(looks)==pond::styleCount,"fish tour styles");
-static unsigned backgrounds(){return data.mode==Fish?(pond::extrasReady?pond::sceneCount:pond::valley):data.mode==Space?1:6;}
+static unsigned backgrounds(){return data.mode==Fish?pond::activeSceneCount():scenes[data.mode];}
 static unsigned styles(){return data.mode==Fish?pond::styleCount:3;}
-static unsigned backgroundId(){return data.mode==Fish?pond::scene:view().bg;}
+static unsigned backgroundId(){return data.mode==Fish?pond::scenePosition(pond::scene):view().bg;}
 static unsigned styleId(){
     if(data.mode!=Fish)return view().style;
     for(unsigned i=0;i<sizeof(looks);++i)if(looks[i]==pond::style)return i;
@@ -280,7 +324,7 @@ static void capture(Snapshot &s){
     s.sel.num=decor().num;memcpy(s.sel.props,decor().props,sizeof(s.sel.props));
     s.tour=data.tour;s.step=data.tour?route.step:0;s.total=backgrounds()*styles();
     s.star=quiz?255:data.star;s.quiz=quiz;s.ready=art!=nullptr;
-    s.pats=(data.mode==Cats||data.mode==Dogs)?data.pats[data.mode-Cats]:0;
+    s.pats=data.mode==Pets?data.pats[0]:0;
     s.harvest=data.harvest;s.ripe=ripe();
 }
 template<class Json> static void json(Json &j,const Snapshot &s){
@@ -325,7 +369,10 @@ static void start(int op,int x=120,int y=76,int target=-1);
 static void tap(int x,int y);
 static bool tapProp(int x,int y);
 static void changeBg(int i){
-    auto &g=view();if(g.bg<3)drop((data.mode-1)*3+g.bg);
+    auto &g=view();
+    if(data.mode<=Farm&&g.bg<3)drop((data.mode-1)*3+g.bg);
+    if(data.mode==Pets&&g.bg<6)drop(6+g.bg);
+    if(data.mode==City&&g.bg!=i){action[City]=-1;effectAt[City]=-100;}
     g.bg=i;
 }
 static bool command(unsigned op,unsigned a,unsigned b){
@@ -333,7 +380,7 @@ static bool command(unsigned op,unsigned a,unsigned b){
     const int m=data.mode;
     auto &g=view();
     if(!op){
-        if(a>Space)return false;
+        if(a>=ModeCount)return false;
         if(a!=m){
             resetShow();clear();data.mode=a;quiz=false;lit=-1;
             if(a==Space)starAt=t()+12;
@@ -366,15 +413,21 @@ static bool command(unsigned op,unsigned a,unsigned b){
         return true; // 单次试放不写存档
     }else if(op==12||(!m&&op!=7&&op!=8&&op!=9))return false;
     else switch(op){
-        case 1:if(a>=6||m==Space)return false;changeBg(a);pond::rotationPlan.sceneAt=millis();resetTour(millis());break;
+        case 1:if(a>=backgrounds()||m==Space)return false;changeBg(a);pond::rotationPlan.sceneAt=millis();resetTour(millis());break;
         case 2:if(a>=3)return false;g.style=a;pond::rotationPlan.styleAt=millis();resetTour(millis());break;
         case 3:
-            if(!a||a>choices(m))return false;
+            if(!validSet(m,a))return false;
             if(m==Space)skyUpdate(SkySet{{a,0,0}}); // 兼容旧页面的 24 位指令
             else g.mask=a;
             break;
         case 4:if(a>1)return false;g.extra=a;break;
-        case 6:if(a>7)return false;start(a);break;
+        case 6:
+            if(a>7)return false;
+            if(m==City){
+                if(g.bg!=a/2){changeBg(a/2);resetTour(millis());}
+                if(!(g.mask&(3u<<(a&~1u))))g.mask|=1u<<(a&~1u);
+            }
+            start(a);break;
         case 7:
             if(a>=W||b>=H)return false;
             if(!m){if(!tapProp(a,b))return false;}
@@ -435,11 +488,11 @@ static void tick(uint32_t now){
         if(!route.advance(backgrounds(),styles(),due.scene,due.style)){
             // 与手选共用一条切换路径，释放旧图块并切换跟随提示。
             pond::showcase=0;
-            command(0,(data.mode+1)%(Space+1),0);
+            command(0,(data.mode+1)%ModeCount,0);
             return;
         }
         if(data.mode==Fish){
-            pond::setScene(route.scene);pond::style=looks[route.style];::changed();
+            pond::setScene(pond::sceneIdAt(route.scene));pond::style=looks[route.style];::changed();
         }else{
             if(view().bg!=route.scene)changeBg(route.scene);
             view().style=route.style;
@@ -449,7 +502,7 @@ static void tick(uint32_t now){
     if(!data.mode){pond::rotationPlan.tick(now);return;}
     auto &p=pond::rotationPlan;auto &g=view();
     if(ascii::cycle&&now-p.sceneAt>=p.sceneMinutes*60000u){
-        p.sceneAt=now;if(data.mode!=Space){changeBg((g.bg+1)%6);change();}
+        p.sceneAt=now;if(data.mode!=Space){changeBg((g.bg+1)%backgrounds());change();}
     }
     if(p.styles&&now-p.styleAt>=p.styleMinutes*60000u){
         p.styleAt=now;g.style=(g.style+1)%3;change();

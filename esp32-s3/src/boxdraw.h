@@ -68,14 +68,34 @@ static void sprite(unsigned id,int cx,int cy,int w=0,int h=0,int style=0,bool fl
         }
     }
 }
+// 新主题图片编入应用，按需解码一张，旧美术分区、声音库不变。
+static bool worldBackdrop(int index){
+    static uint16_t *pixels=nullptr;
+    static int active=-1;
+    if(index<0||index>=20)return false;
+    if(active!=index){
+        const auto *a=worldArt::start;
+        auto *p=sceneStorage::decode(worldArt::bytes+a[index],a[index+1]-a[index],W*H*2,true);
+        if(!p)return false;
+        if(pixels)free(pixels);
+        pixels=reinterpret_cast<uint16_t*>(p);
+        active=index;
+    }
+    memcpy(canvas,pixels,W*H*2);return true;
+}
 static void background(){
     const auto &g=view();const int m=data.mode;
-    if(m!=Space&&g.bg<3){
+    const int total=scenes[m]-3;
+    if(m!=Space&&g.bg<total&&m>Pets){
+        constexpr int faith[]={10,11,18,12,13,14,15,16,17,19};
+        if(worldBackdrop(m==Faith?faith[g.bg]:(m==Grass?0:m==Market?3:6)+g.bg))return;
+    }
+    if(m<=Pets&&g.bg<total){
         const unsigned id=3*(m-1)+g.bg;
         auto *p=picture(id);
         if(p&&art->images[id].w==W&&art->images[id].h==H){memcpy(canvas,p,W*H*2);return;}
     }
-    const uint16_t c=m==Space||g.bg==5?0:g.bg==4?65535:rgb(9,35,52);
+    const uint16_t c=m==Space||g.bg==total+2?0:g.bg==total+1?65535:rgb(9,35,52);
     for(int i=0;i<W*H;i++)canvas[i]=c;
     if(m==Farm)for(int i=0;i<12;i++)sprite(134,49+i%4*46,138+i/4*32);
 }
@@ -119,6 +139,7 @@ static void cakeLights(int k,int x,int y,float time,bool sky){
         blend(px,py-4-(wave>.25f),rgb(255,212,76),strength);
     }
 }
+static void livingProp(int k,int x,int y,float time,float tap);
 static void props(float time,bool sky){
     const auto &g=decor();
     float progress=unit((time-flashAt)*1.2f);
@@ -129,7 +150,8 @@ static void props(float time,bool sky){
         float sway=sinf(time*2+i);
         int y=p.y-int(10*fabsf(sinf(u*tau)))+int(1.7f*sway);
         if(!k||k>=firstCake)y=propCenter(y,propBounds[k].y);
-        if(k>=firstCake){
+        if(k>=9){livingProp(k,p.x,y,time,1-u);}
+        else if(k>=firstCake){
             sprite(144+k-firstCake,p.x,y,propWidths[k],0,0,false,0,sky?174:255);
             cakeLights(k,p.x,y,time,sky);
         }else sprite(38+k,p.x,y,propWidths[k],0,0,false,k==0?0:int(3*sway),sky?174:255);
@@ -221,14 +243,15 @@ static void farm(float dt){
     }
 }
 struct Pose {int x,y,w,id;};
-static Pose poses[8];
+#include "worlddraw.h"
+static Pose poses[18];
 static int actors;
 static void pets(){
     int m=data.mode;
-    const bool dog=m==Dogs;
+    const bool dog=(view().mask&0x3fc0u)!=0;
     const auto &g=view();const float now=t(),age=now-effectAt[m];
     int n=__builtin_popcount(g.mask),op=age<5?action[m]:-1;
-    bool asleep=op==(dog?6:4),photo=op==7,summon=op==8;
+    bool asleep=op==4,photo=op==7,summon=op==8;
     float u=unit(age/2.7f),wave=sinf(3.141593f*u);
     float amount=unit(age*2.5f)*unit((5-age)*1.55f);
     int tx=120+int(sinf(now*.9f)*92),ty=78+int(sinf(now*2.1f)*28);
@@ -236,13 +259,14 @@ static void pets(){
         tx=int(18+204*u);ty=op==2?int(137-90*wave):int(179-38*fabsf(sinf(3.141593f*u*3))*(1-u));
     }
     if(g.extra&&!dog)sprite(143,201,35,25,0,0,false,int(sinf(now*2)*5));
-    const int cols=n<=3?n:(n+1)/2;
+    const int cols=n<=3?n:n<=8?(n+1)/2:(n+2)/3;
     int p=0;
     for(int i=0;i<int(sizes[m]);i++)if(g.mask&(1u<<i)){
-        int row=p/cols,col=p%cols,across=row?n-cols:cols;
-        int size=n==1?124:n==2?96:n==3?80:n<=6?68:56;
+        const bool canine=i>=6&&i<14;
+        int row=p/cols,col=p%cols,across=min(cols,n-row*cols);
+        int size=n==1?124:n==2?96:n==3?80:n<=6?68:n<=8?56:216/cols;
         int x=120+(2*col+1-across)*((n<=2?208:233)/across)/2;
-        int y=n<=3?(n==3&&col!=1?165:193):row?219:145;
+        int y=n>8?92+row*64:n<=3?(n==3&&col!=1?165:193):row?219:145;
         float phase=now*(2+i%3*.17f)+i*2.4f;
         bool active=(focus[m]<0||focus[m]==i);
         bool joy=active&&(((op==1||op==0)&&age<2.4f)||op==7||(op==4&&dog));
@@ -258,21 +282,22 @@ static void pets(){
             x+=int((120-x)*amount*.14f);
         }else if(joy)y-=int(12*fabsf(sinf(age*6))*amount);
         if(dog&&g.extra&&op<0)x+=int(sinf(now+i)*4);
-        int id=(dog?6:0)+i;
+        int id=i;
         bool nap=asleep||(!joy&&op<0&&fmodf(now+1.87f*i,7)<.13f);
         int pic=(nap?100:joy?114:24)+id;
         int h=nap?size*62/90:size+int(2*sinf(phase));
-        if(op==5&&!dog){h+=int(11*wave);size+=int(12*wave);}
-        int turn=op==5&&dog?int(360*unit((age-.09f*p)/1.8f)):joy?int(7*sinf(phase*3)):0;
+        if(op==5&&!canine){h+=int(11*wave);size+=int(12*wave);}
+        int turn=op==5&&canine?int(360*unit((age-.09f*p)/1.8f)):joy?int(7*sinf(phase*3)):0;
         x=bounded(x,size/2,239-size/2);y=bounded(y,h+5,226);
         poses[p++]={x,y-h/2,size,i};
-        sprite(pic,x,y-h/2,size,h,g.style,(op==2||op==3)&&tx<x,turn);
+        if(id>=14)companion(id,x,y-h/2,size,h,g.style,tx<x,turn);
+        else sprite(pic,x,y-h/2,size,h,g.style,(op==2||op==3)&&tx<x,turn);
         if(asleep)for(int k=0;k<2;k++){
             int xx=x+9+8*k,yy=y-h-5-k*9-int(2*sinf(now*3));
             line(xx,yy,xx+5,yy,65535);line(xx+5,yy,xx,yy+5,65535);line(xx,yy+5,xx+5,yy+5,65535);
         }
         if(op==1&&active)sprite(140,x,y-h-4-int(19*fmodf(age,1)),14);
-        if(op==4&&dog&&active){
+        if(op==6&&canine&&active){
             int xx=x+size/4,yy=y-size/4-int(7*sinf(phase*3));
             dot(xx,yy,8,rgb(120,73,42));dot(xx,yy,6,rgb(253,222,164));dot(xx,yy,3,rgb(193,109,94));
         }
@@ -296,7 +321,7 @@ static void start(int op,int x,int y,int target){
     nextAuto[m]=t()+6+rnd(5);
     if(m==Fireworks)showFire(op,x,y);
     if(m==Farm)farmOp(op,target);
-    if((m==Cats||m==Dogs)&&op==1)data.pats[m-Cats]+=target<0?__builtin_popcount(g.mask):1;
+    if((m==Pets)&&op==1)data.pats[0]+=target<0?__builtin_popcount(g.mask):1;
     if(m==Space){
         if(op<=1){
             skySelect(skySet(current).step(data.star,op!=0));
@@ -321,12 +346,18 @@ static void tap(int x,int y){
             if(y<115){start(6);break;}
             auto &p=data.plots[j];start(!p.crop?0:p.age>=100?3:1,x,y,j);break;
         }
-        case Cats:case Dogs:{
+        case Pets:{
             for(int i=actors-1;i>=0;i--){
                 auto &p=poses[i];
                 if(abs(p.x-x)<=p.w/2&&abs(p.y-y)<=p.w/2){start(1,x,y,p.id);return;}
             }
             start(8,x,y);break;
+        }
+        case Grass:case Market:case Faith:start(x*4/240+(y>120?4:0),x,y);break;
+        case City:{
+            unsigned pair=g.bg>=4?0:2*g.bg;
+            if(!(g.mask&(3u<<pair))){g.mask|=1u<<pair;change();}
+            start(pair+(x>119),x,y);break;
         }
         case Space:
             if(quiz)start(7);
@@ -341,12 +372,18 @@ static void draw(uint16_t *pixels,float elapsed){
     if(pond::autoPlay&&m!=Space&&t()>=nextAuto[m]){
         if(m==Fireworks)autoFire();
         if(m==Farm)start(4+rnd(4));
-        if(m==Cats||m==Dogs)start(2+rnd(5));
+        if(m==Pets)start(2+rnd(5));
+        if(m==City){
+            const int k=view().bg<4?view().bg*2:0;
+            if(view().mask&(3u<<k))start(action[m]<0?k+(k==0?1:0):action[m]^1);
+            else nextAuto[m]=t()+6;
+        }else if(m==Market||m==Grass||m==Faith)start(rnd(7));
     }
     background();
     if(m==Fireworks)fireworks();
     if(m==Farm)farm(dt);
-    if(m==Cats||m==Dogs)pets();
+    if(m==Pets)pets();
+    if(m==Grass||m==Market||m==City||m==Faith)worldDraw(dt);
     // 星图与流星始终压在点缀上方。镜像只处理画面，文字、组件保持正向。
     if(burstActive)drawGlobalFire(dt);
     if(hasDecor())drawDecor();

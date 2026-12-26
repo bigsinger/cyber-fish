@@ -12,6 +12,7 @@ const unpacked=require('node:zlib').gunzipSync(fs.readFileSync(path.join(process
 assert.deepEqual(data.subarray(0,v.spriteBytes()),unpacked);
 send(v.sprites(),v.spriteBytes());
 for(let bg=0;bg<29;bg++){
+ if(bg===24||bg===28)continue;
  send(v.plate(),115200);
  for(let style=0;style<9;style++){
   const n=data.readUInt32LE(pos);pos+=4;
@@ -38,4 +39,4 @@ for(let bg=0;bg<29;bg++){
 }
 assert.equal(pos,data.length);
 console.log('480px distinct subpixel samples',detail);
-console.log('261 cases, mean different pixels '+(sum/261).toFixed(2)+', peak '+max+'/57600');
+console.log('243 cases, mean different pixels '+(sum/243).toFixed(2)+', peak '+max+'/57600');

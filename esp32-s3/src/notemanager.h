@@ -8,7 +8,7 @@ static_assert(sizeof(Legacy)==42,"tips1 layout");
 static bool settingsOK=true,catalogSaved=false;
 static Preferences *storage;
 #if defined(CYBERBOX_S3)
-constexpr const char *indexKey="tips3",*playerKey="tipsPlay3";
+constexpr const char *indexKey="tips4",*playerKey="tipsPlay4";
 #else
 constexpr const char *indexKey="tips2",*playerKey="tipsPlay";
 #endif
@@ -39,7 +39,7 @@ inline bool valid(const Catalog &l){
         if(l.offset[f]>l.offset[f+1]||l.offset[f+1]>tracks)return false;
         for(unsigned j=l.offset[f];j<l.offset[f+1];j++){
             unsigned id=l.id[j];
-            if(id>=tracks||used[id]||(id>=capacity&&1+(id-capacity)/8!=f))return false;
+            if(id>=tracks||used[id]||(id>=capacity&&!belongs(id,f)))return false;
             used[id]=true;
         }
     }
@@ -67,7 +67,7 @@ template<class T> inline int readKey(nvs_handle_t handle,const char *key,T& item
 }
 #if defined(CYBERBOX_S3)
 // tips2 保持原有布局。新版只读旧键，首次编辑或调整播放顺序时才保存新键。
-// 按原顺序移动自定义组，已选项与队列位置不变，新加入的六组默认不勾选。
+// 按原顺序移动自定义组，已选项与队列位置不变，新增预置组默认不勾选。
 namespace v2 {
 constexpr unsigned folders=12,items=72,added=presetGroups-baseGroups;
 struct Player {
@@ -106,7 +106,7 @@ inline bool lift(const Directory &src,Catalog &out){
                 if(j==src.count)break;
                 snprintf(name,titleBytes+1,"%s %u",label,i);
             }
-            for(unsigned j=0;j<8;j++)out.id[n++]=capacity+8*(f-1)+j;
+            for(unsigned j=0;j<presets(f);j++)out.id[n++]=firstPreset(f)+j;
         }else{
             const unsigned k=f<baseGroups?f:f-added;
             if(src.offset[k]>src.offset[k+1]||src.offset[k+1]>items)return false;
@@ -134,6 +134,83 @@ inline int readPlayer(nvs_handle_t h,Config &out){
     return rc;
 }
 } // namespace v2
+// tips3 原有 6 组通用、6 组玩法与最多 6 组自编。猫狗合并，旧的 16 条
+// 内置文字保留原始编号。所有自编插槽、目录排序与删改结果直接沿用。
+namespace v3 {
+constexpr unsigned fixed=12,folders=18,items=120,added=presetGroups-fixed;
+struct Directory {
+    Config initial;
+    uint32_t bank;
+    uint8_t count,offset[folders+1],id[items];
+    char names[folders][titleBytes+1];
+};
+static_assert(sizeof(Config)==24&&sizeof(Directory)==1340,"tips3 layout");
+inline bool lift(const Config &src,Config &out){
+    const Mask selected=manual(src);
+    if(src.version!=3||selected>=(1u<<folders)||src.cursor>=items)return false;
+    out=src;out.version=format;
+    out.mask=(src.mask&followBit)|(selected&0xbffu)|((selected&(1u<<10))>>1)|
+             ((selected&~0xfffu)<<added);
+    return valid(out);
+}
+inline bool lift(const Directory &src,Catalog &out){
+    if(!lift(src.initial,out.initial)||src.count<fixed||src.count>folders||src.offset[0]||
+       manual(src.initial)>=(1u<<src.count))return false;
+    for(unsigned k=0;k<src.count;++k){
+        auto len=strnlen(src.names[k],titleBytes+1);
+        if(!title(reinterpret_cast<const uint8_t*>(src.names[k]),len)||
+           src.offset[k]>src.offset[k+1]||src.offset[k+1]>items)return false;
+        for(unsigned i=src.offset[k];i<src.offset[k+1];++i){
+            unsigned id=src.id[i];
+            if(id>=items||(id>=capacity&&1+(id-capacity)/8!=k))return false;
+        }
+    }
+    out.bank=src.bank;out.folders=src.count+added;
+    unsigned n=0;
+    for(unsigned f=0;f<out.folders;++f){
+        const bool fresh=f==10||(f>=12&&f<presetGroups);
+        unsigned k=f<presetGroups?f:f-added;
+        if(f==9&&!strcmp(src.names[9],"猫屋来信"))k=10;
+        if(fresh||(f==9&&k==10&&!strcmp(src.names[10],"汪队出动"))){
+            const char *label=notepresets::themes[f-baseGroups];
+            auto *name=out.names[f];
+            strcpy(name,label);
+            for(unsigned seq=1;;++seq){
+                unsigned j=0;
+                while(j<src.count&&strcmp(name,src.names[j]))++j;
+                if(j==src.count)break;
+                snprintf(name,titleBytes+1,"%s %u",label,seq);
+            }
+        }else memcpy(out.names[f],src.names[k],titleBytes+1);
+        if(fresh){
+            for(unsigned i=0;i<presets(f);++i)out.id[n++]=firstPreset(f)+i;
+        }else{
+            unsigned first=f==9?9:k,end=f==9?11:k+1;
+            for(unsigned i=src.offset[first];i<src.offset[end];++i){
+                unsigned id=src.id[i];
+                // 插入草原后，星海仍是第 11 组，但其预置编号顺延 8 位。
+                if(f==11&&id>=capacity)id+=8;
+                out.id[n++]=id;
+            }
+        }
+        out.offset[f+1]=n;
+    }
+    return valid(out);
+}
+inline int readCatalog(nvs_handle_t h,Catalog &out){
+    auto *data=(Directory*)allocate(sizeof(Directory));
+    if(!data)return -1;
+    int rc=readKey(h,"tips3",*data);
+    if(rc==1&&!lift(*data,out))rc=-1;
+    free(data);return rc;
+}
+inline int readPlayer(nvs_handle_t h,Config &out){
+    Config data={};
+    int rc=readKey(h,"tipsPlay3",data);
+    if(rc==1&&!lift(data,out))return -1;
+    return rc;
+}
+} // namespace v3
 #endif
 inline bool loadLibrary(Catalog &l,Legacy *old,bool scanned,uint8_t *tmp){
     unsigned total=old?capacity:l.offset[l.folders],n=0;
@@ -183,6 +260,10 @@ inline void begin(Preferences &prefs,bool hasNvs){
     int current=readKey(h,indexKey,candidate);
     int state=readKey(h,playerKey,progress);
 #if defined(CYBERBOX_S3)
+    if(!current){
+        current=v3::readCatalog(h,candidate);
+        if(!state)state=v3::readPlayer(h,progress);
+    }
     if(!current){
         current=v2::readCatalog(h,candidate);
         if(!state)state=v2::readPlayer(h,progress);
@@ -259,7 +340,7 @@ struct Edit {
         memset(name,0,titleBytes+1);memcpy(name,p+1,p[0]);
         for(unsigned i=0;i<next.folders;i++)if(i!=f&&!strcmp(name,next.names[i]))return INVALID;
         int first=1+p[0];bytes-=first;p+=first;
-        uint8_t originals=0;
+        uint32_t originals=0;
         uint64_t referenced=0;
         while(bytes){
             if(bytes<2)return INVALID;
@@ -271,7 +352,7 @@ struct Edit {
                 if(ref>=count(f)||(referenced&(1ULL<<ref)))return INVALID;
                 referenced|=1ULL<<ref;
                 r.id=idAt(f,ref);reserve(r.id);
-                if(r.id>=capacity)originals|=1u<<((r.id-capacity)%8);
+                if(r.id>=capacity)originals|=1u<<(r.id-firstPreset(f));
             }else{
                 if(len>bytes||!check(p,len)||!hasMessage(p))return INVALID;
                 r.data=p;r.length=len;p+=len;bytes-=len;
@@ -281,7 +362,7 @@ struct Edit {
             Row &r=rows[i];if(!r.data)continue;
             for(unsigned j=0;j<presets(f);j++){
                 if(!(originals&(1u<<j))&&!strcmp(notepresets::groups[f-1][j].text,(const char*)r.data+1)){
-                    originals|=1u<<j;r.id=capacity+8*(f-1)+j;r.data=nullptr;break;
+                    originals|=1u<<j;r.id=firstPreset(f)+j;r.data=nullptr;break;
                 }
             }
             if(!r.data)continue;

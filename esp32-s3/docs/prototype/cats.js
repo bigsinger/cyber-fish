@@ -393,5 +393,5 @@ function icon(ctx,i){
  g=ctx;start(40,74,.54);g.lineJoin=g.lineCap='round';cat(i,0,0,0,0,0,0,0,0);end()
 }
 window.shoal=window.shoal||{};
-window.shoal.cats={draw,hit,action,icon}
+window.shoal.cats={backdrop(ctx,bg,t){g=ctx;interior({bg,t})},draw,hit,action,icon}
 })();

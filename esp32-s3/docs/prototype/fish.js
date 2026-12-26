@@ -3,7 +3,7 @@
 const img=src=>{if(!src)return null;const a=new Image;a.src=src;return a};
 const sheets=fishArt.atlas.map(img),plates=fishArt.scenes.map(img);
 const kinds='金鱼 孔雀鱼 灯鱼 斗鱼 神仙鱼 虾 螃蟹 龟 水母 河蚌 海星 章鱼 蝾螈 螺 虾米 魔鬼鱼 鲨鱼 鲸鱼 小丑鱼 美人鱼 珊瑚 海里的鱼 比奇堡 金龙鱼'.split(' ');
-const scenes='水草溪流 珊瑚礁 月光深海 赛博之夜 水草溪流 珊瑚礁 月光深海 沉船遗迹 冰晶洞穴 海底火山 棱镜黑 白沙环礁 失落神殿 沉船遗迹 冰晶洞穴 海底火山 棱镜黑 白沙环礁 失落神殿 荧光海 琥珀屏 绿磷屏 星夜蓝 樱花粉 星露谷 生态草缸 深海探照 珊瑚表盘 海底世界'.split(' ');
+const scenes='水草溪流 珊瑚礁 月光深海 赛博之夜 水草溪流 珊瑚礁 月光深海 沉船遗迹 冰晶洞穴 海底火山 棱镜黑 白沙环礁 失落神殿 沉船遗迹 冰晶洞穴 海底火山 棱镜黑 白沙环礁 失落神殿 荧光海 琥珀屏 绿磷屏 星夜蓝 樱花粉 - 生态鱼缸 深海探照 珊瑚表盘 -'.split(' ');
 const palettes=['#68ebff','#ffd16c','#9dff98','#90c8ff','#ffaacf'];
 const {sin,cos,PI}=Math;
 // 以鱼体纵轴为 X，Y 向下，Z 朝观察者。每一节脊椎有独立的朝向和椭圆截面。
@@ -208,42 +208,51 @@ function ground(c,i){
  c.fillStyle='#010b13';c.fillRect(0,0,480,480);c.fillStyle=palettes[i-19]||'#459bc1';c.font='bold 16px Consolas';c.fillText('~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~',5,52);c.fillText(' ( (  )   ( (  ) ( (     ((   ) ( (    (  )',0,440);
  for(let j=0;j<86;j++)c.fillRect((j*137)%479,(j*j*37)%460,2,2)
 }
-// 以实际屏幕一半的分辨率采样波面法线和投射光，缓存像素，保留底图的深水色。
-let seaLight;
-function shimmer(c,t){
- if(!seaLight){
-  const tile=document.createElement('canvas');tile.width=120;tile.height=84;
-  const ctx=tile.getContext('2d',{alpha:false});
-  seaLight={tile,ctx,map:ctx.createImageData(120,84),last:-1}
+const ease=t=>{t=clamp(t);return t*t*(3-2*t)};
+const slots=[[0,0],[1,-1],[1,1],[2,0],[2,-2],[2,2],[3,-1],[3,1],[3,-3],[3,3],[4,-2],[4,2],[4,0],[5,1],[5,-1]];
+function whale(c,d,style,bg,oval){
+ const rise=ease((d-.55)/3.35)-ease((d-6.35)/3.55);
+ const x=2*(283-32*d+35*ease((d-3)/4)),y=2*(132-57*rise+3.2*cos(d*2.08)),size=218+60*rise,beat=d*2.68;
+ const pitch=.039*cos(d*2.3)-.31*sin(PI*clamp((d-.55)/3.35))+.36*sin(PI*clamp((d-6.35)/3.55));
+ c.save();c.translate(x,y);
+ if(style===4){
+  c.fillStyle=palettes[bg-19]||'#a9f7ff';c.font='bold 24px monospace';c.textAlign='center';
+  ['   _______   ',' /         \\ ','( O         )',' \\___  ____/ ','      \\/     '].forEach((s,i)=>c.fillText(s,-7,i*17-28));
+  c.fillText('><',106,6*sin(beat))
+ }else{
+  c.scale(-1,1);c.rotate(pitch);c.scale(1+.016*sin(beat),1);c.translate(-size/2,-size/2);
+  sprite(c,17,style,size)
  }
- const {tile,ctx,map}=seaLight,frame=Math.floor(t*30);
- if(frame!==seaLight.last){
-  seaLight.last=frame;
-  const pixels=map.data,tau=PI/512,time=t*256;
-  const wave=u=>256*sin(u*tau),swell=wave(time/2)/4+wave(time/3+86)/6;
-  const fans=[[91,8,119,18],[117,14,168,29],[166,6,106,16],[188,11,150,23]];
-  for(let y=0,i=0;y<168;y+=2){
-   const z=y*(130+y)/2+swell,a=z-time*5/8,b=z*1.25+time*11/25,k=time/3+y*13;
-   for(let x=0;x<240;x+=2,i+=4){
-    const light=y<48?Math.max(0,75+wave(a+11*x+wave(k+7*x)*.25)+wave(b-17*x)+.5*wave(23*x-k))*(48-y)/512:0;
-    pixels[i]=light*.39;pixels[i+1]=light*.61;pixels[i+2]=light*.54;pixels[i+3]=255
-   }
+ c.restore();
+ c.save();c.lineWidth=1.5;
+ for(let i=0;i<22;i++){
+  const u=(d*.81+i*.41421)%1;
+  c.globalAlpha=.68*(1-u);
+  oval(x+size*.48+56*u+8*sin(i*1.8+d),y+12*cos(beat-1.7*u)-pitch*size*.46-58*u*u,
+       1+i%4*.8,'#c5ffff',true)
+ }
+ const ox=x-size*.155,oy=y-size*(style===4?.11:.158);
+ for(let puff=0;puff<2;puff++){
+  const t=d-3.5-1.7*puff;
+  if(t<0||t>1.92)continue;
+  const force=ease(t/.27)*(1-ease((t-.72)/.61));
+  if(force>0)for(const sign of [-1,1]){
+   const h=(puff?42:58)*force;
+   c.globalAlpha=.9*force;c.beginPath();c.moveTo(ox,oy);
+   c.quadraticCurveTo(ox,oy-h*.87,ox+sign*18*force,oy-h);
+   c.lineWidth=5;c.strokeStyle='#338faf';c.stroke();c.lineWidth=3;c.strokeStyle='#fff';c.stroke()
   }
-  fans.forEach(([x,r,h,level],i)=>{
-   const p=time/3+i*227,origin=x+wave(p)/32+7*wave(time/5)/256;
-   const slope=(x-230+wave(time/4+i*57)/12)/256,glow=level+wave(p+time*.14)*.0375;
-   for(let y=0;y<h;y+=2){
-    const power=glow*(1-y/h)*Math.min(1,y/32),mid=origin+slope*y,width=r+y/14;
-    for(let j=Math.max(0,Math.ceil((mid-width)*.5));j<120&&2*j<mid+width;j++){
-     const d=(2*j-mid)/width,light=power*(1-d*d),n=4*(60*y+j);
-     pixels[n]+=light*.39;pixels[n+1]+=light*.61;pixels[n+2]+=light*.54
-    }
-   }
-  });
-  ctx.putImageData(map,0,0)
+  for(let j=0;j<108;j++){
+   const u=t-((j*47)%109)*.009;
+   if(u<=0||u>=.91)continue;
+   const py=oy-2*(puff?142:168)*((j%9)*.027+.79)*u+362*u*u;
+   if(py>oy)continue;
+   const px=ox+2*u*(((j*13)%59-29)*1.55+5);
+   c.globalAlpha=(1-.72*u)*(1-.35*t);
+   oval(px,py,1.4+j%4*.48,j%3?'#c8ffff':'#fff')
+  }
  }
- c.save();c.globalCompositeOperation='lighter';c.imageSmoothingEnabled=true;
- c.drawImage(tile,0,0,480,336);c.restore()
+ c.restore()
 }
 let fx=null,last=0,lastFish=-1;
 function start(i,v,x=236,y=155){
@@ -253,13 +262,15 @@ function start(i,v,x=236,y=155){
  const id=a[Math.floor(Math.random()*a.length)]?.id;
  if(i===1)lastFish=id;
  fx={i,x,y,owner:v.state,born:v.t,id,win:Math.random()<.5};last=v.t;
+ if(i===4)fx.directions=new Map();
+ if(i===2)Object.assign(fx,{dir:Math.random()<.5?1:-1,kind:Math.random()<.68?2:Math.floor(Math.random()*3),
+                          count:11+Math.floor(Math.random()*5),mid:154+Math.random()*136});
  if(i===0||i===7){for(const f of swimmers)f.xp=(f.xp||0)+1}
 }
 function draw(c,v){
  const {t,state:s,style,extra,bg}=v;
  ground(c,bg);
- if(bg===28)shimmer(c,t);
- if(bg<19||(bg>=24&&bg!==28)){
+ if(bg<19||bg===26||bg===27){
   const g=c.createLinearGradient(0,0,0,395);g.addColorStop(0,'#c0fff422');g.addColorStop(1,'#47e8f700');c.fillStyle=g;
   for(let i=0;i<6;i++){const a=60+i*96+20*sin(t*.3+i);c.beginPath();c.moveTo(a,0);c.lineTo(a+13+i*3,0);c.lineTo(a-12,385);c.lineTo(a-146,385);c.fill()}
  }
@@ -268,7 +279,7 @@ function draw(c,v){
   const event=Math.floor(Math.random()*7);
   if(start([0,1,2,3,5,6,7][event],v))start(2,v)
  }
- const d=fx?t-fx.born:100,m=d<5?fx.i:-1;
+ const d=t-fx.born,m=d<(fx.i===6?12:fx.i===2?10:fx.i===4?2.4:5)?fx.i:-1;
  const oval=(x,y,r,color,stroke=false)=>{c.beginPath();c.arc(x,y,r,0,PI*2);if(stroke){c.strokeStyle=color;c.stroke()}else{c.fillStyle=color;c.fill()}};
  const fish=(k,x,y,n,right,st=style,hue=0)=>{
   if(k===20||k===22){
@@ -287,8 +298,36 @@ function draw(c,v){
   }else if(st===4&&(k<5||k===18)){c.fillStyle=palettes[bg-19]||'#72fff3';c.font='bold 16px Consolas';c.textAlign='center';c.fillText(s.shape||'><((o>',0,0)}
   else{c.translate(-n/2,-n/2);sprite(c,k,st,n,hue)}c.restore()
  };
- if(m===2)for(let j=0;j<14;j++)fish(2,d*167-12*j,105+(j*41%170)+sin(t*5+j)*17,43,true);
- if(m===6)fish(17,141*d-110,164+sin(d*2)*24,161,true);
+ if(bg===25){
+  // 来自水草顶端的小气泡。草缸底图已有自然光，不再覆盖通用光束。
+  for(let i=0;i<7;i++){
+   const u=(t*(.12+.011*i)+.267*i)%1;
+   const x=[21,51,87,142,378,419,460][i]+6*sin(t*2.1+i+7*u);
+   const y=[285,214,253,305,287,166,216][i]*(1-u);
+   oval(x,y,1.8+i%4*.9,'#d6fffc99',true);oval(x-1,y-1,1,'#fff')
+  }
+ }
+ if(m===2){
+  const {count,mid,dir,kind}=fx;
+  for(let j=count-1;j>=0;--j){
+   const [col,row]=slots[j],sway=d*1.395-col*.72,a=d*2.43+j*2.35;
+   const x=240+dir*(113*d-282-col*(style===4?86:52)-5.4*sin(a)-Math.abs(row)*3.6);
+   const y=mid+row*(20.8+5*cos(sway*.7))+26*sin(sway)+6*cos(a);
+   if(x< -52||x>532)continue;
+   c.save();c.globalAlpha=1-.041*col;c.translate(x,y);c.rotate(dir*(.26*cos(sway)-.09*sin(a)));
+   fish(kind,0,0,43*(.82+.039*((j*11)%8)),dir>0);c.restore()
+  }
+ }
+ if(m===6)whale(c,d,style,bg,oval);
+ if(m===4){
+  c.save();c.lineWidth=2;
+  for(let i=0;i<3;i++){
+   const u=d-.16*i;
+   if(u<0||u>=1.04)continue;
+   c.globalAlpha=1-.94*u;oval(240,22,18+302*u,'#e3ffffbb',true)
+  }
+  c.restore()
+ }
  if(m===0){for(let i=0;i<20;i++){const y=fx.y+(d-1.5)*55+i*3;if(d<3.6)oval(fx.x+sin(i*37)*32,y,3,'#ffce61')}}
  if(m===7){const y=393-10*sin(d*2);c.fillStyle='#743b17';c.fillRect(201,y,78,44);c.fillStyle='#ffbf31';c.fillRect(198,y+12,84,6);c.fillRect(213,y,5,44);c.fillRect(262,y,5,44);for(let j=0;j<24;j++)oval(240+sin(j)*33,y-((d*60+j*13)%132),3,'#ffec82')}
  const pull=Math.max(0,Math.min(1,(d-2.4)*.82)),hookY=-26+Math.min(1,d*1.6)*226-pull*(fx?.win?233:115),hookX=240+sin(d*6)*8;
@@ -305,7 +344,22 @@ function draw(c,v){
   if(k===23){x=240+109*sin(p);y=126+16*sin(.27*t+id)+4*cos(.62*t+id);r=cos(p)>0}
   if(m===0&&!lo){const a=Math.min(1,d*1.6,(5-d)*.7);x+=(fx.x+sin(id*5)*71-x)*a;y+=(fx.y+cos(id*5)*48+(d-1)*48-y)*a;r=x<fx.x;target=Math.atan2(12,fx.x-x);weight=a}
   if(m===3&&i<2){const a=Math.min(1,d,(5-d)*.7);x+=(198+84*i-x)*a;y+=(221-y)*a;r=!i;target=i*PI;weight=a}
-  if(m===4)x+=Math.exp(-.85*d)*sin(p)*170*sin(d*6);
+  if(m===4){
+   const u=d-.039*(i*3%5),a=ease(u/.55)*(1-ease((u-.58)/1.79));
+   if(!fx.directions.has(id))fx.directions.set(id,[x<n*.5+40?1:x>440-n*.5?-1:x<240?-1:1,y>252?-1:1]);
+   const [side,dive]=fx.directions.get(id);
+   const reach=lo?43:k===23?70:127;
+   x+=a*(clamp(x+side*reach,n*.46,480-n*.46)-x);
+   y+=a*(lo?0:dive*83+8*sin(5.3*u+i));
+   target=Math.atan2(lo?0:dive*83,side*reach);weight=ease(u/.13)*(1-ease((u-.36)/.87));
+   if(weight>.08){
+    r=side>0;
+    for(let j=0;j<8;j++){
+     const v=(2.6*u+.127*j)%1;
+     oval(x-side*(n*.4+v*33),y-dive*23*v+8*sin(i+8*j+t*5),1.6+j%3,'#e1ffffaf',true)
+    }
+   }
+  }
   if(m===1&&fx.id===id){
    const a=Math.max(0,Math.min(1,(d-.38)*1.7,(fx.win?4.4-d:3.3-d)*2));
    x+=(hookX-(k===23?80:25)+sin(d*24)*6-x)*a;y+=(hookY+8+sin(d*15)*3-y)*a;r=true;weight=a;
@@ -314,8 +368,8 @@ function draw(c,v){
   if(style===0&&(k<5||[16,17,18,21,23].includes(k))&&swim(c,f,t,p,x,y,n,target,weight))continue;
   fish(k,x,y,n,r,style,hue)
  }
- // 前 8 个是背景气泡，海底世界只在开启打氧时显示后面的气泡柱。
- for(let i=bg===28?8:0;i<(extra?44:8);i++){
+ // 生态鱼缸有自己的水草气泡。
+ for(let i=bg===25?8:0;i<(extra?44:8);i++){
   const x=(i<8?(i*143)%475:80+sin(i*26)*13)+6*sin(t*2+i),y=480-((t*(25+(i%7)*5)+i*97)%495),r=1.5+i%5;
   oval(x,y,r,'#d4fffc80',true);oval(x-1,y-1,1.1,'#f2ffffac')
  }

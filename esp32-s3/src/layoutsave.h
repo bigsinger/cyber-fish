@@ -17,6 +17,9 @@ static void persistLayout(uint32_t now){
 #ifdef CYBERBOX_SPEAKER
         settings=settings&&boxSound::persist(prefs);
 #endif
+#ifdef CYBERBOX_S3
+        settings=settings&&quiet::save(prefs);
+#endif
         bool components=hasNvs&&weather::save(prefs);
         remote::saved=saveTank()&&settings&&components;dirty=false;
     }else if(!dirty && int32_t(now-careSaveAt)>=0)remote::saved=saveTank();

@@ -9,7 +9,7 @@ int main(int argc,char **argv){
     using namespace pond;
     care::init();care::data.count=0;
     for(int k:{23,21,11,22,20})assert(care::add(k,0,""));
-    init(backing,237,night);autoPlay=false;setScene(28);fade=1;
+    init(backing,237,night);autoPlay=false;setScene(25);fade=1;
     assert(canCast()&&petSize(care::data.tank[0])==106);
     care::data.tank[0].level=10;
     assert(petSize(care::data.tank[0])>123 && petSize(care::data.tank[0])<124);
@@ -35,8 +35,8 @@ int main(int argc,char **argv){
     for(int i=3;i<5;i++)assert(group[i].x==x[i]&&group[i].y==y[i]);
     care::data.count=0;
     for(int i=0;i<9;++i)assert(care::add(i%2?20:22,0,""));
-    init(backing,241,night);setScene(28);fade=1;
+    init(backing,241,night);setScene(25);fade=1;
     for(int i=0;i<9;++i)for(int j=0;j<i;++j)
         assert(group[i].x!=group[j].x||fabsf(group[i].y-group[j].y)>30);
-    puts("OK ocean, large arowana, feeding, 9 stationary residents");
+    puts("OK garden, large arowana, feeding, 9 stationary residents");
 }

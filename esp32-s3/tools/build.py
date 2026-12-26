@@ -50,7 +50,7 @@ def workspace(path, mode):
 def prepare(work, local, speaker=False):
     paths = [Path(name) for name in ("platformio.ini", "partitions.csv", "src/main.cpp",
              "web/index.html", "web/pack.py", "web/pcyber.png", "web/meadow.png", "web/garden.png", "web/abyss.png", "web/lagoon.png", "web/ocean.png", "web/pond-atlas.png", "preview/preview.cpp")]
-    paths += [Path("docs/prototype")/n for n in ("index.html","controls.js","space.js","icons.js","prototype.css")]
+    paths += [Path("docs/prototype")/n for n in ("index.html","controls.js","space.js","icons.js","quiet.js","prototype.css")]
     paths += [Path("web")/n for n in ("box.py","box.js","box.css","box.webp","boxframe.js")]
     if speaker:
         paths.append(Path("web/speaker.js"))
@@ -90,6 +90,8 @@ def prepare(work, local, speaker=False):
         raise ValueError("主题包大小异常，应为 18 张 240 × 240 RGB565 图像。")
     python(ROOT / "art/reef_hd.py",work,"--ocean",cwd=work)
     build_sky(work)
+    from worldpack import pack as pack_worlds
+    pack_worlds(ROOT,work)
     packet=box_package(work/"art/box.z")
     (work/"art/box.bin").write_bytes(packet)
     (work/"src/boxversion.h").write_text("#pragma once\n#define BOX_CRC 0x%08xu\n"%zlib.crc32(packet[16:]),encoding="ascii")

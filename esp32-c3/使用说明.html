@@ -43,7 +43,7 @@ nav{display:flex;flex-wrap:wrap;gap:16px}nav a{color:#adf8ec}
 <tr><td>BL</td><td>3V3</td><td>沿用已确认支持此接法的背光模块</td></tr>
 </tbody></table><p>GPIO9 留给 BOOT。目标屏幕和接线确认后再使用同目录 README 中对应的编译与分区说明。此页保存到本机即可离线阅读。</p></section>
 <section id="wifi"><h2>从手机或电脑连接</h2>
-<ol><li>在已安装 C3 版的设备上接通电源。控制台由板子提供，日常无需电脑。手机选择 <code>cyber-fish</code>，输入 <code>12345678</code>，出现无互联网提示时保持连接。</li>
+<ol><li>在已安装 C3 版的设备上接通电源。控制台由板子提供，日常无需电脑。新源码编译版连接 <code>CyberBox</code>，较早的发布包按包内说明选择热点。输入 <code>12345678</code>，出现无互联网提示时保持连接。</li>
 <li>用浏览器打开 <a href="http://192.168.4.1/">http://192.168.4.1/</a>。在帮助中核对名称包含 <strong>ESP32-C3</strong>。若附近还有同名热点，先确认选中目标设备。</li>
 <li>打开“设置 → 家庭网络”，选择 2.4 GHz Wi-Fi，输入密码并连接。保存页面显示的地址，手机切回同一家庭网络后访问它。也可尝试 <a href="http://lagoon-c3.local/">http://lagoon-c3.local/</a>。</li>
 <li>需要限制访问时，在设置中开启访问码。长按 BOOT 约 3 秒可在屏幕查看地址或访问码。默认热点密码公开，建议在共享环境中启用访问码。</li></ol></section>

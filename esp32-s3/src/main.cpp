@@ -95,6 +95,9 @@ static void displayTask(void *) {
     // 填满一小块后立即等待 DMA。短暂优先于同核的 HTTP 工作线程，
     // 避免预览编码占满时间片时 SPI 断流，不抢占网络协议栈。
     if(panelDma)vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+6);
+#ifdef CYBERBOX_XIAOZHI_154
+    bool lit=true;
+#endif
     int speed=10,rot=2;
     uint32_t previousDone=0;
     Packet msg;
@@ -102,10 +105,14 @@ static void displayTask(void *) {
         xQueueReceive(finishedFrames,&msg,portMAX_DELAY);
         const int r=rotation,mhz=requestedMHz;
         uint32_t start=micros();
+#ifdef CYBERBOX_XIAOZHI_154
+        // 仅一体机能控制 BL。先灭背光再发黑帧，退出时待正常首帧到达后再亮起。
+        if(lit&&!msg.brightness){digitalWrite(panel::backlight,LOW);lit=false;}
+#endif
         if(panelDma && !panel::draw(msg.pixels,r,mhz,msg.brightness,msg.prism,msg.reflect)){
             if(!panel::end()){delay(2500);ESP.restart();}
             panelDma=false;
-            panel::enableBacklight();
+            if(msg.brightness)panel::enableBacklight();
             vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+2);
             rot=speed=-1;
         }
@@ -124,6 +131,9 @@ static void displayTask(void *) {
             tft.endWrite();
         }
         // 随缓冲区归还实际用时。两个核无需为统计加锁，且不漏掉慢帧。
+#ifdef CYBERBOX_XIAOZHI_154
+        if(!lit&&msg.brightness){panel::enableBacklight();lit=true;}
+#endif
         uint32_t done=micros();
         msg.spiUs=done-start;
         msg.gapUs=previousDone?done-previousDone:0;
@@ -143,6 +153,12 @@ static void note(const char *s) {
 #include "boxkeys.h"
 #endif
 #include "layoutsave.h"
+#ifdef CYBERBOX_S3
+static uint32_t quietReveal;
+static void updateQuiet(){
+    quiet::tick(quiet::localMinute(time(nullptr),widgets::config.offset));
+}
+#endif
 static void handleRemote() {
     if(!remote::online)return;
 #ifdef CYBERBOX_SPEAKER
@@ -165,6 +181,9 @@ static void handleRemote() {
     }
 #endif
     remote::Reply reply=applyControl(q);
+#ifdef CYBERBOX_S3
+    if(q.op==remote::QUIET_CMD||q.op==remote::SETTIME)updateQuiet();
+#endif
     free(q.body);
     remote::respond(q.id,reply);
 }
@@ -211,10 +230,10 @@ static void input(){
 #ifdef CYBERBOX_S3
             if(!shown&&boxgame::data.mode){
                 if(boxgame::data.mode==boxgame::Space)boxgame::command(6,1,0);
-                else boxgame::command(1,(boxgame::view().bg+1)%6,0);
+                else boxgame::command(1,(boxgame::view().bg+1)%boxgame::backgrounds(),0);
             }else
 #endif
-            if(!shown)changeScene((pond::scene+1)%pond::sceneCount);
+            if(!shown)changeScene(pond::nextScene(pond::scene));
 #endif
         }
         else {
@@ -231,7 +250,12 @@ static void input(){
     if(pressed && !held && now-pressMs>=850){
         pending=false;held=true;
     }
-    if(pressed && held && !shown && now-pressMs>=3000){shown=true;lan::reveal();}
+    if(pressed && held && !shown && now-pressMs>=3000){
+        shown=true;lan::reveal();
+#ifdef CYBERBOX_S3
+        if(quiet::state.matches)quietReveal=now+(lan::locked&&lan::current.ip?24000:12000);
+#endif
+    }
     if(pending && !pressed && now-pendingAt>=350) {
         pending=false;
 #ifdef CYBERBOX_S3
@@ -344,6 +368,7 @@ void setup() {
     }
     if(hasNvs)weather::load(prefs);
 #ifdef CYBERBOX_S3
+    if(hasNvs)quiet::load(prefs);
     boxgame::begin(prefs,hasNvs);
 #ifdef CYBERBOX_SPEAKER
     boxSound::restore(prefs,hasNvs);
@@ -419,6 +444,9 @@ void loop() {
     if(frame.gapUs>gapHigh)gapHigh=frame.gapUs;
     if(frame.gapUs>40000)++lateFrames;
 #endif
+#ifdef CYBERBOX_S3
+    updateQuiet();
+#endif
     input();
     lan::tick();
     handleRemote();
@@ -429,6 +457,7 @@ void loop() {
         ascii::timeOfDay=fmod(ascii::timeOfDay+elapsed,86400.);
     }
 #ifdef CYBERBOX_S3
+    updateQuiet();
     boxgame::tick(millis());
 #ifdef CYBERBOX_SPEAKER
     boxPower::tick(millis());
@@ -484,6 +513,14 @@ void loop() {
     remote::capture(pixels);
 #endif
     lan::overlay();
+#ifdef CYBERBOX_S3
+    // 仅实物屏执行免打扰，网页仍可预览与控制。自动配网提示不会唤醒屏幕。
+    if(quietReveal&&(!quiet::state.matches||int32_t(millis()-quietReveal)>=0))quietReveal=0;
+    if(quiet::state.matches&&!quietReveal){
+        frame.prism=0;
+        frame.brightness=quiet::state.black?0:10;
+    }
+#endif
     remote::publish();
     uint32_t usec=micros()-now;
 #endif

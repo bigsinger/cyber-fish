@@ -83,6 +83,7 @@ inline esp_err_t plate(httpd_req_t *r){
     }
     return httpd_resp_send_chunk(r,nullptr,0);
 #else
+    if(pond::retiredScene(id))return httpd_resp_send_404(r);
     binary(r,true);
     // 仅访问上电后不再写入的只读资源，不能借用正在翻页的屏幕缓存。
     constexpr int n=W*H;

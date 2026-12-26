@@ -45,11 +45,12 @@ const speaker=(()=>{
  function catalog(a){
   list.replaceChildren();restore.lastElementChild.replaceChildren();clip.replaceChildren();
   tracks=[];
-  const groups=['预置音频','代码合成','自定义音频'];
-  for(let g=0;g<3;g++){
+  const groups=['节日庆典','自然与动物','星空','佛教禅音','代码合成','自定义音频'];
+  const group=[0,0,1,1,1,1,2,0,0,3,4];
+  for(let g=0;g<groups.length;g++){
    let heading=false;
    a.names.forEach((name,i)=>{
-    if(!name||g!==(i>=11?2:i>=9?1:0))return;
+    if(!name||g!==(group[i]??5))return;
     const custom=i>=11,label=document.createElement('label'),btn=document.createElement('button');
     btn.type='button';
     if(a.hidden&(1<<i)){
@@ -83,6 +84,14 @@ const speaker=(()=>{
     tracks.push({i,check,play,name})
    })
   }
+  const title=document.createElement('h3');title.textContent='互动环境音 · 单独试听';list.append(title);
+  const scene=document.createElement('section');scene.className='choices sceneAuditions';
+  ['草原鸟鸣','铁板滋响','列车掠过'].forEach((name,i)=>{
+   const b=document.createElement('button');b.type='button';b.textContent=name;
+   b.onclick=()=>S.sound.playing===31+i?set(7,0):set(6,31+i);
+   scene.append(b)
+  });
+  list.append(scene);
   restore.hidden=!restore.lastElementChild.childElementCount
  }
  function paint(a){
@@ -103,11 +112,11 @@ const speaker=(()=>{
    $('alarmEnable').setAttribute('aria-checked',String(!!r.enabled));
    $('alarmStop').hidden=!r.ringing;
    $('alarmState').textContent=r.ringing?'响铃中':!r.enabled?'已关闭':!r.synced?'等待校时':pad(h)+':'+pad(m);
-   $('alarmHint').textContent=(r.enabled&&!r.synced?'还未校时，请保持页面打开。':'')+'闹钟独立响铃，关闭语音声效也会响。在「全局 → 扬声器音量」调节音量，可响 1 到 300 秒。'
+   $('alarmHint').textContent=(r.enabled&&!r.synced?'还未校时，请保持页面打开。':'')+(S?.quiet?.blockAlarm?'免打扰时段已禁止闹钟响铃。':'闹钟独立于声效总开关，按免打扰时段的规则响铃。')+'在「全局 → 扬声器音量」调节音量，可响 1 到 300 秒。'
   }
   $('soundOptions').hidden=!a.enabled;
   for(const [id,field] of switches)$(id).setAttribute('aria-checked',String(!!a[field]));
-  $('soundState').textContent=r?.ringing?'闹钟响铃中':!a.enabled?'已关闭':a.error?'扬声器异常':a.running?'连续播放中':a.playing>=0?'播放中':a.timer?'定时开启':'已开启';
+  $('soundState').textContent=r?.ringing?'闹钟响铃中':!a.enabled?'已关闭':S?.quiet?.mute?'免打扰静音':a.error?'扬声器异常':a.running?'连续播放中':a.playing>=0?'播放中':a.timer?'定时开启':'已开启';
   if(!sliding){volume.value=a.volume;percent.textContent=a.volume+'%'}
   if(document.activeElement!==minutes)minutes.value=a.minutes;
   $('soundMode').value=+a.shuffle;
@@ -130,8 +139,9 @@ const speaker=(()=>{
   $('soundCount').textContent='已选 '+count+' / '+tracks.length;
   const wait=Math.max(0,a.wait||0);
   const next=(wait>=60?Math.floor(wait/60)+' 分 ':'')+(wait%60)+' 秒';
-  const name=a.names[a.playing]||'';
+  const name=a.names[a.playing]||['草原鸟鸣','铁板滋响','列车掠过'][a.playing-31]||'';
   $('soundHint').textContent=r?.ringing?'闹钟响铃中，点中间的停止键可关闭本次响铃。':
+   S?.quiet?.mute?'免打扰静音中，可在「全局 → 免打扰模式」更改。':
    a.error?'扬声器未就绪，请检查连接后重试。':
    a.running?('连播中 · '+name+(a.timer?'，停止后重新计时。':'')):
    !a.enabled?'可先勾选歌单，开启语音声效后即可播放。':
@@ -144,14 +154,15 @@ const speaker=(()=>{
   volume.disabled=off;
   if(off)return;
   $('soundUpload').disabled=converting||!a.total||a.free<1600||a.names.slice(11).filter(Boolean).length>=20;
+  list.querySelectorAll('.sceneAuditions button').forEach(b=>b.disabled=!a.enabled||!!S?.quiet?.mute||!!a.alarm?.ringing);
   $('soundTimer').disabled=!a.enabled||(!a.mask&&!a.timer);
   const mask=available(),ring=!!a.alarm?.ringing;
   $('soundAll').disabled=(a.mask&mask)===mask;
   $('soundNone').disabled=!(a.mask&mask);
-  const skip=!a.enabled||ring||!(a.mask&mask);
+  const skip=!a.enabled||S?.quiet?.mute||ring||!(a.mask&mask);
   $('soundPrev').disabled=$('soundNext').disabled=skip;
   $('soundPlay').disabled=skip&&!ring&&!a.running&&a.playing<0;
-  for(const {play,i} of tracks)play.disabled=(!a.enabled||ring)&&a.playing!==i
+  for(const {play,i} of tracks)play.disabled=(!a.enabled||S?.quiet?.mute||ring)&&a.playing!==i
  }
  // 直接让浏览器按 16 kHz 解码、重采样，避免在 S3 端安装 MP3 解码器。
  // 某些内嵌浏览器没有 Web Audio。标准单/双声道 PCM16 WAV 仍可直接解码。

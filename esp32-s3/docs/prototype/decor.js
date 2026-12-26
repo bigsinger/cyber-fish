@@ -139,12 +139,13 @@ function propArt(g,k,t,accent){
  g.restore()
 }
 // 以 240 点屏幕为准，和固件共用可见边界与树冠、蜡烛上方的命中规则。
-const propBounds=[[72,81],[21,21],[21,21],[21,21],[21,21],[21,21],[40,52],[60,61],[80,82]];
+const propBounds=[[72,81],[21,21],[21,21],[21,21],[21,21],[21,21],[40,52],[60,61],[80,82]].concat(window.sceneAccents?.bounds||[]);
 function propHit(k,dx,dy){
  const [w,h]=propBounds[k];
  dx=Math.abs(dx);
  if(k>0&&k<6)return dx*dx+dy*dy<22*22;
  if(dx>w||Math.abs(dy)>h)return false;
+ if(k>=9)return true;
  if(!k)return dx<=Math.min(72,16+Math.floor(Math.max(0,dy+65)*.46));
  if(dy<-Math.floor(h/3))return dx<=[11,30,40][k-6];
  return k!==8||dy>=6||dx<=50
@@ -174,7 +175,7 @@ function newProp(k){
 function decorMenu(){
  for(const p of model.props)if(!p.k||p.k>=6)placeProp(p);
  $('props').replaceChildren();
- propNames.forEach((n,i)=>{
+ propNames.concat(window.sceneAccents.names).forEach((n,i)=>{
   const has=model.props.some(p=>p.k===i);
   const b=btn($('props'),n,()=>{
    if(has)model.props=model.props.filter(p=>p.k!==i);
@@ -184,18 +185,23 @@ function decorMenu(){
    }
    persist();decorMenu()
   },'scene',has);
+  if(i>=9){b.prepend(window.sceneAccents.icon(i));return}
   const a=document.createElement('canvas');a.width=a.height=84;b.prepend(a);
   const c=a.getContext('2d');c.translate(42,43);c.scale(.77,.77);propArt(c,i,0,false)
  });
  $('clearProps').disabled=!model.props.length;
+ window.sceneAccents.apply();
 }
 listen('clearProps',()=>{model.props=[];persist();decorMenu()});
 function drawProps(c,v){
  for(const p of model.props){
   const d=propPulse?.p===p?now-propPulse.start:99,pulse=d<.9;
-  const fit=propSizes[p.k]/100;
   const y=p.y-(pulse?Math.abs(Math.sin(d*6.98))*12:0);
   const r=2*propBounds[p.k][1];
+  if(p.k>=9){
+   window.shoal.worlds.accent(c,p.k,p.x,clamp(y,r,480-r),v.t,pulse?1-d/.9:0);continue
+  }
+  const fit=propSizes[p.k]/100;
   c.save();c.translate(p.x,clamp(y,r,480-r)+(p.k===0?14:0));c.scale(fit,fit);
   propArt(c,p.k,v.t,pulse);c.restore()
  }

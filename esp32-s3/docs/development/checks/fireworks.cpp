@@ -11,17 +11,17 @@
 using std::max;
 using std::min;
 namespace pond{ static float limit(float t,float a,float b){return max(a,min(t,b));} }
-static const int Fireworks=1,Fish=0;
+static const int Fireworks=1,Fish=0,ModeCount=9;
 static int writes=0;
 static unsigned int mx=0;
 struct Game{int bg,style,extra;unsigned mask;}g;
-struct GameData{Game game[6];int mode;}data;
+struct GameData{Game game[ModeCount];int mode;}data;
 static Game& view(){return g;}
 static int rnd(int n){return rand()%n;}
 static int pick(unsigned n){for(int i=0;i<15;i++)if(n&(1<<i))return i; return 0;}
 static int showAction=-1;
 static float showEnd=0;
-static float tick=0, nextAuto[6];static float t(){return tick;}
+static float tick=0, nextAuto[ModeCount];static float t(){return tick;}
 static void blend(int x,int y,uint16_t c,int alpha){
   assert(alpha>=0&&alpha<=255);if(x>=0&&x<W&&y>=0&&y<H&&alpha) writes++;screenBlend(x,y,c,alpha);
 }
@@ -93,7 +93,7 @@ int main(){
  assert(globalFire(15,0,0)==0);
 
  // 共享组件必须能在每个玩法独立播放，包括同屏有专场烟花的情况。
- for(int mode=0;mode<6;mode++)for(int kind=0;kind<15;kind++)for(int bg:{0,4,5}){
+ for(int mode=0;mode<ModeCount;mode++)for(int kind=0;kind<15;kind++)for(int bg:{0,4,5}){
     data.mode=mode;g.bg=bg;clearGlobalFire();
     unsigned before=feature.count;
     globalFire(kind,120,85);
@@ -111,5 +111,5 @@ int main(){
     clearGlobalFire();writes=0;drawGlobalFire(.02f);
     assert(!writes&&!overlay.end&&before==feature.count);
  }
- printf("PASS %d frames, 270 overlay cases, max blend calls %u\n",frames,mx);
+ printf("PASS %d frames, 405 overlay cases, max blend calls %u\n",frames,mx);
 }

@@ -30,7 +30,7 @@ inline bool perform(unsigned mode,unsigned slot){
 }
 
 struct Cycle {
-    uint8_t next[boxgame::Space+1]={};
+    uint8_t next[9]={};
     void single(){
         const unsigned mode=boxgame::data.mode;
         for(unsigned skip=0;skip<slots;++skip){

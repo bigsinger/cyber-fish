@@ -5,41 +5,29 @@
 #include <cstring>
 static uint16_t target[W*H],backing[W*H],night[W*H];
 static uint16_t pack[themes::byteCount/2];
-// 两列交叉行波照亮海面，投射光进入水中后逐渐消散，深水保持原色。
-static void clearOcean(){
+// 草缸日夜保留预览底图中的绿叶和石头纹理。允许水草摇摆、浮游微粒与气泡影响少量像素。
+static void garden(){
     using namespace pond;
-    setScene(28);fade=1;canvas=target;
+    setScene(25);fade=1;canvas=target;
     static uint16_t start[W*H];
-    paintWater(target,0);
-    memcpy(start,target,sizeof(start));
-    paintWater(target,1.f/32);
-    int changed=0;
-    for(int p=0;p<W*H;++p){
-        int delta=int((target[p]>>5)&63)-int((start[p]>>5)&63);
-        assert(delta>=-4&&delta<=4);
-        if(start[p]!=target[p])++changed;
-    }
-    assert(changed>0&&changed<W*12);
-    paintWater(target,1.25f);
-    // 海面有低对比度起伏，水体随深度变暗，不能退回每行只有一种蓝的色带。
-    int surface=0,deep=0,texture=0,crests=0,light=0;
-    for(int y=0;y<H;y++)for(int x=0;x<W;x++){
-        int p=y*W+x;
-        unsigned px=target[p],r=px>>11,g=px>>5&63,b=px&31;
-        assert(b>r && b<30 && g<49);
-        if(y<42){surface+=b;if(x&&target[p-1]!=px)++texture;}
-        if(y>=H-42)deep+=b;
-        if(y>=168)assert(px==backdropAt(28,nullptr,p));
-        if(start[p]!=px){
-            if(y<48)++crests;
-            else ++light;
+    const auto &im=habitat::plates[0];
+    for(int k=0;k<3;++k){
+        ascii::timeOfDay=(k==0?12:k==1?18:22)*3600;
+        paintWater(target,0);
+        int match=0,green=0,baseGreen=0;
+        for(int p=0;p<W*H;++p){
+            uint16_t pixel=im.rgb[im.ink[p]];
+            if(pixel==target[p])++match;
+            green+=(target[p]>>5)&63;
+            baseGreen+=(pixel>>5)&63;
         }
+        assert(match>W*H*9/10);
+        assert(green>baseGreen*97/100 && green<baseGreen*103/100);
     }
-    assert(surface>deep+W*42*4 && texture>W*3);
-    assert(crests>W*6 && light>W*2);
-    // 与固件两个小时的场景时钟同周期，回卷不会跳帧。
-    paintWater(target,7200.f);
-    assert(!memcmp(start,target,sizeof(start)));
+    memcpy(start,target,sizeof(start));
+    paintWater(target,1.25f);
+    assert(memcmp(start,target,sizeof(start)));
+    ascii::timeOfDay=-1;
 }
 int main(int argc,char**argv){
     if(argc!=2&&argc!=3)return 1;
@@ -54,8 +42,9 @@ int main(int argc,char**argv){
     for(int k:kinds)assert(care::add(k,0,""));
     pond::init(backing,237,night);
     pond::autoPlay=false;
-    clearOcean();
+    garden();
     for(int s=0;s<pond::sceneCount;s++){
+        if(pond::retiredScene(s))continue;
         pond::setScene(s);
         for(int a=0;a<pond::styleCount;a++){
             pond::style=a;
@@ -96,5 +85,5 @@ int main(int argc,char**argv){
         }
         fclose(out);
     }
-    puts("OK 29 scenes x 9 styles with nine residents");
+    puts("OK 27 scenes x 9 styles with nine residents");
 }

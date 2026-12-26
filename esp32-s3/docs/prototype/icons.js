@@ -58,20 +58,96 @@ paths.dogs=[paths.cats[0],paths.cats[1],
  'M4 11a8 8 0 1 1 3 7M4 5v6h6M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
  paths.cats[4],paths.cats[7]];
 // 组件和全局面板共用标题图标与折叠行为。
+paths.pets=[paths.cats[0],paths.cats[1],paths.cats[2],paths.dogs[3],paths.cats[4],paths.dogs[5],paths.cats[6],paths.cats[7]];
+const wing='M2 6q8 0 10 10 2-10 10-10',leaf='M3 21L14 10M6 17C0 4 17 7 20 3q2 18-14 14Z',sun='M12 2v4m0 12v4M2 12h4m12 0h4M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0';
+const tent='M3 9l3-5h12l3 5q-3 5-6 0-3 5-6 0-3 5-6 0M5 12v8h14v-8',people='M9 4a4 4 0 1 1-.1 0M2 21q0-14 14-4v4m0-17q6 2 1 7m0 3q5 1 5 7';
+paths.grass=[leaf,people,'M1 17h12l8-10m-7 0h7v7M4 12h5M2 7h4',wing,wing+'M2 12l5 5 4-3',paths.farm[5],spark,people];
+paths.market=[people,tent,'M3 12h18q-2 12-15 6zM9 3v5m6-5v5','M3 8h18v13H3zM7 8a5 5 0 0 1 10 0',sun,'M6 20q5-3 0-8t0-8m6 16q5-3 0-8t0-8m6 16q5-3 0-8t0-8',people,tent+'M5 15h14'];
+const plane='M2 21h20M2 10l5 1 1-8 3 1 3 5 6-2q5 2-1 4L6 16Z',car='M3 18V9l3-5h12l3 5v9H3ZM3 10h18M6 14h2m8 0h2m-13 4v3m14-3v3',train='M6 18V4h12v14H6ZM6 11h12M4 22l4-4m8 0 4 4M9 14h1m4 0h1',ship='M2 12l10-4 10 4-4 7H6ZM6 10V5h12v5M12 5V2';
+paths.city=[plane,'M2 21h20M2 6l5 3 6-6 2 1-2 7 8 3-1 3-17-5Z',car,car+'M9 2h6',train,train+'M1 6h3m-3 5h3',ship,ship+'M1 22h22'];
+paths.faith=[spark,'M8 12h8v9H8ZM12 2q-6 8 0 8t0-8',wing,star,sun,'M6 18a4 4 0 1 1 0-8 6 6 0 0 1 12 0 4 4 0 1 1 0 8Z',star,spark+'M2 20h20'];
+// 两端共用一个分类栏和一套点缀边界。节日里的烟花和快捷入口共用同一份选择。
+window.sceneAccents=(()=>{
+ const names='暖阳 雷雨 飞雪 金斑蝶 蓝闪蝶 紫粉蝶 白云 夕照云 紫霞云 小雀 白鸽 鸽群 篝火 蓝焰 紫焰'.split(' ');
+ const bounds=[[28,28],[36,36],[38,38],[18,18],[24,24],[31,31],[27,16],[36,20],[44,23],[19,18],[28,22],[39,26],[17,26],[24,30],[33,40]];
+ const groups='节日 天气 蝴蝶 云彩 飞鸟 烟花 火焰'.split(' '),starts=[0,9,12,15,18,21,21,24];
+ const el=id=>document.getElementById(id);
+ function icon(k){
+  const i=document.createElement('i'),v=(k-9)%3;
+  i.className='accentArt';i.setAttribute('aria-hidden','true');
+  const cloud='<path d="M17 42a10 10 0 0 1 1-20 15 15 0 0 1 29 1 10 10 0 0 1 0 19Z"/><path d="M10 39q15-9 35-4l11-1q-3 10-21 10H17Z" opacity=".5" fill="#547eb8"/>';
+  const bird='<path d="M5 26l12-1Q19 19 26 22Q45 5 56 10L39 29L59 40L45 41L50 48Q30 48 21 33Z"/><path d="M22 28Q31 27 47 17L32 36L45 43Z" fill="#6da2cd"/><circle cx="19" cy="26" r="2" fill="#1b2440"/>';
+  const body=['#fca539','#53dcf6','#f07aca'][v];
+  let color='#f9ebcf',art;
+  if(k===9){
+   art='<circle cx="32" cy="32" r="16" fill="#ffcf48"/><circle cx="28" cy="28" r="9" fill="#fff486"/><path stroke="#ffb740" stroke-linecap="round" stroke-width="3" d="M32 4v6m0 44v6M4 32h6m44 0h6M12 12l4 4m32 32l4 4m0-40l-4 4M16 48l-4 4"/>';
+  }else if(k<12){
+   color=v===1?'#93bae5':'#ecf7ff';
+   art='<g transform="translate(0 -8)">'+cloud+'</g>'+(v===1?'<path d="M32 26L22 44H31L26 60L44 38H35L40 26Z" fill="#ffda6e"/><path d="M16 39l-3 9m34-7l-4 10" stroke="#77d1ff" stroke-width="3"/>':'<path d="M17 38v15m-7-7h14m22-5v15m-7-7h14M30 54h4" stroke="white" stroke-width="3"/>');
+  }else if(k<15){
+   color=body;
+   const wing='<path d="M31 29C18-2-8 12 14 33C-4 49 20 61 29 42Z"/><path d="M28 30L12 20L19 31Z" fill="#fffcde"/><circle fill="#282952" cx="19" cy="43" r="5"/><circle fill="#fff0bc" cx="19" cy="43" r="2"/>';
+   art=wing+'<g transform="translate(64 0) scale(-1 1)">'+wing+'</g><path stroke="#e7edff" fill="none" stroke-width="2.5" d="M24 12Q32 14 32 32Q32 14 40 12M32 28V46"/>';
+  }else if(k<18){
+   color=['white','#ffcf95','#e5baff'][v];art=cloud;
+  }else if(k<21){
+   color=v?'#fffcf0':'#91cdf0';
+   art=v===2?'<g transform="translate(18 0) scale(.55)">'+bird+'</g><g transform="translate(0 27) scale(.5)">'+bird+'</g><g transform="translate(31 33) scale(.46)">'+bird+'</g>':bird;
+  }else{
+   color=['#ff6429','#0a9dfc','#ac51fc'][v];
+   art='<path d="M36 4Q36 17 48 25L50 18C58 42 49 57 32 58C15 59 9 43 13 27L19 33Q18 16 36 4Z"/><path fill="'+body+'" d="M26 23Q45 32 43 46Q36 61 25 54Q16 46 26 23Z"/><path fill="white" d="M30 38Q41 53 31 54Q25 54 30 38Z"/>';
+  }
+  i.innerHTML='<svg viewBox="0 0 64 64" style="fill:'+color+';stroke:none">'+art+'</svg>';
+  return i
+ }
+ let bar,active=0;
+ function apply(){
+  if(!bar)return;
+  const list=el('props');
+  let count=0;
+  const buttons=[...list.children];
+  buttons.forEach((b,k)=>{
+   b.hidden=k<starts[active]||k>=starts[active+1];
+   if(b.classList.contains('sel'))count++;
+  });
+  [...bar.children].forEach((b,j)=>{
+   const on=j===active;
+   b.classList.toggle('sel',on);b.setAttribute('aria-pressed',String(on));
+   b.classList.toggle('hasProp',buttons.slice(starts[j],starts[j+1]).some(c=>c.classList.contains('sel')))
+  });
+  list.hidden=list.nextElementSibling.hidden=el('clearProps').hidden=active===5;
+  el('clearProps').textContent='清空 '+count+'/3';
+  el('festBox').hidden=active!==0;
+  el('fxBox').hidden=active!==0&&active!==5;
+ }
+ function bind(){
+  const panel=el('friends');
+  if(!panel||bar)return;
+  bar=document.createElement('div');bar.id='propKinds';bar.setAttribute('role','group');bar.setAttribute('aria-label','点缀分类');
+  el('props').before(bar);
+  panel.append(el('festBox'),el('fxBox'));
+  groups.forEach((name,j)=>{
+   const b=document.createElement('button');b.type='button';b.textContent=name;
+   b.onclick=()=>{active=j;apply()};bar.append(b)
+  });
+  apply()
+ }
+ return {names,bounds,icon,bind,apply}
+})();
 const foldPaths={
+ quietBox:'M20.6 15.3A9 9 0 0 1 8.7 3.4a9 9 0 1 0 11.9 11.9ZM15 4h5l-5 6h5',
  autoBox:'M21 12a9 9 0 1 1-3-6.7M18 1v5h-5M10 8l6 4-6 4Z',
  screenBox:'M3 4h18v13H3ZM12 17v4m-5 0h10M7 10.5h2m6 0h2M12 8v5',
  volumeBox:'M3 7h7m4 0h7M3 17h11m4 0h3M12 4v6M16 14v6',
  displayBox:'M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM12 18v3m-4 0h8M7 9h3m-3 4h8',
  alarmBox:'M20 13a8 8 0 1 1-16 0 8 8 0 0 1 16 0ZM12 9v4l3 2M3 6l4-3m10 0 4 3M7 19l-2 3m12-3 2 3',
  friends:'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 17l5-5 4 4 4-5 5 6M10 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z',
- fxBox:'M12 8V3m0 18v-7M9 9 5 5m10 4 4-4M8 12H3m13 0h5M9 15l-4 4m10-4 4 4',
- festBox:'M4 8h16a1 1 0 0 1 1 1v3H3V9a1 1 0 0 1 1-1ZM5 12v9h14v-9M12 8v13M12 8C12 1 5 2 6 6q0 2 6 2Zm0 0C12 1 19 2 18 6q0 2-6 2Z',
  notes:'M5 3h14q3 0 3 3v9q0 3-3 3h-7l-5 4v-4H5q-3 0-3-3V6q0-3 3-3Z M12 14l-3.7-3.6C6.3 8 10 5.7 12 8.5c2-2.8 5.7-.5 3.7 1.9Z',
  soundBox:'M3 9h4l5-4v14l-5-4H3z M16 9q3 3 0 6 M19 6q6 6 0 12'
 };
 // 仅初始化一次，换玩法或操作面板内容时不重置收起状态。
 window.setupFolds=()=>{
+ window.sceneAccents.bind();
  // 预览仅在当前页面收起。先改变布局，再通知实机流或本地动画暂停、恢复。
  const preview=document.getElementById('previewFold');
  preview.onclick=()=>{

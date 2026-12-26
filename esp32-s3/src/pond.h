@@ -80,7 +80,27 @@ constexpr int valley=24,styleCount=9;
 #ifdef FISH_C3
 constexpr int sceneCount=28;
 #else
+// 固件编号与旧存档共享，24 / 28 已从目录下架，不能把余下编号整体前移。
 constexpr int sceneCount=29;
+constexpr uint8_t fishScenes[]={19,20,21,22,23,4,5,6,7,8,9,10,11,12,3,26,27,0,1,2,13,14,15,16,17,18,25};
+inline bool retiredScene(int id){return id==24||id==28;}
+inline unsigned activeSceneCount(){return extrasReady?unsigned(sizeof(fishScenes)):unsigned(valley);}
+inline int sceneIdAt(unsigned position){
+    for(uint8_t id:fishScenes)if(extrasReady||id<valley){
+        if(!position)return id;
+        --position;
+    }
+    return fishScenes[0];
+}
+inline unsigned scenePosition(int id){
+    unsigned i=0;
+    for(uint8_t item:fishScenes)if(extrasReady||item<valley){
+        if(item==id)return i;
+        ++i;
+    }
+    return 0;
+}
+inline int nextScene(int id){return sceneIdAt((scenePosition(id)+1)%activeSceneCount());}
 #endif
 static float showcase=0;
 inline bool isAscii(int index){return index>=19&&index<valley;}
@@ -233,6 +253,8 @@ void ripple(float x,float y){
 void setScene(int id){
 #ifdef FISH_C3
     if(!supportsScene(id))return;
+#else
+    if(retiredScene(id))id=25;
 #endif
     if(!extrasReady&&id>=valley&&id<sceneCount)id=3;
     if(scene==id||id<0||id>=sceneCount) return;
@@ -241,10 +263,21 @@ void setScene(int id){
     fade=classic()?1.f:0.f;
 }
 void cycleTheme(){
+#ifdef FISH_C3
     if(scene>=valley)setScene(scene==sceneCount-1?valley:scene+1);
+#else
+    // 像素组现在也包含赛博之夜、深海探照和珊瑚表盘。独立单景组轮换至下一类。
+    if(scene==25)setScene(nextScene(scene));
+    else if(scene==12)setScene(3);
+    else if(scene==3)setScene(extrasReady?26:4);
+    else if(scene==26)setScene(27);
+    else if(scene==27)setScene(4);
+#endif
     else if(classic())setScene(19+(scene-19+1)%5);
     else if(themeType(scene)==0)setScene(scene==12?4:scene+1);
+#ifdef FISH_C3
     else if(scene==3)setScene(19);
+#endif
     else {int i=(themeId(scene)+1)%9;setScene(i<3?i:i+10);}
 }
 // 毫秒差值自然跨越 millis() 回绕。计时与绘图步长、Wi-Fi 校时无关。
@@ -282,12 +315,29 @@ bool nap(){
     pair={};ascii::sleep=8;ascii::sleepy=i;
     return true;
 }
+constexpr float frightSpan=2.4f;
 void scare(){
-    ascii::shake=1.4f;ascii::sleep=0;pair={};
+    ascii::sleep=0;pair={};
+#ifdef FISH_C3
+    ascii::shake=1.4f;
     for(int i=0;i<care::data.count;i++){
         Body &f=group[i];f.boost=1.85f;f.dir=f.x<120?-1:1;
         f.seekX=f.dir<0?30:210;f.patience=1.5f;
     }
+#else
+    ascii::shake=frightSpan;
+    nextPair=range(6,11);
+    for(int i=0;i<care::data.count;++i){
+        Body &f=group[i];
+        if(anchored(f.kind))continue;
+        // 冲击在水面中央，先向两边散开。贴壁的鱼向内潜游，避免继续往缸壁上顶。
+        float room=.46f*f.length+28;
+        f.dir=f.x<room?1:f.x>240-room?-1:f.x<120?-1:1;
+        f.boost=0;f.patience=1.55f;
+        f.seekX=f.dir>0?240:0;f.seekY=f.home;
+        ripple(f.x,f.y);
+    }
+#endif
     ripple(120,14);
 }
 void start(Action what){
@@ -311,11 +361,19 @@ void start(Action what){
         fight.breakAt=range(.74f,1.48f);
     }
 }
-void visit(){
+void visit(bool summoned=true){
     if(school.count) return;
+#ifdef FISH_C3
+    (void)summoned;
     int k=pick(7);
     school.kind=k<3?2:k==3?3:k==4?4:k==5?1:0;
     school.count=school.kind==2?3+pick(4):1;
+#else
+    // 手动召唤始终得到一群鱼。自动访客仍有机会单独路过。
+    bool shoal=summoned||pick(5)<2;
+    school.kind=shoal?(pick(3)?2:pick(3)):pick(5);
+    school.count=shoal?11+pick(5):1;
+#endif
     school.near=school.count==1 && pick(3)!=0;
     school.dir=pick(2)?1:-1;
     school.length=school.count>1?range(14,23):school.near?range(53,73):range(32,45);
@@ -323,6 +381,14 @@ void visit(){
     school.y=range(48,170);school.vy=range(-3,3);
     school.speed=school.count>1?range(37,54):range(24,39);
     school.phase=range(0,6.28f);
+#ifndef FISH_C3
+    if(shoal){
+        school.length=range(18,23);
+        school.y=range(76,147);
+        school.vy=range(-1.15f,1.15f);
+        school.speed=range(50,64);
+    }
+#endif
     visits++;
 }
 inline float petSize(const care::Pet& p){
@@ -491,12 +557,15 @@ bool fishOnLine(float t,float dt){
 void updateEvent(float dt){
     if(!school.count){
         nextSwim-=dt;
-        if(nextSwim<=0 && autoPlay) visit();
+        if(nextSwim<=0 && autoPlay) visit(false);
     }else {
         school.x+=school.dir*dt*school.speed;
         school.y+=dt*school.vy;
         school.phase+=dt*(school.count>1?9:5);
         float margin=school.length+(school.count-1)*22;
+#ifndef FISH_C3
+        if(school.count>1)margin=school.length+6*(style==4?43:26);
+#endif
         if(school.x< -margin-2 || school.x>242+margin){
             school.count=0;nextSwim=range(5,15);
         }

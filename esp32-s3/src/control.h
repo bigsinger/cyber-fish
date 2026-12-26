@@ -1,12 +1,15 @@
 #pragma once
 #include <stdlib.h>
 #include <ctype.h>
+#ifdef CYBERBOX_S3
+#include "quiet.h"
+#endif
 
 namespace remote {
 // Commands refer to permanent pet IDs, never the current grid position.
 enum Op {FEED,CAST,VISIT,MEET,SCENE,STYLE,AUTO,AIR,ROTATE,MIRROR,BRIGHT,LOCK,ADD,NAME,REACT,STORE,TAKE,RELEASE,CLASSIC,WHALE,SCARE,NAP,HEARTS,TREASURE,TAP,DESIGN,CLOCK,CYCLE,STYLE_CYCLE,SCENE_MIN,STYLE_MIN,DEMO,ADMIT,WIDGET,PLACE,FORGET_PLACE,SETTIME,NOTE_AUTO,NOTE_MASK,NOTE_DIR,NOTE_PLAY,NOTE_STOP,NOTE_REMOVE,NOTE_SHUFFLE,NOTE_MINUTES,NOTE_STEP,NOTE_RUN,SYNC,
 #ifdef CYBERBOX_S3
-BOX_CMD,NOTE_FOLLOW,
+BOX_CMD,NOTE_FOLLOW,QUIET_CMD,
 #ifdef CYBERBOX_XIAOZHI_154
 PRISM,REFLECT,
 #ifdef CYBERBOX_SPEAKER
@@ -43,6 +46,10 @@ static bool parse(char *body,Request &q){
 #endif
     if(!strcmp(body,"notefollow\n0")||!strcmp(body,"notefollow\n1")){
         q.op=NOTE_FOLLOW;q.a=body[11]-'0';return true;
+    }
+    if(!strncmp(body,"quiet\n",6)){
+        q.op=QUIET_CMD;
+        return quiet::parse(body+6,q);
     }
     if(!strncmp(body,"box\n",4)){
         q.op=BOX_CMD;
@@ -102,7 +109,7 @@ static bool parse(char *body,Request &q){
     if(q.op==STYLE)return q.a<pond::styleCount&&pond::supportsStyle(q.a);
     if((q.op==ADD||q.op==ADMIT)&&q.a>=pond::speciesCountC3)return false;
 #else
-    if(q.op==SCENE)return q.a<pond::sceneCount;
+    if(q.op==SCENE)return q.a<pond::sceneCount&&!pond::retiredScene(q.a);
     if(q.op==STYLE)return q.a<pond::styleCount;
 #endif
     if(q.op==ROTATE)return q.a<=3;

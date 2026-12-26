@@ -131,6 +131,9 @@ inline bool clock(uint32_t utc,int offset){
 inline void tick(bool online,bool dma){
     using namespace widgets;
     bool needsTime=config.mask!=0;
+#ifdef CYBERBOX_S3
+    needsTime=needsTime||quiet::plan.enabled;
+#endif
 #ifdef CYBERBOX_SPEAKER
     needsTime=needsTime||boxSound::alarm.enabled;
 #endif

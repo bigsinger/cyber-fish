@@ -22,10 +22,10 @@ static void persist(int,bool){}
 static remote::Reply handle(const remote::Request&){return remote::INVALID;}
 }
 namespace boxgame {
-enum Mode {Fish,Fireworks,Farm,Cats,Dogs,Space};
+enum Mode {Fish,Fireworks,Farm,Pets,Grass,Space,Market,City,Faith,ModeCount};
 struct Plot {unsigned crop,age;};
 static struct {unsigned mode,tour;Plot plots[12];} data;
-static unsigned action[6];
+static unsigned action[ModeCount];
 static bool multiple=true,ready=true;
 static bool skyMultiple(){return multiple;}
 static void fishOverlay(float){}
@@ -41,11 +41,11 @@ static bool command(unsigned op,unsigned slot,unsigned b){
 
 int main(){
     using namespace boxgame;
-    static_assert(sizeof(boxKeys::Cycle)==6,"one byte per mode");
+    static_assert(sizeof(boxKeys::Cycle)==ModeCount,"one byte per mode");
     boxKeys::Cycle keys;
     // 轮换中途来回切换。两种含义不同的快捷操作不能互相推进进度。
     data.plots[0]={1,40};data.plots[1]={2,100};
-    for(unsigned i=0;i<16;++i)for(unsigned m=1;m<=Space;++m){
+    for(unsigned i=0;i<16;++i)for(unsigned m=1;m<ModeCount;++m){
         data.mode=m;
         keys.twice();assert(action[m]==1&&keys.next[m]==i%8);
         keys.single();assert(action[m]==i%8);
@@ -70,7 +70,7 @@ int main(){
     pond::action=pond::CRUISE;
     keys.single();assert(pond::action==pond::FISHING);
     pond::action=pond::CRUISE;
-    keys.single();assert(pond::school.count);
+    keys.single();assert(pond::school.count>=11&&pond::school.count<=15);
     keys.single();assert(pond::pair.type);
     keys.single();assert(ascii::shake>0);
     keys.single();assert(pond::heartsLeft>0);
@@ -85,5 +85,5 @@ int main(){
     assert(care::add(5,0,""));pond::syncPets();pond::school={};
     keys.next[Fish]=1;keys.single();assert(keys.next[Fish]==3); // 虾不能上钩
     keys.single();assert(keys.next[Fish]==5); // 单只宠物无法相遇
-    puts("PASS BOOT: independent rotation, double click, fish constraints, farm plots, sky and missing assets");
+    puts("PASS BOOT: 9 modes, independent rotation, double click, fish constraints, farm plots, sky and missing assets");
 }

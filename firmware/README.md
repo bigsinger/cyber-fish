@@ -6,9 +6,9 @@
 
 | 芯片 | 版本 | 应用字节 | ZIP 下载 |
 | --- | --- | ---: | --- |
-| ESP32-S3 N16R8 | 赛博盒子 · 八针外接屏 · 原厂美术 | 2,160,896 | [esp32-s3-local.zip](esp32-s3-local.zip) |
-| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜整屏校正与增亮 · 原厂美术 | 2,161,872 | [esp32-s3-local-xiaozhi-154.zip](esp32-s3-local-xiaozhi-154.zip) |
-| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜校正与增亮 · 扬声器扩展 · 原厂美术 | 3,244,384 | [esp32-s3-local-speaker-xiaozhi-154.zip](esp32-s3-local-speaker-xiaozhi-154.zip) |
+| ESP32-S3 N16R8 | 赛博盒子 · 八针外接屏 · 原厂美术 | 3,859,040 | [esp32-s3-local.zip](esp32-s3-local.zip) |
+| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜整屏校正与增亮 · 原厂美术 | 3,860,032 | [esp32-s3-local-xiaozhi-154.zip](esp32-s3-local-xiaozhi-154.zip) |
+| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜校正与增亮 · 扬声器扩展 · 原厂美术 | 5,353,104 | [esp32-s3-local-speaker-xiaozhi-154.zip](esp32-s3-local-speaker-xiaozhi-154.zip) |
 | ESP8266 4 MiB | 原厂美术 · 基础 | 608,112 | [esp8266-local-base.zip](esp8266-local-base.zip) |
 | ESP8266 4 MiB | 原厂美术 · 扩展 | 778,064 | [esp8266-local-extra.zip](esp8266-local-extra.zip) |
 | ESP8266 4 MiB | 自绘美术 · 基础 | 622,096 | [esp8266-public-base.zip](esp8266-public-base.zip) |
@@ -20,7 +20,7 @@
 
 **三款 S3 固件共用玩法和美术包。** 请按[引脚表](../esp32-s3/docs/编译与烧录.md#使用预编译-zip)选择外接屏或一体屏版本。两台都用默认热点时，先让另一台断电再配网。两台加入家庭网络后，可分别用各自的局域网 IP 打开控制台。
 
-**语音声效**　仅 `speaker-xiaozhi-154` 包含[九条 PCM16 音频和一首合成曲](../esp32-s3/art/speaker/README.md)，支持上传 MP3/WAV、定时、独立闹钟和电量估算。适用于 BCLK 15、WS 16、数据输出 7 的小智一体屏。默认关闭，实机已验证素材上传、重启保留及删除。升级请保留 boxart 尾部的 3 MiB 用户声音区，发布包中没有个人上传的音频。参见[操作说明](https://bigsinger.github.io/cyber-fish/guide/#sound)。
+**语音声效**　仅 `speaker-xiaozhi-154` 包含[十三条 PCM16 音频和一首合成曲](../esp32-s3/art/speaker/README.md)，支持上传 MP3/WAV、定时、独立闹钟和电量估算。适用于 BCLK 15、WS 16、数据输出 7 的小智一体屏。默认关闭，实机已验证素材上传、重启保留及删除。升级请保留 boxart 尾部的 3 MiB 用户声音区，发布包中没有个人上传的音频。参见[操作说明](https://bigsinger.github.io/cyber-fish/guide/#sound)。
 
 **天气支持**　ESP8266 两档均停用天气，控制台提示“设备资源有限，天气暂不可用”。S3 与 C3 均可联网自主查询，支持关闭网页后继续更新。详见[组件与测试](../esp32-s3/docs/development/屏幕组件.md)。
 
@@ -65,7 +65,7 @@ Get-Content -LiteralPath '.\SHA256SUMS' -Encoding UTF8 | ForEach-Object {
 
 ## 第一次连接
 
-通电后连接热点 `cyber-fish`，密码 `12345678`，打开 [http://192.168.4.1/](http://192.168.4.1/)。建议在「设置」启用访问码。每个 ZIP 内的 `使用说明.html` 均可独立离线阅读。S3 帮助还包含配网二维码、店家接线图和实机样片。这些说明图片不会写入开发板。
+新版 S3 固件通电后连接热点 `CyberBox`，密码 `12345678`，打开 [http://192.168.4.1/](http://192.168.4.1/)。建议在「设置」启用访问码。每个 ZIP 内的 `使用说明.html` 均可独立离线阅读。以前打包的低配固件可能仍使用旧热点名，请以 ZIP 内说明为准。S3 帮助还包含配网二维码、店家接线图和实机样片。这些说明图片不会写入开发板。
 
 ## 如何重新打包
 

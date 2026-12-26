@@ -1,4 +1,4 @@
-// The valley is compiled into the program and is not a 19th RGB565 pack entry.
+// 原有的场景编号 24 和 28 仅供迁移。星露谷画风可在所有在用背景中继续使用。
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -16,43 +16,41 @@ void frame(float dt) {
     assert(care::valid(care::data));
 }
 
-void valley() {
+void gallery() {
     care::init();
     care::data.count=0;
     pond::init(back,314159u,neon);
     pond::autoPlay=false;
     pond::style=5;
-    pond::setScene(23);
-    frame(0);
-    assert(pond::classic());
-    pond::setScene(24);
-    assert(!pond::classic() && pond::inValley());
-    assert(pond::surfaceY(0)>0 && pond::surfaceY(218)<H);
-    pond::setScene(-1);
-    pond::setScene(29);
-    assert(pond::scene==24 && pond::style==5);
-    for(int i=0;i<10;++i) frame(.1f);
-    assert(pond::background(24)==meadow::backdrop);
-    assert(!memcmp(back,meadow::backdrop,sizeof(back)));
-    assert(memcmp(back,neon,sizeof(back))!=0);
-    memcpy(previousFrame,front+1,sizeof(previousFrame));
-    bool changed=false;
-    for(int i=0;i<60;++i) {
-        frame(1.f/24);
-        if(memcmp(previousFrame,front+1,sizeof(previousFrame))) changed=true;
+    unsigned n=pond::activeSceneCount();
+    assert(n==27);
+    bool seen[pond::sceneCount]={};
+    for(unsigned i=0;i<n;++i){
+        int id=pond::sceneIdAt(i);
+        assert(0<=id && id<pond::sceneCount && !pond::retiredScene(id) && !seen[id]);
+        seen[id]=true;
+        assert(pond::scenePosition(id)==i && pond::nextScene(id)==pond::sceneIdAt((i+1)%n));
     }
-    assert(changed); // Even with an empty tank the environment animates.
-    pond::setScene(3);
-    for(int i=0;i<10;++i) frame(.1f);
-    assert(!pond::classic() && !pond::inValley() && pond::surfaceY(120)==120);
-    assert(!memcmp(back,neon,sizeof(back)));
-    pond::setScene(12);
+    for(int id=24;id<=28;id+=4){
+        pond::setScene(23);
+        frame(0);
+        assert(pond::classic());
+        pond::setScene(id);
+        assert(!pond::classic() && !pond::inValley());
+        pond::setScene(-1);
+        pond::setScene(29);
+        assert(pond::scene==25 && pond::style==5);
+    }
     pond::cycleTheme();
-    assert(pond::scene==4);
-    pond::setScene(24);
-    for(int id=25;id<=28;++id){
+    assert(pond::scene==19);
+    pond::setScene(12);
+    const int pixels[]={3,26,27,4};
+    for(int id:pixels){
         pond::cycleTheme();
         assert(pond::scene==id && pond::style==5);
+    }
+    for(int id=25;id<=27;++id){
+        pond::setScene(id);
         for(int i=0;i<10;++i) frame(.1f);
         const auto &im=habitat::plates[id-25];
         for(int j=0;j<W*H;++j)assert(back[j]==im.rgb[im.ink[j]]);
@@ -62,9 +60,12 @@ void valley() {
         assert(memcmp(previousFrame,front+1,sizeof(previousFrame)));
         ascii::timeOfDay=-1;
     }
-    pond::cycleTheme();
-    assert(pond::scene==24);
-    puts("OK valley scene 24, animated backdrop, transitions, pixel theme cycle");
+    pond::extrasReady=false;
+    pond::setScene(28);
+    assert(pond::scene==3 && pond::activeSceneCount()==24);
+    for(unsigned i=0;i<24;++i)assert(pond::sceneIdAt(i)<24 && pond::scenePosition(pond::sceneIdAt(i))==i);
+    pond::extrasReady=true;
+    puts("OK 27 active scenes, old IDs, transitions, pixel cycle and missing assets");
 }
 
 void residents() {
@@ -73,7 +74,7 @@ void residents() {
     for(int k=14;k<20;++k) assert(care::add(k,k%10,""));
     pond::init(back,8128u,neon);
     pond::autoPlay=false;
-    pond::setScene(24);
+    pond::setScene(25);
     for(int style=0;style<pond::styleCount;++style) {
         pond::style=style;
         for(int i=0;i<24;++i) frame(1.f/24);
@@ -124,7 +125,7 @@ void exhibit() {
 }
 
 int main() {
-    valley();
+    gallery();
     residents();
     exhibit();
 }

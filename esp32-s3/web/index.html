@@ -459,7 +459,7 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 <p id="hint" role="alert" class="warn"></p>
 </form></div>
 <div class="panel"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8.5 16q3.5-3 7 0"/><circle cx="12" cy="19" r="1"/></svg>直连鱼缸</h2>
-<p class="note">连接热点 <b>cyber-fish</b> 后访问</p><a class="address" href="http://192.168.4.1/">http://192.168.4.1/</a><small>手机提示无互联网时，选择保持连接。</small></div>
+<p class="note">连接热点 <b>CyberBox</b> 后访问</p><a class="address" href="http://192.168.4.1/">http://192.168.4.1/</a><small>手机提示无互联网时，选择保持连接。</small></div>
 <div class="panel"><div class="row"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>六位访问码</h2><button class="wSwitch" id="lock" role="switch" aria-label="六位访问码" aria-checked="false"></button></div>
 <p class="note">开启后，按住 BOOT 约 3 秒，在鱼缸屏幕上查看访问码。每次重启都会更换。</p>
 <small>关闭后，同网设备均可控制鱼缸。请仅在可信网络中使用。</small></div>
@@ -520,10 +520,10 @@ let S,tab='components',category=null,online=false,busy=false,secret='',timer,tic
 const locationIndex=n=>n<3?n:n===3?9:n<13?n-4:n-10;
 const isPixel=n=>n>=4&&n<=12;
 const spectra=['荧光海','琥珀屏','绿磷屏','星夜蓝','樱花粉'],inks=['#68ebff','#ffd16c','#9dff98','#90c8ff','#ffaacf'];
-const extras=['星露谷','生态草缸','深海探照','珊瑚表盘','海底世界'];
+const extras=['星露谷', '生态鱼缸','深海探照','珊瑚表盘'];
 const files=['meadow','garden','abyss','lagoon','ocean'];
-const captions=['晚霞、风车与农庄溪流','柔光、水草和卵石泥床，光线随昼夜变化','迷你潜艇驶过蓝色深海，灯光扫过海床','缤纷珊瑚与浅滩，在组件中开启时间可变成表盘','水面缓缓起伏，柔和的波光在深蓝海水中摇曳'];
-const family=n=>n>=24?n-21:n>=19?2:isPixel(n)?0:1;
+const captions=['晚霞、风车与农庄溪流','浅绿水光、沉木和卵石，叶尖与细泡随水轻摆','迷你潜艇驶过蓝色深海，灯光扫过海床','缤纷珊瑚与浅滩，在组件中开启时间可变成表盘','水面缓缓起伏，柔和的波光在深蓝海水中摇曳'];
+const family=n=>n===3||(!S.c3&&(n===26||n===27))?0:n>=24?n-21:n>=19?2:isPixel(n)?0:1;
 const titleOf=n=>n>=24?extras[n-24]:n>=19?spectra[n-19]:n===3?'赛博之夜':names[locationIndex(n)];
 const urlOf=n=>n>=24?'/'+files[n-24]+'.png':n>=19?'':n===3?'/pcyber.webp':'/themes/'+(isPixel(n)?'p'+locationIndex(n)+'.webp':'r'+locationIndex(n)+'.webp');
 const showName=p=>p[7]||kinds[p[1]];
@@ -610,11 +610,12 @@ function gallery(kind){
  all('#categories button').forEach(b=>choose(b,kind===+b.dataset.family));
  $('themes').classList.toggle('one',kind>=3);
  $('themes').replaceChildren();
- for(let i=0;i<(kind>=3?1:kind===2?5:S.c3?9:10);i++){
-  const scene=kind>=3?kind+21:kind===2?i+19:i===9?3:kind===0?i+4:i<3?i:i+10;
+ const group=kind>=3?[kind+21]:kind===2?[19,20,21,22,23]:kind===1?[0,1,2,13,14,15,16,17,18]:
+  [4,5,6,7,8,9,10,11,12,...(S.c3?[]:[3,26,27])];
+ for(const [i,scene] of group.entries()){
   const b=makeButton('themes',titleOf(scene),()=>command('scene',scene));
   b.className='scene';b.dataset.scene=scene;
-  if(isPixel(scene)||scene===24)b.dataset.pixel='';
+  if(isPixel(scene)||scene===24||scene===26||scene===27)b.dataset.pixel='';
   if(kind>=3){
    const title=document.createElement('b'),detail=document.createElement('small');
    title.textContent=titleOf(scene);detail.textContent=captions[scene-24];
@@ -700,7 +701,7 @@ function paint(s){
   const p=(storage?s.box:s.tank).find(a=>a[0]===editing);
   if(p)petInfo(p);else $('sheet').close();
  }
- if(category===null||sceneChanged&&(s.scene!==3||category>=2)&&category!==family(s.scene)){
+ if(category===null||sceneChanged&&category!==family(s.scene)){
   const kind=family(s.scene);
   gallery($('categories').querySelector('[data-family="'+kind+'"]')?kind:0);
  }
@@ -1502,10 +1503,9 @@ function catalog(){
  if(!c3)reason[3]='先放入一条可咬钩的鱼，例如金龙鱼、海里的鱼或小丑鱼';
  category=null;
  $('categories').replaceChildren();$('categories').dataset.c3=c3||0;
- const labels=['像素背景','仿真背景','字符背景','星露谷背景',...extras.slice(1)];
+ const labels=['像素背景','仿真背景','字符背景','星露谷背景',c3?'生态草缸':'生态鱼缸','深海探照','珊瑚表盘'];
  const ids=['classic','photo','letters',...files];
- for(const k of [2,0,3,1,4,5,6,7]){
-  if((c3&&(k===1||k===7))||(base&&k>=3))continue;
+ for(const k of (c3?(base?[2,0]:[2,0,3,4,5,6]):[2,0,1,4])){
   const b=makeButton('categories',labels[k],async()=>{
    if(k<3||await command('scene',21+k))gallery(k);
   });
@@ -1563,7 +1563,7 @@ $('release').onclick=()=>{if(confirm('确定放生“'+$('title').textContent+'�
 $('join').onsubmit=e=>{
  e.preventDefault();const ssid=$('ssid').value,key=$('key').value;
  const len=s=>new Blob([s]).size;
- if(!ssid||len(ssid)>32||ssid==='cyber-fish'){$('hint').textContent='请填写家庭网络名称，最多 32 个字节。';return}
+ if(!ssid||len(ssid)>32||ssid==='CyberBox'){$('hint').textContent='请填写家庭网络名称，最多 32 个字节。';return}
  if(len(key)<8||len(key)>63&&!/^[0-9a-fA-F]{64}$/.test(key)){$('hint').textContent='请核对密码长度，通常为 8 到 63 个字节。';return}
  $('hint').textContent='';$('key').value='';refresh(ssid+'\n'+key,true);
 };

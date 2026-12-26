@@ -1,16 +1,19 @@
 #pragma once
 #include "sounddata.h"
 #include "soundplan.h"
+#include "quiet.h"
 #include "speakerdriver.h"
 #include "soundstore.h"
 #include "soundsynth.h"
 #include "powerstatus.h"
 
 namespace boxSound {
-// 旧编号 9 已停用，保留空位，避免历史歌单、闹钟与用户上传的声音错位。
-enum Clip {Firework,Party,Bubbles,Hen,Cat,Dog,Meteor,Christmas,Birthday,Retired,Candle,Custom};
-static_assert(soundArt::count==Retired,"check sound IDs");
-constexpr unsigned count=Custom+boxFiles::slots, presets=((1u<<Custom)-1)&~(1u<<Retired);
+// 9 号槽重新用于木鱼与寺钟。旧档先移除退役曲目，上传与合成音编号不动。
+enum Clip {Firework,Party,Bubbles,Hen,Cat,Dog,Meteor,Christmas,Birthday,Woodbell,Candle,Custom};
+static_assert(soundArt::count==Woodbell+4,"check sound IDs");
+constexpr unsigned count=Custom+boxFiles::slots, presets=(1u<<Custom)-1;
+// 三种环境短音只配合互动，避开既有歌单和 20 份私有音频的编号。
+enum SceneClip {Birds=count,Grill,Express,SceneEnd};
 using Program=Plan<count>;
 static Program plan;
 static int track=-1,lastKey=-1;
@@ -66,7 +69,7 @@ inline void clean(){
     }
 }
 inline uint64_t extra(){
-    return hidden|(uint64_t(boxPower::enabled)<<11)|(uint64_t(alarm.enabled)<<12)|
+    return (1ull<<38)|hidden|(uint64_t(boxPower::enabled)<<11)|(uint64_t(alarm.enabled)<<12)|
         (uint64_t(alarm.minute)<<13)|(uint64_t(alarm.seconds)<<24)|(uint64_t(alarm.clip)<<33);
 }
 inline void restore(Preferences &store,bool valid){
@@ -76,9 +79,13 @@ inline void restore(Preferences &store,bool valid){
         plan.restore(store.getULong64(key,plan.pack()),millis());
         uint64_t v=store.getULong64(extraKey,extra());
         unsigned minute=(v>>13)&2047,seconds=(v>>24)&511,id=(v>>33)&31;
-        if(!(v>>38)&&minute<1440&&seconds&&seconds<=300&&id<count){
+        if(!(v>>39)&&minute<1440&&seconds&&seconds<=300&&id<count){
             hidden=v&presets;boxPower::enabled=(v>>11)&1;
             alarm.enabled=(v>>12)&1;alarm.minute=minute;alarm.seconds=seconds;alarm.clip=id;
+            if(!(v&(1ull<<38))){
+                plan.mask&=~(1u<<Woodbell);hidden&=~(1u<<Woodbell);
+                if(id==Woodbell){alarm.enabled=false;alarm.clip=Candle;}
+            }
         }
     }
     clean();
@@ -100,14 +107,16 @@ inline int customSample(const uint8_t *p,uint32_t i){
     return speakerDriver::detail::decode(boxFiles::block(k)[i%boxFiles::page]);
 }
 inline bool start(unsigned id,bool byTimer,bool ring=false){
-    if(!exists(id)||(!ring&&(!plan.enabled||alarm.ringing)))return false;
+    if(ring?quiet::state.blockAlarm:quiet::state.mute)return false;
+    const bool scene=id>=count&&id<SceneEnd&&!ring;
+    if((!scene&&!exists(id))||(!ring&&(!plan.enabled||alarm.ringing)))return false;
     if(ring&&!speakerDriver::enable())return false;
     unsigned duration=ring?alarm.seconds*16000u:0;
     const uint8_t *samples;
     uint32_t frames;
     speakerDriver::Reader reader=nullptr;
-    if(id<Retired){
-        const auto &clip=soundArt::clips[id];
+    if(id<=Woodbell||scene){
+        const auto &clip=soundArt::clips[scene?Woodbell+1+(id-count):id];
         samples=reinterpret_cast<const uint8_t*>(soundArt::data+clip.offset);
         frames=clip.frames;reader=presetSample;
     }else if(id==Candle){
@@ -176,7 +185,7 @@ inline bool command(unsigned op,unsigned value){
             if(!plan.mask&&running)stop();
             break;
         case 10:
-            if(value>=Custom||value==Retired)return false;
+            if(value>=Custom)return false;
             hidden&=~(1u<<value);break;
         case 11:if(value>1)return false;boxPower::enabled=value;break;
         case 12:
@@ -220,7 +229,10 @@ inline bool command(unsigned op,unsigned value){
 }
 inline void tick(uint32_t now){
     prepareScores();
-    if(alarm.due()){
+    // 已到点的闹钟一律消费本分钟。免打扰结束时不补响。
+    if((alarm.ringing&&quiet::state.blockAlarm)||
+       (!alarm.ringing&&quiet::state.mute&&(running||speakerDriver::playing())))stop();
+    if(alarm.due()&&!quiet::state.blockAlarm){
         running=false;
         alarm.ringing=start(alarm.clip,false,true);
         alarm.until=now+alarm.seconds*1000u;
@@ -230,6 +242,7 @@ inline void tick(uint32_t now){
         if(!speakerDriver::playing()||int32_t(now-alarm.until)>=0)stop();
         return;
     }
+    if(quiet::state.mute){plan.start=now;return;}
     if(running){
         if(!speakerDriver::playing()){
             if(speakerDriver::failed()||!step(true))running=false;
@@ -250,7 +263,10 @@ inline void game(unsigned op,unsigned action){
     if(op==14){event(Firework);return;}
     if(op!=6&&op!=7)return;
     if(op==7 && boxgame::flashAt==boxgame::t() && boxgame::lit>=0){
-        if(unsigned(boxgame::lit)>=boxgame::firstCake)event(Party);
+        if(unsigned(boxgame::lit)>=boxgame::firstCake&&boxgame::lit<9)event(Party);
+        else if(boxgame::lit>=9&&boxgame::lit<12)event(Bubbles);
+        else if(boxgame::lit>=18&&boxgame::lit<21)event(Birds);
+        else if(boxgame::lit>=9)event(Meteor);
         else if(boxgame::lit==0)event(Christmas);
         return;
     }
@@ -260,7 +276,16 @@ inline void game(unsigned op,unsigned action){
         if(action<sizeof(farm))event(farm[action]);
         return;
     }
-    constexpr unsigned clips[]={Bubbles,Firework,Hen,Cat,Dog,Meteor};
+    if(boxgame::data.mode==boxgame::City){
+        event(action==4||action==5?unsigned(Express):action>=6?Bubbles:Meteor);return;
+    }
+    if(boxgame::data.mode==boxgame::Pets){
+        const unsigned set=boxgame::data.game[boxgame::Pets].mask;
+        if((set&0x3fc0u)&&(!(set&63u)||action==3||action==5))event(Dog);
+        else event((set&63u)?Cat:(set&(1u<<14))?unsigned(Birds):Meteor);
+        return;
+    }
+    constexpr unsigned clips[]={Bubbles,Firework,Hen,Cat,Birds,Meteor,Grill,Meteor,Woodbell};
     if(boxgame::data.mode<sizeof(clips)/sizeof(clips[0]))event(clips[boxgame::data.mode]);
 }
 
@@ -310,13 +335,13 @@ template<class Json> void json(Json &j,const Status &s){
     j.append("\"names\":[");
     for(unsigned i=0;i<len;i++){
         if(i)j.append(",");
-        if(i<Retired)j.string(soundArt::clips[i].name);
+        if(i<=Woodbell)j.string(soundArt::clips[i].name);
         else if(i<Custom)j.string(i==Candle?"生日快乐":"");
         else j.string((s.available&(1u<<i))?s.user[i-Custom].name:"");
     }
     j.append("],\"bytes\":[");
     for(unsigned i=0;i<len;i++){
-        unsigned size=i<Retired?soundArt::clips[i].frames*sizeof(int16_t):
+        unsigned size=i<=Woodbell?soundArt::clips[i].frames*sizeof(int16_t):
             (i>=Custom&&(s.available&(1u<<i)))?s.user[i-Custom].bytes:0;
         j.append("%s%u",i?",":"",size);
     }

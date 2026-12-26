@@ -45,7 +45,7 @@ def enhance(html):
 <div><span>可用 PSRAM</span><strong id="psramLeft"></strong></div>
 <small>最低值为本次启动以来的可用空间低点</small></section>
 <p>点顶部玩法名称切换。点画面互动，右下角可截图、放大或临时收起预览。设置自动保存，请等 3 秒再断电。</p>
-<p>在「全局」开启自动切换主题，依次体验各玩法。关闭后可分别设置换景和换画风。点缀、烟花效果和节日背景在「组件」中设置，所有玩法共用。点选烟花花型即可燃放，可多选。点「放一朵」立即试放，清空后停止。</p>
+<p>在「全局」开启自动切换主题，依次体验各玩法。关闭后可分别设置换景和换画风。「组件 → 场景点缀」有七类点缀，所有玩法共用。「节日」里可换节日背景、挑选烟花，也能从「烟花」直接进入花型选择。点选烟花花型即可燃放，可多选。点「放一朵」立即试放，清空后停止。</p>
 <p>在「组件」勾选提示类型，点名称查看、试播或批量编辑。开启「跟随当前玩法」，玩法提示语会随玩法切换，已选通用类型一起参与轮播。要定时播放，请打开「温馨提示」右侧的独立开关。</p>""")
     speaker = (here.parent / '.cyber-fish-work').read_text().strip().endswith('-speaker-xiaozhi-154')
     css = (proto / 'prototype.css').read_text('utf8')
@@ -211,7 +211,7 @@ def enhance(html):
     change("check.onchange=()=>selectNotes(S.notes.mask^(1<<f));", "check.onchange=()=>box.chooseNote(f);")
     change(" $('noteAuto').setAttribute", " box.followNotes(n);\n $('noteAuto').setAttribute")
     change("el.checked=!!(n.mask&", "el.checked=!!(n.effective&")
-    change('library.names.length>=12', 'library.names.length>=18')
+    change('library.names.length>=12', 'library.names.length>=22')
     change('hidden=fresh||f<6', 'hidden=fresh||!f||!!d.lib.defaults[f]?.length')
     change("!s.automatic?'自动事件已关':", '')
     change('library=data;showGroups();paintNotes(S);noteLocks();',
@@ -248,13 +248,17 @@ def enhance(html):
     if len(stars) != 88 or len(charts) != 88:
         raise ValueError('请核对 88 个星座的名称和连线')
     script = (here / 'box.js').read_text('utf8').replace(
-        '/* PLAYLIST */', 'const stars=' + json.dumps(stars, ensure_ascii=False)
+        '/* PLAYLIST */', (here/'worldtiles.js').read_text('utf8') + 'const stars=' + json.dumps(stars, ensure_ascii=False)
         + ',charts=' + json.dumps(charts, separators=(',', ':')) + ';\n' + data)
     if speaker:
         change(' box.paint(s);', ' box.paint(s);speaker.paint(s.sound);')
         change(' noteLocks();\n if(!S||busy||!online)', ' noteLocks();speaker.locks();\n if(!S||busy||!online)')
         script += '\n' + (here / 'speaker.js').read_text('utf8')
     script += '\nwindow.setupFolds();\n'
+    script += (proto / 'quiet.js').read_text('utf8').split('// 仅试玩。',1)[0]
+    script += "\nconst paintQuiet=window.createQuietPanel((...a)=>command('quiet',...a),message);\n"
+    change(' box.paint(s);', " box.paint(s);paintQuiet(s.quiet,!!s.sound,'prism' in s);")
+    change("||r.scene===25||(r.cycle", "||r.quiet?.enabled||r.scene===25||(r.cycle")
     icons = (proto / 'icons.js').read_text('utf8')
     change('\nrefresh();\n</script>', '\n' + icons + '\n' + script + '\nrefresh();\n</script>')
     return html

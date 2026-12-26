@@ -7,7 +7,7 @@ const v=new WebAssembly.Instance(new WebAssembly.Module(at('viewer.wasm')),
  {env:{sin:Math.sin,cos:Math.cos,fmod:(x,y)=>x%y,atan2:Math.atan2,pow:Math.pow}}).exports;
 new Uint8Array(v.memory.buffer,v.sprites(),v.spriteBytes()).set(require('node:zlib').gunzipSync(at('sprites.gz')));
 const n=819,b=Buffer.from(v.memory.buffer,v.input(),n);
-b.fill(0);b.set([28,0,1,1]);b.writeInt32LE(-1,12);b.writeInt32LE(-1,20);
+b.fill(0);b.set([25,0,1,1]);b.writeInt32LE(-1,12);b.writeInt32LE(-1,20);
 b.writeFloatLE(-1,36);b[89]=100;
 b.writeUInt32LE(1,116);b[152]=23;b[154]=70;
 function move(stamp,now){

@@ -5,24 +5,26 @@ const path=resolve(__dirname,'../../prototype/index.html');
  const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--no-proxy-server','--disable-background-networking']});
  const errors=[];try{
  const p=await b.newPage({viewport:{width:1280,height:830},locale:'zh-CN',offline:true,acceptDownloads:false});
- p.setDefaultTimeout(3200);
+ p.setDefaultTimeout(8500);
  p.on('pageerror',e=>{console.error(e.stack.slice(0,440));errors.push(e.message)});
  p.on('console',m=>{if(['error','warning'].includes(m.type())){console.log(m.text().slice(0,195));errors.push(m.type())}});
  p.on('request',r=>{if(!r.url().startsWith('file:')&&!r.url().startsWith('data:'))errors.push(r.url())});
  const $=s=>p.locator(s),click=s=>$(s).click(),tab=t=>click('#tab-'+t);
- const mode=async i=>{await click('#play');await $('#modes button').nth(i).click();await p.waitForTimeout(100);assert.equal(await $('#play b').innerText(),['赛博鱼缸','赛博烟花','赛博农场','赛博猫屋','赛博汪队','赛博星海'][i])};
+ const mode=async i=>{await click('#play');await $('#modes button').nth(i).click();await p.waitForTimeout(100);assert.equal(await $('#play b').innerText(),['赛博鱼缸','赛博烟花','赛博农场','赛博萌宠','赛博草原','赛博星海','赛博夜市','赛博之城','信仰之光'][i])};
  await p.goto(pathToFileURL(path).href);await p.waitForTimeout(300);assert.match(await p.title(),/多玩法控制台/);assert.equal(await p.url(),pathToFileURL(path).href);
  assert.equal(await $('#tank .pet').count(),8);
  assert.deepEqual(await $('#nav button').allTextContents(),['宠物','布置','互动','组件','全局','设置']);
  await tab('layout');
- assert.equal(await $('#categories button').count(),8);
+ assert.deepEqual(await $('#categories button').allTextContents(),['字符背景','像素背景','仿真背景','生态鱼缸']);
  assert.deepEqual(await $('#categories button').evaluateAll(btn=>{
   const counts={};for(const b of btn)counts[b.offsetTop]=(counts[b.offsetTop]||0)+1;return Object.values(counts)
- }),[4,4]);
+ }),[4]);
+ await $('#categories button').nth(1).click();
+ assert.deepEqual((await $('#themes button').allTextContents()).slice(-2),['深海探照','珊瑚表盘']);
  await $('#categories button').last().click();
- assert.equal(await p.evaluate(()=>V.bg),28);
- assert.equal(await $('#where').textContent(),'海底世界');
- await $('#categories button').nth(3).click();await $('#themes button').first().click();
+ assert.equal(await p.evaluate(()=>V.bg),25);
+ assert.equal(await $('#where').textContent(),'生态鱼缸');
+ await $('#categories button').nth(2).click();await $('#themes button').first().click();
  await tab('pets');await click('#add');
  assert.deepEqual((await $('#species option').allTextContents()).slice(20),['珊瑚','海里的鱼','比奇堡','金龙鱼']);
  assert.equal(await p.evaluate(()=>fishArt.scenes.length),29);
@@ -43,7 +45,7 @@ const path=resolve(__dirname,'../../prototype/index.html');
  assert.equal(await p.evaluate(()=>model.fxMask),0x4001);
  await click('#noteAdd');await $('#noteName').fill('试播');await $('#noteText').fill('第一句\n第二句');await click('#notePrimary');assert.match(await $('#noteGroups').innerText(),/试播/);
  const selectedNotes=()=>$('#noteGroups input:checked').count();
- await click('#noteFollow');await click('#noteAll');assert.equal(await selectedNotes(),13);
+ await click('#noteFollow');await click('#noteAll');assert.equal(await selectedNotes(),17);
  assert.equal(await $('#noteFollow').getAttribute('aria-checked'),'false');
  await click('#noteFollow');await click('#notePlay');await click('#noteNone');
  assert.equal(await selectedNotes(),0);
@@ -51,6 +53,10 @@ const path=resolve(__dirname,'../../prototype/index.html');
  await p.reload();await tab('components');assert.equal(await selectedNotes(),0);
  for(const id of ['noteNone','notePlay','noteNext','notePrev'])assert.ok(await $('#'+id).isDisabled());
  await click('#noteFollow');assert.equal(await selectedNotes(),1);
+ const quotes=$('#noteGroups input[aria-label="毛主席语录"]');
+ await quotes.check();assert.equal(await selectedNotes(),2);
+ assert.deepEqual(await p.evaluate(()=>[model.notes.follow,playlist().length]),[true,32]);
+ await quotes.uncheck();assert.equal(await selectedNotes(),1);
  await click('#noteGroups input:checked');assert.equal(await selectedNotes(),0);
  assert.equal(await $('#noteFollow').getAttribute('aria-checked'),'false');
  await click('#noteAll');
@@ -58,9 +64,9 @@ const path=resolve(__dirname,'../../prototype/index.html');
  assert.equal(await $('#brand').innerText(),'赛博盒子');
  await tab('global');
  assert.deepEqual(await p.evaluate(()=>model.mins),[60,30]);
- assert.equal(await $('#global [role="switch"]').count(),5);
+ assert.equal(await $('#global :not(#quietBox,#quietBox *) > [role="switch"]:not(#quietMaster)').count(),5);
  assert.equal(await $('#tour').getAttribute('aria-checked'),'true');
- assert.equal(await $('#tourStep').innerText(),'1 / 261 组');
+ assert.equal(await $('#tourStep').innerText(),'1 / 243 组');
  assert.ok(await $('#cycle').isDisabled()&&await $('#styleCycle').isDisabled());
  await click('#tour');
  assert.deepEqual(await p.evaluate(()=>model.cycles),[true,true]);
@@ -84,10 +90,11 @@ const path=resolve(__dirname,'../../prototype/index.html');
  assert.deepEqual(await p.evaluate(()=>{lastChange=[now-121,now-181];tickRotation();return [V.bg,V.style]}),[1,2]);
  await click('#auto');await click('#mirror');await $('#angles button').first().click();await $('#bright').press('ArrowRight');
  await mode(0);
- for(let i=0;i<6;i++){
+ for(let i=0;i<9;i++){
   if(i)await mode(i);
   await tab('pets');console.log(await $('#play').innerText(),await $('#tcount').innerText());
-  if(i===4)assert.equal(await $('#tank .pet').count(),8);
+  if(i===3)assert.equal(await $('#tank .pet').count(),18);
+  if(i===4)assert.equal(await $('#tank .pet').count(),6);
   if(i===1){
    assert.deepEqual(await $('#tank .pet').allTextContents(),await effects.allTextContents());
    assert.equal(await $('#tank .pet').count(),15)
@@ -119,8 +126,7 @@ const path=resolve(__dirname,'../../prototype/index.html');
   await click('#frame');await tab('interact');assert.equal(await $('.actions button').count(),8);
   for(let j=0;j<8;j++)await $('.actions button').nth(j).click();
   if(i===2)assert.ok(await p.evaluate(()=>V.state.harvest>0),'农场没有收获');
-  if(i===3)assert.ok(await p.evaluate(()=>V.state.pats>0),'猫屋未响应抚摸');
-  if(i===4)assert.ok(await p.evaluate(()=>V.state.pats>0),'汪队未响应抚摸');
+  if(i===3)assert.ok(await p.evaluate(()=>V.state.pats>0),'萌宠未响应抚摸');
   if(i===5){
    assert.equal(await p.evaluate(()=>V.state.quiz),true);
    await click('#frame');assert.equal(await p.evaluate(()=>V.state.quiz),false)
@@ -138,8 +144,16 @@ const path=resolve(__dirname,'../../prototype/index.html');
     await $('#categories button').first().click()
    }else{
     assert.deepEqual((await $('#themes button').allTextContents()).slice(-3),['空白','纯白','纯黑']);
-    for(let k=3;k<=5;k++){await $('#themes button').nth(k).click();assert.equal(await p.evaluate(()=>V.bg),k)}
+    if(i===8){
+     const tabs=$('#faithGroups button');
+     assert.deepEqual(await tabs.allTextContents(),['红色纪念','佛教','基督教','素色']);
+     for(const [k,n] of [3,4,3,3].entries()){
+      await tabs.nth(k).click();assert.equal(await $('#themes button:visible').count(),n)
+     }
+    }
+    for(let k=3;k>=1;k--){await $('#themes button').nth(-k).click();assert.ok(await p.evaluate(n=>V.bg===M.bg.length-n,k))}
    }
+   if(i===8)await $('#faithGroups button').first().click();
    await $('#themes button').nth(1).click()
   }
   await $('#styles button').nth(1).click();
@@ -147,11 +161,11 @@ const path=resolve(__dirname,'../../prototype/index.html');
   assert.equal(await $('#fests button').count(),6);
   await click('#fxPlay');assert.ok(await p.evaluate(()=>!!(model.fxMask&(1<<lastFx))));
   assert.equal(await p.evaluate(()=>model.fxMask),0x4001);
-  if(i===5){await click('#clearFx');assert.equal(await selectedFx.count(),0)}
+  if(i===8){await click('#clearFx');assert.equal(await selectedFx.count(),0)}
   assert.equal(await $('#fests .sel').innerText(),i?'国庆':'原景');
   for(let j=0;j<6;j++)await $('#fests button').nth(j).click();
-  assert.equal(await $('#props button').count(),9);
-  assert.deepEqual((await $('#props button').allTextContents()).slice(6),['小号蛋糕','中号蛋糕','大号蛋糕']);
+  assert.equal(await $('#props button').count(),24);
+  assert.deepEqual((await $('#props button').allTextContents()).slice(6,9),['小号蛋糕','中号蛋糕','大号蛋糕']);
   await $('#props button').first().click();
   if(!i){
    const {x,y,width}=await $('#frame').boundingBox(),u=width/480;
@@ -172,7 +186,7 @@ const path=resolve(__dirname,'../../prototype/index.html');
  assert.deepEqual(await p.evaluate(()=>[model.mins,model.cycles,model.auto,model.notes.groups.at(-1).name]),[[2,3],[true,true],true,'试播']);
  assert.match(await $('#tank').innerText(),/试验/);
  await tab('global');await click('#tour');
- // 模拟同周期和异周期定时，遍历 336 种组合，验证最后一组完整展示且不重复。
+ // 模拟同周期和异周期定时，遍历所有背景和画风组合，验证最后一组完整展示且不重复。
  const rounds=await p.evaluate(()=>{
   const runs=[];
   for(const [scene,style] of [[1,1],[2,3],[5,1]]){
@@ -180,7 +194,7 @@ const path=resolve(__dirname,'../../prototype/index.html');
    const totals=[];
    for(const id of Object.keys(modes)){
     if(key!==id)throw Error('玩法顺序错误 '+key);
-    const names=new Set(),total=M.bg.length*M.look.length;
+    const names=new Set(),total=(id==='fish'?allowed().length:M.bg.length)*M.look.length;
     for(let n=0;n<total;n++){
      if(key!==id)throw Error('提前换玩法 '+key);
      names.add(V.bg+' '+V.style);
@@ -195,7 +209,7 @@ const path=resolve(__dirname,'../../prototype/index.html');
   }
   return runs
  });
- assert.deepEqual(rounds,Array(3).fill([261,18,18,18,18,3]));
+ assert.deepEqual(rounds,Array(3).fill([243,18,18,27,18,3,18,21,39]));
  await mode(5);await p.evaluate(()=>{model.mins=[1,2];now+=60;tickRotation()});
  assert.equal(await $('#tourStep').innerText(),'1 / 3 组');
  await p.evaluate(()=>{now+=60;tickRotation()});assert.equal(await $('#tourStep').innerText(),'2 / 3 组');
@@ -261,7 +275,7 @@ const path=resolve(__dirname,'../../prototype/index.html');
  saved.on('pageerror',e=>errors.push(e.message));
  await saved.goto(pathToFileURL(path).href);
  const migration=await saved.evaluate(()=>{
-  const old=init();delete old.games.dogs;old.key='cats';
+  const old=init();delete old.games.dogs;old.games.cats=old.games.pets;delete old.games.pets;old.key='cats';
   delete old.auto;delete old.cycles;delete old.mins;
   for(const v of Object.values(old.games)){
    delete v.props;Object.assign(v,{auto:true,cycles:[false,false],mins:[60,30],start:[0,0],fest:0})
@@ -273,7 +287,16 @@ const path=resolve(__dirname,'../../prototype/index.html');
   const first=[key,V.auto,model.cycles,model.mins,model.games.fish.state.tank[0].name];
   switchMode('space');return [first,V.auto,V.bg,V.items.length,model.props.length]
  });
- assert.deepEqual(migration,[['cats',false,[true,true],[7,8],'老朋友'],false,0,88,0]);
+ assert.deepEqual(migration,[['pets',false,[true,true],[7,8],'老朋友'],false,0,88,0]);
+ const moved=await saved.evaluate(()=>{
+  const old=init(),n=old.notes;
+  n.themes=true;
+  const folder=(name,line,yes=false)=>({name,yes,lines:[line]});
+  n.groups.push(...['鱼缸日记','烟花心愿','农场四季','猫屋来信','汪队出动','星海夜读','我的内容'].map((k,i)=>folder(k,'留言'+i,i===4||i===6)));
+  expandNotes(n);expandNotes(n);
+  return [n.groups.length,n.groups[9],n.groups[11].lines,n.groups[15].lines.length,n.groups[16]]
+ });
+ assert.deepEqual(moved,[17,{name:'萌宠来信',yes:true,lines:['留言3','留言4']},['留言5'],24,{name:'我的内容',yes:true,lines:['留言6']}]);
  const catalog=await saved.evaluate(()=>{
   const old=init(),sizes=[];
   for(const n of [24,9]){

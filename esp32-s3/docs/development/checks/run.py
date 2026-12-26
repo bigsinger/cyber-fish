@@ -43,6 +43,7 @@ def run():
         check("first-light", HERE.parent / "first-light/preview/preview.cpp",
               os.devnull, "240", defines=("_CRT_SECURE_NO_WARNINGS",))
         check("care", HERE / "care.cpp")
+        check("quiet", HERE / "quiet.cpp", defines=("_CRT_SECURE_NO_WARNINGS",))
         if args.basic:
             return
         if not (root / "src/meadowdata.h").is_file():
@@ -87,13 +88,26 @@ def run():
         check("noteart", HERE / "noteart.cpp")
         check("notestore", HERE / "notestore.cpp")
         check("notes", HERE / "notes.cpp")
+        check("notes-s3", HERE / "notes.cpp", defines=("CYBERBOX_S3", "_CRT_SECURE_NO_WARNINGS"))
         check("events", HERE / "events.cpp")
         check("boxkeys", HERE / "boxkeys.cpp")
+        check("tour", HERE / "tour.cpp")
+        check("skypick", HERE / "skypick.cpp")
+        check("fireworks", HERE / "fireworks.cpp")
+        # 原样编译存档迁移、玩法指令、背景轮换和面板状态。用内存代替板载 NVS。
+        source = (root / "src/boxgame.h").read_text(encoding="utf-8")
+        logic = source[source.index("enum Mode {"):source.index("} // namespace boxgame")]
+        mock = (HERE / "boxarchive.cpp").read_text(encoding="utf-8")
+        archive = Path(scratch) / "boxarchive.cpp"
+        archive.write_bytes(mock.replace("// INSERT_BOXGAME", logic).encode("utf-8"))
+        check("boxarchive", archive)
         art = root / "src/petart.h"
         atlas = (root / "src/petdata.h").is_file() and art.is_file()
         flags = ["CHECK_POSE_INDEX"] if atlas else []
         check("ascii", HERE / "ascii.cpp")
         check("meadow", HERE / "meadow.cpp")
+        check("ocean", HERE / "ocean.cpp", defines=("_CRT_SECURE_NO_WARNINGS",))
+        check("school", HERE / "school.cpp")
         check("poses", HERE / "poses.cpp", defines=flags)
         if atlas:
             check("atlas", HERE / "atlas.cpp")

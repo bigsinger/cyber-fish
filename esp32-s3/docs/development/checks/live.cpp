@@ -25,6 +25,7 @@ int main(int argc,char **argv){
     ascii::timeOfDay=42000;widgets::date=612;widgets::weekday=2;
     uint32_t now=0;
     for(int bg=0;bg<sceneCount;++bg){
+        if(retiredScene(bg))continue;
         setScene(bg);fade=1;frame(pixels,.04f);
         fwrite(base,1,sizeof(base),f);
         for(int k=0;k<styleCount;k++){
@@ -38,7 +39,8 @@ int main(int argc,char **argv){
             if(action==CRUISE)start(bg%2?FEED:FISHING);
             if(k==4)notes::play(1,0,now-900,false);
             if(k==5)notes::stop();
-            if(k==6)ascii::whale=1.3f;
+            if(k==3)scare();
+            if(k==6)ascii::whale=4.4f;
             if(k==7)showcase=22;
             if(k==8)showcase=0;
             now+=80;notes::tick(now,false);

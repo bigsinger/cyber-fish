@@ -467,5 +467,5 @@ function draw(ctx,v){
 function icon(ctx,i){
  c=ctx;c.lineCap=c.lineJoin='round';push(38,74,.53);dog(i,0);pop()
 }
-window.shoal.dogs={draw,action,hit,icon};
+window.shoal.dogs={backdrop(ctx,bg,t){c=ctx;meadow(bg,t)},draw,action,hit,icon};
 })();

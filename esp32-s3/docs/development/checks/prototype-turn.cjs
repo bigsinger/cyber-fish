@@ -29,7 +29,7 @@ const root=resolve(__dirname,'../../prototype'),apple=process.argv.includes('--w
     for(let i=-36;i<=36;i++){
      eyes.length=fins.length=0;
      const t=center+i/20;
-     shoal.fish.draw(c,{state,t,style:0,bg:28,extra:0,auto:false});
+     shoal.fish.draw(c,{state,t,style:0,bg:19,extra:0,auto:false});
      const frame=c.getImageData(0,0,480,200).data;
      let a=480,b=0,total=0;
      const prior=new Set();

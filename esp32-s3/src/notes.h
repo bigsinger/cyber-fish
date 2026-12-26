@@ -13,15 +13,18 @@ constexpr unsigned presetGroups=1+sizeof(notepresets::groups)/sizeof(notepresets
 constexpr unsigned groups=presetGroups+6; // 保留六个可由用户添加的分类
 #if defined(CYBERBOX_S3)
 using Mask=uint32_t;
-constexpr uint8_t format=3;
-static_assert(presetGroups==12,"six themes and six original folders");
+constexpr uint8_t format=4;
+constexpr unsigned maxPresets=24,themeEnd=presetGroups-1;
+static_assert(presetGroups==16,"six common, nine themes and one independent quotes folder");
 #else
 using Mask=uint16_t;
 constexpr uint8_t format=2;
+constexpr unsigned maxPresets=8;
 static_assert(presetGroups==baseGroups,"lite note catalog");
 #endif
 constexpr unsigned maxBytes=1+4*limit+1+limit*51, titleBytes=16*4;
-constexpr unsigned tracks=capacity+(presetGroups-1)*8,perGroup=capacity+8;
+constexpr unsigned tracks=capacity+notepresets::offsets[presetGroups],perGroup=capacity+maxPresets;
+static_assert(perGroup<=64&&maxPresets<=32,"note edit mask capacity");
 static_assert(groups<32&&groups<=8*sizeof(Mask)&&tracks<256,"note index capacity");
 constexpr unsigned maxPacket=6+titleBytes+perGroup*(maxBytes+2);
 static_assert(sizeof(noteart::Glyph)==51&&maxBytes==3522,"note wire format");
@@ -38,7 +41,7 @@ struct Config {
 };
 // S3 在 32 位勾选字段的保留位记录跟随开关。低位仍是手选列表，切换玩法不改写它。
 #if defined(CYBERBOX_S3)
-constexpr Mask followBit=1u<<31,themeBits=(1u<<presetGroups)-(1u<<baseGroups);
+constexpr Mask followBit=1u<<31,themeBits=(1u<<themeEnd)-(1u<<baseGroups);
 static unsigned theme=baseGroups;
 #else
 constexpr Mask followBit=0;
@@ -139,7 +142,12 @@ inline bool check(const uint8_t *raw,size_t len){
     }
     return ink;
 }
-inline unsigned presets(unsigned f){return f&&f<presetGroups?8:0;}
+// 预置正文的编号连续。目录决定展示顺序，增删用户条目不影响预置编号。
+inline unsigned firstPreset(unsigned f){return capacity+notepresets::offsets[f];}
+inline unsigned presets(unsigned f){return f<presetGroups?firstPreset(f+1)-firstPreset(f):0;}
+inline bool belongs(unsigned id,unsigned f){
+    return f<presetGroups&&id>=firstPreset(f)&&id<firstPreset(f+1);
+}
 inline unsigned count(unsigned f){
     if(!book||f>=book->library.folders)return 0;
     return book->library.offset[f+1]-book->library.offset[f];
@@ -151,10 +159,10 @@ inline const char *text(unsigned f,unsigned i){
     unsigned id=idAt(f,i);
 #if defined(FISH_8266_STORE)
     if(id<capacity)return notestore::message(id,(book->library.bank>>id)&1,book->custom[id]);
-    return notepresets::groups[f-1][(id-capacity)%8].text;
+    return notepresets::groups[f-1][id-firstPreset(f)].text;
 #else
     return id<capacity?reinterpret_cast<const char*>(book->custom[id]+1):
-           notepresets::groups[f-1][(id-capacity)%8].text;
+           notepresets::groups[f-1][id-firstPreset(f)].text;
 #endif
 }
 inline uint32_t rand32(uint32_t &state){
@@ -217,7 +225,7 @@ inline void reselect(){
     rebuild();running=resume&&book&&book->total;dirty=true;
 }
 inline void setMode(unsigned mode){
-    if(mode>=presetGroups-baseGroups||theme==baseGroups+mode)return;
+    if(mode>=themeEnd-baseGroups||theme==baseGroups+mode)return;
     theme=baseGroups+mode;
     if(book&&following())reselect();
 }
@@ -260,7 +268,7 @@ inline bool play(unsigned f,unsigned i,uint32_t now,bool automatic){
     const char *msg=text(f,i);
     unsigned id=idAt(f,i);
     if(id>=capacity){
-        auto &p=notepresets::groups[f-1][(id-capacity)%8];
+        auto &p=notepresets::groups[f-1][id-firstPreset(f)];
         n=fishrom::read8(&p.count);
         for(int j=0;j<n;j++){
             const auto *g=&notepresets::alphabet[fishrom::aligned16(p.glyphs+j)];
@@ -282,7 +290,8 @@ inline bool play(unsigned f,unsigned i,uint32_t now,bool automatic){
     unsigned icon=f;
 #if defined(CYBERBOX_S3)
     // 复用六种卡片图标。传到预览端的也是图标索引，播放目录仍用完整分类号。
-    constexpr uint8_t ornaments[]={3,2,4,5,1,2};
+    constexpr uint8_t ornaments[]={3,2,4,5,4,2,1,3,5,2};
+    static_assert(sizeof(ornaments)==presetGroups-baseGroups,"all S3 folders have icons");
     if(f>=baseGroups&&f<presetGroups)icon=ornaments[f-baseGroups];
 #endif
     noteart::prepare(book->card,msg,book->glyphs,n,icon,heading);

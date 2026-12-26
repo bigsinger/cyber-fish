@@ -13,7 +13,7 @@ int main(int argc,char **argv){
     care::data.count=0;
     for(int k:{23,21,18})assert(care::add(k,0,""));
     init(base,237,night);
-    autoPlay=false;setScene(28);fade=1;style=0;
+    autoPlay=false;setScene(25);fade=1;style=0;
     // 金龙鱼始终在画面的上半部。迎面时保留厚度，侧面时完整展现鱼身。
     auto span=[](){
         int lo=W,hi=-1,ink=0;
@@ -67,5 +67,5 @@ int main(int argc,char **argv){
         if(j==0||j==240)assert(width>100);
     }
     if(out)fclose(out);
-    puts("OK ocean turns: 480 frames, both side views and head-on thickness");
+    puts("OK garden turns: 480 frames, both side views and head-on thickness");
 }

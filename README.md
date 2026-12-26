@@ -18,7 +18,7 @@
 
 **小智 1.54 英寸一体机**　请先[核对屏幕引脚](esp32-s3/docs/编译与烧录.md#使用预编译-zip)。已验证的接法使用 GPIO13 控制背光，无需拆壳改线。相同的芯片、屏幕尺寸或小智名称都不能单独确定接法。
 
-**有喇叭的小智一体机**　确认 I²S 功放使用 BCLK 15、WS 16、数据 7 后，可选[扬声器扩展版固件](firmware/esp32-s3-local-speaker-xiaozhi-154.zip)。在[组件 → 语音声效](https://bigsinger.github.io/cyber-fish/guide/#sound)里可选 9 条 16 位预置音频和 2 首实时合成曲《铃儿响叮当》《生日快乐》，也可以[上传 MP3 或 WAV](https://bigsinger.github.io/cyber-fish/guide/#upload)。手机或电脑完成转换，盒子断电后保留上传文件。还支持[独立每日闹钟](https://bigsinger.github.io/cyber-fish/guide/#alarm)和[电量估算](https://bigsinger.github.io/cyber-fish/guide/#power)，这些功能默认关闭。
+**有喇叭的小智一体机**　确认 I²S 功放使用 BCLK 15、WS 16、数据 7 后，可选[扬声器扩展版固件](firmware/esp32-s3-local-speaker-xiaozhi-154.zip)。在[组件 → 语音声效](https://bigsinger.github.io/cyber-fish/guide/#sound)里可选 9 条 16 位预置音频和 1 首板上合成的《生日快乐》，也可以[上传 MP3 或 WAV](https://bigsinger.github.io/cyber-fish/guide/#upload)。手机或电脑完成转换，盒子断电后保留上传文件。还支持[独立每日闹钟](https://bigsinger.github.io/cyber-fish/guide/#alarm)和[电量估算](https://bigsinger.github.io/cyber-fish/guide/#power)，这些功能默认关闭。
 
 **已经有店家 ESP8266 参考板？** 请看[原系统备份与恢复](esp8266/README.md)。该目录保存 FuBoTV 电子鱼缸 2.7 的加密备份和核对记录，恢复需要机主另存的密钥。浅湾移植版使用独立的接线和存档布局。三种芯片的固件不能互刷。
 
@@ -53,7 +53,7 @@
 - **做一张生日贺卡**　在「组件」选生日背景，将[大号蛋糕](https://bigsinger.github.io/cyber-fish/guide/#birthday)拖到画面下方，再勾选「爱心」烟花。9 种点缀最多同时摆放 3 件。在 240 × 240 的屏幕上，圣诞树高 160 像素，小、中、大号蛋糕分别宽 80、120、160 像素。想看完整的烟花秀，打开[组件 → 烟花效果](https://bigsinger.github.io/cyber-fish/guide/#global-fire)，点「清空」，再选「锦冠压轴」。
 - **在任意玩法放烟花**　「烟花编排」和「烟花效果」共用 15 张图卡，分别保存选择。八种图卡会播放互动里的演出。试试「牡丹三连」的左右接力、「星环齐射」的五朵同开，或用「金色瀑布」给星空挂上一道光帘。
 - **让文字和音乐一起播**　点蓝灰色标题栏展开「温馨提示」和「语音声效」，各自勾选内容，再分别点播放。可以让生日祝福按顺序循环，同时随机播放音乐。两个播放器独立切换和停止，也都可以全选或全不选。声效需要扬声器扩展版。
-- **让蛋糕和圣诞树发声**　在扬声器扩展版开启「跟随互动」，点蛋糕播放欢呼和彩炮，点圣诞树播放圣诞铃铛。也能单独播放[生日音乐盒](esp32-s3/art/speaker/birthday.wav)，或让盒子按分钟轮播一组声效。
+- **让蛋糕和圣诞树发声**　在扬声器扩展版开启「跟随互动」，点蛋糕播放欢呼和彩炮，点圣诞树播放圣诞铃铛。[生日音乐盒](esp32-s3/art/speaker/birthday.wav)包含一遍完整旋律。只勾这一条并点组内播放键即可循环，或让盒子按分钟轮播一组声效。
 - **给家人留句话**　「组件 → 温馨提示」支持按类型勾选、逐行批量导入和随机播放。开启「跟随当前玩法」后，当前玩法的提示会与勾选的通用、自建类型一起播放。点「全选」或「全不选」会退出跟随，清空勾选后立即停播，留言仍保留。
 - **看预览和资源**　右上角「？」分别显示网页与实屏帧率。普通鱼缸支持 480 × 480 浏览器动画，其他玩法和带装饰的鱼缸同步 240 × 240 实屏。[本版实测与测试方法](esp32-s3/docs/development/赛博盒子实机升级.md)
 

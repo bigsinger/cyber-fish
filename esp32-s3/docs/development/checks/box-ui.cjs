@@ -28,8 +28,9 @@ assert.ok(html.includes('function boxFrame('));
   tankLimit:9,boxLimit:20,tank:[[2,18,0,1,1,6,8,'斑斑']],box:[[3,1,0,1,1,6,9,'星星']],positions:[0,1,2],
   notes:{enabled:1,follow:0,rev:1,mask:4,effective:4,folder:2,next:0,writable:1,minutes:5,playing:-1,wait:298,count:1}};
  const speaker=html.includes('id="soundBox"');
- if(speaker)s.sound={enabled:0,running:0,timer:0,minutes:5,volume:25,mask:3,shuffle:0,linked:0,playing:-1,wait:0,error:0,names:['烟花绽放','生日快乐','水下气泡','','','','','','','音乐盒','圣诞合成'],
-  total:3000000,free:3000000,bytes:[34000,41000,33000],hidden:0,
+ if(speaker)s.sound={enabled:0,running:0,timer:0,minutes:5,volume:25,mask:3,shuffle:0,linked:0,playing:-1,wait:0,error:0,names:[
+  '烟花绽放','生日欢呼和彩炮','鱼缸泡泡','农场咯咯鸡','猫咪撒娇','小狗问好','流星划过','圣诞铃铛 · 原创','生日快乐 · 音乐盒','','生日快乐'],
+  total:3000000,free:3000000,bytes:[113920,72960,68160,34240,44480,29760,74720,210560,308160,0,0],hidden:0,
   alarm:{enabled:0,minute:420,seconds:30,clip:0,ringing:0,synced:1},power:{enabled:0,percent:65,mv:3900}};
  const modes=Array.from({length:6},(_,mode)=>({mode,ready:true,bg:0,style:0,mask:mode===5?0xffffffff:3,skyMasks:[0xffffffff,0xffffffff,0xffffff],extra:1,fest:0,star:12,quiz:false,props:[],pats:1,harvest:1,ripe:3}));
  const shared={tour:1,fest:0,props:[],fx:0,fxMask:0,burst:0};
@@ -162,7 +163,16 @@ assert.ok(html.includes('function boxFrame('));
  if(speaker){
   assert.equal(await $('#soundBox .foldBody #soundPlayer').count(),1);
   assert.ok(await $('#soundPlay').isDisabled());
-  await click('#soundAll');assert.equal(s.sound.mask,1543);
+  // 固定编号 9 已退役，空位不能显示、勾选或挤占代码合成与上传曲目的编号。
+  const presetMask=0x1ff|(1<<10);
+  assert.deepEqual(await $('#alarmClip option').evaluateAll(a=>a.map(el=>+el.value)),[0,1,2,3,4,5,6,7,8,10]);
+  assert.deepEqual((await $('#alarmClip option').allTextContents()).slice(7),['圣诞铃铛 · 原创','生日快乐 · 音乐盒','生日快乐']);
+  assert.deepEqual(await $('#soundList h3').allTextContents(),['预置音频','代码合成']);
+  assert.equal(await $('#soundList input').count(),10);
+  assert.equal(await $('#soundRestore button').count(),0);
+  await click('#soundAll');assert.equal(s.sound.mask,presetMask);
+  assert.equal(s.sound.mask&(1<<9),0);
+  assert.equal(await $('#soundList input:checked').count(),10);
   await click('#soundNone');assert.equal(s.sound.mask,0);
   assert.ok(await $('#soundNext').isDisabled()&&await $('#soundPrev').isDisabled());
   await $('#soundMode').selectOption('1');await p.waitForFunction(()=>!busy&&S.sound.shuffle===1);
@@ -177,6 +187,8 @@ assert.ok(html.includes('function boxFrame('));
   assert.equal(await $('#soundTimer').getAttribute('aria-checked'),'false');
   await click('#soundLink');assert.equal(s.sound.linked,1);
   const songs=$('#soundList .listen'),selected=$('#soundList input');
+  await click(songs.last());assert.equal(posts.at(-1),'sound\n6\n10');
+  await click(songs.last());assert.equal(posts.at(-1),'sound\n7\n0');
   await click(songs.nth(1));assert.equal(posts.at(-1),'sound\n6\n1');
   assert.equal(await songs.nth(1).textContent(),'停止');
   await click(songs.nth(1));assert.equal(posts.at(-1),'sound\n7\n0');
@@ -236,15 +248,15 @@ assert.ok(html.includes('function boxFrame('));
   wave.writeUInt16LE(16,34);wave.write('data',36);wave.writeUInt32LE(32000,40);
   for(let i=0;i<16000;i++)wave.writeInt16LE(Math.round(2000*Math.sin(i/7)),44+2*i);
   await load(wave);await p.waitForFunction(()=>!busy&&S.sound.names[11]);
-  await click('#soundAll');assert.equal(s.sound.mask,3591);await click('#soundNone');
+  await click('#soundAll');assert.equal(s.sound.mask,presetMask|(1<<11));await click('#soundNone');
   await $('#alarmClip').selectOption('11');await p.waitForFunction(()=>!busy&&S.sound.alarm.clip===11);
   await click($('#soundList .remove').last());assert.equal(s.sound.names[11],'我的铃声');
-  await $('#alarmClip').selectOption('9');await p.waitForFunction(()=>!busy&&S.sound.alarm.clip===9);
+  await $('#alarmClip').selectOption('10');await p.waitForFunction(()=>!busy&&S.sound.alarm.clip===10);
   await click('#soundEnable');await click(songs.last());assert.equal(s.sound.playing,11);
   await click(selected.last());await click('#soundTimer');assert.equal(s.sound.mask,2048);assert.equal(s.sound.timer,1);
   p.once('dialog',d=>d.accept());await click($('#soundList .remove').last());assert.equal(s.sound.free,s.sound.total);assert.equal(s.sound.timer,0);
   p.once('dialog',d=>d.accept());await click($('#soundList .remove').nth(2));assert.equal(s.sound.hidden,4);
-  await click('#soundAll');assert.equal(s.sound.mask,1539);await click('#soundNone');
+  await click('#soundAll');assert.equal(s.sound.mask,presetMask&~(1<<2));await click('#soundNone');
   await click('#soundRestore summary');await click('#soundRestore button');assert.equal(s.sound.hidden,0);
   await click('#soundEnable');
   await p.evaluate(()=>speaker.paint(null));assert.ok(await $('#soundBox').isHidden());

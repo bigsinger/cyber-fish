@@ -7,18 +7,20 @@
 #include "powerstatus.h"
 
 namespace boxSound {
-enum Clip {Firework,Party,Bubbles,Hen,Cat,Dog,Meteor,Christmas,Birthday,Winter,Candle,Custom};
-static_assert(soundArt::count==Winter,"check sound IDs");
-constexpr unsigned count=Custom+boxFiles::slots, presets=(1u<<Custom)-1;
+// 旧编号 9 已停用，保留空位，避免历史歌单、闹钟与用户上传的声音错位。
+enum Clip {Firework,Party,Bubbles,Hen,Cat,Dog,Meteor,Christmas,Birthday,Retired,Candle,Custom};
+static_assert(soundArt::count==Retired,"check sound IDs");
+constexpr unsigned count=Custom+boxFiles::slots, presets=((1u<<Custom)-1)&~(1u<<Retired);
 using Program=Plan<count>;
 static Program plan;
 static int track=-1,lastKey=-1;
 static uint32_t keys,hidden;
 static bool timed=false,running=false;
 static Order<count> order;
+static boxChime::ScoreBuffer score;
 constexpr char key[]="speaker-v1",extraKey[]="alarm-v1";
 struct Alarm {
-    unsigned minute=420,seconds=30,clip=Winter;
+    unsigned minute=420,seconds=30,clip=Candle;
     bool enabled=false,ringing=false;
     uint32_t until=0;
     int32_t last=-1;
@@ -34,6 +36,25 @@ struct Alarm {
     }
 };
 static Alarm alarm;
+// 盒子开机后按小块准备生日曲。由渲染线程独占进度，限时完成，不阻塞触控及网络。
+inline void prepareScores(){
+#ifdef ESP_PLATFORM
+    if(!plan.enabled&&!alarm.enabled)return;
+    static bool done=false;
+    if(done||(hidden&(1u<<Candle)))return;
+    constexpr unsigned id=Candle;
+    auto &c=score;
+    if(!c.pcm){
+        c.pcm=static_cast<int16_t*>(ps_malloc(boxChime::size(id)*sizeof(int16_t)));
+        if(!c.pcm){done=true;return;} // 内存不足时仍可边播边算。
+    }
+    uint32_t t=uint32_t(esp_timer_get_time());
+    do{
+        c.append(id,128);
+        if(c.ready(id)){done=true;break;}
+    }while(uint32_t(esp_timer_get_time())-t<800);
+#endif
+}
 inline unsigned visible(){return (presets&~hidden)|(boxFiles::ready?boxFiles::present<<Custom:0u);}
 inline bool exists(unsigned i){return i<count&&(visible()&(1u<<i));}
 inline void clean(){
@@ -41,7 +62,7 @@ inline void clean(){
     if(!plan.mask)plan.timer=false;
     if(!exists(alarm.clip)){
         alarm.enabled=false;
-        alarm.clip=visible()?__builtin_ctz(visible()):Winter;
+        alarm.clip=exists(Candle)?Candle:(visible()?unsigned(__builtin_ctz(visible())):Candle);
     }
 }
 inline uint64_t extra(){
@@ -85,13 +106,18 @@ inline bool start(unsigned id,bool byTimer,bool ring=false){
     const uint8_t *samples;
     uint32_t frames;
     speakerDriver::Reader reader=nullptr;
-    if(id<Winter){
+    if(id<Retired){
         const auto &clip=soundArt::clips[id];
         samples=reinterpret_cast<const uint8_t*>(soundArt::data+clip.offset);
         frames=clip.frames;reader=presetSample;
-    }else if(id<Custom){
-        static const uint8_t ids[]={Winter,Candle};
-        samples=&ids[id-Winter];frames=boxChime::size(id);reader=boxChime::sample;
+    }else if(id==Candle){
+        static const uint8_t song=Candle;
+        frames=boxChime::size(id);
+        if(auto pcm=score.ready(id)){
+            samples=reinterpret_cast<const uint8_t*>(pcm);reader=presetSample;
+        }else{
+            samples=&song;reader=boxChime::sample;
+        }
     }else{
         const auto &e=boxFiles::entry(id-Custom);
         samples=reinterpret_cast<const uint8_t*>(&e);frames=e.bytes;reader=customSample;
@@ -158,7 +184,7 @@ inline bool command(unsigned op,unsigned value){
             if(!plan.mask&&running)stop();
             break;
         case 10:
-            if(value>=Custom)return false;
+            if(value>=Custom||value==Retired)return false;
             hidden&=~(1u<<value);break;
         case 11:if(value>1)return false;boxPower::enabled=value;break;
         case 12:
@@ -201,6 +227,7 @@ inline bool command(unsigned op,unsigned value){
     return true;
 }
 inline void tick(uint32_t now){
+    prepareScores();
     if(alarm.due()){
         running=false;
         alarm.ringing=start(alarm.clip,false,true);
@@ -246,11 +273,13 @@ struct Status {
     uint16_t minutes;
     uint8_t volume;
     bool enabled,timer,shuffle,linked,error,power,synced,running;
+    uint8_t scoreReady;
     Alarm clock;
     struct CustomStatus {char name[64];unsigned bytes;} user[boxFiles::slots];
 };
 inline void capture(Status &s){
     s.wait=plan.wait(millis());s.mask=plan.mask;s.minutes=plan.minutes;s.volume=plan.volume;
+    s.scoreReady=score.ready(Candle)?1:0;
     s.running=running;s.enabled=plan.enabled;s.timer=plan.timer;s.shuffle=plan.shuffle;s.linked=plan.linked;
     s.playing=speakerDriver::playing()?track:-1;s.error=speakerDriver::failed();
     s.clock=alarm;s.synced=alarm.localMinute()>=0;
@@ -270,7 +299,7 @@ template<class Json> void json(Json &j,const Status &s){
              s.shuffle,s.linked,int(s.playing),unsigned(s.wait),s.error);
     j.append("\"running\":%d,\"testing\":%d,",s.running,s.playing==int(count));
 #ifdef ESP_PLATFORM
-    j.append("\"maxBlockUs\":%u,",unsigned(speakerDriver::detail::maxInterval));
+    j.append("\"maxBlockUs\":%u,\"scoreReady\":%u,",unsigned(speakerDriver::detail::maxInterval),unsigned(s.scoreReady));
 #endif
     j.append("\"hidden\":%u,\"free\":%u,\"total\":%u,\"lastKey\":%d,\"keys\":%u,",
              unsigned(s.hidden),unsigned(s.free),unsigned(s.total),s.lastKey,unsigned(s.keys));
@@ -283,13 +312,13 @@ template<class Json> void json(Json &j,const Status &s){
     j.append("\"names\":[");
     for(unsigned i=0;i<len;i++){
         if(i)j.append(",");
-        if(i<Winter)j.string(soundArt::clips[i].name);
-        else if(i<Custom)j.string(i==Winter?"铃儿响叮当":"生日快乐");
+        if(i<Retired)j.string(soundArt::clips[i].name);
+        else if(i<Custom)j.string(i==Candle?"生日快乐":"");
         else j.string((s.available&(1u<<i))?s.user[i-Custom].name:"");
     }
     j.append("],\"bytes\":[");
     for(unsigned i=0;i<len;i++){
-        unsigned size=i<Winter?soundArt::clips[i].frames*sizeof(int16_t):
+        unsigned size=i<Retired?soundArt::clips[i].frames*sizeof(int16_t):
             (i>=Custom&&(s.available&(1u<<i)))?s.user[i-Custom].bytes:0;
         j.append("%s%u",i?",":"",size);
     }

@@ -8,7 +8,7 @@ import wave
 CLIPS = [
     ("firework", "烟花绽放"), ("party", "生日欢呼和彩炮"), ("bubbles", "鱼缸泡泡"),
     ("farm", "农场咯咯鸡"), ("cat", "猫咪撒娇"), ("dog", "小狗问好"),
-    ("meteor", "流星划过"), ("christmas", "Merry Christmas · 圣诞铃铛"), ("birthday", "生日快乐 · 音乐盒"),
+    ("meteor", "流星划过"), ("christmas", "圣诞铃铛 · 原创"), ("birthday", "生日快乐 · 音乐盒"),
 ]
 
 

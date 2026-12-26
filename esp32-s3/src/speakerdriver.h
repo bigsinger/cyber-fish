@@ -192,7 +192,9 @@ static void worker(void *){
 inline bool enable(){
     using namespace detail;
     if(enabled)return true;
-    if(!task && xTaskCreatePinnedToCore(worker,"speaker",4096,nullptr,tskIDLE_PRIORITY+4,&task,0)!=pdPASS){
+    // 同核网页预览与面板 DMA 的优先级分别为 5、6。音频每送完一块就阻塞等待 DMA，
+    // 短暂优先补足音频，避免预览编码连续占用 CPU 超过 48 ms 时扬声器断流。
+    if(!task && xTaskCreatePinnedToCore(worker,"speaker",4096,nullptr,tskIDLE_PRIORITY+8,&task,0)!=pdPASS){
         task=nullptr;
         error=true;
         return false;

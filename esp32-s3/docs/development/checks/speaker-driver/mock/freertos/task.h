@@ -12,8 +12,8 @@ static bool pending,denyTask;
 static void portENTER_CRITICAL(portMUX_TYPE *m){assert(!*m);*m=1;}
 static void portEXIT_CRITICAL(portMUX_TYPE *m){assert(*m);*m=0;}
 static int pdMS_TO_TICKS(int ms){return ms;}
-static int xTaskCreatePinnedToCore(TaskHandle_t entry,const char*,int,void*,int,TaskHandle_t *task,int core){
-    assert(core==0&&!workerTask);
+static int xTaskCreatePinnedToCore(TaskHandle_t entry,const char*,int,void*,int priority,TaskHandle_t *task,int core){
+    assert(core==0&&!workerTask&&priority>6);
     if(denyTask)return 0;
     workerTask=*task=entry;
     return pdPASS;

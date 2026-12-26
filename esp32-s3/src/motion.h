@@ -67,7 +67,7 @@ inline size_t capture(Sample& d,uint32_t now){
     d.schoolX=school.x;d.schoolY=school.y;d.schoolPhase=school.phase;d.schoolLength=school.length;
     d.schoolKind=school.kind;d.schoolDir=school.dir;d.schoolCount=school.count;
     d.meeting=pair.type;d.age=pair.age;d.pairX=pair.x;d.pairY=pair.y;
-    if(notes::playing>=0){
+    if(notes::playing>=0&&notes::book->card.rows){
         const auto &c=notes::book->card;
         d.elapsed=notes::last-notes::started;d.duration=c.durationMs;
         d.rows=c.rows;d.width=c.width;d.height=c.height;d.category=c.category;d.direction=c.direction;

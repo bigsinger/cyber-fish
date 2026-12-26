@@ -273,7 +273,7 @@ struct Edit {
                 r.id=idAt(f,ref);reserve(r.id);
                 if(r.id>=capacity)originals|=1u<<((r.id-capacity)%8);
             }else{
-                if(len>bytes||!check(p,len))return INVALID;
+                if(len>bytes||!check(p,len)||!hasMessage(p))return INVALID;
                 r.data=p;r.length=len;p+=len;bytes-=len;
             }
         }

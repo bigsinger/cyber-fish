@@ -294,9 +294,14 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 #notes input[type=checkbox]:checked:after{content:"";width:9px;height:5px;transform:translateY(-1px) rotate(-45deg);border:solid #052b33;border-width:0 0 2px 2px}
 #notes .noteGroup button{flex:1;display:flex;align-items:center;justify-content:flex-start;gap:10px;text-align:left;color:inherit;min-width:0;font-size:15px;line-height:1.4}
 #notes .noteGroup button:hover,#notes .noteGroup button.current{color:var(--glow,#68efd3)}
-.noteGroup span,#noteLine{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+.noteGroup span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
 .noteGroup button:after{content:"";width:7px;height:7px;border:solid #abc0cc;border-width:1.5px 1.5px 0 0;transform:rotate(45deg);margin:0 5px 0 2px}
 #noteSample{margin-top:4px}
+#noteLine{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0;flex:1}
+#noteGuide code{color:var(--glow);font-size:14px;white-space:nowrap}
+#noteExample{display:flex;align-items:center;justify-content:space-between;gap:8px;border-radius:9px;padding:6px 10px;background:#0b202d;font-size:13px}
+#noteExample code{color:var(--glow);overflow-wrap:anywhere}
+#noteExample span{white-space:pre;line-height:1.3}
 #noteAll,#noteNone{min-width:44px;flex:none}
 #player{display:flex;align-items:center;justify-content:space-between;flex:none;margin-inline:var(--pad);height:clamp(60px,8.4svh,82px);border-top:1px solid var(--rim,#35505e)}
 #player[hidden]{display:none}
@@ -478,8 +483,11 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 <input type="text" id="noteName" placeholder="如「每日一句」" autocomplete="off">
 <div class="row"><label for="noteText">内容列表</label><button id="noteImport">追加导入 TXT</button></div>
 <input type="file" hidden id="noteFile" accept=".txt,text/plain">
-<textarea id="noteText" rows="9" spellcheck="false" autocomplete="off" aria-describedby="noteGuide" placeholder="直接粘贴多行内容，每行一条"></textarea>
-<small id="noteGuide">一行一条，每条最多 64 字，忽略空行。可追加导入 UTF-8 文本文件。</small>
+<textarea id="noteText" rows="9" spellcheck="false" autocomplete="off" aria-describedby="noteGuide noteExample" placeholder="直接粘贴多行内容，每行一条"></textarea>
+<small id="noteGuide">回车另起一条，空行忽略。输入 <code>\n</code> 在同一条内换行，<code>\n\n</code> 留一行空白。每条最多 64 字，每个 <code>\n</code> 计 2 字。小屏每页最多 7 行，超出自动翻页。支持导入 UTF-8 文本。</small>
+<div id="noteExample"><code>早上好\n\n今天也加油</code><span aria-hidden="true">→</span><span>早上好
+
+今天也加油</span></div>
 <small id="noteReadout"></small>
 <small>我的留言和新增内容共用 32 条额度，保留原句的预设不占用。</small>
 <div class="row"><button id="noteRestore">恢复预设文案</button><button id="noteRemove">删除类型</button></div>
@@ -1017,9 +1025,11 @@ async function refresh(body,net=false){
 }
 const command=(...parts)=>refresh(parts.join('\n'));
 // NOTE_INK_START
+// 仅预览时解释反斜杠和 n。编辑、引用、字数、UTF-8 和点阵都保留原文。
+function noteDisplay(text){return text.replace(/\\n/g,'\n').trim()}
 function noteRaster(text){
  const letters=Array.from(text);
- if(!letters.length||letters.length>64||!text.trim()||/[\x00-\x1f\x7f-\x9f\ud800-\udfff]/u.test(text))
+ if(!letters.length||letters.length>64||!noteDisplay(text)||/[\x00-\x1f\x7f-\x9f\ud800-\udfff]/u.test(text))
   throw Error('请输入 1 到 64 个可显示字符。');
  const pixels=new Uint8Array(letters.length*51);
  const tile=document.createElement('canvas');tile.width=tile.height=20;
@@ -1137,7 +1147,7 @@ function paintNotes(s){
  });
  $('noteCount').textContent='已选 '+checked+' 类 · '+n.count+' 条';
  const text=library.lists[f]?.[i];
- $('noteLine').textContent=$('noteLine').title=(!n.count&&!active)||!text?(checked?'请勾选有内容的类型':'未选内容，已暂停播放'):(active?'正在播放':'下一条')+' · '+text;
+ $('noteLine').textContent=$('noteLine').title=(!n.count&&!active)||!text?(checked?'请勾选有内容的类型':'未选内容，已暂停播放'):(active?'正在播放':'下一条')+' · '+noteDisplay(text);
 }
 async function selectNotes(mask,manual=true){
  if(!await command('notemask',mask,library.rev,...(manual&&S.notes.follow?[1]:[]))&&online)paintNotes(S);
@@ -1171,7 +1181,7 @@ function showItems(){
  lines.forEach((text,i)=>{
   const item=document.createElement('div'),row=document.createElement('div'),index=document.createElement('small'),p=document.createElement('p'),bar=document.createElement('div');
   row.className='noteItem';bar.className='noteTools';bar.hidden=true;
-  index.textContent=String(i+1).padStart(2,'0');p.textContent=text;row.append(index,p);
+  index.textContent=String(i+1).padStart(2,'0');p.textContent=noteDisplay(text);row.append(index,p);
   function button(el,label,run){
    const b=document.createElement('button');b.textContent=label;b.setAttribute('aria-label',label+'第 '+(i+1)+' 条');b.onclick=run;el.append(b);return b;
   }
@@ -1191,7 +1201,7 @@ function showItems(){
    if(j<0||j>=lines.length)b.dataset.limit='1';
   }
   button(bar,'删除',()=>{
-   if(confirm('删除这条留言？\n'+text))saveGroup(d.name,lines.filter((_,n)=>n!==i));
+   if(confirm('删除这条留言？\n'+noteDisplay(text)))saveGroup(d.name,lines.filter((_,n)=>n!==i));
   }).className='warn';
   item.append(row,bar);list.append(item);
  });
@@ -1245,9 +1255,11 @@ function validateNotes(){
  if(!name)err='请填写类型名称';
  else if([...name].length>16||/[\x00-\x1f\x7f-\x9f\ud800-\udfff]/u.test(name))err='名称最多 16 个可显示字符';
  else if(lib.names.some((v,k)=>k!==f&&v===name))err='该类型名称已存在';
+ else if(!items.length&&$('noteText').value)err='留言不能只有换行或空白';
  items.forEach((line,i)=>{
   const length=[...line].length;
   if(length>64&&!err)err='第 '+(i+1)+' 条有 '+length+' 字，最多 64 字';
+  if(!err&&!noteDisplay(line))err='第 '+(i+1)+' 条不能只有换行或空白';
   if(!defaults.delete(line))used++;
  });
  if(!err&&used>32)err='超出自编额度 '+(used-32)+' 条，请删减';
@@ -1296,6 +1308,7 @@ function notePacket(d,name,items){
  const parts=[head],kept=new Set(),free=new Set(d.lib.defaults[d.f]||[]);
  items.forEach((text,i)=>{
   // 重复原句时优先引用预设。如果只剩占用额度的副本，重发首条让板子识别预设。
+  if(!noteDisplay(text))throw Error('第 '+(i+1)+' 条不能只有换行或空白。');
   const original=free.delete(text);
   const index=d.lines.findIndex((v,k)=>v===text&&!kept.has(k)&&(!original||!d.lib.custom[d.f][k]));
   if(index>=0){parts.push([index,128]);kept.add(index);return}

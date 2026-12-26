@@ -1,7 +1,7 @@
 
-// 只连隔离的 Chromium 路由，模拟板端存储与另一台浏览器的并发编辑。
-const assert=require('node:assert/strict'),{resolve}=require('node:path'),{chromium}=require('playwright-core');
-const web=resolve(process.argv[2]||process.cwd(),'web'),origin='http://aquarium.test';
+// 只连隔离的浏览器路由，模拟板端存储与另一台浏览器的并发编辑。
+const assert=require('node:assert/strict'),{resolve}=require('node:path'),{chromium,webkit}=require('playwright-core');
+const web=resolve(process.argv.slice(2).find(v=>!v.startsWith('--'))||process.cwd(),'web'),origin='http://aquarium.test';
 const utf=new TextDecoder('utf-8',{fatal:true});
 function unpack(packet,lib){
  const f=packet[0]-128,rev=packet.readUInt32LE(1),name=utf.decode(packet.subarray(6,6+packet[5]));
@@ -35,7 +35,7 @@ async function check(browser,width){
  const mobile=width<840;
  const p=await browser.newPage({viewport:{width,height:800},isMobile:mobile,hasTouch:mobile,locale:'zh-CN'});
  const n={enabled:0,folder:2,direction:4,playing:-1,index:-1,heading:-1,rev:123,count:8,next:0,wait:300,writable:1,mask:4,shuffle:0,minutes:5,running:0};
- const state={scene:16,style:0,activity:0,automatic:true,visiting:false,caught:0,escaped:0,result:0,kind:0,reply:0,demo:0,design:0,clock:0,cycle:0,whale:0,sleep:0,shake:0,synced:1,
+ const state={game:{mode:0,ready:true,star:0,props:[],fx:0,fxMask:0,fest:0,tour:0,quiz:0},scene:16,style:0,activity:0,automatic:true,visiting:false,caught:0,escaped:0,result:0,kind:0,reply:0,demo:0,design:0,clock:0,cycle:0,whale:0,sleep:0,shake:0,synced:1,
   widgetMask:0,positions:[2,0,1],weather:{place:'',status:0,code:-1,temp:0,age:-1},
   setup:false,net:2,ip:'192.168.1.100',oxygen:100,air:1,meeting:0,angle:0,mirror:0,brightness:100,locked:0,saved:1,assets:1,scan:0,nearby:[],tankLimit:9,boxLimit:20,tank:[],box:[],notes:n};
  const defaults=[[],...Array.from({length:5},(_,f)=>Array.from({length:8},(_,i)=>'内置文案 '+(f+1)+' · '+(i+1)))];
@@ -45,7 +45,7 @@ async function check(browser,width){
  let polls=0,loads=0,race=false;
  function update(edit=false){
   if(edit)n.rev++;
-  lib.rev=n.rev;
+  n.effective=n.mask;n.follow=0;lib.rev=n.rev;
   lib.used=0;lib.custom=lib.lists.map((l,i)=>{
    const free=new Set(lib.defaults[i]||[]);
    return l.map(s=>{if(free.delete(s))return 0;lib.used++;return 1});
@@ -100,6 +100,8 @@ async function check(browser,width){
    if(path==='/state'){polls++;return route.fulfill({json:state})}
    if(path==='/notes'){loads++;return route.fulfill({json:lib})}
    if(path==='/screen')return route.fulfill({body:Buffer.alloc(115200)});
+   // 源码目录和装配后的单页均可独立测试，不依赖固件压缩后的缩略图。
+   if(r.resourceType()==='image')return route.fulfill({contentType:'image/gif',body:Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==','base64')});
    return route.fulfill({path:resolve(web,path==='/'?'index.html':path.slice(1))});
   }catch(err){errors.push(err.message);return route.abort()}
  });
@@ -232,6 +234,35 @@ async function check(browser,width){
  await p.fill('#noteText',lib.lists[6].join('\n'));
  await click('#noteRemove','noteremove\n6\n'+n.rev);
  assert.equal(lib.names.length,6);
+ // 编辑与导入保留反斜杠和 n 两个原始字形。仅展示时解析换行，并裁掉首尾空行。
+ await click('#noteNone','notemask\n0\n'+n.rev);
+ await p.click('#noteAdd');await p.fill('#noteName','换行演示');
+ await fits('#noteEditor,#noteExample,#noteForm');
+ assert.match(await p.textContent('#noteGuide'),/\\n.*计 2 字.*7 行/);
+ for(const invalid of [' \\n　\\n',' \n   ','测试\n\\n\\n']){
+  await p.fill('#noteText',invalid);
+  assert(await p.isDisabled('#notePrimary'));
+  assert.match(await p.innerText('#noteReadout'),/空白/);
+ }
+ const escaped64='甲'.repeat(61)+'\\n乙';
+ await p.fill('#noteText',escaped64+'丙');
+ assert(await p.isDisabled('#notePrimary'));
+ assert.match(await p.innerText('#noteReadout'),/65 字/);
+ const raw=['\\n早安\\n\\n加油\\n',escaped64,Array.from({length:8},(_,i)=>String(i+1)).join('\\n')];
+ const shown=['早安\n\n加油','甲'.repeat(61)+'\n乙','1\n2\n3\n4\n5\n6\n7\n8'];
+ await p.fill('#noteText',raw[0]);
+ await p.setInputFiles('#noteFile',{name:'换行.txt',mimeType:'text/plain',buffer:Buffer.from(raw.slice(1).join('\r\n'))});
+ await p.waitForFunction(()=>!noteDraft.importing&&$('noteSize').textContent==='3 条');
+ assert.equal(await p.inputValue('#noteText'),raw.join('\n'));
+ await save(6,'换行演示',raw);
+ assert.equal(await p.textContent('#noteLine'),'下一条 · '+shown[0]);
+ assert.equal(await p.locator('#noteLine').evaluate(el=>getComputedStyle(el).whiteSpace),'pre-wrap');
+ await open(6);assert.deepEqual(await rows(),shown);await fits('#noteEditor,#noteBody,.noteItem');
+ await click(btn(3,'试播'),'noteplay\n6\n2\n'+n.rev);
+ assert.equal(await p.textContent('#noteLine'),'正在播放 · '+shown[2]);
+ await click('#notePlay','notestop');
+ await open(6);await edit();assert.equal(await p.inputValue('#noteText'),raw.join('\n'));
+ await click('#noteRemove','noteremove\n6\n'+n.rev);
  // 空类型允许按名称先建立，再追加新句。
  await p.click('#noteAdd');await p.fill('#noteName','空白');
  await save(6,'空白',[]);
@@ -253,12 +284,12 @@ async function check(browser,width){
  await close();await click('#noteAuto','noteauto\n0');
  assert.equal(await p.getAttribute('#noteAuto','aria-checked'),'false');
  assert.deepEqual(errors,[]);
- console.log(width+'px 温馨提示通过分类勾选、多类轮播、试播、64 字点阵、导入、恢复预设、编辑调序、删除和版本冲突检查');
+ console.log(width+'px 温馨提示通过分类勾选、多类轮播、试播、64 字点阵、转义换行、空行与多页文案、导入、恢复预设、编辑调序、删除和版本冲突检查');
  await p.close();
 }
 
 (async()=>{
- const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||undefined,args:['--no-proxy-server','--disable-background-networking','--disable-sync']});
+ const browser=process.argv.includes('--webkit')?await webkit.launch():await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||undefined,args:['--no-proxy-server','--disable-background-networking','--disable-sync']});
  try{await Promise.all([320,390,1200].map(width=>check(browser,width)))}
  finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exit(1)});

@@ -297,7 +297,8 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 #notes input[type=checkbox]:checked:after{content:"";width:9px;height:5px;transform:translateY(-1px) rotate(-45deg);border:solid #052b33;border-width:0 0 2px 2px}
 #notes .noteGroup button{flex:1;display:flex;align-items:center;justify-content:flex-start;gap:10px;text-align:left;color:inherit;min-width:0;font-size:15px;line-height:1.4}
 #notes .noteGroup button:hover,#notes .noteGroup button.current{color:var(--glow,#68efd3)}
-.noteGroup span,#noteLine{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+.noteGroup span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+#noteLine,#noteReadout{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
 .noteGroup button:after{content:"";width:7px;height:7px;border:solid #abc0cc;border-width:1.5px 1.5px 0 0;transform:rotate(45deg);margin:0 5px 0 2px}
 #noteSample{margin-top:4px}
 #noteAll,#noteNone{min-width:44px;flex:none}
@@ -330,7 +331,9 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 #noteForm small{display:block;margin:6px 0}
 #noteFeedback{color:#ffcca0;font-size:14px;overflow-wrap:anywhere;margin-top:7px}
 #noteFeedback:empty{display:none}
-#noteEditor #noteReadout{color:var(--glow,#68efd3)}
+#noteEditor #noteReadout{color:var(--ink);margin:8px 0;padding:9px 11px;background:#071e2b;border-radius:9px}
+#noteEditor #noteReadout:empty{display:none}
+#noteEditor #noteReadout:before{content:"本条预览";display:block;font-size:12px;color:var(--quiet);margin-bottom:4px}
 #noteEditor #noteReadout.warn,#noteRemove,#noteList button.warn{color:#ffa896}
 .noteItem{display:flex;align-items:center;gap:10px;min-width:0}
 .noteItem p{flex:1;color:inherit;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.6;margin:0}
@@ -527,7 +530,7 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 <div class="row"><label for="noteText">内容列表</label><button id="noteImport">追加导入 TXT</button></div>
 <input type="file" hidden id="noteFile" accept=".txt,text/plain">
 <textarea id="noteText" rows="9" spellcheck="false" autocomplete="off" aria-describedby="noteGuide" placeholder="直接粘贴多行内容，每行一条"></textarea>
-<small id="noteGuide">一行一条，每条最多 64 字，忽略空行。可追加导入 UTF-8 文本文件。</small>
+<small id="noteGuide">回车另起一条，忽略空行。同一条内用 <code>\n</code> 换行，例如“早安\n新的一天”。每条最多 64 字，<code>\n</code> 占两字。超过 7 行会分页。可追加导入 UTF-8 文本文件。</small>
 <small id="noteReadout"></small>
 <small>我的留言和新增内容共用 32 条额度，保留原句的预设不占用。</small>
 <div class="row"><button id="noteRestore">恢复预设文案</button><button id="noteRemove">删除类型</button></div>

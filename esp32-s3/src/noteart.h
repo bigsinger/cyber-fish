@@ -5,11 +5,18 @@
 namespace noteart {
 struct Glyph { uint8_t width; uint8_t bits[50]; };
 struct Line { uint8_t first,limit,width; }; // [first,limit)，宽度单位为像素
-struct Card {
+struct Page {
     const Glyph *glyphs;
     Line lines[7];
     uint8_t rows,width,height,category,direction;
     uint32_t durationMs;
+};
+// 展示和预览始终只使用当前页的七行。后续页只存字形区间，不保留临时字符串。
+// 每个非空行至少消耗一个码点，每个空行至少消耗一个换行标记，总行数不会超过 64。
+struct Card : Page {
+    struct Span { uint8_t first,limit; };
+    Span pending[64-7];
+    uint8_t queued,next;
 };
 constexpr uint32_t slideMs=600;
 
@@ -44,7 +51,7 @@ inline uint8_t flags(unsigned p) {
 
 // 按剩余行数计算每个断点的代价。优先不断词、避开行首句末标点，再平衡各行。
 // 最坏情况下每行也能放 10 个全宽字，7 行必能容纳 64 字。
-inline void layout(Card &c,const char *s,int count) {
+inline void layout(Page &c,const char *s,int count) {
     uint8_t attr[64],cut[7][64];
     int cost[65];
     constexpr int inf=100000000;
@@ -179,7 +186,60 @@ inline void prepare(Card &c,const char *utf8,const Glyph *glyphs,int count,int c
     c.glyphs=glyphs;
     c.category=uint8_t(unsigned(category)<6?category:0);
     c.direction=uint8_t(unsigned(direction)<4?direction:0);
-    detail::layout(c,utf8,count);
+    // 不改变存储协议。按 Unicode 码点同步推进点阵下标，转义符对应的两枚字形不显示。
+    bool forced=false;
+    for(const char *p=utf8;*p;++p)if(*p=='\\'&&p[1]=='n'){forced=true;break;}
+    if(!forced){detail::layout(c,utf8,count);return;}
+
+    c.width=100;
+    c.durationMs=2*slideMs+2400;
+    auto line=[&](int first,int last,int width){
+        if(c.rows<7){
+            c.lines[c.rows++]={uint8_t(first),uint8_t(last),uint8_t(width)};
+            if(width+24>c.width)c.width=uint8_t(width+24);
+            c.durationMs+=175*(last-first);
+        }else if(c.queued<sizeof(c.pending)/sizeof(c.pending[0])){
+            c.pending[c.queued++]={uint8_t(first),uint8_t(last)};
+        }
+    };
+    int begin=0,blank=0;
+    const char *start=utf8,*p=utf8;
+    for(int i=0;i<=count;){
+        if(i<count&&!(i+1<count&&p[0]=='\\'&&p[1]=='n')){
+            detail::codepoint(p);++i;continue;
+        }
+        if(i>begin){
+            // 每段内部继续按原有的英文断词、中文标点和像素宽度自动排版。
+            while(blank>0){line(begin,begin,0);--blank;}
+            Page part={};part.glyphs=glyphs+begin;
+            detail::layout(part,start,i-begin);
+            for(unsigned r=0;r<part.rows;++r){
+                const auto &row=part.lines[r];
+                line(begin+row.first,begin+row.limit,row.width);
+            }
+        }else if(c.rows){++blank;}
+        if(i==count)break;
+        i+=2;p+=2;begin=i;start=p;
+    }
+    if(!c.rows){c.durationMs=0;return;}
+    c.height=uint8_t(42+22*(c.rows-1));
+}
+
+// 跨页时保留同一条目的分类、方向和播放位置。跳过分页交界处的空白，避免显示全空卡片。
+inline bool nextPage(Card &c){
+    while(c.next<c.queued&&c.pending[c.next].first==c.pending[c.next].limit)++c.next;
+    if(c.next==c.queued)return false;
+    c.rows=0;c.width=100;c.durationMs=2*slideMs+2400;
+    while(c.next<c.queued&&c.rows<7){
+        auto part=c.pending[c.next++];
+        int width=0;
+        for(unsigned i=part.first;i<part.limit;++i)width+=c.glyphs[i].width;
+        c.lines[c.rows++]={part.first,part.limit,uint8_t(width)};
+        if(width+24>c.width)c.width=uint8_t(width+24);
+        c.durationMs+=175*(part.limit-part.first);
+    }
+    c.height=uint8_t(42+22*(c.rows-1));
+    return true;
 }
 
 // 方向 0～3 分别向右、向左、向下、向上。卡片整体移动，字形始终正向。

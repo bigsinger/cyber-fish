@@ -111,6 +111,18 @@ inline unsigned chars(const uint8_t *raw,size_t len){
     }
     return content?count:0;
 }
+// 仅对新提交的正文要求可见内容，避免旧库因历史转义字符串而无法加载。
+// 在 check 校验 UTF-8 和零终止符后调用。
+inline bool hasMessage(const uint8_t *raw){
+    const char *p=reinterpret_cast<const char*>(raw+1);
+    while(*p){
+        if(p[0]=='\\'&&p[1]=='n'){p+=2;continue;}
+        if(!(noteart::detail::flags(noteart::detail::codepoint(p))&noteart::detail::Space)){
+            return true;
+        }
+    }
+    return false;
+}
 inline bool check(const uint8_t *raw,size_t len){
     if(!raw||len<54||len>maxBytes)return false;
     unsigned n=raw[0];
@@ -310,6 +322,7 @@ inline void tick(uint32_t now,bool autoEvents){
 }
 inline void draw(){
     if(playing>=0&&!noteart::draw(book->card,last-started)){
+        if(noteart::nextPage(book->card)){started=last;return;}
         playing=indexNow=heading=-1;automaticCard=false;
     }
 }

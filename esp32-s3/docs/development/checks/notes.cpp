@@ -486,6 +486,25 @@ static void boxNotes(){
     v1.folder=6;prefs.putBytes("tips1",&v1,sizeof v1);boot();assert(!ns::writable);
 }
 #endif
+static void escapedLines(){
+    ns::last=0; nvs.clear();flash.assign(span,255);boot();
+    const std::string text="甲\\n乙\\n丙\\n丁\\n戊\\n己\\n庚\\n辛";
+    assert(replace(0,"我的留言",{record("\\n \\n",5)})==INVALID);
+    assert(replace(0,"我的留言",{record(text,22),record("末",1)})==ACCEPT);
+    boot();
+    assert(ns::count(0)==2&&ns::text(0,0)==text);
+    assert(cmd(NOTE_PLAY,0,0,ns::revision)==ACCEPT);
+    assert(ns::book->card.rows==7);
+    step(ns::started+ns::book->card.durationMs);
+    assert(ns::playing==0&&ns::indexNow==0&&ns::book->card.rows==1);
+    assert(ns::book->card.lines[0].first==21);
+    step(ns::started+ns::book->card.durationMs);assert(ns::playing==-1);
+    assert(cmd(NOTE_PLAY,0,0,ns::revision)==ACCEPT);
+    assert(cmd(NOTE_PLAY,0,1,ns::revision)==ACCEPT);
+    assert(ns::book->card.rows==1&&!ns::book->card.queued);
+    assert(cmd(NOTE_STOP)==ACCEPT);
+}
+
 int main() {
     canvas=target;
 #if defined(CYBERBOX_S3)
@@ -495,4 +514,5 @@ int main() {
     schedule();presets();records();library();powerAndConcurrency();playlist();
     printf("PASS notes: %zu B idle book on host, 12 folders, 40 presets, 32 custom slots, atomic edits, migration, 128 shuffled rounds and restored cursor\n",sizeof(ns::Book));
 #endif
+    escapedLines();
 }

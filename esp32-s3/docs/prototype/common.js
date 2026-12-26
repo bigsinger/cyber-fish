@@ -150,7 +150,8 @@ function noteStatus(){
  $('notePlay').disabled=!playing&&!lines.length;
  $('notePlay').innerHTML=svg(playing?'M6 6h12v12H6z':'M6 4v16l14-8z');$('notePlay').setAttribute('aria-label',playing?'停止播放':'连续播放');
  $('noteState').textContent=playing?'播放中':!n.enabled?'定时已关':lines.length?'每 '+n.minutes+' 分钟':'暂无内容';
- $('noteLine').textContent=playing?playing.line:queue[(pointer+1)%queue.length]||lines[0]||(n.groups.some(selectedNote)?'请勾选有内容的类型':'未选内容，已暂停播放');
+ const line=playing?playing.line:queue[(pointer+1)%queue.length]||lines[0];
+ $('noteLine').textContent=line?noteDisplay(line):n.groups.some(selectedNote)?'请勾选有内容的类型':'未选内容，已暂停播放';
  $('noteOrder').innerHTML=svg(n.random?'M3 6h4l10 12h4m-4-4 4 4-4 4M3 18h4L17 6h4m-4-4 4 4-4 4':'M17 2l4 4-4 4M3 11V9q0-3 3-3h15M7 22l-4-4 4-4m14-1v2q0 3-3 3H3')
 }
 listen('notePrev',()=>playNext(-1));listen('noteNext',()=>playNext(1));listen('notePlay',()=>{if(playing){continuous=false;playing=null;noteStatus()}else{continuous=true;playNext(1)}});
@@ -169,8 +170,15 @@ function editNotes(i){
  const a=model.notes.groups,g=a[i],modal=$('noteEditor'),text=$('noteText'),name=$('noteName');
  $('noteTitle').textContent=g?'编辑类型':'添加类型';$('noteFeedback').textContent='';$('noteForm').hidden=false;
  name.value=g?.name||'';text.value=(g?.lines||[]).join('\n');name.maxLength=16;
- const lines=()=>text.value.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
- text.oninput=()=>$('noteSize').textContent=lines().length+' 条';text.oninput();
+ const lines=()=>text.value.split(/\r\n?|\n/).map(l=>l.trim()).filter(Boolean);
+ function preview(){
+  const at=text.selectionStart,value=text.value;
+  const start=at?value.lastIndexOf('\n',at-1)+1:0,end=value.indexOf('\n',at);
+  const line=value.slice(start,end<0?value.length:end).trim();
+  $('noteReadout').textContent=line.includes('\\n')?noteDisplay(line):''
+ }
+ text.oninput=()=>{$('noteFeedback').textContent='';$('noteSize').textContent=lines().length+' 条';preview()};
+ text.onkeyup=text.onclick=text.onselect=preview;text.oninput();
  $('noteSecondary').textContent='取消';$('notePrimary').textContent='保存';
  const fixed=builtInNotes();
  $('noteRemove').hidden=i<fixed;$('noteRestore').hidden=i<1||i>=fixed;
@@ -179,12 +187,21 @@ function editNotes(i){
  listen('noteRemove',()=>{if(confirm('确定删除这个类型？')){a.splice(i,1);done()}});
  listen('noteRestore',()=>{text.value=presets[i-1].join('\n');text.oninput()});
  listen('noteImport',()=>$('noteFile').click());$('noteFile').onchange=async e=>{
-  const file=e.target.files[0];if(!file)return;text.value+='\n'+await file.text();e.target.value='';text.oninput()
+  const file=e.target.files[0];e.target.value='';if(!file)return;
+  try{
+   const imported=await file.text();
+   if(!modal.open||text.onclick!==preview)return;
+   text.value=[text.value.trimEnd(),imported.trim()].filter(Boolean).join('\n');
+   text.scrollTop=text.scrollHeight;text.oninput()
+  }catch{if(modal.open&&text.onclick===preview)$('noteFeedback').textContent='读取失败，请选择 UTF-8 文本文件。'}
  };
  listen('notePrimary',()=>{
   const items=lines(),nm=name.value.trim(),err=t=>$('noteFeedback').textContent=t;
   if(!nm||a.some((p,j)=>j!==i&&p.name===nm))return err('请填写不重复的类型名称');
-  if(items.some(s=>[...s].length>64))return err('每条不超过 64 字');
+  for(const [k,line] of items.entries()){
+   if(!noteDisplay(line))return err('第 '+(k+1)+' 条只有空白或换行，请补充内容');
+   if([...line].length>64)return err('第 '+(k+1)+' 条超过 64 字，\\n 占两字')
+  }
   if(!g&&a.length>=fixed+6)return err('已达 '+(fixed+6)+' 个类型上限');
   const next=[...a];next[g?i:a.length]={name:nm,lines:items,yes:g?g.yes:true};
   const custom=next.reduce((n,p,k)=>{
@@ -203,6 +220,52 @@ function roundedPath(p,x,y,w,h,r){
  p.moveTo(x+r,y);p.arcTo(x+w,y,x+w,y+h,r);p.arcTo(x+w,y+h,x,y+h,r);
  p.arcTo(x,y+h,x,y,r);p.arcTo(x,y,x+w,y,r);p.closePath()
 }
+// 编辑、导入和存档始终保留原始字符。仅在显示时解析 \n，不影响列表的真实分行。
+function noteDisplay(line){return line.replace(/\\n/g,'\n').trim()}
+function notePages(c,line){
+ const rows=[];
+ // 先保留作者指定的分行（含中间空行），再按当前浏览器字体的实际宽度软折行。
+ for(const paragraph of noteDisplay(line).split('\n')){
+  let row='';
+  for(const ch of paragraph){
+   if(row&&c.measureText(row+ch).width>408){rows.push(row);row=''}
+   row+=ch
+  }
+  rows.push(row)
+ }
+ const pages=[];
+ for(let i=0;i<rows.length;){
+  while(i<rows.length&&!rows[i])i++;
+  if(i===rows.length)break;
+  const lines=rows.slice(i,i+7);i+=lines.length;
+  const width=36+Math.max(94,...lines.map(s=>c.measureText(s).width));
+  // 每页进出各 600ms，停留时间再按本页字数增加。
+  const seconds=[...lines.join('')].reduce((n,ch)=>n+(ch.codePointAt(0)<0x3000?0.065:0.175),3.6);
+  pages.push({lines,width,seconds})
+ }
+ return pages
+}
+function drawNotePages(c,item,elapsed){
+ if(!item.pages)item.pages=notePages(c,item.line);
+ for(const {lines,width,seconds} of item.pages){
+  if(elapsed>=seconds){elapsed-=seconds;continue}
+  const h=31*lines.length+20,sideways=item.dir<2;
+  const u=Math.max(0,1-Math.min(elapsed,seconds-elapsed)/.6);
+  const direction=item.dir&1?-1:1;
+  const shift=direction*(elapsed<.6?-1:1)*u*u*(3-2*u);
+  const x=240+(sideways?shift*(242+width/2):0),y=240+(sideways?0:shift*(184+h/2));
+  c.save();
+  // 预留顶部和底部信息栏，移动中的卡片也不能遮挡时间和天气。
+  c.beginPath();c.rect(0,58,480,364);c.clip();
+  c.beginPath();roundedPath(c,x-width/2,y-h/2,width,h,14);
+  c.fillStyle='#041831cb';c.fill();c.strokeStyle='#71d6ce99';c.lineWidth=1.5;c.stroke();
+  c.fillStyle='#fff6d8';
+  lines.forEach((s,k)=>{if(s)c.fillText(s,x,y+(k-(lines.length-1)/2)*31,408)});
+  c.restore();
+  return true
+ }
+ return false
+}
 function overlay(c){
  const date=new Date(),num=i=>String(i).padStart(2,'0');
  const label=[num(date.getHours())+':'+num(date.getMinutes()),['多云 22°C','晴 24°C','晴 15°C','小雨 26°C'][model.city],
@@ -217,10 +280,13 @@ function overlay(c){
  if(!playing&&model.notes.enabled&&now>deadline&&model.notes.groups.some((g,i)=>selectedNote(g,i)&&g.lines.length))playNext(1);
  if(playing){
   const {line,dir,start}=playing;
-  c.font='bold 22px "Microsoft YaHei",sans-serif';const w=c.measureText(line).width;
+  c.font='bold 22px "Microsoft YaHei",sans-serif';
+  const multiline=line.includes('\\n');
+  const w=multiline?0:c.measureText(line).width;
   const p=(now-start)/(dir<2?5+w/95:6.5);
-  if(p>=1){playing=null;if(continuous)playNext(1);else noteStatus()}
-  else{
+  const active=multiline?drawNotePages(c,playing,now-start):p<1;
+  if(!active){playing=null;if(continuous)playNext(1);else noteStatus()}
+  else if(!multiline){
    c.lineJoin='round';c.strokeStyle='#021423cc';c.lineWidth=5;c.fillStyle='#fff6d8';
    if(dir<2){const x=(dir===0?p:1-p)*(480+w)-w/2;c.strokeText(line,x,236);c.fillText(line,x,236)}
    else{

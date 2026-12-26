@@ -56,6 +56,11 @@ inline size_t capture(Sample& d,uint32_t now){
         d.fish[i]={b.id,b.x,b.y,b.length,b.yaw,b.pitch,b.phase,b.bite,b.reaction,
                    uint8_t(b.kind),uint8_t(p.color),uint8_t(p.hunger),0};
     }
+#ifndef FISH_C3
+    // 复用两个未使用的保留字节，九个缸位共 9 位。协议长度不变。
+    for(int i=0;i<d.count;++i)if(group[i].turningLeft)
+        d.fish[2+i/8].reserved|=uint8_t(1u<<(i%8));
+#endif
     // 固定九个槽位中前两个保留字节携带特效剩余时间，单位 25 ms，与缸中数量无关。
     d.fish[0].reserved=effectTick(heartsLeft);
     d.fish[1].reserved=effectTick(treasureLeft);

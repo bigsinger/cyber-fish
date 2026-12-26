@@ -139,6 +139,9 @@ static void note(const char *s) {
     if(Serial)Serial.printf("pond %s\n",s);
 }
 #include "actions.h"
+#ifdef CYBERBOX_S3
+#include "boxkeys.h"
+#endif
 #include "layoutsave.h"
 static void handleRemote() {
     if(!remote::online)return;
@@ -167,6 +170,9 @@ static void handleRemote() {
 }
 static bool snapshot;
 static void input(){
+#ifdef CYBERBOX_S3
+    static boxKeys::Cycle interactions;
+#endif
     static uint32_t pressMs, pendingAt, stableSince;
     static bool pressed=false, last=false, pending=false, held=false, shown=false;
     uint32_t now=millis();
@@ -214,10 +220,10 @@ static void input(){
         else {
             if(pending && now-pendingAt<430) {
 #ifdef CYBERBOX_S3
-                if(boxgame::data.mode)boxgame::command(6,1,0);
-                else
-#endif
+                interactions.twice();
+#else
                 pond::start(pond::FISHING);
+#endif
                 pending=false;
             } else {pendingAt=now;pending=true;}
         }
@@ -229,10 +235,10 @@ static void input(){
     if(pending && !pressed && now-pendingAt>=350) {
         pending=false;
 #ifdef CYBERBOX_S3
-        if(boxgame::data.mode)boxgame::command(6,0,0);
-        else
-#endif
+        interactions.single();
+#else
         pond::start(pond::FEED);
+#endif
     }
     for(int j=0;j<24 && Serial.available();j++){
         int c=Serial.read();

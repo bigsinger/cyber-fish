@@ -13,7 +13,6 @@ const speaker=(()=>{
  for(const [id,field,op] of switches)$(id).onclick=()=>set(op,+!S.sound[field]);
  const available=()=>tracks.reduce((mask,t)=>mask|(1<<t.i),0)>>>0;
  $('soundMode').onchange=e=>set(5,+e.target.value);
- $('soundTest').onclick=()=>set(S.sound.testing?7:18,0);
  $('soundAll').onclick=()=>set(4,available());
  $('soundNone').onclick=()=>set(4,0);
  $('soundPrev').onclick=()=>set(17,0);
@@ -87,7 +86,7 @@ const speaker=(()=>{
   restore.hidden=!restore.lastElementChild.childElementCount
  }
  function paint(a){
-  panel.hidden=!a;
+  $('volumeBox').hidden=panel.hidden=!a;
   const b=a?.power,r=a?.alarm;
   $('powerRow').hidden=!b;$('alarmBox').hidden=!r;
   if(!a)return;
@@ -104,12 +103,11 @@ const speaker=(()=>{
    $('alarmEnable').setAttribute('aria-checked',String(!!r.enabled));
    $('alarmStop').hidden=!r.ringing;
    $('alarmState').textContent=r.ringing?'响铃中':!r.enabled?'已关闭':!r.synced?'等待校时':pad(h)+':'+pad(m);
-   $('alarmHint').textContent=(r.enabled&&!r.synced?'还未校时，请保持页面打开。':'')+'闹钟独立响铃，关闭语音声效也会响。音量与声效共用，可响 1 到 300 秒。'
+   $('alarmHint').textContent=(r.enabled&&!r.synced?'还未校时，请保持页面打开。':'')+'闹钟独立响铃，关闭语音声效也会响。在「全局 → 扬声器音量」调节音量，可响 1 到 300 秒。'
   }
   $('soundOptions').hidden=!a.enabled;
   for(const [id,field] of switches)$(id).setAttribute('aria-checked',String(!!a[field]));
-  $('soundTest').textContent=a.testing?'结束测试':'底噪测试 · 4 秒';
-  $('soundState').textContent=a.testing?'底噪测试中':r?.ringing?'闹钟响铃中':!a.enabled?'已关闭':a.error?'扬声器异常':a.running?'连续播放中':a.playing>=0?'播放中':a.timer?'定时开启':'已开启';
+  $('soundState').textContent=r?.ringing?'闹钟响铃中':!a.enabled?'已关闭':a.error?'扬声器异常':a.running?'连续播放中':a.playing>=0?'播放中':a.timer?'定时开启':'已开启';
   if(!sliding){volume.value=a.volume;percent.textContent=a.volume+'%'}
   if(document.activeElement!==minutes)minutes.value=a.minutes;
   $('soundMode').value=+a.shuffle;
@@ -135,7 +133,6 @@ const speaker=(()=>{
   const name=a.names[a.playing]||'';
   $('soundHint').textContent=r?.ringing?'闹钟响铃中，点中间的停止键可关闭本次响铃。':
    a.error?'扬声器未就绪，请检查连接后重试。':
-   a.testing?'正在输出 4 秒静音。若仍有滋滋声，请对比不同供电方式。':
    a.running?('连播中 · '+name+(a.timer?'，停止后重新计时。':'')):
    !a.enabled?'可先勾选歌单，开启语音声效后即可播放。':
    a.playing>=0?'单曲播放 · '+name:
@@ -144,11 +141,11 @@ const speaker=(()=>{
  function locks(){
   const a=S?.sound,off=!online||busy||!a;
   all('#alarmBox input,#alarmBox select,#alarmBox button,#powerRow button,#soundBox input,#soundBox button,#soundBox select').forEach(el=>el.disabled=off);
+  volume.disabled=off;
   if(off)return;
   $('soundUpload').disabled=converting||!a.total||a.free<1600||a.names.slice(11).filter(Boolean).length>=20;
   $('soundTimer').disabled=!a.enabled||(!a.mask&&!a.timer);
   const mask=available(),ring=!!a.alarm?.ringing;
-  $('soundTest').disabled=!a.enabled||ring||a.running||(!a.testing&&a.playing>=0);
   $('soundAll').disabled=(a.mask&mask)===mask;
   $('soundNone').disabled=!(a.mask&mask);
   const skip=!a.enabled||ring||!(a.mask&mask);

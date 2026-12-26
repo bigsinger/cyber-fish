@@ -108,7 +108,7 @@ header>.row{margin-left:auto}
 header h1{gap:9px;white-space:nowrap;font-size:23px}
 header h1 svg{height:36px;width:36px}
 #tab-components:before{content:"";position:absolute;left:0;top:25%;height:50%;width:1px;background:#426171}
-#global h2,.shared,.paneTitle small,#percent{color:var(--glow)}
+.shared,#percent{color:var(--glow)}
 .shared{font-size:13px;border-bottom:1px solid var(--rim);padding:2px 0 10px}
 #global h3{font-weight:500}
 #tourStep{color:var(--glow);margin-left:auto;font-size:13px;font-variant-numeric:tabular-nums}
@@ -129,7 +129,6 @@ header h1 svg{height:36px;width:36px}
 #timers h3 svg{width:20px;height:20px;stroke:var(--glow);stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
 #timers .timing{padding-top:9px;margin-top:9px}
 #timers small,#skyHint,#friends small{margin-top:6px}
-#global .screenTitle{margin-top:3px;padding-top:16px}
 #global #angles button.sel{color:var(--glow);border-color:var(--glow);background:#0d4247}
 #percent{font-variant-numeric:tabular-nums}
 #pane #tank.pack{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
@@ -177,7 +176,6 @@ header h1 svg{height:36px;width:36px}
  #props button{font-size:12px}
  #nav{margin:0 6px}
  #pane #tank.pack canvas{max-width:58px}
- #global .screenTitle{padding-top:11px}
 }
 @media(max-width:375px){
  header h1{font-size:16px;letter-spacing:.2px;gap:4px}
@@ -196,3 +194,33 @@ header h1 svg{height:36px;width:36px}
  #status{font-size:0}
  #status:before{vertical-align:middle}
 }
+
+/* 控制台和试玩共用的组件与全局标题。 */
+#global,#components{--tint:#213845;--accent:#d5e6ed}
+#components #decor,#components #widgets{padding:0}
+#components #decor>.div,#components #noteBox,#components #alarmBox,#components #soundBox{margin:8px 0 0;padding:0;border:0}
+#components #displayBox>.row{margin-top:4px}
+#pane .foldHead{position:relative;isolation:isolate;background:var(--tint);gap:7px;box-shadow:inset 0 0 0 1px #344e5d;border-radius:10px;padding:1px 10px 1px 12px}
+#pane .foldHead small{color:#adc3ce;font-size:12px;margin:0}
+#pane .foldHead>button{position:relative;z-index:1}
+#pane .panelFold{position:static;transform:none;display:flex;align-items:center;gap:8px;white-space:nowrap;min-height:42px;padding:0 2px;font-size:16px;font-weight:600;color:var(--accent);background:none;border:0}
+#pane .panelFold svg{flex:none;width:19px;height:19px;margin:0;fill:none;stroke:#a9cbd7;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#pane .panelFold:before{content:"";position:absolute;inset:0;border-radius:10px}
+#pane .panelFold:focus-visible{outline:none}
+#pane .panelFold:focus-visible:before{outline:2px solid #8bfbea;outline-offset:1px}
+#pane .panelFold:active:before{background:#cceeff0c}
+#pane .panelFold:after{content:"";width:7px;height:7px;transform:rotate(225deg);border:solid currentColor;border-width:0 1.6px 1.6px 0;margin:5px 4px 0 1px}
+#pane .panelFold[aria-expanded=false]:after{transform:rotate(45deg);margin-top:-4px}
+#pane .foldBody{padding:4px 1px 6px}
+#pane .foldBody>small{margin-top:6px}
+#components .folded :is(#clearProps,#clearFx,#fxPlay){display:none}
+@media(max-width:365px){
+ #pane .foldHead{padding-inline:9px 6px;gap:5px}
+ #pane .foldHead small{font-size:11px}
+ #pane .panelFold{gap:5px}
+ #pane .panelFold svg{width:17px;height:17px}
+ #components #fxBox .row{gap:4px}
+}
+#global>div+div{margin-top:8px}
+#global .foldBody .panel{padding:0}
+#global .foldBody{padding:8px 1px}

@@ -97,6 +97,9 @@ static void pose(const Sample &a,const Sample &b,float u) {
         model.color=f.color;model.hunger=f.hunger;g.kind=f.kind;g.length=f.length;
         const float v=p.id==q.id?u:(u<.5f?0.f:1.f);
         g.x=interp(p.x,q.x,v);g.y=interp(p.y,q.y,v);
+#ifndef FISH_C3
+        g.turningLeft=(s.fish[2+i/8].reserved&(1u<<(i%8)))!=0;
+#endif
         g.yaw=interp(p.yaw,q.yaw,v);g.pitch=interp(p.pitch,q.pitch,v);
         float end=q.phase+(p.phase-q.phase>25*pi?50*pi:0);
         g.phase=interp(p.phase,end,v);

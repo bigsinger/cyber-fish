@@ -6,6 +6,7 @@
 #include "notes.h"
 #include "powerstatus.h"
 namespace boxgame {
+enum Mode {Fish,Fireworks,Farm,Cats,Dogs,Space};
 struct Archive { unsigned size; };
 static const Archive image={614746};
 static const Archive *art=&image;
@@ -98,7 +99,7 @@ int main(){
         snd::tick(now+=30000);
         assert(!snd::alarm.ringing);
     }
-    assert(!snd::command(18,0)&&snd::command(0,1));
+    assert(snd::command(0,1));
     {
         constexpr uint8_t id=snd::Candle;
         static int16_t cached[boxChime::size(id)];
@@ -118,9 +119,8 @@ int main(){
         for(unsigned j=0;j<data.bytes;++j)assert(data.read(data.data,j)==boxChime::sample(&id,j));
         assert(snd::command(7,0));
     }
-    assert(!snd::command(18,1)&&snd::command(18,0)&&!snd::command(18,0));
-    drain();assert(peak==0&&output>=4*32000);
-    assert(snd::command(6,4)&&!snd::command(18,0));
+    assert(!snd::command(18,0)&&!speakerDriver::playing()); // 已移除的编号不能触发播放
+    assert(snd::command(6,4));
     auto stored=speakerDriver::detail::snapshot();
     assert(stored.bytes==soundArt::clips[4].frames&&stored.read==snd::presetSample);
     for(unsigned i=0;i<stored.bytes;i++)
@@ -171,6 +171,29 @@ int main(){
     assert(!snd::command(16,1)&&!snd::command(17,1));
     assert(snd::command(4,0)&&speakerDriver::playing()&&snd::press(0));
     assert(!snd::alarm.ringing&&!snd::running);
+    // 开启跟随前按键只操作画面。播放期间不抢占，按下消音后才能开始下一声。
+    boxgame::data.mode=boxgame::Farm;
+    snd::game(6,0);assert(!speakerDriver::playing());
+    assert(snd::command(snd::Linked,1));
+    const unsigned farm[]={snd::Hen,snd::Bubbles,snd::Meteor,snd::Meteor,
+                           snd::Hen,snd::Bubbles,snd::Hen,snd::Firework};
+    for(unsigned i=0;i<8;++i){
+        snd::game(6,i);
+        assert(speakerDriver::playing()&&unsigned(snd::track)==farm[i]);
+        snd::game(6,(i+1)%8);
+        assert(unsigned(snd::track)==farm[i]);
+        assert(snd::press(0)&&!speakerDriver::playing()&&!snd::press(0));
+    }
+    const unsigned theme[]={snd::Bubbles,snd::Firework,snd::Hen,snd::Cat,snd::Dog,snd::Meteor};
+    for(unsigned m=0;m<6;++m){
+        boxgame::data.mode=m;snd::game(6,0);
+        assert(speakerDriver::playing()&&unsigned(snd::track)==theme[m]);
+        assert(snd::press(0));
+    }
+    assert(snd::command(9,snd::Meteor));
+    snd::game(6,3);assert(!speakerDriver::playing()); // 尊重已移除的预置音
+    assert(snd::command(10,snd::Meteor)&&snd::command(snd::Enable,0));
+    snd::game(6,3);assert(!speakerDriver::playing());
     snd::Program test;
     assert(test.update(0,1,0)&&test.update(4,1u<<30,0)&&test.update(1,1,0));
     assert(test.restore(test.pack(),0)&&test.next(300000,0)==30);

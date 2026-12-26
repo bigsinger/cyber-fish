@@ -48,33 +48,7 @@ function selectFx(mask){
 }
 listen('clearFx',()=>selectFx(0));
 listen('fxPlay',fireFx);
-// 只在初始化时装配一次。标题负责折叠，切换玩法和勾选选项均不会重置折叠状态。
-for(const id of ['displayBox','friends','fxBox','festBox','notes']){
- const group=$(id),head=group.firstElementChild,title=head.firstElementChild;
- const toggle=document.createElement('button'),body=document.createElement('div');
- head.classList.add('foldHead');
- body.className='foldBody';body.id=id+'Content';
- while(head.nextSibling)body.append(head.nextSibling);
- group.append(body);
- toggle.type='button';toggle.className='panelFold';
- toggle.setAttribute('aria-controls',body.id);
- toggle.innerHTML=window.foldIcons[id];
- toggle.append(title.textContent);
- title.replaceChildren(toggle);
- const storage='cyberbox.fold.'+id;
- function fold(closed){
-  body.hidden=closed;
-  group.classList.toggle('folded',closed);
-  toggle.setAttribute('aria-expanded',String(!closed))
- }
- let closed=false;
- try{closed=localStorage.getItem(storage)==='1'}catch{}
- fold(closed);
- toggle.onclick=()=>{
-  fold(!body.hidden);
-  try{localStorage.setItem(storage,body.hidden?'1':'0')}catch{}
- }
-}
+window.setupFolds();
 function components(){
  $('decor').hidden=profile!=='s3';
  if(profile==='s3'){decorMenu();paintFx(model);festivals()}

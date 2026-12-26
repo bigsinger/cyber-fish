@@ -24,7 +24,9 @@
 | --- | --- | --- |
 | 用家里多台设备遥控 | [家庭网络、六位访问码](https://bigsinger.github.io/cyber-fish/guide/#lan) | 直连热点后打开「设置」，接入 2.4 GHz Wi-Fi，记下数字地址 |
 | iPad 选了玩法没切换 | [Safari 触屏菜单](https://bigsinger.github.io/cyber-fish/guide/#ipad) | 刷新页面，点顶部玩法名再选目标。使用旧版实机时先[升级 S3](编译与烧录.md) |
-| 布置海底世界 | [新伙伴与投放](https://bigsinger.github.io/cyber-fish/guide/#undersea) | 8 类背景每排 4 个，第二排最右是深蓝色海底世界。到「宠物」从 24 种伙伴中挑选金龙鱼或蓝吊鱼「海里的鱼」 |
+| 布置海底世界 | [金龙鱼与纯净海水](https://bigsinger.github.io/cyber-fish/guide/#undersea) | 选「海底世界」和「仿真」，在「宠物」投放金龙鱼，观察游鱼转身 |
+| 用一个按键轮流互动 | [BOOT 快捷操作](https://bigsinger.github.io/cyber-fish/guide/#screen) | 短按依次执行下一项，双击固定执行第二项。播放声音或响铃时，短按优先停止 |
+| 让互动发声 | [小智扬声器版](https://bigsinger.github.io/cyber-fish/guide/#sound) | 先在「全局 → 扬声器音量」调低音量，打开「组件 → 语音声效」和「跟随互动」 |
 | 做生日贺卡 | [生日祝福](https://bigsinger.github.io/cyber-fish/guide/#birthday) | 九种点缀最多同时摆三件。选小号、中号或大号蛋糕，搭配生日背景、爱心烟花和留言 |
 | 固定当前鱼缸或星空 | [轮换与固定](https://bigsinger.github.io/cyber-fish/guide/#global) | 「全局」先关自动切换主题，再按需关闭自动换景和自动换画风 |
 | 学认星座 | [全天 88 星座](https://bigsinger.github.io/cyber-fish/guide/#sky) | 「星座」选择分组和卡片，「互动」描星或认星 |

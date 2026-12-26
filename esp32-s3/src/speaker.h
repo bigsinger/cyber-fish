@@ -149,14 +149,6 @@ inline bool step(bool forward){
     return true;
 }
 inline bool command(unsigned op,unsigned value){
-    if(op==18){
-        // 只在空闲时短暂打开同一条输出通路，写入数字零，不更改音量或歌单。
-        static constexpr uint8_t silence=255; // G.711 μ-law 的正零
-        if(value||!plan.enabled||alarm.ringing||running||speakerDriver::playing())return false;
-        if(!speakerDriver::play(&silence,1,plan.volume,nullptr,4*16000u))return false;
-        track=count;timed=false;
-        return true;
-    }
     if(op==16){
         if(value>1||alarm.ringing)return false;
         if(!value){stop();return true;}
@@ -253,13 +245,19 @@ inline void event(unsigned id){
 }
 
 // 仅响应用户成功触发的动作。后台自动换景、自动烟花等不能触发连续外放。
-inline void game(unsigned op){
+inline void game(unsigned op,unsigned action){
     if(!plan.linked)return;
     if(op==14){event(Firework);return;}
     if(op!=6&&op!=7)return;
     if(op==7 && boxgame::flashAt==boxgame::t() && boxgame::lit>=0){
         if(unsigned(boxgame::lit)>=boxgame::firstCake)event(Party);
         else if(boxgame::lit==0)event(Christmas);
+        return;
+    }
+    if(boxgame::data.mode==boxgame::Farm){
+        // 播种、浇水、施肥、收获、唤鸡、晴雨、蝴蝶、丰收节。点地块时也按实际动作配音。
+        constexpr uint8_t farm[]={Hen,Bubbles,Meteor,Meteor,Hen,Bubbles,Hen,Firework};
+        if(action<sizeof(farm))event(farm[action]);
         return;
     }
     constexpr unsigned clips[]={Bubbles,Firework,Hen,Cat,Dog,Meteor};
@@ -297,7 +295,7 @@ template<class Json> void json(Json &j,const Status &s){
              "\"shuffle\":%d,\"linked\":%d,\"playing\":%d,\"wait\":%u,\"error\":%d,",
              s.enabled,s.timer,unsigned(s.minutes),unsigned(s.volume),unsigned(s.mask),
              s.shuffle,s.linked,int(s.playing),unsigned(s.wait),s.error);
-    j.append("\"running\":%d,\"testing\":%d,",s.running,s.playing==int(count));
+    j.append("\"running\":%d,",s.running);
 #ifdef ESP_PLATFORM
     j.append("\"maxBlockUs\":%u,\"scoreReady\":%u,",unsigned(speakerDriver::detail::maxInterval),unsigned(s.scoreReady));
 #endif

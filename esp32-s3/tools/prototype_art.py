@@ -24,7 +24,8 @@ def render(work):
     before, marker, rest = TARGET.read_text("utf-8").partition("window.fishArt=")
     if not marker or not rest.splitlines()[0].endswith("};"):
         raise ValueError("原型图集结构已更改")
-    data = json.dumps(dict(scenes=scenes, atlas=atlas))
+    gold = (TARGET.parents[2] / 'art/arowana.webp').read_bytes()
+    data = json.dumps(dict(scenes=scenes, atlas=atlas, gold="data:image/webp;base64," + base64.b64encode(gold).decode('ascii')))
     return (before + marker + data + ";\n" + rest.split("\n", 1)[1]).encode("utf-8")
 
 

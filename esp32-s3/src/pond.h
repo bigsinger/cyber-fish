@@ -19,6 +19,7 @@
 #include "meadowpets.h"
 #ifndef FISH_C3
 #include "reef.h"
+#include "fishbody.h"
 #include "meadowdata.h"
 #endif
 #include "meadow.h"
@@ -51,6 +52,9 @@ struct Body {
     float length, home, pace, yaw, pitch, phase, drift;
     float seekY, seekX, patience, boost;
     int kind, dir;
+#ifndef FISH_C3
+    bool turningLeft;
+#endif
     float face() const {return yaw==0.f?1.f:yaw==pi?-1.f:cosf(yaw);}
     float nose() const {return x+.399f*length*face();}
 };
@@ -84,7 +88,7 @@ inline bool inValley(){return scene==valley;}
 // Keep physics in tank coordinates, map the water surface down beneath the sky.
 inline float surfaceY(float y){return inValley()?56.f+y*.75f:scene==27&&widgets::config.mask?26.f+y*.88f:y;}
 inline void drawResident(int k,int color,int look,float x,float y,float len,float facing,
-                         float pitch,float phase,int alpha,float bite,int hunger,bool asleep){
+                         float pitch,float phase,int alpha,float bite,int hunger,bool asleep,bool turningLeft=false){
     if(look==4){
         ascii::fish(k,color,x,y,len,facing,pitch,phase,alpha,bite,hunger,asleep);
         return;
@@ -101,11 +105,15 @@ inline void drawResident(int k,int color,int look,float x,float y,float len,floa
     if(look==5||k>=speciesCountC3)paintMeadowPet(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
     else c3art::pet(k,color,x,y,len,facing,pitch,phase,alpha,bite);
 #else
-    if(k>=20 || (look==0 && (k>=14||k==11)))
-        shoal::animal(k,color,x,y,len,facing,pitch,phase,alpha,bite,look);
-    else if(look>=6)life::paint(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
-    else if(look==5 || k>=14)paintMeadowPet(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
-    else paintPet(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
+    auto side=[&](float x,float y,float facing,float pitch,int alpha){
+        if(k>=20 || (look==0 && (k>=14||k==11)))
+            shoal::animal(k,color,x,y,len,facing,pitch,phase,alpha,bite,look);
+        else if(look>=6)life::paint(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
+        else if(look==5 || k>=14)paintMeadowPet(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
+        else paintPet(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
+    };
+    if(!fishbody::project(side,k,look,x,y,len,facing,pitch,phase,alpha,turningLeft))
+        side(x,y,facing,pitch,alpha);
 #endif
     }
     if(asleep)ascii::row(x+6,y-21,"zZ",0xffff);

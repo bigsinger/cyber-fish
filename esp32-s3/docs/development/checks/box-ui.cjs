@@ -48,8 +48,7 @@ assert.ok(html.includes('function boxFrame('));
    assert.ok(z&&v.length===2&&Number.isInteger(a)&&([0,3,4,5].includes(op)||op>=7||z.enabled));
    if(prop)z[prop]=a;
    else if(op===6){z.running=0;z.playing=a}
-   else if(op===18){z.playing=31;z.testing=1}
-   else if(op===7){z.testing=0;z.playing=-1;z.running=0;z.alarm.ringing=0}
+   else if(op===7){z.playing=-1;z.running=0;z.alarm.ringing=0}
    else if(op===9){
     if(a<11)z.hidden|=1<<a;
     else{z.names[a]='';z.free+=z.bytes[a];z.bytes[a]=0}
@@ -143,12 +142,34 @@ assert.ok(html.includes('function boxFrame('));
  await p.waitForFunction(()=>online&&!!library);
  assert.equal(await $('#notes .foldBody #player').count(),1);
  assert.equal(await $('#rail > #player').count(),0);
+ await click('#tab-global');
+ const globalHeads=$('#global .panelFold');
+ assert.deepEqual(await globalHeads.allTextContents(),speaker?['自动播放','屏幕显示','扬声器音量']:['自动播放','屏幕显示']);
+ assert.equal(await $('#components #soundVolume').count(),0);
+ assert.equal(await $('#global #soundVolume').count(),speaker?1:0);
+ for(const id of ['autoBox','screenBox',...(speaker?['volumeBox']:[])]){
+  const head=$('#'+id+' .foldHead'),button=$('#'+id+' .panelFold');
+  await head.scrollIntoViewIfNeeded();
+  const r=await head.boundingBox(),x=r.x+r.width-18,y=r.y+r.height/2;
+  if(ipad)await p.touchscreen.tap(x,y);else await p.mouse.click(x,y);
+  await $('#'+id+'Content').waitFor({state:'hidden'});
+  assert.equal(await button.getAttribute('aria-expanded'),'false');
+  await button.press('Enter');
+  assert.ok(await $('#'+id+'Content').isVisible());
+ }
+ if(speaker){
+  assert.equal(s.sound.enabled,0);
+  await $('#soundVolume').fill('39');await p.waitForFunction(()=>!busy&&S.sound.volume===39);
+  assert.equal(posts.at(-1),'sound\n3\n39');
+  assert.equal(await $('#soundPercent').textContent(),'39%');
+  assert.equal(s.sound.enabled,0);
+ }
  await click('#tab-components');
- const heads=$('#components .foldHead'),expected=speaker?7:5;
+ const heads=$('#components .foldHead'),expected=speaker?7:5,allPanels=expected+(speaker?3:2);
  assert.equal(await heads.count(),expected);
- assert.equal(await heads.evaluateAll(a=>new Set(a.map(el=>getComputedStyle(el).backgroundColor)).size),1);
- assert.equal(await $('.foldHead .panelFold > svg[aria-hidden=true]').count(),expected);
- assert.equal(await $('.foldHead .panelFold > svg path').evaluateAll(a=>new Set(a.map(el=>el.getAttribute('d'))).size),expected);
+ assert.equal(await $('.foldHead').evaluateAll(a=>new Set(a.map(el=>getComputedStyle(el).backgroundColor)).size),1);
+ assert.equal(await $('.foldHead .panelFold > svg[aria-hidden=true]').count(),allPanels);
+ assert.equal(await $('.foldHead .panelFold > svg path').evaluateAll(a=>new Set(a.map(el=>el.getAttribute('d'))).size),allPanels);
  const info=$('#displayBox .panelFold'),panel=$('#displayBox .foldBody');
  const hit=async()=>{
   // 点到标题按钮以外的说明文字区域，触屏也应响应。
@@ -211,13 +232,11 @@ assert.ok(html.includes('function boxFrame('));
   await p.waitForFunction(()=>!busy&&S.sound.minutes===17);
   await input.fill('1441');await input.press('Enter');assert.equal(await input.inputValue(),'17');
   await $('#soundMode').selectOption('1');await p.waitForFunction(()=>!busy&&S.sound.shuffle===1);
-  await $('#soundVolume').fill('39');await p.waitForFunction(()=>!busy&&S.sound.volume===39);
   await click(selected.nth(0));await click(selected.nth(1));
   assert.equal(s.sound.mask,0);assert.equal(s.sound.timer,0);assert.ok(await $('#soundTimer').isDisabled());
-  await click('#soundTest');assert.equal(s.sound.testing,1);assert.equal(s.sound.mask,0);
-  assert.match(await $('#soundState').innerText(),/底噪测试/);
-  await click('#soundTest');assert.equal(s.sound.playing,-1);
-  await click(songs.nth(2));assert.equal(s.sound.playing,2);assert.ok(await $('#soundTest').isDisabled());
+  assert.deepEqual(await $('#soundOptions button').evaluateAll(bs=>bs.map(b=>b.id)),['soundLink','soundTimer']);
+  await click(songs.nth(2));assert.equal(s.sound.playing,2);
+  assert.equal(await $('#soundState').innerText(),'播放中');
   await click('#soundEnable');assert.equal(s.sound.playing,-1);assert.ok(await $('#soundOptions').isHidden());assert.ok(await songs.first().isDisabled());
   const f=$('#components .panelFold');
   assert.equal(await f.count(),7);
@@ -458,10 +477,14 @@ assert.ok(html.includes('function boxFrame('));
    if(!ok)errors.push([key,width])
   }
  }
+ await click('#tab-global');await click('#screenBox .panelFold');
  s.resources.slot=2031616;
  await p.reload();await p.waitForFunction(()=>online&&stream?.ready);
  assert.equal(await $('#slotLeft').textContent(),'89.9% 已用 · 余 199.8 KiB');
  assert.equal(await $('#play b').innerText(),'赛博星海');
+ await click('#tab-global');assert.ok(await $('#bright').isHidden());
+ assert.ok(await $('#auto').isVisible());
+ await click('#screenBox .panelFold');assert.ok(await $('#bright').isVisible());
  await click('#tab-components');await p.waitForFunction(()=>!!library);
  await emptyFx();
  assert.equal(await $('#noteFollow').getAttribute('aria-checked'),'true');

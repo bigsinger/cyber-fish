@@ -37,6 +37,9 @@ inline void animal(int k,int color,float x,float y,float len,float facing,float 
     if(y1>=width)y1=width-1;
     if(x1<x0||y1<y0)return;
     Strip strips[128];
+    const bool gold=k==23 && look==0;
+    uint8_t sheen[128];
+    const float crest=gold?68.f+31.f*sinf(.48f*phase+pitch):0;
     for(int i=0;i<128;i++){
         float lever=i<78?(78-i)*(1.f/78):0.f;
         float push=lever*lever, lift=push*(beat*(1-lever)+flutter*lever);
@@ -48,7 +51,15 @@ inline void animal(int k,int color,float x,float y,float len,float facing,float 
         // 记录亚像素偏移，让触须和尾鳍能够连续摆动。
         float shift=-push*(k==18?8.f:5.f)*beat*beat;
         if(i>94)shift+=(i-94)*.095f*meal;
-        if(k==23){bend*=.60f;shift*=.64f;}
+        if(k==23){
+            bend*=.52f;
+            // 尾柄先摆，尾扇稍后收拢。让光泽沿成排鳞片移动，避开眼和鳍边。
+            shift*=.85f;
+            if(gold){
+                float amount=1.f-fabsf(i-crest)*.044f;
+                sheen[i]=amount>0 && i>25 && i<94?uint8_t(42*amount*amount):0;
+            }
+        }
         if(k==11){bend=flutter*sinf(i*.14f)*3;shift*=.2f;}
         if(fixed){
             shift=k==20?1.3f*beat:0;gain=1;bend=k==20?.45f*flutter:0;
@@ -117,6 +128,10 @@ inline void animal(int k,int color,float x,float y,float len,float facing,float 
             if(cover<32)sum+=spread(row[i])*(32-cover);
             sum+=(16u<<21)|(16u<<10)|16u;
             row[i]=((sum>>15)&0xf800)|((sum>>10)&0x07e0)|((sum>>5)&31);
+            if(gold&&cover==32&&sheen[u>>12]){
+                int height=9-abs((ty>>8)-39);
+                if(height>0)row[i]=mix565(row[i],0xfff2,(sheen[u>>12]*height)>>3);
+            }
         }
     }
 }

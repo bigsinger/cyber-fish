@@ -88,6 +88,7 @@ def run():
         check("notestore", HERE / "notestore.cpp")
         check("notes", HERE / "notes.cpp")
         check("events", HERE / "events.cpp")
+        check("boxkeys", HERE / "boxkeys.cpp")
         art = root / "src/petart.h"
         atlas = (root / "src/petdata.h").is_file() and art.is_file()
         flags = ["CHECK_POSE_INDEX"] if atlas else []
@@ -101,6 +102,7 @@ def run():
             parser.error("Generate art/themes.bin before running the full suite")
         check("detail", HERE / "detail.cpp", "art/themes.bin")
         check("themes", HERE / "themes.cpp", "art/themes.bin")
+        check("turns", HERE / "turns.cpp", defines=("_CRT_SECURE_NO_WARNINGS",))
         check("habitats", HERE / "habitats.cpp", "art/themes.bin", defines=("_CRT_SECURE_NO_WARNINGS",))
         check("preview", root / "preview/preview.cpp", "--test", "art/themes.bin",
               defines=("_CRT_SECURE_NO_WARNINGS",))

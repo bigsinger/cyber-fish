@@ -170,7 +170,7 @@ function expandNotes(notes){
 function init(){
  const games={};
  for(const [id,m] of Object.entries(modes)){
-  games[id]={bg:id==='fish'?1:0,style:m.style||0,items:[...m.items],extra:true,t:0,dt:0,state:{}};
+  games[id]={bg:id==='fish'?1:0,style:m.style||0,items:[...m.items],extra:id!=='fish',t:0,dt:0,state:{}};
  }
  const pet=(k,i)=>({id:i+1,k,xp:2*i,hue:0,name:''});
  games.fish.state={tank:modes.fish.items.map(pet),box:[pet(6,8),pet(12,9)],id:11};

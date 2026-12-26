@@ -522,7 +522,7 @@ const isPixel=n=>n>=4&&n<=12;
 const spectra=['荧光海','琥珀屏','绿磷屏','星夜蓝','樱花粉'],inks=['#68ebff','#ffd16c','#9dff98','#90c8ff','#ffaacf'];
 const extras=['星露谷','生态草缸','深海探照','珊瑚表盘','海底世界'];
 const files=['meadow','garden','abyss','lagoon','ocean'];
-const captions=['晚霞、风车与农庄溪流','柔光、水草和卵石泥床，光线随昼夜变化','迷你潜艇驶过蓝色深海，灯光扫过海床','缤纷珊瑚与浅滩，在组件中开启时间可变成表盘','深蓝水域、礁石拱门和荧光海扇，水面洒下跳动的光束'];
+const captions=['晚霞、风车与农庄溪流','柔光、水草和卵石泥床，光线随昼夜变化','迷你潜艇驶过蓝色深海，灯光扫过海床','缤纷珊瑚与浅滩，在组件中开启时间可变成表盘','深蓝海水与远处的水雾，适合欣赏游鱼'];
 const family=n=>n>=24?n-21:n>=19?2:isPixel(n)?0:1;
 const titleOf=n=>n>=24?extras[n-24]:n>=19?spectra[n-19]:n===3?'赛博之夜':names[locationIndex(n)];
 const urlOf=n=>n>=24?'/'+files[n-24]+'.png':n>=19?'':n===3?'/pcyber.webp':'/themes/'+(isPixel(n)?'p'+locationIndex(n)+'.webp':'r'+locationIndex(n)+'.webp');

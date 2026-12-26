@@ -223,30 +223,11 @@ def sea_town():
 
 
 def arowana():
-    # 过背金龙。长臀鳍、扇尾、上翘的口须和交错的金鳞分层绘制。
-    rim='682d19'
-    for y,b in [(34,17),(55,75)]:
-        shape(f'M22 46 C31 {b} 54 {b} 68 {y} L58 47','ffe47f e57417 9c2614',rim)
-        for i in range(7):
-            line(f'M{30+4*i} 45 L{32+4*i} {b+(5 if b<40 else -6)+i*.8}', 'ffe278',.9)
-    shape('M27 42 C17 36 11 27 5 29 C1 38 0 55 7 64 C16 61 18 52 28 50','ffde66 f06b0a a52c1c',rim,1.5)
-    for i in range(6):
-        line(f'M24 46 L5 {32+6*i}','ffdf6f',1)
-    shape('M20 41 C40 39 58 24 89 31 C105 34 110 40 118 35 L116 41 C109 50 106 58 89 61 C59 67 38 52 20 50','9f571d fcd043 f8ad23 ffe995 fff2c3',rim,1.5)
-    for row in range(5):
-        y=34+6*row
-        for col in range(8):
-            x=88-9*col-row%2*4
-            if abs(y-46)>min(11.9,(x-20)*.26)+1:continue
-            line(f'M{x} {y-3} C{x-8} {y-1} {x-7} {y+3} {x} {y+4}','a24714',1.6)
-            line(f'M{x+1} {y-2} C{x-4} {y-1} {x-4} {y+3} {x} {y+3}','fff594',1.2)
-    shape('M88 32 C95 30 109 39 118 35 C113 51 105 58 92 58 C98 45 96 38 88 32','ffb729 ffe36e fff4c2',rim)
-    shape('M90 50 C86 57 77 68 63 68 L72 57','fff083 f19322 bd3513',rim)
-    line('M85 55 L69 65','ffe170',1.3)
-    line('M107 43 L116 39 L124 27','71320c',2.1)
-    line('M116 39 L125 25 M117 38 L126 32','ffdf62',1.4)
-    eye(103,39,4.4,'ff9028')
-    line('M41 38 C56 32 70 28 89 32','ffed8b',1.4)
+    # 透明侧面纹理。与鳞片材质同源的各级图标、索引图只在构建时打包。
+    with Image.open(Path(__file__).with_name('arowana.webp')) as texture:
+        if texture.size != (480,160):
+            raise ValueError('金龙鱼材质应为 480 × 160')
+        picture.alpha_composite(texture.convert('RGBA'),(16,112))
 
 
 def octopus():

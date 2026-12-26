@@ -173,9 +173,13 @@ void swim(int i,float dt) {
     f.x=limit(f.x+dt*f.vx,margin-7,247-margin);
     f.y=limit(f.y+dt*f.vy,small?16:22,ground?218:194);
     float old=f.yaw;
+#ifndef FISH_C3
+    // 进入弯道时锁定弯曲方向。迎面时速度短暂波动不会让尾巴突然换边。
+    if(old==0.f||old==pi)f.turningLeft=old==0.f;
+#endif
     if(chasing) f.yaw=approach(f.yaw,fight.dir>0?0.f:pi,dt*6.1f);
     else if(fabsf(f.vx)>3.2f)
-        f.yaw=approach(f.yaw,f.vx>=0?0:pi,dt*(tracking?6.1f:small?6:3.95f));
+        f.yaw=approach(f.yaw,f.vx>=0?0:pi,dt*(tracking?6.1f:small?6:f.kind==23?2.85f:3.95f));
     float inclination=limit(f.vy/(18+fabsf(f.vx)),-.46f,.46f);
     f.pitch+=(inclination-f.pitch)*dt*4.5f;
     float rate=f.kind==23?.46f:f.kind==17?.52f:f.kind==15?.66f:f.kind==14?1.44f:f.kind==18?1.27f:1.f;
@@ -484,7 +488,11 @@ void frame(uint16_t *target,float elapsed) {
         float x=carried?fight.drawX:f.x,y=carried?fight.drawY:f.y-4*wiggle;
         bool asleep=ascii::sleep>0&&ascii::sleepy==i;
         drawResident(f.kind,p.color,style,x,surfaceY(y),f.length,f.face(),f.pitch+.19f*wiggle,
-                     f.phase,255,f.bite,p.hunger,asleep);
+                     f.phase,255,f.bite,p.hunger,asleep
+#ifndef FISH_C3
+                     ,f.turningLeft
+#endif
+                     );
     }
     effects();
     if(school.count && school.near)visitors();

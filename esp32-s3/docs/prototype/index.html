@@ -363,31 +363,7 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 .timing input{width:80px;text-align:center;min-height:34px;padding:5px 1px;font-size:16px;font-variant-numeric:tabular-nums}
 @media(max-width:365px){.timing{gap:6px}.timing h3{font-size:14px}.timing input{width:65px}}
 
-/* 试玩组件的标题样式仅写在此页，实机模板另行组装。 */
-#components{--tint:#213845;--accent:#d5e6ed}
-#components #decor,#components #widgets{padding:0}
-#components #decor>.div,#components #noteBox{margin:8px 0 0;padding:0;border:0}
-#components #displayBox>.row{margin-top:4px}
-#components .foldHead{position:relative;isolation:isolate;background:var(--tint);gap:7px;box-shadow:inset 0 0 0 1px #344e5d;border-radius:10px;padding:1px 10px 1px 12px}
-#components .foldHead small{color:#adc3ce;font-size:12px;margin:0}
-#components .foldHead>button{position:relative;z-index:1}
-#components .panelFold{position:static;transform:none;display:flex;align-items:center;gap:8px;white-space:nowrap;min-height:42px;padding:0 2px;font-size:16px;font-weight:600;color:var(--accent);background:none;border:0}
-#components .panelFold svg{flex:none;width:19px;height:19px;margin:0;fill:none;stroke:#a9cbd7;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-#components .panelFold:before{content:"";position:absolute;inset:0;border-radius:10px}
-#components .panelFold:focus-visible{outline:none}
-#components .panelFold:focus-visible:before{outline:2px solid #8bfbea;outline-offset:1px}
-#components .panelFold:active:before{background:#cceeff0c}
-#components .panelFold:after{content:"";width:7px;height:7px;transform:rotate(225deg);border:solid currentColor;border-width:0 1.6px 1.6px 0;margin:5px 4px 0 1px}
-#components .panelFold[aria-expanded=false]:after{transform:rotate(45deg);margin-top:-4px}
-#components .foldBody{padding:4px 1px 6px}
-#components .foldBody>small{margin-top:6px}
-#components .folded :is(#clearProps,#clearFx,#fxPlay){display:none}
 @media(max-width:365px){
- #components .foldHead{padding-inline:9px 6px;gap:5px}
- #components .foldHead small{font-size:11px}
- #components .panelFold{gap:5px}
- #components .panelFold svg{width:17px;height:17px}
- #components #fxBox .row{gap:4px}
  #player{padding-inline:5px}
  #player select{padding-inline:24px 18px;font-size:14px}
  #player button{width:34px}
@@ -432,7 +408,8 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 <div class="grid" id="styles" style="margin-top:11px"></div></div></div>
 </section>
 <section id="global" hidden>
-<div class="row paneTitle"><h2>自动播放</h2><small>所有玩法共用</small></div>
+<div id="autoBox">
+<div class="row"><h2>自动播放</h2><small>所有玩法共用</small></div>
 <div class="panel" id="timers">
 <div class="row"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/></svg>自动事件</h3><button class="wSwitch" id="auto" role="switch" aria-label="自动事件" aria-checked="false" data-flip="automatic"></button></div>
 <small id="autoHelp"></small>
@@ -443,11 +420,14 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 <div class="row div timing"><h3>自动换景</h3><label><input id="sceneMinutes" aria-label="自动换景间隔" type="number" inputmode="numeric" min="1" max="32767" step="1" required> 分钟</label><button class="wSwitch" id="cycle" role="switch" aria-label="自动换景" aria-checked="false" data-flip="cycle"></button></div>
 <div class="row div timing"><h3>自动换画风</h3><label><input id="styleMinutes" aria-label="自动换画风间隔" type="number" inputmode="numeric" min="1" max="32767" step="1" required> 分钟</label><button class="wSwitch" id="styleCycle" role="switch" aria-label="自动换画风" aria-checked="false" data-flip="styleCycle"></button></div>
 <small id="clockHint"></small></div>
-<h2 class="div screenTitle">屏幕显示</h2>
+</div>
+<div id="screenBox">
+<div class="row"><h2>屏幕显示</h2></div>
 <div class="panel"><div class="row"><h3>画面亮度</h3><span id="percent"></span></div><input aria-label="画面亮度" type="range" min="20" max="100" step="5" id="bright">
 <small>调节画面明暗，背光保持常亮。</small>
 <h3 class="div">屏幕旋转</h3><div class="grid four" id="angles" style="margin-top:10px"></div>
 <div class="row div"><h3>左右镜像</h3><button class="wSwitch" id="mirror" role="switch" aria-label="左右镜像" aria-checked="false" data-flip="mirror"></button></div></div>
+</div>
 </section>
 <section id="components" hidden>
 <div class="shared">组件和留言在所有玩法中同步显示</div><div id="displayBox">

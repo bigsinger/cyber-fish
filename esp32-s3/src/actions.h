@@ -127,9 +127,10 @@ static remote::Reply applyControl(const remote::Request &q) {
     if(!ok)reply=remote::INVALID;
 #ifdef CYBERBOX_SPEAKER
     if(reply==remote::ACCEPT){
-        if(q.op==remote::BOX_CMD)boxSound::game(q.a);
+        if(q.op==remote::BOX_CMD)boxSound::game(q.a,boxgame::action[boxgame::data.mode]);
+        else if(q.op==remote::TREASURE)boxSound::event(boxSound::Meteor);
         else if(q.op<=remote::MEET||q.op==remote::TAP||q.op==remote::HEARTS||q.op==remote::WHALE||
-                q.op==remote::SCARE||q.op==remote::REACT||q.op==remote::TREASURE)boxSound::event(boxSound::Bubbles);
+                q.op==remote::SCARE||q.op==remote::REACT)boxSound::event(boxSound::Bubbles);
     }
 #endif
     if(edit){pond::syncPets();changed();}

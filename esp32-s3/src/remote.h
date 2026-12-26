@@ -26,6 +26,9 @@ struct State {
 #ifdef CYBERBOX_XIAOZHI_154
     uint8_t prism;
     bool reflect;
+#ifdef CYBERBOX_SPEAKER
+    boxSound::Status sound;
+#endif
 #endif
     int design,clock,cycle,whale,sleep,shake,synced,showcase;
     uint16_t sceneMinutes,styleMinutes;
@@ -45,6 +48,8 @@ struct Workspace {
         char payload[6144];
         uint16_t rows[3072];
     };
+#elif defined(CYBERBOX_SPEAKER)
+    char payload[7168]; // 另含声效名称和当前状态。
 #else
     char payload[6656]; // 设备资源、宠物名、12 个附近网络及转义字符。
 #endif
@@ -118,6 +123,9 @@ static void live(State& s){
 #ifdef CYBERBOX_XIAOZHI_154
     s.prism=panel::prism;
     s.reflect=panel::reflect;
+#ifdef CYBERBOX_SPEAKER
+    s.sound=boxSound::status();
+#endif
 #endif
 #endif
     s.pets=care::data;s.network=lan::current;s.caught=pond::caught;s.escaped=pond::escaped;
@@ -230,6 +238,9 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
 #ifdef CYBERBOX_XIAOZHI_154
     j.append("\"prism\":%u,\"reflect\":%d,",unsigned(s.prism),int(s.reflect));
 #endif
+#endif
+#ifdef CYBERBOX_SPEAKER
+    boxSound::json(j,s.sound);
 #endif
     const auto &a=s.tips;
     j.append("\"notes\":{");

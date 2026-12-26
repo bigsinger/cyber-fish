@@ -16,7 +16,7 @@ import zopfli.zlib
 ROOT = Path(__file__).resolve().parents[1]
 APP_SIZE = 0x7F0000
 THEME_SIZE = 18 * 240 * 240 * 2
-GENERATED = {"reefdata.h", "packedart.h", "viewerdata.h", "spriteparts.h", "petdata.h", "webdata.h", "meadowdata.h", "scenes.h"}
+GENERATED = {"sounddata.h", "reefdata.h", "packedart.h", "viewerdata.h", "spriteparts.h", "petdata.h", "webdata.h", "meadowdata.h", "scenes.h"}
 
 
 def python(*args, cwd):
@@ -47,11 +47,13 @@ def workspace(path, mode):
     return work
 
 
-def prepare(work, local):
+def prepare(work, local, speaker=False):
     paths = [Path(name) for name in ("platformio.ini", "partitions.csv", "src/main.cpp",
              "web/index.html", "web/pack.py", "web/pcyber.png", "web/meadow.png", "web/garden.png", "web/abyss.png", "web/lagoon.png", "web/ocean.png", "web/pond-atlas.png", "preview/preview.cpp")]
     paths += [Path("docs/prototype")/n for n in ("index.html","controls.js","space.js","icons.js","prototype.css")]
     paths += [Path("web")/n for n in ("box.py","box.js","box.css","box.webp","boxframe.js")]
+    if speaker:
+        paths.append(Path("web/speaker.js"))
     paths.extend([Path("art/box.z"),Path("art/skytext.z")])
     paths += [f.relative_to(ROOT) for f in (ROOT / "src").glob("*.h")
               if f.name not in GENERATED]
@@ -78,6 +80,9 @@ def prepare(work, local):
             dest.write_bytes(bundled[rel])
         else:
             shutil.copyfile(ROOT / rel, dest)
+    if speaker:
+        from soundpack import pack
+        pack(ROOT / "art/speaker", work / "src/sounddata.h")
     if not local:
         python(ROOT / "art/free-art.py", "--out", work, cwd=work)
     themes = (work / "art/themes.bin").read_bytes()
@@ -214,20 +219,26 @@ def main():
     parser.add_argument("--prepare-only", action="store_true", help="仅准备素材和预览源码")
     parser.add_argument("--panel", choices=("external", "xiaozhi-154"), default="external",
                         help="屏幕接法，默认使用八针外接屏。小智一体屏必须核对引脚")
+    parser.add_argument("--speaker", action="store_true", help="包含小智一体屏的可选 I2S 扬声器和预置声效")
     args = parser.parse_args()
+    if args.speaker and args.panel != "xiaozhi-154":
+        parser.error("--speaker 只支持已核对引脚的小智 1.54 一体屏")
     mode = "local" if args.local_art else "public"
     if args.panel == "xiaozhi-154":
-        mode += "-xiaozhi-154"
+        mode += "-speaker-xiaozhi-154" if args.speaker else "-xiaozhi-154"
     work = workspace(args.work, mode)
     print(f"构建目录 ({mode})  {work}", flush=True)
-    themes = prepare(work, args.local_art)
+    themes = prepare(work, args.local_art, args.speaker)
     if args.panel == "xiaozhi-154":
         ini = work / "platformio.ini"
         config = ini.read_text(encoding="utf-8")
         flag = "    -DCYBERBOX_S3=1"
         if config.count(flag) != 1:
             raise ValueError("未找到唯一的赛博盒子编译标记")
-        ini.write_bytes(config.replace(flag, flag + "\n    -DCYBERBOX_XIAOZHI_154=1").encode("utf-8"))
+        flags = flag + "\n    -DCYBERBOX_XIAOZHI_154=1"
+        if args.speaker:
+            flags += "\n    -DCYBERBOX_SPEAKER=1"
+        ini.write_bytes(config.replace(flag, flags).encode("utf-8"))
     print(f"预览源码  {work / 'preview/preview.cpp'}\n主题包  {work / 'art/themes.bin'}", flush=True)
     if args.prepare_only:
         return

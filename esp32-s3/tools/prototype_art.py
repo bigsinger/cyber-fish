@@ -8,7 +8,7 @@ TARGET = Path(__file__).resolve().parents[1] / "docs/prototype/art.js"
 
 
 def render(work):
-    if (work / ".cyber-fish-work").read_text().strip() not in ("local", "local-xiaozhi-154"):
+    if (work / ".cyber-fish-work").read_text().strip() not in ("local", "local-xiaozhi-154", "local-speaker-xiaozhi-154"):
         raise ValueError("请指定 S3 使用原美术的完整构建目录")
     def embed(name):
         content = (work / "web" / name).read_bytes()

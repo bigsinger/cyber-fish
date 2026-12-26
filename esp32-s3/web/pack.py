@@ -54,7 +54,7 @@ def indexed_png(path):
 
 assets=['index.html','garden.png','abyss.png','lagoon.png','ocean.png','pcyber.png','meadow.png','pond-atlas.png']+['pets%d.png'%i for i in range(4)]+['themes/%s%d.%s'%(key,i,ext) for key,ext in [('p','png'),('r','webp')] for i in range(9)]
 # 只有 S3 构建工作区带多玩法资源，低配入口保持不变。
-box_site=(here.parent/'art/box.bin').is_file() and (here.parent/'.cyber-fish-work').read_text().strip() in ('local','public','local-xiaozhi-154','public-xiaozhi-154')
+box_site=(here.parent/'art/box.bin').is_file() and (here.parent/'.cyber-fish-work').read_text().strip() in ('local','public','local-xiaozhi-154','public-xiaozhi-154','local-speaker-xiaozhi-154','public-speaker-xiaozhi-154')
 if box_site:
     from box import enhance
     index=here/'index.html'

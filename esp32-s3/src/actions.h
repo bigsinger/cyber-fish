@@ -99,6 +99,9 @@ static remote::Reply applyControl(const remote::Request &q) {
         case remote::BRIGHT:pond::brightness=q.a;changed();break;
 #ifdef CYBERBOX_XIAOZHI_154
         case remote::REFLECT:panel::reflect=q.a;changed();break;
+#ifdef CYBERBOX_SPEAKER
+        case remote::SOUND_CMD:ok=boxSound::command(q.a,q.b);break;
+#endif
         case remote::PRISM:panel::prism=q.a;changed();break;
 #endif
         case remote::LOCK:
@@ -121,6 +124,13 @@ static remote::Reply applyControl(const remote::Request &q) {
        q.op==remote::CLASSIC||q.op==remote::DESIGN))boxgame::resetTour(millis());
 #endif
     if(!ok)reply=remote::INVALID;
+#ifdef CYBERBOX_SPEAKER
+    if(reply==remote::ACCEPT){
+        if(q.op==remote::BOX_CMD)boxSound::game(q.a);
+        else if(q.op<=remote::MEET||q.op==remote::TAP||q.op==remote::HEARTS||q.op==remote::WHALE||
+                q.op==remote::SCARE||q.op==remote::REACT||q.op==remote::TREASURE)boxSound::event(boxSound::Bubbles);
+    }
+#endif
     if(edit){pond::syncPets();changed();}
     return reply;
 }

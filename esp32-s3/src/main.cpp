@@ -35,6 +35,9 @@ static volatile int requestedMHz=40, rotation=2;
 #ifdef CYBERBOX_S3
 static void changed();
 #include "boxgame.h"
+#ifdef CYBERBOX_SPEAKER
+#include "speaker.h"
+#endif
 #endif
 #include "remote.h"
 #include "weather.h"
@@ -259,6 +262,9 @@ void setup() {
 #endif
 #endif
     hasNvs=prefs.begin("lagoon",false);
+#ifdef CYBERBOX_SPEAKER
+    boxSound::restore(prefs,hasNvs);
+#endif
 #ifdef CYBERBOX_XIAOZHI_154
     if(hasNvs){
         uint8_t saved=prefs.getUChar("prism",panel::defaultPrism);
@@ -377,6 +383,9 @@ void loop() {
     }
 #ifdef CYBERBOX_S3
     boxgame::tick(millis());
+#ifdef CYBERBOX_SPEAKER
+    boxSound::tick(millis());
+#endif
 #else
     pond::rotationPlan.tick(millis());
 #endif

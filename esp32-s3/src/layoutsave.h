@@ -14,6 +14,9 @@ static void persistLayout(uint32_t now){
         settings=settings&&(prefs.getUChar("prism",panel::defaultPrism)==panel::prism||
                              prefs.putUChar("prism",panel::prism)==1);
 #endif
+#ifdef CYBERBOX_SPEAKER
+        settings=settings&&boxSound::persist(prefs);
+#endif
         bool components=hasNvs&&weather::save(prefs);
         remote::saved=saveTank()&&settings&&components;dirty=false;
     }else if(!dirty && int32_t(now-careSaveAt)>=0)remote::saved=saveTank();

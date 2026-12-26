@@ -8,6 +8,7 @@
 | --- | --- | ---: | --- |
 | ESP32-S3 N16R8 | 赛博盒子 · 八针外接屏 · 原厂美术 | 2,154,848 | [esp32-s3-local.zip](esp32-s3-local.zip) |
 | ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜整屏校正与增亮 · 原厂美术 | 2,156,128 | [esp32-s3-local-xiaozhi-154.zip](esp32-s3-local-xiaozhi-154.zip) |
+| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜校正与增亮 · 扬声器扩展 · 原厂美术 | 2,655,456 | [esp32-s3-local-speaker-xiaozhi-154.zip](esp32-s3-local-speaker-xiaozhi-154.zip) |
 | ESP8266 4 MiB | 原厂美术 · 基础 | 608,112 | [esp8266-local-base.zip](esp8266-local-base.zip) |
 | ESP8266 4 MiB | 原厂美术 · 扩展 | 778,064 | [esp8266-local-extra.zip](esp8266-local-extra.zip) |
 | ESP8266 4 MiB | 自绘美术 · 基础 | 622,096 | [esp8266-public-base.zip](esp8266-public-base.zip) |
@@ -17,7 +18,9 @@
 
 `local` 表示使用归档原厂素材，`public` 表示自绘版。S3 使用赛博盒子，低配移植版沿用浅湾。`extra` 已包含基础包。S3 应用字节数不含独立的 319,844 B 鱼缸主题包和 614,746 B 多玩法美术包。此处没有店家原固件和用户的设备快照。
 
-**两款 S3 固件共用同一套玩法、网页与图包。** 请按[引脚表](../esp32-s3/docs/编译与烧录.md#使用预编译-zip)选择外接屏或一体屏版本。两台都用默认热点时，先让另一台断电再配网。两台加入家庭网络后，可分别用各自的局域网 IP 打开控制台。
+**三款 S3 固件共用玩法和美术包。** 请按[引脚表](../esp32-s3/docs/编译与烧录.md#使用预编译-zip)选择外接屏或一体屏版本。两台都用默认热点时，先让另一台断电再配网。两台加入家庭网络后，可分别用各自的局域网 IP 打开控制台。
+
+**语音声效**　仅 `speaker-xiaozhi-154` 包含[九条预置素材](../esp32-s3/art/speaker/README.md)和控制台声效组件。适用于 BCLK 15、WS 16、数据输出 7 的小智一体屏。默认关闭，已在一台设备上低音量试听。参见[操作说明](https://bigsinger.github.io/cyber-fish/guide/#sound)。
 
 **天气支持**　ESP8266 两档均停用天气，控制台提示“设备资源有限，天气暂不可用”。S3 与 C3 均可联网自主查询，支持关闭网页后继续更新。详见[组件与测试](../esp32-s3/docs/development/屏幕组件.md)。
 
@@ -74,6 +77,7 @@ python -B firmware/package.py esp8266 --art public --work E:\temp\fish-8266
 python -B firmware/package.py esp32-c3 --work E:\temp\cyber-fish-c3
 python -B firmware/package.py esp32-s3 --work E:\temp\cyber-fish-s3\local
 python -B firmware/package.py esp32-s3 --work E:\temp\cyber-fish-s3\xiaozhi-154
+python -B firmware/package.py esp32-s3 --work E:\temp\cyber-fish-s3\speaker-xiaozhi-154
 ```
 
 ESP8266、C3 需要同时准备同一素材的基础版和扩展版。S3 传入单个工作目录。构建时间、路径和依赖版本可能影响二进制摘要，请使用与所选压缩包同时提交的清单。

@@ -45,7 +45,37 @@ def enhance(html):
 <p>点顶部玩法名称切换。点画面互动，右下角可截图或放大。设置自动保存，请等 3 秒再断电。</p>
 <p>在「全局」开启自动切换主题，依次体验各玩法。关闭后可分别设置换景和换画风。点缀、烟花效果和节日背景在「组件」中设置，所有玩法共用。点选烟花花型即可燃放，可多选。点「放一朵」立即试放，清空后停止。</p>
 <p>在「组件」勾选提示类型，点名称查看、试播或批量编辑。开启「跟随当前玩法」，玩法提示语会随玩法切换，已选通用类型一起参与轮播。要定时播放，请打开「温馨提示」右侧的独立开关。</p>""")
+    speaker = (here.parent / '.cyber-fish-work').read_text().strip().endswith('-speaker-xiaozhi-154')
     css = (proto / 'prototype.css').read_text('utf8')
+    if speaker:
+        tail = '</section>\n<section id="interact" hidden>'
+        change(tail, """<div id="soundBox" class="div" hidden>
+<div class="row"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z M16 9q3 3 0 6 M19 6q6 6 0 12"/></svg>语音声效</h2>
+<small id="soundState" role="status"></small><button class="wSwitch" role="switch" id="soundEnable" aria-controls="soundOptions" aria-label="语音声效" aria-checked="false"></button></div>
+<div id="soundOptions" hidden>
+<div class="row"><h3>音量</h3><input type="range" aria-label="扬声器音量" min="1" max="100" id="soundVolume"><span id="soundPercent"></span></div>
+<div class="row"><h3>跟随互动</h3><button class="wSwitch" role="switch" id="soundLink" aria-label="声效跟随互动" aria-checked="false"></button></div>
+<small>开启后，喂食、放烟花等互动会触发对应声效。</small>
+<div class="row timing div"><h3>定时播放</h3><label>每 <input type="number" inputmode="numeric" id="soundMinutes" min="1" max="1440" step="1" required aria-label="声效播放间隔（分钟）"> 分钟</label><button class="wSwitch" role="switch" id="soundTimer" aria-label="定时播放声效" aria-checked="false"></button></div>
+<div class="row"><small id="soundCount"></small><select id="soundMode" aria-label="声效播放顺序"><option value="0">顺序循环</option><option value="1">随机播放</option></select></div>
+<small id="soundHint"></small><div id="soundList" role="group" aria-label="声效列表"></div>
+</div></div>""" + tail)
+        css += """
+#soundBox h2{display:flex;align-items:center;gap:10px;font-size:17px}
+#soundBox h2 svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#soundState{margin-left:auto}
+#soundBox .row{min-height:42px}
+#soundVolume{min-width:0;flex:1;padding:0;accent-color:var(--glow);min-height:32px}
+#soundPercent{min-width:45px;text-align:right;color:var(--glow);font-variant-numeric:tabular-nums}
+#soundMode{max-width:50%;width:auto;min-height:34px;font-size:14px;padding:4px 9px}
+#soundHint{margin:4px 0 8px}
+#soundList>div,#soundList label{display:flex;align-items:center;gap:10px}
+#soundList>div{border-top:1px solid var(--rim)}
+#soundList label{flex:1;margin:0;min-height:45px;cursor:pointer;color:inherit;font-size:15px;overflow-wrap:anywhere}
+#soundList input{flex:none;accent-color:var(--glow);width:18px;height:18px;min-height:0;margin:0;padding:0}
+#soundList button{flex:none;min-height:35px;font-size:14px;padding:4px 13px;color:var(--glow);border-radius:10px}
+#soundList .playing{color:#062433;background:var(--glow)}
+"""
     css = '\n'.join(row for row in css.splitlines() if not row.startswith((
         '#noteList', '#status:before', '#categories button', '#settings .address', '#helpBox #profileHint')))
     change('</style>', css + '\n' + (here / 'box.css').read_text('utf8') + '\n</style>')
@@ -125,6 +155,10 @@ def enhance(html):
     script = (here / 'box.js').read_text('utf8').replace(
         '/* PLAYLIST */', 'const stars=' + json.dumps(stars, ensure_ascii=False)
         + ',charts=' + json.dumps(charts, separators=(',', ':')) + ';\n' + data)
+    if speaker:
+        change(' box.paint(s);', ' box.paint(s);speaker.paint(s.sound);')
+        change(' noteLocks();\n if(!S||busy||!online)', ' noteLocks();speaker.locks();\n if(!S||busy||!online)')
+        script += '\n' + (here / 'speaker.js').read_text('utf8')
     icons = (proto / 'icons.js').read_text('utf8')
     change('\nrefresh();\n</script>', '\n' + icons + '\n' + script + '\nrefresh();\n</script>')
     return html

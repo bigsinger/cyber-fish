@@ -9,6 +9,9 @@ enum Op {FEED,CAST,VISIT,MEET,SCENE,STYLE,AUTO,AIR,ROTATE,MIRROR,BRIGHT,LOCK,ADD
 BOX_CMD,NOTE_FOLLOW,
 #ifdef CYBERBOX_XIAOZHI_154
 PRISM,REFLECT,
+#ifdef CYBERBOX_SPEAKER
+SOUND_CMD,
+#endif
 #endif
 #endif
 NOTE_TEXT};
@@ -22,6 +25,15 @@ static bool parse(char *body,Request &q){
     if(!strcmp(body,"reflect\n0")||!strcmp(body,"reflect\n1")){
         q.op=REFLECT;q.a=body[8]-'0';return true;
     }
+#ifdef CYBERBOX_SPEAKER
+    if(!strncmp(body,"sound\n",6)){
+        if(body[6]<'0'||body[6]>'8'||body[7]!='\n'||!isdigit((unsigned char)body[8]))return false;
+        char *end=nullptr;
+        unsigned long v=strtoul(body+8,&end,10);
+        if(*end||v>65535)return false;
+        q.op=SOUND_CMD;q.a=body[6]-'0';q.b=v;return true;
+    }
+#endif
     if(!strncmp(body,"prism\n",6)){
         if(body[6]<'0'||body[6]>'3'||body[7])return false;
         q.op=PRISM;q.a=body[6]-'0';return true;

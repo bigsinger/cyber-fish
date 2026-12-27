@@ -16,6 +16,7 @@ inline uint16_t color(Ink ink,int style){
     unsigned r=ink>>16,g=(ink>>8)&255,b=ink&255;
     if(!style)return rgb(r,g,b);
     if(style==1)return rgb((r&224)+16,(g&224)+16,(b&224)+16);
+    if(style==3)return rgb((3*r+255)>>2,(3*g+223)>>2,(3*b+246)>>2); // 萌宠粉彩
     int l=(r+2*g+b)/4;
     if(l>211)return rgb(212,253,255);
     if(l<63)return rgb(13,13,46);
@@ -590,7 +591,139 @@ static void market(float now,int op,float age,unsigned mask,int style,bool extra
         shopper(k,x,y,size,style,phase,flip,mood);
     }
 }
-// 赛博之城。跑道沿水平线，轨道透视随底图向右下倾斜。双车道分前、后景。
+// 各类交通只使用帧时钟。多块缓冲渲染同一帧时，调度顺序、方向和颜色必须完全相同。
+static bool inStrip(int top,int end){
+#ifdef CYBERBOX_C3
+    return top<frameTop+frameRows&&end>=frameTop;
+#else
+    return top<H&&end>=0;
+#endif
+}
+static unsigned traffic(unsigned id){
+    id^=id>>16;id*=0x7feb352du;id^=id>>15;id*=0x846ca68bu;return id^(id>>16);
+}
+// 08 图轨道内侧从 (0,132) 延伸至 (239,169)。停靠线、车门、旅客脚下共用同一条线。
+// 站台透视下等长车厢的投影宽度与景深平方成反比。沿轨道推进一个列车坐标，
+// 再逐列反投影到等距的车厢空间。绝不单独挪动车厢，也不在屏幕坐标上直接缩放。
+static int platform(int x){return 132+((x*40+128)>>8);}
+static int stationX(int track){
+    return (210*track+39600)/(330-track);
+}
+static void train(int nose,bool local,int style,int door){
+    if(!inStrip(100,170))return;
+    const auto rim=color(0x647eab,style),roof=color(0xdef5ff,style),metal=color(0x91aeda,style);
+    const auto whiteBody=color(0xf4fbff,style),shell=color(0xc4d8f1,style),lip=color(0x648bba,style);
+    const auto band=color(local?0xf745aa:0x2165b9,style),glass=color(0x152753,style);
+    const auto base=color(0x0b1736,style),shine=color(0xbbfcff,style),light=color(0xffde90,style);
+    const auto seat=color(local?0xe88945:0x2075a7,style),window=color(local?0xffcf77:0x71dfff,style);
+    constexpr int carriage=111,last=carriage*4-1;
+    for(int x=0;x<W;++x){
+        // 拱桥立柱在轨道之前，保留真实底图的遮挡。
+        if(x>=21&&x<34)continue;
+        int u=nose-(330*(x-120))/(x+210);
+        if(u<0||u>last)continue;
+        int dist=u<last-u?u:last-u;
+        int foot=platform(x)-1,height=23+((x*37)>>8);
+        auto stripe=[&](int a,int b,uint16_t c){
+            int first=foot-((b*height)>>6),end=foot-((a*height)>>6);
+#ifdef CYBERBOX_C3
+            if(first<frameTop)first=frameTop;
+            if(end>frameTop+frameRows)end=frameTop+frameRows;
+#endif
+            for(int y=first;y<end;y++)blend(x,y,c,255);
+        };
+        const int k=u%carriage;
+        stripe(0,7,base);
+        if(dist>=25&&(k<2||k>108)){stripe(7,58,glass);continue;}
+        // 两端对称的流线车头。顶部渐低，挡风玻璃和灯带沿鼻锥收窄。
+        if(dist<25){
+            const int high=63-((25-dist)*(25-dist)*38+312)/625;
+            stripe(7,14,lip);stripe(14,high-3,whiteBody);stripe(high-3,high,rim);
+            if(dist>=6&&dist<21){
+                int a=30+dist/2;
+                stripe(a,high-4,glass);stripe(high-6,high-4,shine);
+            }
+            stripe(14,17+dist/5,band);
+            if(dist>=2&&dist<=8)stripe(20,25,u<carriage?light:band);
+            continue;
+        }
+        stripe(7,13,lip);stripe(13,17,shell);stripe(17,22,band);stripe(22,33,whiteBody);
+        stripe(33,50,glass);stripe(50,56,whiteBody);stripe(56,59,metal);stripe(59,62,roof);stripe(62,63,rim);
+        int d=k-69;
+        if(d>=-7&&d<=7){
+            bool opening=d>=-door&&d<door;
+            stripe(12,55,opening?glass:metal);
+            if(opening){stripe(13,51,light);stripe(51,53,whiteBody);stripe(12,15,seat);}
+            else if(d==-7||d==7||d==0)stripe(13,54,glass);
+            else{stripe(18,53,shell);stripe(33,47,glass);stripe(44,47,window);}
+        }else if(k>=80&&k<=89){
+            stripe(37,47,base);if(k%3)stripe(40,44,light);
+        }else if(k%9>1){
+            stripe(37,46,window);stripe(45,47,shine);
+            if(k%9>=5&&k%9<=7)stripe(36,k%9==6?42:40,seat);
+        }
+    }
+    int n=stationX(bounded(nose,-210,100));
+    if(n>=34&&n<236&&nose<90)Mark(n,platform(n)-((23+((n*37)>>8))*22>>6)).glow(-5,0,5,cream,230);
+}
+static void traveller(int k,int x,int y,int size,int style,float phase,bool left){
+    if(!inStrip(y-size*40/256-3,y+2)||x<-18||x>258)return;
+    shopper(k%5,x,y,size,style,phase,left,-1,k%4==3);
+    if(k%4==0||k%4==1){
+        Mark luggage(x,y,size,style,left);
+        luggage.bar(-4,-16,-12,-8,cream);
+        luggage.box(-16,-10,-9,-2,dark);luggage.box(-15,-9,-10,-3,k%4?rose:teal);
+        luggage.bar(-13,-8,-13,-4,white,126);luggage.pin(-10,-1,coal);luggage.pin(-15,-1,coal);
+    }
+}
+static void station(float now,float age,int op,int selected,int style){
+    // 默认列车停站，自动事件或手动命令分别触发进站和离站。关门后才允许加速。
+    bool leave=op==5,arrive=op==4;
+    float sec=leave?age:arrive?age-2.95f:now;
+    int nose=77;
+    if(leave){float u=unit((age-.9f)/4.5f);nose+=ir(469*u*u);}
+    if(arrive){float u=1.f-unit(age/2.95f);nose-=ir(275*u*u);}
+    float opened=leave?1.f-ease((age-.12f)/.70f):ease(sec/.48f);
+    if(selected){
+        // 远处弧柱与近处黄线之间只有一条轨道，两种车型轮流使用。
+        bool local=selected==2||(selected==3&&op>=0&&((int((now-age+(leave?24.f:32.f))/16.f)&1)!=0));
+        train(nose,local,style,ir(7*opened));
+        if(inStrip(112,200)){
+            Mark led(0,0);
+            for(int i=42;i<240;i+=17)led.bar(i,platform(i)+1,i+4,platform(i+4)+1,opened>.7f?teal:amber,193);
+            // 两扇门，先下后上。用最短 6 秒调度周期校准脚程。
+            // 上车的人从画外走到门前，下车的人踏上月台后接着走出画面。
+            if(!leave){
+                float walk=arrive?sec:cycle((now+4.f)/12.f)*12.f-4.f;
+                for(int j=0;j<2;j++){
+                    const int x=stationX(77-69-j*111),y=platform(x)-2;
+                    for(int i=0;i<4;i++){
+                        bool boarding=i>=2;
+                        float u=(walk-.32f-.44f*(i%2)-(boarding?1.04f:0.f))/1.14f;
+                        if(boarding)u=1.f-u;
+                        if(u<0||u>6.5f)continue;
+                        float f=unit(u),out=u-f;
+                        int a=x+(boarding?-1:1)*ir(f*(22+9*(i%2))+out*46);
+                        int b=y+ir(f*(24+7*(i%2)))+(a-x)/14;
+                        int size=ir((j?91:115)*unit(f*6)+55*f)+(a-x)/6;
+                        traveller(i+2*j,a,b,size,style,now*9+i,false);
+                    }
+                }
+            }
+        }
+    }
+    // 独立于列车调度的站厅人流，离站后仍可看到旅客与拉杆箱。
+    for(int lane=0;lane<3;lane++){
+        int n=lane==2?2:3;
+        for(int i=0;i<n;i++){
+            bool left=lane==1;
+            int x=ir(cycle(now*(.055f+.014f*lane)+i/float(n)+.17f*lane)*306.f)-33;
+            if(left)x=239-x;
+            int y=177+21*lane+((x*16)>>8)+(i&1)*4;
+            traveller(i+3*lane,x,y,155+40*lane,style,now*(6.7f+lane)+i,left);
+        }
+    }
+}
 static void wheels(const Mark &m,int x,int y,int r,float spin,Ink rim){
     m.disk(x,y,r+1,coal);m.disk(x,y,r,0x302940);m.disk(x,y,r-1,rim);
     m.disk(x,y,r-2,dark);
@@ -612,7 +745,7 @@ static void jet(int x,int y,int scale,int style,float now,bool cargo,float pitch
         floor.oval(0,3,38,2,accent,90);
         floor.oval(20,7,15,1,detail,70);
     }
-    m.tilt=-ir(83*pitch);
+    m.tilt=(reverse?1:-1)*ir(83*pitch);
     // 远侧机翼、尾翼、主机身、舷窗和近侧机翼按遮挡顺序绘制。
     m.fan(-19,-10,-17,-4,21,-1,0x6b8ecd);
     m.bar(-19,-17,-10,-17,detail);
@@ -660,11 +793,12 @@ static void jet(int x,int y,int scale,int style,float now,bool cargo,float pitch
     m.glow(-36,11,5,rose,213);
     if(cycle(now*1.4f)<.17f)m.glow(-53,-31,6,white,230);
 }
-static void vehicle(int x,int y,int s,int style,float now,bool bus,float move,int door){
-    Mark m(x,y,s,style);
+static void vehicle(int x,int y,int s,int style,float now,bool bus,float move,int door,bool reverse,unsigned variant){
+    Mark m(x,y,s,style,reverse);
     if(outside(x,s,89))return;
     int width=bus?54:38;
-    Ink paint=bus?0x3587dc:0xff367e;
+    static constexpr Ink paints[]={0x3587dc,0xf84877,0xfdb23d,0x28ccbb,0xa574ff,0x818dee,0xee6644,0xddf4ff};
+    Ink paint=paints[variant%8];
     m.oval(0,1,width,4,coal,164);
     m.oval(1,4,width-8,2,paint,107);m.oval(9,8,width-15,1,sky,77);
     if(bus){
@@ -711,49 +845,9 @@ static void vehicle(int x,int y,int s,int style,float now,bool bus,float move,in
         m.bar(-width-ir(24*move),-5,-width,-5,sky,106);
     }
 }
-static void railway(int front,int scale,int style,float now,bool local,int door,float motion){
-    Ink accent=local?0xf745aa:0x287ae2;
-    // 轨道在 240 方屏中经过 (0,130) 和 (240,158)。
-    for(int i=3;i>=0;i--){
-        int mid=front-((50+i*99)*scale>>8),h=31;
-        if(mid>240+scale/4||mid<-scale/4)continue;
-        Mark m(mid,135+((mid*30)>>8)-(256-scale)/3,scale,style);
-        m.tilt=30;
-        m.box(-50,-12,26,-6,0x142045);
-        m.box(-50,-h,20,-7,0xc2def1);
-        m.box(-49,-32,20,-28,white);
-        m.box(-50,-24,20,-16,0x1d315d);
-        if(i){
-            m.box(20,-32,48,-6,0xdce5f2);m.box(20,-24,48,-16,0x1d315d);
-            m.box(46,-31,49,-7,dark);
-        }else{
-            m.fan(20,24,-32,20,51,-12,0xeaf6ff);m.box(20,-12,50,-7,0xadd8ee);
-            m.fan(14,30,-27,19,42,-18,0x192751);
-            m.bar(21,-27,32,-27,sky);m.bar(30,-27,41,-18,sky);
-            m.glow(45,-15,5,cream,246);m.bar(31,-10,48,-12,sky);
-        }
-        m.box(-50,-14,i?46:24,-12,accent);m.bar(-50,-7,i?46:37,-7,0x4ad1ff);
-        m.bar(-49,-33,i?46:21,-33,0x5266a7);
-        if(!i)m.bar(24,-13,46,-11,accent);
-        for(int j=-45;j<(i?40:16);j+=9){
-            m.box(j,-23,j+6,-19,local?0xffdc98:0x81e2fc);m.bar(j,-22,j+6,-22,cream);
-            m.bar(j,-18,j+6,-18,0x335899);
-        }
-        m.box(-24,-28,-10,-7,0x344b7c);
-        for(int j=0;j<2;j++){
-            int a=(j?-16:-23)+(j?door:-door);
-            m.box(a,-28,a+5,-8,0xb5ddec);
-            m.box(a+1,-23,a+4,-17,0x29416e);
-        }
-        m.bar(-50,-3,32,-3,coal);
-        for(int j=-42;j<34;j+=28)m.disk(j,-4,3,coal);
-        if(motion>.1f)m.bar(-47,-12,-26,-12,white,ir(135*motion));
-    }
-    (void)now;
-}
-static void vessel(int x,int y,int scale,int style,float now,bool cargo,float speed){
+static void vessel(int x,int y,int scale,int style,float now,bool cargo,float speed,bool reverse){
     if(outside(x,scale,118))return;
-    Mark m(x,y+ir(1.5f*sinf(2.1f*now+scale)),scale,style);
+    Mark m(x,y+ir(1.5f*sinf(2.1f*now+scale)),scale,style,reverse);
     if(cargo){
         static constexpr Ink colors[]={0xe96449,0x38b4c3,0xf3aa2f,0x5367cd,0xe04881,0x1a899d};
         for(int row=0;row<3;row++)for(int i=0;i<5;i++){
@@ -794,219 +888,211 @@ static void vessel(int x,int y,int scale,int style,float now,bool cargo,float sp
         m.oval(a,ir(1+4*pct+2*sinf(now*3+j)),5,1,white,ir(143*(1-pct)));
     }
 }
+static bool secondary(int selected,unsigned serial){
+    return selected==2||(selected==3&&(serial&1));
+}
+static void parking(float now,float age,int op,int selected,int style){
+    if(!inStrip(137,239))return;
+    Mark lot(0,0);
+    // 车位、车道和道闸共用两条基线。保留楼体，重铺地面以避免叠着两套车位线。
+    for(int y=141;y<240;y++){
+        int lift=(y-141)/4;
+        fill(0,W-1,y,rgb(19+lift,32+lift,62+lift));
+        int shimmer=(traffic(y)%7);
+        for(int x=0;x<4;x++){
+            int ax=x*72+13+shimmer;
+            fill(ax-20,ax+20,y,x<2?rgb(23,218,255):rgb(238,52,136),12+3*shimmer);
+        }
+    }
+    for(int row=0;row<2;row++){
+        int base=row?208:161,lane=base+20;
+        if(!inStrip(base-22,lane+9))continue;
+        lot.box(0,base+5,239,lane+5,0x06082d,118);
+        for(int x=0;x<240;x+=24)lot.bar(x,lane-3,x+10,lane-3,cream,131);
+        lot.bar(0,lane+6,239,lane+6,sky,144);
+        for(int i=0;i<6;i++){
+            int x=2+47*i;
+            lot.bar(x+5-i*2,base-18,x,base+3,sky,170);
+            lot.bar(x,base+3,x+(i==5?-6:6),base+3,white,210);
+            if(i)lot.bar(x,base+3,x-6,base+3,white,210);
+        }
+        // 每个车位周期 30 秒。5 个车位错开 6 秒，确保每条车道只通过一辆车。
+        // 到达和离开共用车辆编号，换车时才抽取色彩、车型、转向和泊车偏移。
+        int barrierX=-100;
+        for(int pass=0;pass<2;pass++)for(int i=0;i<5;i++){
+            bool command=row&&op>=0;
+            int slot=(3*i+4)%5;
+            float clock=command?age+(op==3?21.f:0.f):now+1.5f+2.8f*row;
+            float t=clock+slot*6.f;
+            unsigned n=unsigned(t/30.f);
+            float p=t-30.f*n;
+            bool empty=p>=24.f||!selected,depart=p>=21.f,rolling=p<3.f||depart;
+            unsigned id=traffic(91*i+37*row+317*n+41+(command?unsigned((now-age+4.f)*8.f+.5f):0));
+            int x=25+i*47+int(id%5)-2;
+            if(!pass){
+                lot.bar(21+i*47,base-16,29+i*47,base-16,empty?teal:rose);
+                lot.bar(14+i*47,base-14,36+i*47,base-14,coal,198);
+            }
+            if(empty||rolling!=bool(pass))continue;
+            bool bus=secondary(selected,id>>7),left=(id&16)!=0;
+            float u=depart?ease((p-21.f)/3.f):1.f-ease(p/3.f);
+            int target=(left==depart)?-34:274;
+            int px=x+ir((target-x)*ease((u-.095f)*1.1f));
+            int py=base+ir(20*ease(u*5.f))+int((id>>5)%3)-1;
+            if(rolling)barrierX=px;
+            int scale=(bus?84:95)+row*6+int((id>>13)%11)+ir(16*ease(5*u));
+            vehicle(px,py,scale,style,now,bus,unit(5*u),ir(4*ease(1.f-u*9.f)),left,id>>8);
+        }
+        for(int side=0;side<2;side++){
+            Mark gate(side?235:4,lane+6,256,0,side!=0);
+            int dx=barrierX-gate.x;
+            float lift=ease((64-abs(dx))/27.f);
+            gate.box(-2,-8,2,0,0x2664ac);gate.box(-1,-7,1,-4,cream);
+            int ax=ir(12*cosf(1.46f*lift)),ay=ir(12*sinf(1.46f*lift));
+            for(int j=0;j<4;j++)gate.bar(ax*j/4,-7-ay*j/4,ax*(j+1)/4,-7-ay*(j+1)/4,j%2?white:rose);
+            gate.glow(0,-10,3,lift>.5f?teal:rose,233);
+        }
+    }
+}
+static void helicopter(float now,int style){
+    float u=cycle(now/16.f+.21f);
+    bool left=(int(now/16.f+.21f)&1)==0;
+    int x=ir(u*350)-55,y=52+ir(11*sinf(now*.82f)+4*sinf(now*.41f));
+    if(!inStrip(y-32,y+80))return;
+    Mark h(left?239-x:x,y,205,style,left);
+    h.fan(10,13,10,6,60,91,cream,24);
+    h.bar(-16,4,-13,14,coal);h.bar(7,6,10,14,coal);
+    h.bar(-24,15,17,15,coal);h.bar(17,15,21,12,coal);h.bar(-21,14,16,14,cream);
+    h.fan(-53,-12,-8,-50,-11,-2,0xd47824);
+    h.fan(-55,-50,-21,-50,-40,-5,amber);
+    h.bar(-50,-7,-11,-7,white);
+    int a=ir(8*sinf(43*now)),b=ir(8*cosf(43*now));
+    h.bar(-51-a,-10-b,-51+a,-10+b,cream);h.bar(-51-b,-10+a,-51+b,-10-a,cream);
+    h.disk(-51,-10,2,rose);
+    h.oval(-6,-10,13,6,dark);h.bar(-5,-14,-5,-22,coal);
+    h.bar(-38,-21,32,-21,white,104);h.oval(-5,-21,41,2,sky,45);
+    int spread=ir(43*sinf(36*now));h.bar(-5-spread,-22,-5+spread,-21,white);
+    h.oval(0,-1,24,12,coal);h.oval(0,0,23,10,amber);
+    h.oval(8,-4,14,7,0x174471);h.box(-14,-8,-4,2,0x12345b);
+    h.bar(11,-10,15,2,amber);h.bar(14,-8,19,-3,teal);
+    h.bar(-16,4,19,4,white);h.bar(-11,-6,-6,-6,sky);
+    h.glow(14,9,5,cream,213);
+    if(cycle(now*2)<.3f)h.glow(-54,-21,5,rose,227);
+}
+static void airport(float now,float age,int op,int selected,int style,bool extra){
+    Mark apron(0,0);
+    int chase=int(now*7)%16;
+    for(int row=0;row<3;row++){
+        int y=row==0?145:row==1?192:222;
+        if(!inStrip(y-6,y+14))continue;
+        for(int i=0;i<16;i++){
+            int x=7+i*15;
+            Ink c=i<2?teal:i>=14?rose:row==2?amber:sky;
+            int v=(chase+16-i)%16;
+            int level=v<3?247-43*v:136;
+            apron.bar(x,y+2,x-1,y+8,c,level/3);
+            apron.glow(x,y,v==0?5:3,c,level);apron.pin(x,y,white);
+        }
+    }
+    if(selected){
+        // 远跑道连续起降。主跑道交给调度，接地后慢行，前景另有反向滑行的航班。
+        for(int i=0;i<2;i++){
+            float t=now/13.f+i*.5f+.21f,u=cycle(t);
+            int x=ir(336*u)-48;
+            bool takeoff=(int(t)+i)%2;
+            float air=ease((takeoff?u-.31f:.65f-u)*1.65f);
+            int y=137-ir(61*air);
+            if(inStrip(y-28,y+14))jet(x,y,118,style,now,secondary(selected,i+int(t)),air*(takeoff?.7f:.34f),.7f,false);
+        }
+        // 没有命令时按降落、停靠、起飞的顺序循环。
+        float loop=cycle((now+3.f)/17.f)*17;
+        bool leaving=op>=0?op==0:loop>=10.f;
+        float seconds=op>=0?age:leaving?loop-10.f:loop;
+        float p=unit(seconds/5.f);
+        float u=leaving?p:1-p;
+        float speed=u*u;
+        float rise=ease((u-.22f)*1.31f);
+        int x=108+ir(speed*(leaving?204.f:-182.f)),y=168-ir(speed*(leaving?125.f:98.f));
+        if(inStrip(y-60,y+33))jet(x,y,246,style,now,secondary(selected,op<0?int((now+3.f)/17.f):0),rise*(leaving?1.f:.47f),unit(u*2),false);
+        int tx=307-ir(370*cycle(now/19.f+.36f));
+        if(inStrip(185,226))jet(tx,209,171,style,now,secondary(selected,1+int(now/19.f+.36f)),0,.18f,true);
+    }
+    if(extra)helicopter(now,style);
+}
+static void motorboat(float now,int x,int y,int size,int style,bool left,bool cruise){
+    if(!inStrip(y-22,y+7)||x<-44||x>285)return;
+    Mark s(x,y+ir(1.5f*sinf(x*.13f+now)),size,style,left);
+    for(int i=0;i<12;i++){
+        int distance=ir(31*cycle(1.4f*now+.358f*i));
+        int dx=-13-distance,dy=distance*(i%3)/10;
+        s.bar(dx,dy,dx+5,dy,white,192-distance*5);
+    }
+    if(cruise){
+        s.box(-12,-10,6,-4,amber);s.bar(-15,-11,8,-11,cream);
+        for(int k=-10;k<6;k+=4)s.box(k,-9,k+2,-7,coal);
+        s.bar(-1,-18,-1,-11,white);s.glow(-1,-18,3,rose,235);
+    }else{
+        s.fan(-4,2,-10,-11,9,-4,cream);s.fan(-2,1,-9,-4,6,-5,dark);
+        s.bar(-10,-11,-10,-4,coal);
+    }
+    s.fan(-18,23,-5,-14,13,1,cruise?0xa93048:0x275495);
+    s.bar(-18,-5,22,-5,white);s.bar(-13,1,12,1,sky);s.glow(17,-6,3,cream,212);
+}
+static void harbor(float now,float age,int op,int selected,int style){
+    if(!inStrip(94,239))return;
+    Mark h(0,0);
+    // 江面光带分段闪动。远处小轮渡、两条主航道、近处快艇按景深分层。
+    for(int i=0;i<94;i++){
+        unsigned hash=traffic(i*37);
+        int y=119+int(hash%119);
+        if(!inStrip(y,y))continue;
+        int x=int((hash>>9)%234)+ir(4*sinf(now*1.74f+i));
+        int p=ir(68+53*sinf(now*2+i*2.6f));
+        h.bar(x,y,x+3+i%10,y,i%3==0?amber:i%3==1?sky:rose,p);
+    }
+    if(!selected)return;
+    if(selected&1)for(int i=0;i<3;i++)motorboat(now,ir(294*cycle(now/(29.f+3*i)+i/3.f))-27,124+i*5,96+13*i,style,false,true);
+    for(int i=0;i<2;i++){
+        int x=297-ir(356*cycle(now/24.f+.39f+.5f*i));
+        vessel(x,158,147,style,now,secondary(selected,i+1),.5f,true);
+    }
+    bool depart=op==7;
+    float progress=op>=0?unit(age/6.f):1.f;
+    float u=depart?progress:1.f-progress;
+    int pos=op>=0?105+ir((depart?216:-193)*u*u):ir(404*cycle(now/28.f+.36f))-82;
+    vessel(pos,199,215,style,now,secondary(selected,0),op>=0?unit(u*2):.72f,false);
+    if(selected&1){
+        motorboat(now,283-ir(326*cycle(now/9.f+.35f)),211,211,style,true,false);
+        motorboat(now,ir(338*cycle(now/14.f+.19f))-48,229,273,style,false,true);
+    }
+    for(int i=0;i<3;i++){
+        int u=i*21;
+        h.box(u,218,u+2,239,dark);h.box(u,217,u+20,221,0x271d43);
+        h.bar(u,217,u+20,217,sky);
+    }
+    h.box(11,200,14,216,0x172343);h.glow(12,199,6,amber,231);
+}
 static void city(float now,int op,float age,unsigned mask,int bg,int style,bool extra){
     int scene=bg>=4?0:bg;
     int selected=(mask>>(scene*2))&3;
-    bool commanded=age>=0&&op>=0&&op/2==scene;
-    // 停靠和离开的末态要保持到下一次调度。同场景两种载具时后景提前半秒。
-    bool exiting=commanded&&(scene==0?op==0:(op&1));
-    Mark road(0,0);
+    if(age<0||op<0||op/2!=scene)op=-1;
     if(bg>=4){
-        Ink asphalt=scene?0x17263d:0x181b39;
-        road.box(0,141,239,239,asphalt,92);road.bar(0,141,239,141,sky,118);
+        Mark road(0,0);road.box(0,141,239,239,0x181b39,92);road.bar(0,141,239,141,sky,118);
     }
-    if(scene==0){
-        for(int y=146;y<=216;y+=70){
-            for(int j=0;j<11;j++){
-                int xx=10+22*j;
-                if(y==216)road.bar(xx-3,y,xx+7,y,cream,130);
-                road.glow(xx,y,4,(j%2)?sky:0x748dff,ir(152+86*sinf(now*3-j*.68f)));
-            }
-        }
-    }else if(scene==1){
-        for(int i=0;i<9;i++){
-            int x=9+27*i;
-            road.bar(x,212,x+15,212,cream,122);
-            road.bar(x-4,213,x-6,224,i%2?rose:sky,85);
-        }
-        road.bar(0,226,239,226,sky,115);
-    }else if(scene==2){
-        for(int i=0;i<240;i+=8){
-            int y=130+(30*i>>8);
-            road.bar(i,y,i+1,y+7,0x1b2454);
-        }
-        road.bar(0,135,239,163,sky,190);road.bar(0,137,239,165,dark);
-    }else{
-        for(int i=0;i<38;i++){
-            int y=119+i*41%117;
-            int x=i*113%240+ir(5*sinf(now*2+i));
-            road.bar(x,y,x+7+i%11,y,i%3?sky:rose,ir(71+50*sinf(now*2+i)));
-        }
-        for(int i=0;i<4;i++){
-            int u=i*21;
-            road.box(u,215,u+1,239,dark);road.box(u,214,u+18,218,0x271d43);
-            road.bar(u,214,u+18,214,sky);
-        }
-        road.box(11,196,14,215,0x172343);road.glow(12,195,5,amber,228);
-    }
-    if(extra){
-        for(int j=0;j<5;j++){
-            int x=ir(cycle(now*.21f+.225f*j)*356)-76,y=95+6*j;
-            road.bar(x,y,x+14,y,j&1?sky:rose,108);
-            road.glow(x+14,y,3,j&1?rose:sky,151);
+    if(extra&&scene!=0){
+        for(int j=0;j<3;j++){
+            int x=ir(cycle(now*.096f+.37f*j)*318)-51,y=44+17*j;
+            Mark d(x,y,151);d.bar(-19,0,-2,0,sky,105);d.oval(4,0,6,3,dark);
+            d.bar(-6,-4,14,-4,white);d.glow(9,1,5,j&1?rose:teal,204);
         }
     }
-    const bool both=selected==3;
-    for(int type=1;type>=0;type--){
-        if(!(selected&(1<<type)))continue;
-        bool far=both&&type;
-        float seconds=commanded?age-(both&&!far?.67f:0.f):99.f;
-        float u=unit(seconds/(scene==3?6.f:scene==1?3.6f:4.8f));
-        float progress=!commanded?0.f:exiting?u:1.f-u;
-        float pace=progress*progress;
-        float speed=unit(progress*2.7f);
-        int center=both?(far?79:152):120;
-        int x=center+ir(pace*(exiting?256.f:-256.f));
-        if(scene==0){
-            float angle=ease((progress-.18f)*1.7f);
-            int air=ir(pace*(far?111:149));
-            if(!exiting)angle*=.45f;
-            jet(x,(far?144:both?178:168)-air,far?154:both?280:343,style,now,type,angle,speed,false);
-        }else if(scene==1){
-            vehicle(x,far?154:both?201:188,far?163:both?274:313,style,now,type,speed,ir(4*ease(1.f-progress*6.f)));
-        }else if(scene==2){
-            // 列车进站，从左至右。发车时足够长的道程使最后一节离开画面。
-            int head=(far?117:213)+ir(pace*(exiting?534.f:-336.f));
-            int slide=ir(5*ease(1.f-progress*7.f));
-            railway(head,far?149:both?239:268,style,now,type,slide,speed);
-        }else{
-            vessel(x,far?149:both?197:183,far?174:both?242:310,style,now,type,speed);
-        }
-    }
-    if(scene==1){
-        // 道闸抬杆，车辆通过后再落下。
-        float a=commanded?sinf(unit(age/(both?4.2f:3.6f))*3.14159f):0;
-        int x=exiting?204:16,y=216;
-        road.box(x-4,y-23,x+4,y,0x365382);road.box(x-3,y-17,x+3,y-13,teal);
-        int dx=ir(37*cosf(a*1.36f))*(exiting?-1:1),dy=ir(-37*sinf(a*1.36f));
-        for(int i=0;i<8;i++)for(int j=-1;j<=1;j++)
-            road.bar(x+dx*i/8,y-22+dy*i/8+j,x+dx*(i+1)/8,y-22+dy*(i+1)/8+j,i%2?rose:white);
-        road.glow(x,y-26,4,a>.25f?teal:rose,219);
-    }
+    if(scene==0)airport(now,age,op,selected,style,extra);
+    else if(scene==1)parking(now,age,op,selected,style);
+    else if(scene==2)station(now,age,op,selected,style);
+    else harbor(now,age,op,selected,style);
 }
-// 纪念、佛教、基督教三组共用光尘与飞鸽。避免把运动中心放在底图中央的主体上。
-static void lamp(const Mark &m,int group,float phase,int a){
-    int y=group==1?-22:-30;
-    m.oval(0,0,13,3,0x361531,a*4/7);
-    if(group==1){
-        // 铜色莲座灯
-        m.oval(0,-3,11,3,0x994624,a);
-        m.oval(0,-4,10,2,0xf6aa38,a);
-        m.box(-3,-12,3,-4,0xdb7d20,a);
-        m.bar(-1,-11,-1,-5,cream,a);
-        m.oval(0,-9,6,2,amber,a);
-        m.fan(-14,14,-17,-5,5,-10,0xab4b29,a);
-        for(int j=-1;j<=1;j++)m.oval(7*j,-15,4,4,amber,a);
-        m.oval(0,-18,15,3,0xfccb53,a);
-        m.oval(0,-18,12,1,cream,a);
-    }else{
-        Ink wax=group==0?0xf1412f:0xf9c87c;
-        m.box(-7,-27,7,-5,wax,a);
-        m.oval(0,-5,7,2,wax,a);m.box(-5,-26,-3,-7,cream,a*2/5);
-        m.box(4,-26,7,-6,0x69242e,a/3);
-        m.oval(0,-27,7,2,cream,a);m.oval(0,-27,4,1,amber,a);
-        m.bar(-2,-25,-2,-19,cream,a);
-        m.oval(0,-4,11,2,0xa45827,a);m.bar(-10,-4,10,-4,amber,a);
-    }
-    int dx=ir(1.6f*sinf(7*phase)),u=ir(2*sinf(11*phase));
-    m.glow(0,y-4,23,0xff8a2f,a*2/3+ir(13*sinf(phase*9)));
-    m.bar(0,y+3,0,y-2,0x9a422c,a);
-    m.fan(dx,dx,y-11+u,-3,3,y-3,0xffb324,a);
-    m.oval(0,y-3,3,5,amber,a);m.oval(0,y-3,2,4,0xfffbcb,a);
-}
-static void cloud(int x,int y,int size,int a){
-    Mark m(x,y,size);
-    m.oval(0,0,29,3,cream,a/2);
-    for(int j=-1;j<=1;j++){
-        m.oval(13*j,-4,11,j==0?10:6,0xffeed2,a/2);
-        m.oval(13*j,-6,8,j==0?8:4,white,a/3);
-    }
-    m.bar(-31,4,19,4,cream,a);m.bar(-15,7,28,7,cream,a*3/4);
-    for(int i=0;i<19;i++){
-        float phase=i*.39f,r=7-i*.34f;
-        m.disk(ir(21+cosf(phase)*r),ir(-3+sinf(phase)*r),1,amber,a);
-    }
-}
-static void faith(float now,int op,float age,unsigned mask,int bg,int style,bool extra){
-    if(age<0||age>9)op=-1;
-    int group=bg<3?0:bg<7?1:2;
-    float w=pulse(age,9);
-    if(op==7&&w>.5f)return;
-    Ink light=group==0?0xffcc86:group==1?0xffde72:0xffefb6;
-    if(extra||op==4||op==0){
-        // 扇形光线向外展开，静态画面中央仍然清晰。
-        int alpha=op==4?ir(106*w):32;
-        // 每排有 8 层半透明光，沿扫描线顺序合成，减少整列往返读取 PSRAM。
-        // 左右光线保持原先的绘制顺序以及 8.8 定点步幅。
-        int bases[4];
-        for(int j=0;j<4;j++)bases[j]=ir(21*sinf(now*.81f+j*1.7f)+28*j);
-        const uint16_t tint=color(light,0);
-        for(int edge=0;edge<2;edge++){
-            Mark m(edge?239:0,0,256,0,edge!=0);
-            for(int x:bases){
-                struct Layer {int left,right,dx,dy,weight;} rays[8];
-                int layers=0;
-                for(int k=0;k<8;k++){
-                    int a=alpha*(8-k)/24;
-#ifndef WORLDVIEW
-                    if(a<=2)break;
-#endif
-                    int end=x+k*3;
-                    int left=edge?223:12,right=left+4;
-                    rays[layers++]={left*256+128,right*256+128,
-                        ((edge?238-end:end)-left)*256/157,((edge?239-end:end+1)-right)*256/157,a};
-                }
-                for(int row=0;row<=157;row++)for(int k=0;k<layers;k++){
-                    auto &beam=rays[k];
-                    fill(beam.left>>8,beam.right>>8,row,tint,beam.weight);
-                    beam.left+=beam.dx;beam.right+=beam.dy;
-                }
-            }
-            m.glow(14,14,33,light,alpha);
-        }
-    }
-    if(mask&2||op==5)for(int i=0;i<(op==5?7:3);i++){
-        float p=cycle((op==5?age*.13f:now*.023f)+.362f*i);
-        int x=ir(-36+312*p),y=ir(25+i*14+5*sinf(now*.57f+i));
-        if(abs(120-x)<51)y=ir(14-8*sinf(p*3.14f));
-        cloud(x,y,178+(i%3)*21,op==5?ir(w*153):90);
-    }
-    if(mask&4||op==2){
-        for(int i=0;i<(op==2?9:2);i++){
-            float p=op==2?(age-.39f*i)*.20f:cycle(now*.073f+.5f*i);
-            int x=ir(280*p-21);
-            int y=ir(37+4*i+14*sinf(4*p+i*.85f));
-            if(op==2)y+=ir(130*(1-p)*(1-p));
-            if(abs(120-x)<48&&y<144)y=ir(y*(.32f+.68f*unit((abs(120-x)-20)*.036f)));
-            flight(x,y,op==2?149:95,now*5.7f+i,false,0,false,white);
-        }
-    }
-    if(mask&8||op==1)for(int i=0;i<(op==1?6:2);i++){
-        int x=i%2?219-16*(i/2):21+16*(i/2);
-        Mark m(x,227-(i/2)*4,232-(i/2)*31);
-        int alpha=i<2&&(mask&8)?255:ir(252*unit((age-.24f*i)*2)*ease((9-age)*1.6f));
-        if(alpha>0)lamp(m,group,now+2.41f*i,alpha);
-    }
-    if(mask&1||op==0)for(int i=0;i<(op==0?72:31);i++){
-        float p=cycle(now*(.073f+i%7*.007f)+i*.412f);
-        int x=ir(12+(i*97)%213+9*sinf(now*.94f+i)),y=ir(252-267*p);
-        if(op==0){
-            p=cycle(age*.125f+.338f*i);
-            x=120+(i%2?1:-1)*ir(21+90*sinf(p*2.34f)+8*sinf(i*4+now));
-            y=ir(236-p*233);
-        }
-        if(abs(120-x)<41&&y<157)continue;
-        int alpha=ir(235*sinf(p*3.14159f)*(.76f+.24f*cosf(i+now*3)));
-        Mark(x,y).glow(0,0,(i%5==0?6:3),light,alpha);
-    }
-    if(mask&16||op==3)drift(now,op==3?56:11,cream,group==2?0xc8b8fe:0xff8897);
-    if(mask&32||op==6)for(int i=0;i<(op==6?30:11);++i){
-        float f=unit(sinf(now*2+i*.49f));
-        int x=(13+i*83)%234,y=(11+i*31)%203;
-        if(abs(x-120)>41||y>136)glint(x,y,ir(f*5)+1,light,ir(f*250));
-    }
-    (void)style;
-}
+#if !defined(CYBERBOX_C3) || defined(CYBERBOX_C3_EXPANDED)
+#include "faith.h"
 // 萌宠使用 80 格局部坐标，眼睛、耳、翼、尾分别响应呼吸和眨眼。
 static void eye(const Mark &m,int x,int y,bool shut,int r=4){
     if(shut){m.bar(x-r,y,x+r,y,0x532a2b);m.bar(x-r+1,y+1,x+r-1,y+1,0x532a2b);return;}
@@ -1064,7 +1150,7 @@ static void hamster(const Mark &m,float phase,bool shut){
     m.bar(1,6+rise,2,18+rise,cream);m.bar(-2,8+rise,-2,19+rise,amber);
     for(int i=-1;i<=1;i+=2)m.oval(i*8,12+rise,4,4,0xf6bc8f);
 }
-static void parrot(const Mark &m,float phase,bool shut){
+static void parrot(const Mark &m,float phase,bool shut,float fly){
     int tip=ir(3*sinf(phase*2));
     m.fan(-24+tip,-11+tip,-8,-13,4,14,0x164856);
     m.fan(-18,2,9,-31+tip,-27+tip,31,0x2353a0);
@@ -1082,6 +1168,16 @@ static void parrot(const Mark &m,float phase,bool shut){
     m.fan(17,21,-18,16,29,-10,0xfe763a);
     m.fan(16,28,-9,24,25,-4,0xa54b38);
     m.bar(18,-16,24,-13,cream);
+    if(fly>.08f){
+        int wing=ir((10+24*sinf(phase*13))*fly);
+        for(int j=0;j<4;j++){
+            int x=-28-j*2,y=7-wing-j*4;
+            m.oval(x+9,y,10,5,0x1f5884);
+            m.oval(x+10,y-1,10,4,j>1?0x44d0ad:0x4895c9);
+            m.bar(x+4,y,-12,1,0x97efcc);
+        }
+        return;
+    }
     m.oval(3,26,21,3,0x8b4c34);m.bar(-18,24,24,24,0xca9b55);
     for(int i=-1;i<=1;i+=2)for(int j=0;j<3;j++){
         int x=i*7+j*3;m.bar(x,21,x,26,0xff9341);m.pin(x,26,cream);
@@ -1091,13 +1187,19 @@ static void snake(const Mark &m,float phase,bool shut){
     int turn=ir(3*sinf(phase*1.3f));
     // 盘绕的躯干轮廓不变，只有颈部随头摆动。
     static constexpr int8_t coil[][2]={{0,25},{4,25},{8,25},{12,24},{15,23},{18,22},{20,21},{22,20},{23,19},{23,18},{22,16},{21,15},{19,14},{17,13},{13,12},{10,12},{6,11},{2,11},{-2,11},{-6,11},{-10,12},{-14,12},{-17,13},{-19,14},{-21,15},{-22,17},{-23,18},{-23,19},{-22,20},{-20,21},{-18,22},{-15,23},{-11,24},{-8,25},{-4,25},{0,25},{4,25},{8,25},{12,24},{15,23}};
-    for(int k=0;k<=55;k++){
-        int x=k<40?coil[k][0]:ir(12*sinf(1.4f+(k-40)*.24f)+turn);
-        int y=k<40?coil[k][1]:18-(k-40)*2;
-        int r=k<12?2+k/3:7;
-        m.disk(x,y,r+1,0x733023);m.disk(x,y,r,0xffb24d);
-        m.disk(x-1,y-1,r-1,k%8<4?0xd34522:0xff8532);
-        if(k%8==0)m.disk(x-2,y-3,r/3,cream);
+    // 每层先围一圈轮廓再铺连续的鳞片，避免蛇身呈一节一节的黑色环纹。
+    int8_t neck[16];
+    for(int i=0;i<16;++i)neck[i]=ir(12*sinf(1.4f+i*.24f)+turn);
+    for(int pass=0;pass<4;++pass){
+        for(int k=pass<2?0:40;k<(pass<2?40:56);++k){
+            int x=k<40?coil[k][0]:neck[k-40];
+            int y=k<40?coil[k][1]:18-(k-40)*2;
+            int r=k<12?2+k/3:7;
+            if(!(pass&1)){m.disk(x,y,r+1,0x733023);continue;}
+            m.disk(x,y,r,0xffb24d);
+            m.disk(x-1,y-1,r-1,k%8<4?0xd34522:0xff8532);
+            if(k%8==0)m.disk(x-2,y-3,r/3,cream);
+        }
     }
     int x=ir(12*sinf(5.0f))+turn+4;
     m.oval(x,-15,15,12,0x733023);m.oval(x,-15,14,11,0xf4782e);
@@ -1109,17 +1211,8 @@ static void snake(const Mark &m,float phase,bool shut){
     m.bar(x+6,-8,x+9+length,-7,rose);
     m.bar(x+9+length,-7,x+12+length,-5,rose);m.bar(x+9+length,-7,x+12+length,-9,rose);
 }
-static void pet(int k,int x,int y,int w,int h,int style,bool flip,int turn,float now){
-    int size=w<h?w:h;
-    Mark m(x,y,ir(size*3.28f),style,flip);
-    m.tilt=ir(45*sinf(turn*.0174533f));
-    m.oval(0,31,27,3,0x231638,73);
-    const bool shut=h*10<w*8||cycle(now*.227f+k*.14f)<.029f;
-    if(k==14)parrot(m,now,shut);
-    if(k==15)bunny(m,now,shut);
-    if(k==16)snake(m,now,shut);
-    if(k==17)hamster(m,now,shut);
-}
+#include "petworld.h"
+#endif
 } // namespace worldink
 #if !defined(FISH_VIEWER) && !defined(CYBERBOX_C3)
 static void companion(int k,int x,int y,int w,int h,int style,bool flip,int turn){
@@ -1130,10 +1223,11 @@ static void worldDraw(float dt){
     int m=data.mode,op=action[m];
     float now=t(),age=now-effectAt[m];
     switch(m){
+        case Pets:worldink::petScene(now,op,age,g.mask,g.bg,g.style,g.extra,aimX[m],aimY[m],focus[m]);break;
         case Grass:worldink::pasture(now,op,age,g.mask,g.style,g.extra,aimX[m],aimY[m]);break;
         case Market:worldink::market(now,op,age,g.mask,g.style,g.extra);break;
         case City:worldink::city(now,op,age,g.mask,g.bg,g.style,g.extra);break;
-        case Faith:worldink::faith(now,op,age,g.mask,g.bg,g.style,g.extra);break;
+        case Faith:worldink::faith(now,op,age,g.mask,g.bg,g.style,g.extra,aimX[m],aimY[m]);break;
     }
     (void)dt;
 }
@@ -1142,10 +1236,10 @@ static void worldDraw(float dt){
 #ifndef CYBERBOX_C3
 #include "hearth.h"
 
-// 9–23 为动态点缀。位置、长宽与控制台的可拖动边界一一对应，按下时加快摆动。
+// 9–29 为动态点缀。位置、长宽与控制台的可拖动边界一一对应，按下时加快摆动。
 static void livingProp(int k,int x,int y,float time,float tap){
     using namespace worldink;
-    if(k<9||k>=24)return;
+    if(k<9||k>=30)return;
     int kind=(k-9)/3,v=(k-9)%3;
     const float p=time*(1.45f+v*.25f)+k*.83f+tap*3;
     if(kind==0){
@@ -1204,7 +1298,7 @@ static void livingProp(int k,int x,int y,float time,float tap){
         if(v<2)flight(x,y,151+v*62,3*p,v==1,0,false,v?white:0);
         else for(int j=0;j<3;j++)flight(x+22*(j-1),y+(j==1?-9:8),137,3*p-j*.9f,false,0,false,white);
     }else{
-        hearth::fire(x,y,v,time,tap);
+        hearth::fire(x,y,v,time,tap,kind-4);
     }
 }
 #endif // !CYBERBOX_C3

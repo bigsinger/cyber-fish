@@ -621,7 +621,7 @@ static esp_err_t world(httpd_req_t *r){
             return fail(r,"400 Bad Request","art");
         char *end=nullptr;
         const long id=strtol(key,&end,10);
-        if(end==key||*end||id<0||id>=20)return fail(r,"400 Bad Request","art");
+        if(end==key||*end||id<0||id>=26)return fail(r,"400 Bad Request","art");
         httpd_resp_set_hdr(r,"Content-Encoding","deflate");
         const auto *a=worldArt::start;
         return httpd_resp_send(r,(const char*)(worldArt::bytes+a[id]),a[id+1]-a[id]);
@@ -639,6 +639,8 @@ static esp_err_t world(httpd_req_t *r){
     for(int i=0;i<v.num;i++){
         const auto &a=v.props[i];p[12+i]=a.k|(a.x<<8)|(a.y<<16);
     }
+    // 低位是场景开关，高位保留实屏命中的伙伴编号。0 表示全体。
+    if(g.mode==boxgame::Pets)p[3]|=(g.petTarget+1)<<1;
     p[15]=boxgame::worldId(g.mode,v.bg);
     return httpd_resp_send(r,(const char*)p,sizeof(p));
 }

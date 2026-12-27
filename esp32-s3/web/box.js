@@ -94,8 +94,9 @@ const box=(()=>{
   }else{
    m.list.forEach((name,i)=>{
     collectionHeading(m,tank,i);
-    const sym=m.symbols?.[n===3?i-14:i];
-    const b=add(tank,'<b>'+name+'</b>',()=>select(info().mask^(1<<i)),'pet',sym?-1:firstIcon[n]+i);
+    const sym=n===3?null:m.symbols?.[i];
+    const icon=n===3&&i>=14?88+i-14:firstIcon[n]+i;
+    const b=add(tank,'<b>'+name+'</b>',()=>select(info().mask^(1<<i)),'pet',sym?-1:icon);
     if(sym)b.insertAdjacentHTML('afterbegin','<span aria-hidden="true" class="symbol">'+sym+'</span>')
    });
    tank.insertAdjacentHTML('afterend','<div class="row div" id="progress"></div>');

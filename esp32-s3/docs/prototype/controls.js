@@ -6,12 +6,12 @@ const modes={
  fish:{name:'赛博鱼缸',desc:'养鱼、喂食和钓鱼',noun:'宠物',section:'缸中宠物',bg:F.scenes,look:split('仿真 电子鱼 像素 Q版 字符 星露谷 生态草缸 深海探照 珊瑚表盘'),act:split('喂食 钓鱼 鱼群 相遇 惊鱼 爱心泡泡 鲸鱼 寻宝'),extra:'打氧',hint:'轻点水面投喂，或抛竿等鱼咬钩。',list:F.kinds,items:[18,1,4,15,0,8,2,7]},
  fireworks:{name:'赛博烟花',desc:'点亮夜空，自编烟花秀',noun:'烟花',section:'烟花编排',bg:split('霓虹江湾 雪山月湖 海上灯塔'),look:split('鎏金 霓彩 冰晶'),act:split('单发 三连发 齐射 爱心 星雨 双环 瀑布 压轴'),extra:'水面倒影',hint:'点夜空指定位置，勾选花型参与自动燃放。「压轴」可一次看完火树银花、多级礼花和锦冠。',list:split('金柳单发 牡丹三连 星环齐射 爱心 流星雨 彩蝶 火树银花 多级礼花 锦冠压轴 十字裂星 彩虹花球 螺旋星河 幻影双环 金色瀑布 萤火星瀑'),items:[0,1,2,3,6,7,8,9,10,11,12,13,14],style:1,glyph:'M12 1v7m0 8v7M1 12h7m8 0h7M4 4l5 5m6 6 5 5m0-16-5 5m-6 6-5 5',color:['#fca13e #fc6 #fff2a1','#907bff #ff75a6 #6bf0ff','#537ceb #6be6fa #ecffff']},
  farm:{name:'赛博农场',desc:'播种、浇水，收获一季',noun:'作物',section:'种子袋',bg:split('风车谷 落日牧场 月光农庄'),look:split('经典像素 粉彩 复古掌机'),act:split('播种 浇水 施肥 收获 唤鸡 晴雨 蝴蝶 丰收节'),extra:'自动浇水',hint:'点击地块收获、播种或浇水。种子袋只影响下一轮播种。',list:split('番茄 胡萝卜 玉米 草莓 南瓜 向日葵'),items:[0,1,2,3,4,5],glyph:'M12 22v-8Q2 14 2 5q10 0 10 9M12 11Q12 2 22 2q0 9-10 9M6 22h12',color:['#549e32 #ecc064 #cf6434','#94d7ad #ffd2b0 #ff93a9','#293e24 #90a34c #d3dd83']},
- pets:{name:'赛博萌宠',desc:'猫狗同住，还有鹦鹉和小伙伴',noun:'萌宠',section:'同住伙伴',bg:split('晨光书房 暮色花园 雨夜阁楼 阳光草坪 落日海滩 星夜营地'),look:split('绘本 像素 粉彩'),act:split('喂食 抚摸 逗玩 抛球 打盹 翻滚 追光 合影'),extra:'风铃与蝴蝶',hint:'最多 14 只。轻点伙伴摸摸头，点空地召集。',list:split('橘猫 奶牛猫 三花猫 蓝猫 布偶猫 黑猫 柴犬 金毛 边牧 柯基 哈士奇 贵宾犬 斑点狗 萨摩耶 鹦鹉 垂耳兔 玉米蛇 仓鼠'),items:[0,1,6,7],symbols:'🦜 🐇 🐍 🐹'.split(' '),glyph:'M3 12V3l6 4q3-1 6 0l6-4v10a9 7 0 1 1-18 0zM8 12v1m8-1v1m-5 3h2',color:['#ffae69 #ffe2a1 #9ac4ae','#c49250 #da7960 #80bdaa','#e4a6bb #e8dfda #aacadf']},
+ pets:{name:'赛博萌宠',desc:'猫狗同住，还有鹦鹉和小伙伴',noun:'萌宠',section:'同住伙伴',bg:split('晨光书房 暮色花园 雨夜阁楼 阳光草坪 落日海滩 星夜营地'),tiles:[20,21,22,23,24,25],look:split('绘本 像素 粉彩'),act:split('喂食 抚摸 逗玩 抛球 打盹 翻滚 追光 合影'),extra:'风铃与蝴蝶',hint:'最多 14 只。轻点伙伴摸摸头，点空地召集。',list:split('橘猫 奶牛猫 三花猫 蓝猫 布偶猫 黑猫 柴犬 金毛 边牧 柯基 哈士奇 贵宾犬 斑点狗 萨摩耶 鹦鹉 垂耳兔 玉米蛇 仓鼠'),items:[0,1,6,7],symbols:'🦜 🐇 🐍 🐹'.split(' '),glyph:'M3 12V3l6 4q3-1 6 0l6-4v10a9 7 0 1 1-18 0zM8 12v1m8-1v1m-5 3h2',color:['#ffae69 #ffe2a1 #9ac4ae','#c49250 #da7960 #80bdaa','#e4a6bb #e8dfda #aacadf']},
  grass:{name:'赛博草原',desc:'从高原到风车村，牧野追风',noun:'动物',section:'草原居民',bg:split('雪岭高原 呼伦草甸 荷兰风车'),tiles:[0,1,2],look:split('自然 像素 霓彩'),act:split('放牧 羊群 奔马 鹰翔 群鸟 细雨 落花 召集'),extra:'风吹草浪',hint:'勾选草原居民，再让牛羊漫步、马群奔过山麓。',list:split('牛 羊 马 鹰 小鸟 鹿'),symbols:split('🐄 🐑 🐎 🦅 🐦 🦌'),items:[0,1,2,3,4,5],glyph:'M2 20L10 4l5 10 3-5 4 11H2M7 10l3 2 2-3',color:['#537944 #f4d595 #8ccdfc','#a46f38 #f8e082 #6ab88b','#6629a1 #ff86bc #6efdfa']},
  space:{name:'赛博星海',desc:'学认星座，看流星划过黑夜',noun:'星座',section:'星座图鉴',bg:['黑色星空'],look:split('银蓝 琥珀 薄荷'),act:split('上一座 下一座 随机 流星雨 火流星 双流星 描星 认星'),extra:'星座讲解',hint:'轻点星座描线，点别处划过流星。认星时，轻点画面揭晓答案。',list:shoal.space.names,items:shoal.space.names.map((_,i)=>i),glyph:'M5 7l4 9 7-5 4 7M5 5a2 2 0 1 0 .1 0M9 15a2 2 0 1 0 .1 0M16 9a2 2 0 1 0 .1 0M20 17a2 2 0 1 0 .1 0',color:['#5676d4 #abd6ff #fff','#995925 #ffca67 #fff5c0','#147d82 #66f6d8 #e0ffec']},
  market:{name:'赛博夜市',desc:'摆摊、招徕食客，看灯火渐亮',noun:'夜市',section:'开市清单',bg:split('灯笼老街 江畔灯会 花伞小巷'),tiles:[3,4,5],look:split('暖灯 像素 霓彩'),act:split('迎客 逛摊 出餐 打包 灯会 飘香 客潮 打烊'),extra:'街头灯串',hint:'选 1 到 3 个摊位，可任意投放或撤回游客。先取消一摊即可换商品。',list:split('烧烤 面摊 奶茶 花店 水果 玩具 背包客 情侣 学生 亲子 老人 外卖员'),groups:{0:'摊位 · 任选 1 至 3 种',6:'游客 · 可多选或清空'},symbols:split('🍢 🍜 🧋 💐 🍊 🧸 🎒 👫 👩‍🎓 👨‍👧 👴 🛵'),items:[0,1,2,6,7,8,10],glyph:'M3 10l2-6h14l2 6q-2 4-6 0-3 4-6 0-4 4-6 0M5 12v8h14v-8m-9 8v-5h4v5',color:['#793545 #ffb457 #fff2bf','#b0564b #f1cf90 #5282a6','#922bca #fd76cd #52f9f2']},
- city:{name:'赛博之城',desc:'调度航班、车流、列车和船舶',noun:'交通',section:'调度中心',bg:split('机场 停车场 高铁站 港湾'),tiles:[6,7,8,9],look:split('未来 像素 霓彩'),act:split('起飞 降落 驶入 驶出 进站 发车 靠港 出航'),extra:'空中飞行器',hint:'在互动中调度，自动前往相应站点。该站没有载具时会调入一辆。',list:split('客机 货机 轿车 巴士 高铁 城际 客轮 货轮'),symbols:split('✈️ 🛩️ 🚗 🚌 🚄 🚆 🛳️ 🚢'),items:[0,1,2,3,4,5,6,7],glyph:'M2 21h20M4 21V9h6v12m0-16h7v16m0-11h4v11M13 2v3m0 4h1m-1 4h1m-1 4h1',color:['#3550aa #47bce6 #c1faff','#5a4d79 #ffae6c #aeecff','#5d3bcd #f25ca5 #55fff8']},
- faith:{name:'信仰之光',desc:'纪念地、莲台与静谧教堂',noun:'光影',section:'静景光影',bg:split('天安门 井冈山 万里长城 阿弥陀佛 观音菩萨 如来佛祖 弥勒佛 耶稣 彩窗圣堂 暮光教堂'),tiles:[10,11,18,12,13,14,15,16,17,19],look:split('柔光 琥珀 星辉'),act:split('祈愿 点灯 飞鸽 花雨 光晕 飘云 星光 静观'),extra:'扇形光芒',hint:'在布置中选纪念地或宗教静景。勾选光尘、飞鸽等点缀，静观时暂时隐去。',list:split('光尘 祥云 白鸽 烛火 花瓣 星芒'),symbols:split('✨ ☁️ 🕊️ 🕯️ 🌸 🌟'),items:[0,3],glyph:'M12 2v5m-7-2 3 4m11-4-3 4M2 12h4m12 0h4M3 16q4 7 9 5 5 2 9-5-5 0-9 4-4-4-9-4M12 11q-5 5 0 9 5-4 0-9Z',color:['#906136 #f6ce77 #fffae5','#b6613d #ffb42f #ffda9c','#675c94 #aeaff7 #e5f4ff']}
+ city:{name:'赛博之城',desc:'调度航班、车流、列车和船舶',noun:'交通',section:'调度中心',bg:split('机场 停车场 高铁站 外滩港湾'),tiles:[6,7,8,9],look:split('未来 像素 霓彩'),act:split('起飞 降落 驶入 驶出 进站 发车 靠港 出航'),extra:'空中飞行器',hint:'在互动中调度，自动前往相应站点。该站没有载具时会调入一辆。',list:split('客机 货机 轿车 巴士 高铁 城际 客轮 货轮'),symbols:split('✈️ 🛩️ 🚗 🚌 🚄 🚆 🛳️ 🚢'),items:[0,1,2,3,4,5,6,7],glyph:'M2 21h20M4 21V9h6v12m0-16h7v16m0-11h4v11M13 2v3m0 4h1m-1 4h1m-1 4h1',color:['#3550aa #47bce6 #c1faff','#5a4d79 #ffae6c #aeecff','#5d3bcd #f25ca5 #55fff8']},
+ faith:{name:'信仰之光',desc:'纪念地、莲台与静谧教堂',noun:'光影',section:'静景光影',bg:split('天安门 井冈山 万里长城 阿弥陀佛 观音菩萨 如来佛祖 弥勒佛 耶稣 彩窗圣堂 暮光教堂'),tiles:[10,11,18,12,13,14,15,16,17,19],look:split('柔光 琥珀 星辉'),act:split('祈愿 点灯 飞鸽 花雨 光晕 飘云 星光 静观'),extra:'光影与生息',hint:'广场漫步、长城远足、莲灯漂流、教堂彩光随景变化。点静观，享受片刻安静。',list:split('光尘 祥云 白鸽 烛火 花瓣 星芒'),symbols:split('✨ ☁️ 🕊️ 🕯️ 🌸 🌟'),items:[0,3],glyph:'M12 2v5m-7-2 3 4m11-4-3 4M2 12h4m12 0h4M3 16q4 7 9 5 5 2 9-5-5 0-9 4-4-4-9-4M12 11q-5 5 0 9 5-4 0-9Z',color:['#906136 #f6ce77 #fffae5','#b6613d #ffb42f #ffda9c','#675c94 #aeaff7 #e5f4ff']}
 };
 const plainModes=['fireworks','farm','pets','grass','market','city','faith'];
 for(const id of plainModes)modes[id].bg.push('空白','纯白','纯黑');
@@ -259,7 +259,7 @@ function restore(id){
  if(model.tour)model.cycles=[true,true];
  if(id!=='s3'){model.fest=0;model.props=[]}
  // 旧版小火焰沿用相同编号，加载即将木柴和火苗收进画面。
- for(const p of model.props)if(p.k>=21&&p.k<=23)placeProp(p);
+ for(const p of model.props)if(p.k>=21&&p.k<propBounds.length)placeProp(p);
  for(const v of Object.values(model.games)){
   delete v.props;
   Object.defineProperties(v,{auto:{get:()=>model.auto},fest:{get:()=>model.fest},
@@ -487,12 +487,20 @@ function globalPanel(){
   input.value=model.mins[n];input.onchange=()=>{input.value=model.mins[n]=clamp(Math.round(+input.value)||1,1,32767);lastChange[n]=now;persist()};
   b.disabled=model.tour;check(b,model.cycles[n]);b.onclick=()=>{lastChange[n]=now;check(b,model.cycles[n]=!model.cycles[n]);persist()}
  }
- $('percent').textContent=model.bright+'%';$('bright').value=model.bright;
+ const display=$('bright'),box=profile==='s3';
+ display.min=box?0:20;display.step=box?1:5;
+ display.value=box&&model.screenMode===2?0:box&&model.screenMode===1?10:model.bright;
+ $('percent').textContent=display.value+'%';
  $('angles').replaceChildren();[0,90,180,270].forEach(n=>btn($('angles'),n+'°',()=>{model.angle=n;globalPanel();persist()},'',model.angle===n));
  check($('mirror'),model.mirror)
 }
 listen('auto',()=>{check($('auto'),model.auto=!model.auto);persist()});
-$('bright').oninput=e=>{$('percent').textContent=(model.bright=+e.target.value)+'%';persist()};
+$('bright').oninput=e=>{
+ const level=+e.target.value;
+ if(level)model.bright=level;
+ if(profile==='s3'){model.screenMode=level?0:2;refreshQuiet()}
+ $('percent').textContent=level+'%';persist()
+};
 listen('mirror',()=>{check($('mirror'),model.mirror=!model.mirror);persist()});
 const parts=['tail','spine','eye','size'];
 function shape(){return parts.map(id=>$(id).selectedOptions[0].textContent).join('')}

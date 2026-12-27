@@ -8,7 +8,7 @@ def pack(root,work):
     data=bytearray()
     offsets=[0]
     thumbs=[]
-    for i in range(20):
+    for i in range(26):
         src=Image.open(root/'art/worlds'/('%02d.webp'%i)).convert('RGB')
         raw=src.resize((240,240),Image.LANCZOS)
         pixels=array('H',((r&248)<<8 | (g&252)<<3 | b>>3 for r,g,b in raw.getdata()))
@@ -30,13 +30,13 @@ def pack(root,work):
 
 if __name__ == '__main__':
     import argparse, json
-    parser=argparse.ArgumentParser(description='将 20 幅场景图嵌入本地试玩页面')
+    parser=argparse.ArgumentParser(description='将 26 幅场景图嵌入本地试玩页面')
     parser.add_argument('--check',action='store_true',help='仅核对现有文件')
     args=parser.parse_args()
     root=Path(__file__).resolve().parents[1]
     output=root/'docs/prototype/worldart.js'
     images=[]
-    for i in range(20):
+    for i in range(26):
         data=(root/'art/worlds'/('%02d.webp'%i)).read_bytes()
         images.append('data:image/webp;base64,'+base64.b64encode(data).decode('ascii'))
     script=('window.worldArt='+json.dumps(images)+';\n').encode('ascii')

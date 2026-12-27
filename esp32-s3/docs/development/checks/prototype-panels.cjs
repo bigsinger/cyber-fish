@@ -26,7 +26,7 @@ const {resolve}=require('node:path');
   await p.tap('#screenModes button:nth-child(2)');
   assert.equal(await $('#screenModes [aria-pressed=true]').textContent(),'背光');
   await p.tap('#screenModes button:last-child');
-  assert.equal(await $('#bright').inputValue(),'100');
+  assert.equal(await $('#bright').inputValue(),'0');
   await p.tap('#quietMaster');await p.tap('#quietAdd');
   await $('#quietName').fill('午间专注');
   await $('#quietStartH').selectOption('12');await $('#quietEndH').selectOption('12');
@@ -40,6 +40,11 @@ const {resolve}=require('node:path');
   assert.equal(await $('#screenModes .sel').textContent(),'黑屏');
   await p.tap('#screenModes button:first-child');
   assert.equal(await p.evaluate(()=>model.screenMode),0);
+  for(const value of ['100','0','1','100']){
+   await $('#bright').fill(value);
+   assert.equal(await $('#percent').textContent(),value+'%');
+   assert.equal(await $('#screenModes .sel').textContent(),value==='0'?'黑屏':'正常')
+  }
   await p.tap('[aria-label="启用午间专注"]');assert.equal(await p.evaluate(()=>model.quiet.periods[1][2]),4);
   await p.tap('[aria-label="编辑午间专注"]');p.once('dialog',d=>d.accept());await p.tap('#quietRemove');
   assert.equal(await $('.quietPeriod').count(),1);
@@ -79,8 +84,8 @@ const {resolve}=require('node:path');
   assert.equal(await $('#friends #fxBox,#friends #festBox').count(),2);
   const groups=$('#propKinds button');
   assert.deepEqual(await groups.allTextContents(),['节日','天气','蝴蝶','云彩','飞鸟','烟花','火焰']);
-  assert.equal(await $('#props button').count(),24);
-  for(const [j,count] of [9,3,3,3,3,0,3].entries()){
+  assert.equal(await $('#props button').count(),30);
+  for(const [j,count] of [9,3,3,3,3,0,9].entries()){
    await groups.nth(j).tap();
    assert.equal(await $('#props button:visible').count(),count);
    assert.equal(await $('#fxList').isVisible(),j===0||j===5);

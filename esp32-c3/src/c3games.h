@@ -202,119 +202,12 @@ static void farm(float age,int op){
     }
 }
 #ifdef CYBERBOX_C3_EXPANDED
-// 只缓存伙伴的位置、姿态和旋转角。触摸命中和全部条带共用同一次布局。
-struct PetPose {
-    int16_t x,y,w,h,turn;
-    uint8_t kind,picture;
-    bool flip;
-};
-static PetPose pets[18];
-static int petCount,toyX,toyY;
-static bool dogs;
-static void preparePets(int op,float age){
-    const auto &g=view();
-    unsigned mask=g.mask&0x3ffffu;
-    dogs=(mask&0x3fc0u)!=0;
-    int total=__builtin_popcount(mask);
-    int columns=total<=3?total:total<=8?(total+1)/2:(total+2)/3;
-    float u=unit(age/2.7f),wave=sinf(3.141593f*u);
-    float response=unit(age*2.5f)*unit((5-age)*1.55f);
-    bool playing=op==2||op==3||(!dogs&&op==6);
-    toyX=120+int(sinf(now*.9f)*92);toyY=78+int(sinf(now*2.1f)*28);
-    if(playing){
-        toyX=int(18+204*u);
-        toyY=op==2?int(137-90*wave):int(179-38*fabsf(sinf(3.141593f*u*3))*(1-u));
-    }
-    petCount=0;
-    for(int k=0;k<18;++k)if(mask&(1u<<k)){
-        int row=petCount/columns,col=petCount%columns,across=min(columns,total-row*columns);
-        int size=total==1?124:total==2?96:total==3?80:total<=6?68:total<=8?56:216/columns;
-        int x=120+(2*col+1-across)*((total<=2?208:233)/across)/2;
-        int y=total>8?92+row*64:total<=3?(total==3&&col!=1?165:193):row?219:145;
-        float phase=now*(2+k%3*.17f)+k*2.4f;
-        bool canine=k>=6&&k<14;
-        bool joy=(focus<0||focus==k)&&(((op==1||op==0)&&age<2.4f)||op==7);
-        x+=int(sinf(phase*.43f)*(total<4?6:2));y+=int(1.5f*sinf(phase));
-        if(playing){
-            x+=int((toyX-x)*wave*(total>3?.23f:.56f));
-            y-=int(wave*(1+fabsf(sinf(age*6+k)))*15);
-            joy=wave>.55f;
-        }else if(op==8){
-            x+=int((aimX-x)*response*.53f);
-            y+=int((aimY+size/2-y)*response*.55f);
-        }else if(op==7)x+=int((120-x)*response*.14f);
-        else if(joy)y-=int(12*fabsf(sinf(age*6))*response);
-        if(dogs&&g.extra&&op<0)x+=int(sinf(now+k)*4);
-        bool nap=op==4||(!joy&&op<0&&fmodf(now+1.87f*k,7)<.13f);
-        int h=nap?size*62/90:size+int(2*sinf(phase));
-        if(op==5&&!canine){h+=int(11*wave);size+=int(12*wave);}
-        int angle=op==5&&canine?int(360*unit((age-.09f*petCount)/1.8f)):joy?int(7*sinf(phase*3)):0;
-        x=bounded(x,size/2,239-size/2);y=bounded(y,h+5,226);
-        auto &p=pets[petCount++];
-        p.x=x;p.y=y-h/2;p.w=size;p.h=h;p.kind=k;p.turn=angle;
-        p.picture=(nap?100:joy?114:24)+k;
-        p.flip=(playing||k>=14)&&toyX<x;
-    }
-}
-// 输出行反查原图，不需要旋转缓冲。直接采样避免前向旋转留下针孔。
-static void extraSprite(int id,int cx,int cy,int w,int h=0,int style=0,bool flip=false,int angle=0){
-    const int sw=extraSprites[id].w,sh=extraSprites[id].h;
-    if(!sw||!sh||!w)return;
-    if(!h)h=(w*sh+sw/2)/sw;
-    if(h<=0||cy+w+h<frameTop||cy-w-h>=frameTop+frameRows)return;
-    const int c=angle?int(cosf(angle*.01745329f)*4096):4096;
-    const int s=angle?int(sinf(angle*.01745329f)*4096):0;
-    const int rx=(abs(c)*w+abs(s)*h+8191)>>13,ry=(abs(c)*h+abs(s)*w+8191)>>13;
-    const int x0=max(0,cx-rx),x1=min(W,cx+rx+1);
-    const int y0=max(frameTop,cy-ry),y1=min(frameTop+frameRows,cy+ry+1);
-    if(x1<=x0||y1<=y0)return;
-    const int dx=c*sw/w,dy=-s*sh/h,jx=s*sw/w,jy=c*sh/h;
-    int first=(sw<<11)+(x0-cx)*dx+(y0-cy)*jx+(dx+jx)/2;
-    int second=(sh<<11)+(x0-cx)*dy+(y0-cy)*jy+(dy+jy)/2;
-    for(int y=y0;y<y1;++y,first+=jx,second+=jy){
-        auto *out=canvas+(y-frameTop)*W;
-        int a=first,b=second;
-        for(int x=x0;x<x1;++x,a+=dx,b+=dy){
-            int u=a>>12,v=b>>12;
-            if(unsigned(u)>=unsigned(sw)||unsigned(v)>=unsigned(sh))continue;
-            if(style==1){u&=~1;v&=~1;}
-            uint16_t color=extraPixel(id,flip?sw-1-u:u,v);
-            if(color!=0xf81f)out[x]=style==2?mix565(color,rgb(255,214,232),64):color;
-        }
-    }
-}
+// C3 首段建立落脚点和绘制次序，复用 S3 与试玩的动作、道具和触摸范围。
+static auto &pets=worldink::petLayouts;
+static int &petCount=worldink::petActors;
 static void companions(float age,int op){
     const auto &g=view();
-    if(age>=5)op=-1;
-    if(!frameTop)preparePets(op,age);
-    if(g.extra&&!dogs)extraSprite(143,201,35,25,0,0,false,int(sinf(now*2)*5));
-    for(int i=0;i<petCount;i++){
-        const auto &p=pets[i];
-        int k=p.kind,x=p.x,y=p.y+p.h/2;
-        if(k>=14)worldink::pet(k,x,p.y,p.w,p.h,g.style,p.flip,p.turn,now);
-        else extraSprite(p.picture,x,p.y,p.w,p.h,g.style,p.flip,p.turn);
-        if(op==4)for(int j=0;j<2;j++){
-            int xx=x+9+8*j,yy=y-p.h-5-j*9-int(2*sinf(now*3));
-            line(xx,yy,xx+5,yy,65535);line(xx+5,yy,xx,yy+5,65535);line(xx,yy+5,xx+5,yy+5,65535);
-        }
-        if(op==1&&(focus<0||focus==k))extraSprite(140,x,y-p.h-4-int(19*fmodf(age,1)),14);
-        if(op==6&&k>=6&&k<14){
-            int xx=x+p.w/4,yy=y-p.w/4-int(7*sinf(now*6+k));
-            dot(xx,yy,8,rgb(120,73,42));dot(xx,yy,6,rgb(253,222,164));dot(xx,yy,3,rgb(193,109,94));
-        }
-    }
-    if(op==0)extraSprite(dogs?139:142,120,204-int(7*sinf(3.141593f*unit(age/2.7f))),37);
-    if(op==2&&!dogs)sprite(14,toyX,toyY,31);
-    else if(op==2||op==3)extraSprite(dogs?(op==2?137:138):141,toyX,toyY,op==2?31:24,0,0,false,int(14*sinf(age*11)));
-    else if(dogs&&g.extra&&op<0)sprite(14,toyX,toyY,20,int(13+sinf(now*12)*6));
-    if(!dogs&&op==6){dot(toyX,toyY,5,rgb(255,66,48),80);dot(toyX,toyY,2,rgb(255,67,48));}
-    if(op==7){
-        if(age<.25f)for(int i=0;i<W*frameRows;++i)canvas[i]=mix565(canvas[i],65535,int((.25f-age)*840));
-        for(int i=0;i<4;++i){
-            int x=i%2?225:14,y=i/2?223:14;
-            line(x,y,x+(i%2?-18:18),y,65535);line(x,y,x,y+(i/2?-18:18),65535);
-        }
-    }
+    worldink::petScene(now,op,age,g.mask,g.bg,g.style,g.extra,aimX,aimY,focus);
 }
 #endif
 static void reset(){
@@ -343,12 +236,8 @@ static void trigger(unsigned op,int x,int y){
         if(mode==Fireworks)op=0;
 #ifdef CYBERBOX_C3_EXPANDED
         else if(mode==Pets){
-            for(int i=petCount-1;i>=0;--i){
-                const auto &p=pets[i];
-                if(abs(x-p.x)<=p.w/2&&abs(y-p.y)<=p.w/2){
-                    op=1;focus=p.kind;break;
-                }
-            }
+            focus=worldink::petHit(x,y);
+            if(focus>=0)op=1;
         }else if(mode==City)op=(view().bg>=4?0:2*view().bg)+(x>119);
 #endif
         else if(mode==Farm){
@@ -432,7 +321,7 @@ static void draw(uint16_t *pixels,float elapsed){
 #ifdef CYBERBOX_C3_EXPANDED
         case Pets:companions(age,op);break;
         case City:worldink::city(now,op,age,g.mask,g.bg,g.style,g.extra);break;
-        case Faith:worldink::faith(now,op,age,g.mask,g.bg,g.style,g.extra);break;
+        case Faith:worldink::faith(now,op,age,g.mask,g.bg,g.style,g.extra,aimX,aimY);break;
 #endif
     }
     pond::finishFrame(pixels);

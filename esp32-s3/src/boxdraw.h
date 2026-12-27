@@ -70,7 +70,7 @@ static void sprite(unsigned id,int cx,int cy,int w=0,int h=0,int style=0,bool fl
 }
 // 新主题图片编入应用，按需解码一张，旧美术分区、声音库不变。
 static bool worldBackdrop(int index){
-    if(index<0||index>=20)return false;
+    if(index<0||index>=26)return false;
     if(activeWorld!=index){
         if(!worldPixels){
             worldPixels=static_cast<uint16_t*>(ps_malloc(W*H*2));
@@ -243,79 +243,8 @@ static void farm(float dt){
         dot(x,y,1,i%2?rgb(255,225,76):rgb(255,123,148));
     }
 }
-struct Pose {int x,y,w,id;};
 #include "worlddraw.h"
-static Pose poses[18];
-static int actors;
-static void pets(){
-    int m=data.mode;
-    const bool dog=(view().mask&0x3fc0u)!=0;
-    const auto &g=view();const float now=t(),age=now-effectAt[m];
-    int n=__builtin_popcount(g.mask),op=age<5?action[m]:-1;
-    bool asleep=op==4,photo=op==7,summon=op==8;
-    float u=unit(age/2.7f),wave=sinf(3.141593f*u);
-    float amount=unit(age*2.5f)*unit((5-age)*1.55f);
-    int tx=120+int(sinf(now*.9f)*92),ty=78+int(sinf(now*2.1f)*28);
-    if(op==2||op==3||(!dog&&op==6)){
-        tx=int(18+204*u);ty=op==2?int(137-90*wave):int(179-38*fabsf(sinf(3.141593f*u*3))*(1-u));
-    }
-    if(g.extra&&!dog)sprite(143,201,35,25,0,0,false,int(sinf(now*2)*5));
-    const int cols=n<=3?n:n<=8?(n+1)/2:(n+2)/3;
-    int p=0;
-    for(int i=0;i<int(sizes[m]);i++)if(g.mask&(1u<<i)){
-        const bool canine=i>=6&&i<14;
-        int row=p/cols,col=p%cols,across=min(cols,n-row*cols);
-        int size=n==1?124:n==2?96:n==3?80:n<=6?68:n<=8?56:216/cols;
-        int x=120+(2*col+1-across)*((n<=2?208:233)/across)/2;
-        int y=n>8?92+row*64:n<=3?(n==3&&col!=1?165:193):row?219:145;
-        float phase=now*(2+i%3*.17f)+i*2.4f;
-        bool active=(focus[m]<0||focus[m]==i);
-        bool joy=active&&(((op==1||op==0)&&age<2.4f)||op==7||(op==4&&dog));
-        x+=int(sinf(phase*.43f)*(n<4?6:2));y+=int(1.5f*sinf(phase));
-        if(op==2||op==3||(!dog&&op==6)){
-            x+=int((tx-x)*wave*(n>3?.23f:.56f));
-            y-=int(wave*(1+fabsf(sinf(age*6+i)))*15);
-            joy=wave>.55f;
-        }else if(summon){
-            x+=int((aimX[m]-x)*amount*.53f);
-            y+=int((aimY[m]+size/2-y)*amount*.55f);
-        }else if(photo){
-            x+=int((120-x)*amount*.14f);
-        }else if(joy)y-=int(12*fabsf(sinf(age*6))*amount);
-        if(dog&&g.extra&&op<0)x+=int(sinf(now+i)*4);
-        int id=i;
-        bool nap=asleep||(!joy&&op<0&&fmodf(now+1.87f*i,7)<.13f);
-        int pic=(nap?100:joy?114:24)+id;
-        int h=nap?size*62/90:size+int(2*sinf(phase));
-        if(op==5&&!canine){h+=int(11*wave);size+=int(12*wave);}
-        int turn=op==5&&canine?int(360*unit((age-.09f*p)/1.8f)):joy?int(7*sinf(phase*3)):0;
-        x=bounded(x,size/2,239-size/2);y=bounded(y,h+5,226);
-        poses[p++]={x,y-h/2,size,i};
-        if(id>=14)companion(id,x,y-h/2,size,h,g.style,tx<x,turn);
-        else sprite(pic,x,y-h/2,size,h,g.style,(op==2||op==3)&&tx<x,turn);
-        if(asleep)for(int k=0;k<2;k++){
-            int xx=x+9+8*k,yy=y-h-5-k*9-int(2*sinf(now*3));
-            line(xx,yy,xx+5,yy,65535);line(xx+5,yy,xx,yy+5,65535);line(xx,yy+5,xx+5,yy+5,65535);
-        }
-        if(op==1&&active)sprite(140,x,y-h-4-int(19*fmodf(age,1)),14);
-        if(op==6&&canine&&active){
-            int xx=x+size/4,yy=y-size/4-int(7*sinf(phase*3));
-            dot(xx,yy,8,rgb(120,73,42));dot(xx,yy,6,rgb(253,222,164));dot(xx,yy,3,rgb(193,109,94));
-        }
-    }
-    actors=p;
-    if(op==0)sprite(dog?139:142,120,204-int(7*wave),37);
-    if(op==2||op==3)sprite(dog?(op==2?137:138):(op==2?136:141),tx,ty,op==2?31:24,0,0,false,int(14*sinf(age*11)));
-    else if(dog&&g.extra&&!asleep&&op<0)sprite(136,tx,ty,20,int(13+sinf(now*12)*6));
-    if(!dog&&op==6){dot(tx,ty,5,rgb(255,66,48),80);dot(tx,ty,2,rgb(255,67,48));}
-    if(photo){
-        if(age<.25f)for(int i=0;i<W*H;i++)canvas[i]=mix565(canvas[i],65535,int((.25f-age)*840));
-        for(int k=0;k<4;k++){
-            int x=k%2?225:14,y=k/2?223:14;
-            line(x,y,x+(k%2?-18:18),y,65535);line(x,y,x,y+(k/2?-18:18),65535);
-        }
-    }
-}
+static void pets(){worldDraw(0.f);}
 static void start(int op,int x,int y,int target){
     int m=data.mode;auto &g=view();
     focus[m]=target;effectAt[m]=t();action[m]=op;aimX[m]=x;aimY[m]=y;
@@ -348,10 +277,8 @@ static void tap(int x,int y){
             auto &p=data.plots[j];start(!p.crop?0:p.age>=100?3:1,x,y,j);break;
         }
         case Pets:{
-            for(int i=actors-1;i>=0;i--){
-                auto &p=poses[i];
-                if(abs(p.x-x)<=p.w/2&&abs(p.y-y)<=p.w/2){start(1,x,y,p.id);return;}
-            }
+            const int id=worldink::petHit(x,y);
+            if(id>=0){start(1,x,y,id);return;}
             start(8,x,y);break;
         }
         case Grass:case Market:case Faith:start(x*4/240+(y>120?4:0),x,y);break;

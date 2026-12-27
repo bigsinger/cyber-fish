@@ -64,26 +64,27 @@ static void clear(){forgetWorld();for(int i=0;i<count;i++)drop(i);}
 enum Mode {Fish,Fireworks,Farm,Pets,Grass,Space,Market,City,Faith,ModeCount};
 constexpr unsigned scenes[]={0,6,6,9,6,1,6,7,13};
 static_assert(ModeCount==9,"mode catalog");
-static bool hasWorld(int m){return m==Grass||m==Market||m==City||m==Faith;}
+static bool hasWorld(int m){return m==Pets||m==Grass||m==Market||m==City||m==Faith;}
 // 返回应用内图号，-1/-2/-3 表示三种素色底图。供实机和预览共用。
 static int worldId(int m,int bg){
     if(!hasWorld(m)||bg<0||bg>=scenes[m])return -3;
     const int total=scenes[m]-3;
     if(bg>=total)return total-bg-1;
     constexpr int faith[]={10,11,18,12,13,14,15,16,17,19};
-    return m==Faith?faith[bg]:(m==Grass?0:m==Market?3:6)+bg;
+    return m==Pets?20+bg:m==Faith?faith[bg]:(m==Grass?0:m==Market?3:6)+bg;
 }
 constexpr unsigned sizes[]={0,15,6,18,6,24,12,8,6};
 // 图集保留透明边距。圣诞树的可见高度为 160，三款蛋糕的可见宽度分别为 80、120、160。
 // 绘制使用整张图的宽度，摆放与触摸只使用可见区域。
-constexpr uint8_t propWidths[]={184,45,39,42,45,42,114,134,178,56,72,76,36,47,62,54,72,87,38,56,78,96,144,192};
+constexpr uint8_t propWidths[]={184,45,39,42,45,42,114,134,178,56,72,76,36,47,62,54,72,87,38,56,78,96,144,192,96,144,192,96,144,192};
 constexpr unsigned propCount=sizeof(propWidths)/sizeof(propWidths[0]);
 constexpr unsigned firstCake=6;
 struct Prop {uint8_t k,x,y;};
 struct PropBounds {uint8_t x,y;};
 constexpr PropBounds propBounds[]={{72,81},{21,21},{21,21},{21,21},{21,21},{21,21},{40,52},{60,61},{80,82},
     {28,28},{36,36},{38,38},{18,18},{24,24},{31,31},{27,16},{36,20},{44,23},
-    {19,18},{28,22},{39,26},{48,40},{72,60},{96,80}};
+    {19,18},{28,22},{39,26},{48,40},{72,60},{96,80},
+    {48,40},{72,60},{96,80},{48,40},{72,60},{96,80}};
 static_assert(sizeof(propBounds)/sizeof(propBounds[0])==propCount&&propCount<=32,"prop hit map");
 static_assert(sizeof(propBounds)/sizeof(propBounds[0])==propCount,"prop geometry");
 static uint8_t propCenter(int v,int r){
@@ -333,7 +334,7 @@ struct Snapshot {
     int16_t aimX,aimY;
     int8_t action;
     bool dynamic;
-    int8_t show;
+    int8_t show,petTarget;
 };
 static void capture(Snapshot &s){
     s.sel=view();s.sky=skySet(current);s.mode=data.mode;s.fest=data.fest;
@@ -348,6 +349,7 @@ static void capture(Snapshot &s){
     s.aimX=aimX[s.mode];s.aimY=aimY[s.mode];
     s.dynamic=!s.fest&&!s.fx&&!s.burst&&(lit<0||s.seconds-flashAt>=.84f);
     for(int i=0;i<s.sel.num;i++)if(s.sel.props[i].k<9)s.dynamic=false;
+    s.petTarget=data.mode==Pets&&s.action==1?focus[Pets]:-1;
     s.pats=data.mode==Pets?data.pats[0]:0;
     s.harvest=data.harvest;s.ripe=ripe();
 }
@@ -482,7 +484,7 @@ static bool command(unsigned op,unsigned a,unsigned b){
                 int xs[]={m==Space?26:120,m==Space?211:47,m==Space?119:193,0,239,0,239};
                 int best=1000000;Prop chosen{};
                 auto r=propBounds[a];
-                // 木柴初始落在底边，先居中，再尝试两端减小遮挡。摆放后允许自由拖动。
+                // 木柴与炭火初始落在底边，先居中，再尝试两端减小遮挡。摆放后允许自由拖动。
                 const bool hearth=a>=21;
                 for(int slot=0;slot<(hearth?3:7)&&best;++slot){
                     auto p=hearth?placed(a,slot==0?120:slot==1?0:239,239)

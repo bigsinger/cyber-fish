@@ -85,7 +85,7 @@ const path=resolve(__dirname,'../../prototype/index.html');
  assert.deepEqual(await p.evaluate(()=>[model.fxMask,V.items.length]),[0x4001,13]);
  assert.equal(await selectedFx.count(),2);
  await click('#fxPlay');await tab('global');
- assert.deepEqual(await p.evaluate(()=>[V.auto,model.mins,model.cycles,model.mirror,model.angle,model.bright]),[false,[2,3],[true,true],true,90,95]);
+ assert.deepEqual(await p.evaluate(()=>[V.auto,model.mins,model.cycles,model.mirror,model.angle,model.bright]),[false,[2,3],[true,true],true,90,99]);
  assert.equal(await $('#auto').getAttribute('aria-checked'),'false');
  assert.deepEqual(await p.evaluate(()=>{lastChange=[now-121,now-181];tickRotation();return [V.bg,V.style]}),[1,2]);
  await click('#auto');await click('#mirror');await $('#angles button').first().click();await $('#bright').press('ArrowRight');
@@ -164,7 +164,7 @@ const path=resolve(__dirname,'../../prototype/index.html');
   if(i===8){await click('#clearFx');assert.equal(await selectedFx.count(),0)}
   assert.equal(await $('#fests .sel').innerText(),i?'国庆':'原景');
   for(let j=0;j<6;j++)await $('#fests button').nth(j).click();
-  assert.equal(await $('#props button').count(),24);
+  assert.equal(await $('#props button').count(),30);
   assert.deepEqual((await $('#props button').allTextContents()).slice(6,9),['小号蛋糕','中号蛋糕','大号蛋糕']);
   await $('#props button').first().click();
   if(!i){

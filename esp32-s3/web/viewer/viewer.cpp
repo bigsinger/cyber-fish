@@ -35,10 +35,10 @@ static float now;
 static unsigned slots[3];
 static void overlay(){
     static constexpr uint8_t radius[]={WORLD_PROP_HEIGHTS};
-    static_assert(sizeof(radius)==15,"invalid decoration bounds");
+    static_assert(sizeof(radius)==21,"invalid decoration bounds");
     for(int i=0;i<3;++i){
         const unsigned item=slots[i],k=item&255;
-        if(k<9||k>23)continue;
+        if(k<9||k>=9+int(sizeof(radius)))continue;
         const int x=(item>>8)&255,y=(item>>16)&255,r=radius[k-9];
         const int cy=bounded(k>=21?y:y+int(1.7f*sinf(now*2+i)),r,H-r);
         livingProp(k,x,cy,now,0);

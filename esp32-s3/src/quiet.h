@@ -42,7 +42,8 @@ inline void adjustDisplay(uint8_t &brightness,uint8_t &prism,uint32_t now,uint32
     if(reveal&&(mode==Normal||int32_t(now-reveal)>=0))reveal=0;
     if(mode!=Normal&&!reveal){
         prism=0;
-        brightness=mode==Off?0:10;
+        if(mode==Off)brightness=0;
+        else if(manual==Dim||brightness>10)brightness=10; // 低于 10% 时免打扰不提亮
     }
 }
 struct Report {Plan schedule; State current;};

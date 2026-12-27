@@ -35,25 +35,28 @@ static void palette(Shade *ramp){
     }
 }
 // 先叠加多束不同相位的热羽流，再做逆向采样，焰尖随上升的涡流分叉。
-static void heat(uint8_t *dst,int j,int t,int gust){
-    const int rise=67-j;
-    if(j<=0||j>=75){memset(dst,0,97);return;}
+static void heat(uint8_t *dst,int j,int t,int gust,int fuel){
+    const bool low=fuel==1;
+    const int rise=(fuel?60:67)-j;
+    if(j<=(low?17:0)||j>=75){memset(dst,0,97);return;}
     int profile[97]={};
     static constexpr int height[]={31,42,32,56,43,61,38,50,34,26,30};
     for(int n=0;n<11;n++){
         int f=t-rise*3+109*n;
         int h=height[n]+((wave(f*2)+wave(f+77*n))>>4)+gust;
+        if(low)h=bounded(5+height[(n+7)%11]/3+(wave(f)+wave(f+53*n))/19+gust,4,38);
+        if(fuel==2)h=height[(n+1)%11]+((wave(f*2)+wave(f+77*n))>>3)+gust+5;
         int top=282-rise*222/h;
         if(top<=0)continue;
         int cx=12+n*7+((rise*(wave(f)+wave(3*f+123)/2))>>10);
-        int fall=14+(n*7%9);
+        int fall=(low?24:14)+(n*7%9);
         for(int i=bounded(cx-top/fall,0,96);i<=cx+top/fall&&i<=96;i++){
             int value=top-abs(i-cx)*fall;
             if(value>profile[i])profile[i]=value;
         }
     }
     int drift=wave(t-3*rise)+wave(2*t-4*rise+15)/2;
-    int fade=bounded((67-rise)*28,0,bounded((75-j)*34,0,256));
+    int fade=bounded((j-(low?17:0))*28,0,bounded((75-j)*34,0,256));
     for(int i=0;i<=96;i++){
         int d=i-48,u=t-rise*4;
         const int curl=wave(i*8+u)+wave(i*13-u*2+rise);
@@ -63,6 +66,10 @@ static void heat(uint8_t *dst,int j,int t,int gust){
         int fold=wave(16*i+u*2+curl/2)+wave(28*i-3*u+drift)/2+wave(43*i+u*4)/3;
         int flame=hot+((fold*bounded(hot,0,65))>>6);
         int halo=44-((d*d*3+(rise-15)*(rise-15)*2)>>7)+wave(t*2)/20;
+        if(low){
+            flame=flame*11/16;
+            halo=bounded(halo+4-(rise*rise>>5),0,50);
+        }
         if(flame<halo)flame=halo;
         int a=bounded((46-abs(d))*42+((fold-14)>>1),0,fade);
         dst[i]=uint8_t(bounded(flame*a>>8,0,255));
@@ -123,8 +130,58 @@ static void compose(uint16_t *dst,const Prepared *ramp,int scale,int f,const uin
     }
 }
 #endif
-static void fire(int x,int y,int v,float time,float tap){
-    const int scale=2+v,t=ir(time*101.f)+v*377;
+// 炭堆按远近铺成三层。每块的轮廓、断纹和灰斑保持静止，热量在缝隙间缓慢起伏。
+// 每行只准备一组相位和切面，避免逐像素算距离、三角函数或保留第二张画布。
+static void embers(const Mark &m,int t,bool high,int gust){
+    struct Chip {int8_t x,y,w,h,lean;};
+    static constexpr Chip chunks[]={
+        {-25,22,10,8,-4},{-10,18,7,7,4},{3,19,8,8,2},{19,24,10,7,-3},{31,21,6,5,2},
+        {-35,28,8,6,3},{-20,26,8,8,2},{-6,25,11,7,-2},{12,25,7,9,3},{29,28,10,6,-4},
+        {-27,32,7,4,-3},{-14,33,7,4,1},{2,31,6,5,4},{19,31,9,5,-3},{36,31,7,4,2}
+    };
+    int seed=79;
+    for(const auto &c:chunks){
+        seed+=117;
+        int x=m.px(c.x),y=m.py(c.y),w=m.len(c.w),h=m.len(c.h);
+        int glow=(high?182:156)+gust*2+wave(t+seed)/2+wave(t*2+seed*5)/4;
+        int slope=((seed/13)%7-3)*(c.y>29?2:4);
+        for(int j=-h;j<=h;j++){
+            int edge=h-abs(j),a=w-(h*2/3>edge?h*2/3-edge:0);
+            int lean=(j*c.lean)>>3;
+            unsigned r=grain(seed+(j+35)/2);
+            int l=-a+lean+int(r&1),u=a+lean-int((r>>2)&1);
+            int crack=lean/2+wave(seed+j*11)/15+int((r>>9)&1);
+            int branch=crack+((seed&1)?j:-j)+int((r>>11)&3);
+            int ash=h+j+int((r>>6)&3)<h/2;
+            int hot=glow+wave(t*2+seed+j*5)/4;
+            for(int i=l;i<=u;i++){
+                int d=i-crack,side=i-l<u-i?i-l:u-i;
+                unsigned fleck=grain((i+42)+j*997u+seed);
+                int rough=int(fleck&31),shine=0;
+                int py=bounded(y+j+((i*slope)>>5),m.py(0),m.py(38));
+                if(!d||(j>0&&i==branch))shine=hot+rough+23;
+                else if(!side||!edge)shine=hot+rough+(j>0?9:-60);
+                else if(side<3||abs(d)<3||edge<3)shine=(hot>>1)+rough;
+                else if((fleck&63)==0)shine=hot;
+                if(shine)shine+=int((fleck>>7)&127)-60;
+                int soot=14+(rough>>1)+(ash?24:0);
+                int face=(i<crack?17:3)+(ash?14:0);
+                int red=bounded(soot+face+shine+(hot>>3),0,255);
+                int green=bounded(soot-9+(shine>154?(shine-142):shine>>4),0,242);
+                uint16_t col=rgb(red,green,shine>80?6:soot-6);
+#ifdef HEARTH_PANEL
+                canvas[py*W+x+i]=col;
+#else
+                blend(x+i,py,col,255);
+#endif
+            }
+        }
+    }
+}
+// fuel 0 木柴，1 炭火微燃，2 炭火旺燃。沿用旧编号，三档宽高共用边界。
+static void fire(int x,int y,int v,float time,float tap,int fuel){
+    const bool low=fuel==1,high=fuel==2;
+    const int scale=2+v,t=ir(time*(low?59.f:high?126.f:101.f))+v*377;
     const int w=48*scale,h=40*scale;
     const int left=x-w/2,top=y-h/2;
     const int gust=ir(tap*11.f);
@@ -146,11 +203,12 @@ static void fire(int x,int y,int v,float time,float tap){
     Shade ramp[256];palette(ramp);
 #endif
     uint8_t rows[2][97];
-    heat(rows[0],0,t,gust);
-    int j=0;
-    for(int py=0;py<38*scale;py++){
+    // 微燃上方留给飞散的火星，略过整段空扫描线。
+    int j=low?16:0;
+    heat(rows[0],j,t,gust,fuel);
+    for(int py=j*scale/2;py<38*scale;py++){
         const int q=py*512/scale,row=q>>8,f=q&255;
-        while(j<=row){++j;heat(rows[j&1],j,t,gust);}
+        while(j<=row){++j;heat(rows[j&1],j,t,gust,fuel);}
         const uint8_t *a=rows[row&1],*b=rows[(row+1)&1];
 #ifdef HEARTH_PANEL
         compose(canvas+(top+py)*W+left,ramp,scale,f,a,b);
@@ -178,15 +236,20 @@ static void fire(int x,int y,int v,float time,float tap){
         int c=wave(n*151+t*2)+64;
         m.oval(dx,dy,1+n%3,1,((108+c)<<16)|((17+c/3)<<8)|5,234);
     }
-    log(x+scale*6,y+scale*13,14*scale,2*scale,-66,t,63);
-    log(x-scale*7,y+scale*14,13*scale,2*scale,48,t,411);
-    log(x+scale,y+scale*16,17*scale,scale*2,13,t,272);
-    for(int n=0;n<29;n++){
-        float a=cycle(time*(.31f+.053f*(n%8))+n*.618f);
+    if(fuel)embers(m,t,high,gust);
+    else{
+        log(x+scale*6,y+scale*13,14*scale,2*scale,-66,t,63);
+        log(x-scale*7,y+scale*14,13*scale,2*scale,48,t,411);
+        log(x+scale,y+scale*16,17*scale,scale*2,13,t,272);
+    }
+    const int sparks=high?23:low?6:16;
+    for(int n=0;n<(tap>0?29:sparks);n++){
+        float a=cycle(time*((low?.2f:high?.46f:.31f)+.053f*(n%8))+n*.618f);
         int dx=ir((n*71%60-30)+a*9*sinf(time*2.3f+n));
-        int dy=ir(27-a*(48+n%18));
+        int dy=ir((fuel?18:27)-a*((low?23:fuel?39:48)+n%18));
         int strength=ir(240.f*unit(5.f*a)*unit((1.f-a)*3.f));
-        if(n>15)strength=ir(strength*tap);
+        if(n>=sparks)strength=ir(strength*tap);
+        if(low)strength=strength*2/3;
         if(strength>8){
             m.disk(dx,dy,1,0xff6210,strength/2);
             m.bar(dx,dy,dx,dy+(n%3==0?2:1),0xffda71,strength);

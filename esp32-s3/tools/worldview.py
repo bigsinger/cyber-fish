@@ -24,8 +24,8 @@ WRAPPER = """// 由 tools/worldview.py 生成，绘图源码在 src/worlddraw.h�
   engine=new WebAssembly.Instance(new WebAssembly.Module(bytes),{env:{sin:Math.sin,cos:Math.cos,fmod:(x,y)=>x%y}}).exports;
   frame=new ImageData(new Uint8ClampedArray(engine.memory.buffer,engine.frameAddress(),240*240*4),240,240)
  }
- function draw(c,mode,bg,style,extra,mask,t,op=-1,age=90,x=120,y=76){
-  ready();engine.draw(mode,bg,style,+extra,mask,t,op,age,x,y);
+ function draw(c,mode,bg,style,extra,mask,t,op=-1,age=90,x=120,y=76,target=-1){
+  ready();engine.draw(mode,bg,style,(+extra)|((target+1)<<1),mask,t,op,age,x,y);
   ctx.putImageData(frame,0,0);
   c.save();c.imageSmoothingEnabled=style!==1;c.drawImage(tile,0,0,480,480);c.restore()
  }
@@ -42,7 +42,8 @@ WRAPPER = """// 由 tools/worldview.py 生成，绘图源码在 src/worlddraw.h�
   ctx.putImageData(frame,0,0,119-r,119-r,2*r+2,2*r+2);
   c.drawImage(tile,120-r,120-r,2*r,2*r,x-2*r,y-2*r,4*r,4*r)
  }
- shoal.worlds={draw,companion,accent}
+ function hitPet(x,y){ready();return engine.hitPet(Math.round(x),Math.round(y))}
+ shoal.worlds={draw,companion,accent,hitPet}
 })();
 """
 
@@ -58,7 +59,7 @@ def main():
         source = (ROOT/'src/boxgame.h').read_text('utf8')
         table = source.split('constexpr PropBounds propBounds[]=', 1)[1].split(';', 1)[0]
         heights = re.findall(r'\{\s*\d+\s*,\s*(\d+)\s*\}', table)
-        if len(heights) != 24:
+        if len(heights) != 30:
             raise ValueError('请核对动态点缀与固件边界表')
         extra = ['-DWORLDLIVE=1', '-Wl,-z,stack-size=16384',
                  '-DWORLD_PROP_HEIGHTS=' + ','.join(heights[9:])]

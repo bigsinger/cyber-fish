@@ -137,7 +137,11 @@ static bool parse(char *body,Request &q){
     if(q.op==CLOCK||q.op==CYCLE||q.op==STYLE_CYCLE||q.op==DEMO)return q.a<=1;
     if(q.op==SYNC)return q.a<86400;
     if(q.op==AUTO||q.op==AIR||q.op==MIRROR||q.op==LOCK)return q.a<=1;
+#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+    if(q.op==BRIGHT)return q.a<=100;
+#else
     if(q.op==BRIGHT)return q.a>=20&&q.a<=100;
+#endif
     if(q.op==ADD||q.op==ADMIT)return q.a<care::speciesCount && q.b<care::colorCount &&
                                     (q.op==ADD || (q.c>0 && q.c!=UINT32_MAX));
     return q.a>0 && q.a!=UINT32_MAX;

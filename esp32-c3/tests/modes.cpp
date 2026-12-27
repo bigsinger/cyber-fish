@@ -121,6 +121,9 @@ static void controls(){
     tick(now+=1800000);assert(view().style==1&&view().bg==0);
     assert(send("cycle\n0")&&send("styleCycle\n0")&&send("box\n7\n1\n0"));
     assert(ascii::cycle&&pond::rotationPlan.styles);
+    assert(send("bright\n1")&&send("bright\n0")&&quiet::manual==quiet::Off);
+    assert(pond::brightness==1&&send("bright\n100")&&quiet::manual==quiet::Normal);
+    assert(pond::brightness==100&&!send("bright\n101"));
     assert(send("screenMode\n1")&&send("quiet\n6\n1"));
     quiet::tick(60);assert(quiet::display()==quiet::Off);
     quiet::tick(600);assert(quiet::display()==quiet::Dim);

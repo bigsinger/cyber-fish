@@ -52,17 +52,19 @@ static void line(int x,int y,int X,int Y,uint16_t c,int a=255){
         if((v+=dy)>=n){v-=n;y+=sy;}
     }
 }
-enum {Grass=4,Market=6,City=7,Faith=8};
+enum {Pets=3,Grass=4,Market=6,City=7,Faith=8};
 struct {int mode;} data;
 struct Preview {unsigned mask;int bg,style,extra;};
 static Preview options;
 static Preview &view(){return options;}
 static float clockTime,effectAt[9];
-static int action[9],aimX[9],aimY[9];
+static int focus[9],action[9],aimX[9],aimY[9];
 static float t(){return clockTime;}
 #include "worlddraw.h"
 static void render(int mode,int bg,int style,int extra,unsigned mask,float now,int op,float age,int x,int y){
-    if(mode!=Grass&&mode!=Market&&mode!=City&&mode!=Faith)return;
+    if(mode!=Pets&&mode!=Grass&&mode!=Market&&mode!=City&&mode!=Faith)return;
+    // 在点按时确定目标。实机使用控制包，试玩使用最近一帧的命中结果。
+    if(mode==Pets){focus[mode]=(extra>>1)-1;extra&=1;}
     data.mode=mode;
     options={mask,bg,style,extra};
     clockTime=now;effectAt[mode]=now-age;action[mode]=op;aimX[mode]=x;aimY[mode]=y;
@@ -80,10 +82,10 @@ OUT(draw) void draw(int mode,int bg,int style,int extra,unsigned mask,float now,
     const uint32_t props[]={prop0,prop1,prop2};
     // 竖直边距由 tools/worldview.py 从 boxgame.h 中的 propBounds 读取。
     static constexpr uint8_t margin[]={WORLD_PROP_HEIGHTS};
-    static_assert(sizeof(margin)==15,"check live decoration geometry");
+    static_assert(sizeof(margin)==21,"check live decoration geometry");
     for(int i=0;i<3;i++){
         const int k=props[i]&255;
-        if(k<9||k>23)continue;
+        if(k<9||k>=9+int(sizeof(margin)))continue;
         const int px=(props[i]>>8)&255,py=(props[i]>>16)&255,r=margin[k-9];
         const int v=bounded(k>=21?py:py+int(1.7f*sinf(now*2+i)),r,H-r);
         livingProp(k,px,v,now,0);
@@ -105,6 +107,7 @@ OUT(accent) void accent(int k,float now,float tap){
     memset(frame,0,sizeof(frame));
     livingProp(k,120,120,now,tap);
 }
+OUT(hitPet) int hitPet(int x,int y){return worldink::petHit(x,y);}
 OUT(pet) void pet(int k,int w,int h,int style,int flip,int turn,float now){
     memset(frame,0,sizeof(frame));
     clockTime=now;

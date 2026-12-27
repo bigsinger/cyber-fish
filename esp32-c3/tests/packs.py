@@ -44,7 +44,7 @@ def check(app, data, name, required=True):
         raise ValueError(("缺少或像素不符 " if required else "未裁减 ") + name)
 
 
-def check_pets(app, picture, expanded):
+def check_retired_pets(app, picture):
     sprites, spans, atlas = bytearray(144*4), bytearray(), bytearray()
     for i in (*range(24, 38), *range(100, 128), *range(137, 144)):
         w, h, pixels = picture(i)
@@ -54,12 +54,12 @@ def check_pets(app, picture, expanded):
             start, end = (visible[0], visible[-1]+1) if visible else (w,w)
             spans.extend(struct.pack("<I", len(atlas)//2 | start<<18 | end<<25))
             atlas.extend(struct.pack(f"<{end-start}H", *row[start:end]))
-        if not expanded and i != 140:  # 农场与萌宠共用爱心
+        if i != 140:  # 农场与萌宠共用爱心
             check(app, pixels, f"萌宠精灵 {i}", False)
             check(app, zlib.compress(pixels, 9), f"萌宠精灵压缩块 {i}", False)
-    check(app, sprites, "萌宠索引", expanded)
-    check(app, spans, "萌宠行跨度", expanded)
-    check(app, atlas, "萌宠无损图集", expanded)
+    check(app, sprites, "萌宠索引", False)
+    check(app, spans, "萌宠行跨度", False)
+    check(app, atlas, "萌宠无损图集", False)
 
 
 def check_extension(app, backgrounds, expanded):
@@ -130,7 +130,7 @@ def check_art(app, expanded):
         atlas.extend(pixels)
     check(app, index, "16 个精灵的索引")
     check(app, atlas, "作物、田地、小鸡、蝴蝶和爱心")
-    check_pets(app, picture, expanded)
+    check_retired_pets(app, picture)
 
     # 比较完整图块，包含背景顺序与全部 2880 行的随机访问偏移。
     rows, data = bytearray(), bytearray()
@@ -152,10 +152,8 @@ def check_art(app, expanded):
     for i in range(12):
         pixels = picture(i)[2]
         background(f"CBX1 背景 {i}", pixels, i < 6)
-        if i >= 6:
-            extra.append(pixels)
-    # 按 S3 worldpack 的尺寸与 RGB565 标准重建 20 张参考图。
-    for i in (*range(12), 18, *range(12,18), 19):
+    # 按 S3 worldpack 的尺寸与 RGB565 标准重建 26 张参考图。
+    for i in (*range(6), *range(20,26), *range(6,12), 18, *range(12,18), 19):
         with Image.open(S3 / "art/worlds" / f"{i:02}.webp") as source:
             img = source.convert("RGB").resize((240, 240), Image.LANCZOS)
             pixels = [(r>>3)<<11 | (g>>2)<<5 | b>>3 for r, g, b in img.getdata()]
@@ -218,4 +216,4 @@ if __name__ == "__main__":
         check_art(image, expanded)
         check_sky(image)
         print(f"{target.name} 通过，应用 {len(image)} B，{32 if expanded else 12} 幅背景、"
-              f"{65 if expanded else 16} 个精灵、24 张星图及裁减项已核对")
+              f"16 个图集精灵、24 张星图及裁减项已核对")

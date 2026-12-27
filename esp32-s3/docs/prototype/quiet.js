@@ -101,8 +101,8 @@ window.createQuietPanel=function(send,notify,setDisplay){
    });
    const timed=next?.active?(next.dark?2:1):0;
    const hint=el('screenHint');
-   const text=(timed>manual?'免打扰生效中，当前'+(timed===2?'黑屏':'亮度 10%')+'。结束后恢复所选模式。':
-    '正常使用上方亮度，背光保留 10% 亮度。')+
+   const text=(timed>manual?'免打扰生效中，当前'+(timed===2?'黑屏':'低亮显示')+'。结束后恢复所选模式。':
+    '0% 即黑屏，调高即可点亮。背光为 10%，点正常恢复上次亮度。')+
     (backlight?'黑屏会关闭背光。':'黑屏显示纯黑，直连电源的背光仍亮。')+'仅影响实屏。';
    if(hint.textContent!==text)hint.textContent=text
   }
@@ -121,7 +121,7 @@ window.createQuietPanel=function(send,notify,setDisplay){
    !value.synced?'等待本地校时，暂不生效。请保持页面打开。':
    active?'当前时段设置为'+summary+'。预览和控制可继续使用。':
    value.periods.some(p=>p&&p[2]&1)?'每天按设备当地时间执行，点时段即可修改。':'还没有启用的时段。';
-  el('quietHelp').textContent='背光模式保留画面，亮度降至 10%。'+
+  el('quietHelp').textContent='背光模式保留画面，亮度最多 10%。'+
    (backlight?'黑屏模式同时关闭背光。':'外接屏黑屏时显示纯黑，直连电源的背光仍亮。');
   el('quietOverlap').textContent='可设 6 段，结束早于开始表示跨夜。重叠时优先黑屏'+
    (speaker?'、静音和禁止闹钟。':'。');
@@ -142,7 +142,7 @@ window.makeDemoQuiet=function(modelForProfile,save,notify){
  },notify,mode=>{
   const model=modelForProfile();
   if(!model)return false;
-  model.screenMode=mode;save();refresh();return true
+  model.screenMode=mode;save();refresh();globalPanel();return true
  });
  function refresh(){
   const model=modelForProfile();

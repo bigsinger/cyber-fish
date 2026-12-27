@@ -13,8 +13,7 @@ from PIL import Image
 S3 = Path(__file__).resolve().parents[2] / "esp32-s3"
 STAR_COUNT = 24
 SPRITES = (*range(18, 24), *range(128, 137), 140)
-PET_SPRITES = (*range(24, 38), *range(100, 128), *range(137, 144))
-EXTRA_WORLDS = (6, 7, 8, 9, 10, 11, 18, 12, 13, 14, 15, 16, 17, 19)
+EXTRA_WORLDS = (*range(20, 26), 6, 7, 8, 9, 10, 11, 18, 12, 13, 14, 15, 16, 17, 19)
 
 
 def pack_row(row):
@@ -110,39 +109,20 @@ def pack_extra(pixels):
     return table, offsets, encoded, error, worst
 
 
-def expansion(picture, background, table, out):
+def expansion(background, table, out):
     palettes, rows, data = [], [], bytearray()
     error = worst = 0
     for i in range(20):
-        pixels = picture(6+i)[2] if i < 6 else background(6 + EXTRA_WORLDS[i-6])
+        pixels = background(6 + EXTRA_WORLDS[i])
         colors, offsets, encoded, diff, peak = pack_extra(pixels)
         palettes.extend(colors)
         rows.extend(len(data)+offset for offset in offsets)
         data.extend(encoded)
         error += diff
         worst = max(worst, peak)
-    sprites, spans, atlas = ["{0,0,0}"] * 144, [], array("H")
-    for i in PET_SPRITES:
-        w, h, pixels = picture(i)
-        sprites[i] = "{%d,%d,%d}" % (len(spans), w, h)
-        for y in range(h):
-            row = pixels[y*w:y*w+w]
-            first, end = 0, w
-            while first < w and row[first] == 0xf81f:
-                first += 1
-            while end > first and row[end-1] == 0xf81f:
-                end -= 1
-            if end > 127 or len(atlas) >= 1 << 18:
-                raise ValueError("萌宠行索引越界")
-            # 每行只保存可见段，透明孔洞保持原值。18 位偏移和两个 7 位坐标。
-            spans.append(len(atlas) | first << 18 | end << 25)
-            atlas.extend(row[first:end])
     table("uint16_t", "extraColors", palettes)
     table("uint32_t", "extraRows", rows)
     table("uint8_t", "extraBackgrounds", data)
-    table("Sprite", "extraSprites", sprites)
-    table("uint32_t", "extraSpans", spans)
-    table("uint16_t", "extraAtlas", atlas)
     out.write("""
 static void decodeExtraRows(int index,int first,int count,uint16_t *target){
     const auto *colors=extraColors+index*254;
@@ -161,18 +141,11 @@ static void decodeExtraRows(int index,int first,int count,uint16_t *target){
         }
     }
 }
-static inline uint16_t extraPixel(int id,int x,int y){
-    const uint32_t row=extraSpans[extraSprites[id].offset+y];
-    const int start=(row>>18)&127;
-    if(x<start||x>=int(row>>25))return 0xf81f;
-    return extraAtlas[(row&0x3ffff)+x-start];
-}
 """)
     size = 2*len(palettes)+4*len(rows)+len(data)
-    pets = 4*len(sprites)+4*len(spans)+2*len(atlas)
     print(f"扩展 20 幅背景 {size} B，RGB 通道平均绝对偏差 {error/(20*57600*3):.3f}/255，"
-          f"最大 {worst}/255，萌宠无损精灵 {pets} B", flush=True)
-    return size + pets
+          f"最大 {worst}/255，萌宠采用程序绘制", flush=True)
+    return size
 
 
 def generate(work, expanded=False):
@@ -252,7 +225,7 @@ def generate(work, expanded=False):
         table("uint8_t", "captions", masks)
         out.write("struct SkyFigure {const uint8_t *dots;const char *paths;uint8_t count;};\n")
         table("SkyFigure", "skyFigures", charts)
-        extra = expansion(picture, background, table, out) if expanded else 0
+        extra = expansion(background, table, out) if expanded else 0
         out.write("}\n")
     bg_bytes = len(rows)*4 + len(packed)*2
     art_bytes = len(atlas)*2 + len(sprites)*4

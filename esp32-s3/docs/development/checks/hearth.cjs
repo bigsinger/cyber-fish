@@ -8,7 +8,9 @@ const temp=process.platform==='win32'?'E:/temp':os.tmpdir();
 const dir=fs.mkdtempSync(path.join(temp,'hearth-'));
 try{
  for(const name of ['src','tools','web'])fs.mkdirSync(path.join(dir,name));
- for(const name of ['src/pixels.h','src/paneltone.h','src/worlddraw.h','src/boxgame.h','tools/worldview.cpp','tools/worldview.py'])
+ // 不同世界会引入自己的绘制头文件，和 worlddraw.h 一起复制以免漏掉依赖。
+ const headers=fs.readdirSync(path.join(root,'src')).filter(name=>name.endsWith('.h')).map(name=>'src/'+name);
+ for(const name of [...headers,'tools/worldview.cpp','tools/worldview.py'])
   fs.copyFileSync(path.join(root,name),path.join(dir,name));
  fs.cpSync(path.join(root,'web/viewer/include'),path.join(dir,'web/viewer/include'),{recursive:true});
  fs.writeFileSync(path.join(dir,'src/hearth.h'),'#define HEARTH_PANEL 1\n'+fs.readFileSync(path.join(root,'src/hearth.h'),'utf8'));
@@ -23,8 +25,8 @@ try{
   return {v,frame,base};
  });
  let cases=0;
- for(let k=21;k<=23;k++){
-  const x=(k-19)*24,y=(k-19)*20;
+ for(let k=21;k<=29;k++){
+  const scale=2+(k-21)%3,x=scale*24,y=scale*20;
   for(const [px,py] of [[x,y],[120,120],[240-x,240-y],[120,240-y],[x,240-y]]){
    for(let n=0;n<60;n++){
     const pair=renderers.map(({v,frame,base})=>{
@@ -46,6 +48,17 @@ try{
    }
   }
  }
+ // 同尺寸、同采样时刻，旺燃的高亮焰尖应明显多于微燃。
+ const {v,frame,base}=renderers[0];base.fill(0);
+ function tips(k){
+  let count=0;
+  for(let n=0;n<24;n++){
+   v.draw(0,0,0,0,0,.37*n,-1,90,120,70,100,0,k|(120<<8)|(120<<16),0,0);
+   for(let i=0;i<120*240;i++)if((frame[i]>>11)>23)count++;
+  }
+  return count;
+ }
+ for(let k=24;k<27;k++)a.ok(tips(k+3)>2*tips(k),'炭火强弱未拉开');
  console.log('壁炉火逐像素对照通过',cases,'帧');
 }finally{
  if(path.dirname(path.resolve(dir))===path.resolve(temp)&&path.basename(dir).startsWith('hearth-'))

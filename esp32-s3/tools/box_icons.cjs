@@ -18,14 +18,15 @@ const {writeFileSync}=require('node:fs');
     if(tile===100)throw Error('缩略图超出图集');
     c.drawImage(source,tile%10*n,Math.floor(tile/10)*n,n,n);tile++
    }
-   // 0 为鱼缸菜单图，1..59 为另外五个玩法的图标。
+   // 0 为鱼缸菜单图，1..59 沿用旧图集的固定槽位，新增玩法单独使用场景缩略图。
    const fish=thumb('fish',1),g=fish.getContext('2d');
    g.translate(21,18);F.icon(g,18,0,148);put(fish);
-   const games=Object.keys(modes).slice(1);
-   for(const k of games)for(let i=0;i<(k==='space'?24:modes[k].list.length);i++){
+   function icon(k,i){
     const a=document.createElement('canvas');a.width=a.height=80;
     shoal[k].icon(a.getContext('2d'),i);put(a)
    }
+   for(const [k,count] of Object.entries({fireworks:15,farm:6,pets:14,space:24}))
+    for(let i=0;i<count;i++)icon(k,i);
    if(tile!==60)throw Error('玩法图标数异常');
    // 60..65 为原六种点缀，66..78 为场景，79..84 为节日，85 起为新点缀。
    function prop(i){
@@ -33,13 +34,16 @@ const {writeFileSync}=require('node:fs');
     const g=a.getContext('2d');g.translate(42,43);g.scale(.77,.77);propArt(g,i,0,false);put(a)
    }
    for(let i=0;i<6;i++)prop(i);
-   for(const k of games)for(let i=0;i<(k==='space'?1:3);i++)put(thumb(k,i));
+   for(const [k,count] of Object.entries({fireworks:3,farm:3,pets:6,space:1}))
+    for(let i=0;i<count;i++)put(thumb(k,i));
    for(let i=0;i<6;i++){
     const a=document.createElement('canvas');a.width=120;a.height=72;
     festThumb(a.getContext('2d'),i);put(a)
    }
    if(tile!==85)throw Error('保留图块位置已变化');
    for(let i=6;i<propNames.length;i++)prop(i);
+   if(tile!==88)throw Error('蛋糕图块位置已变化');
+   for(let i=14;i<18;i++)icon('pets',i);
    return atlas.toDataURL('image/webp',.77)
   });
   if(!data.startsWith('data:image/webp;base64,'))throw Error('无法导出 WebP');

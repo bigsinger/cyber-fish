@@ -362,7 +362,12 @@ void setup() {
     uint32_t next=hasNvs?prefs.getUInt("layout3",0):0;
     int savedStyle=((next>>5)&7)|((next>>28)&8);
     int level=(next>>13)&127;
-    if((next&31)<pond::sceneCount && savedStyle<pond::styleCount && ((next>>20)&511)<=256 && level>=20 && level<=100){
+#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+    constexpr int minLevel=1;
+#else
+    constexpr int minLevel=20;
+#endif
+    if((next&31)<pond::sceneCount && savedStyle<pond::styleCount && ((next>>20)&511)<=256 && level>=minLevel && level<=100){
         scene=next&31;pond::style=savedStyle;rotation=(next>>8)&3;
         pond::autoPlay=!(next&1024);pond::mirror=next&2048;lan::locked=next&4096;
         pond::brightness=level;ascii::design=(next>>20)&511;

@@ -190,9 +190,10 @@ def enhance(html):
         change("for(let i=0;i<4;i++)makeButton('angles',",
                "['关闭','柔和','明亮','强效'].forEach((label,i)=>makeButton('prism',label,()=>command('prism',i)));\n"
                "for(let i=0;i<4;i++)makeButton('angles',")
-        change(" if(!dragging){$('bright').value=s.brightness;",
+        change(" if(!dragging){const level=s.screenMode===2?0:",
                " all('#prism button').forEach((b,i)=>choose(b,i===s.prism));\n"
-               " if(!dragging){$('bright').value=s.brightness;")
+               " if(!dragging){const level=s.screenMode===2?0:")
+    change("if(changed)all('#avatar,#tank i,#box i')", "if(changed&&!s.game.mode)all('#avatar,#tank i,#box i')")
     change("let S,tab='components'", "let S,tab='pets'")
     change('End:4,ArrowLeft:(i+4)%5,ArrowRight:(i+1)%5',
            'End:tabs.length-1,ArrowLeft:(i+tabs.length-1)%tabs.length,ArrowRight:(i+1)%tabs.length')

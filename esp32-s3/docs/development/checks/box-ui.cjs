@@ -52,6 +52,7 @@ assert.ok(html.includes('function boxFrame('));
  function post(txt){
   posts.push(txt);const [k,...v]=txt.split('\n'),[op,a,c]=v.map(Number),g=s.game;
   if(k==='screenMode')s.screenMode=op;
+  if(k==='bright'){s.screenMode=op?0:2;if(op)s.brightness=op}
   if(k==='prism')s.prism=op;
   if(k==='reflect')s.reflect=op;
   if(k==='sound'){
@@ -126,7 +127,7 @@ assert.ok(html.includes('function boxFrame('));
    const g=s.game;
    worldTime+=95;
    return body(Buffer.from(new Int32Array([g.mode,g.bg,g.style,g.extra,g.mask,worldTime,
-    -1,100000,120,120,70,0,12|120<<8|175<<16,0,0,[0,0,0,0,0,0,3,6,10][g.mode]]).buffer))
+    -1,100000,120,120,70,0,12|120<<8|175<<16,0,0,[0,0,0,20,0,0,3,6,10][g.mode]]).buffer))
   }
   if(path==='/viewer')return body(wasm,'application/wasm');
   if(path==='/sprites')return body(sprites);
@@ -165,7 +166,7 @@ assert.ok(html.includes('function boxFrame('));
  if(high&&existsSync(worldPath)){
   // 老版状态不含 dynamic，以下只在支持此协议的“固件”中启用共享前景。
   s.dynamic=1;
-  for(const m of [4,6,7,8]){
+  for(const m of [3,4,6,7,8]){
    await mode(m);
    await p.waitForFunction(n=>stream?.ready&&stream.world?.p[0]===n&&frame.width===240&&stream.frames>2,m);
   }
@@ -175,7 +176,7 @@ assert.ok(html.includes('function boxFrame('));
   assert.ok(reads['/screen']>before);
   skipWorld=false;await p.waitForFunction(()=>stream.world&&stream.ready);
   delete s.dynamic;await mode(0);await p.waitForFunction(()=>stream?.live&&stream.ready);
-  console.log('四个新场景共享前景、差分回退与恢复 OK')
+  console.log('五个场景共享前景、差分回退与恢复 OK')
  }
  await require('./preview-fold.cjs')(p,{touch:!!ipad});
  // 预览暂停时切到布置页并更换场景，控制和状态更新继续工作。
@@ -213,11 +214,17 @@ assert.ok(html.includes('function boxFrame('));
   await p.waitForFunction(v=>!busy&&S.screenMode===v,i);
   assert.equal(posts.at(-1),'screenMode\n'+i);
   assert.equal(await $('#screenModes [aria-pressed=true]').textContent(),['正常','背光','黑屏'][i]);
-  assert.equal(await $('#bright').inputValue(),'100')
+  assert.equal(await $('#bright').inputValue(),['100','10','0'][i])
  }
- assert.match(await $('#screenHint').textContent(),/免打扰生效中.*10%/);
+ assert.match(await $('#screenHint').textContent(),/免打扰生效中.*低亮显示/);
  assert.match(await $('#screenHint').textContent(),prism?/关闭背光/:/直连电源/);
  s.quiet.enabled=s.quiet.active=0;
+ for(const value of [0,1,100]){
+  await $('#bright').fill(String(value));
+  await p.waitForFunction(v=>!busy&&S.screenMode===(v?0:2)&&(!v||S.brightness===v),value);
+  assert.equal(posts.at(-1),'bright\n'+value);
+  assert.equal(await $('#percent').textContent(),value+'%');
+ }
  assert.deepEqual(await globalHeads.allTextContents(),['自动播放','免打扰模式','屏幕显示',...(speaker?['扬声器音量']:[])]);
  assert.equal(await $('#components #soundVolume').count(),0);
  assert.equal(await $('#global #soundVolume').count(),speaker?1:0);

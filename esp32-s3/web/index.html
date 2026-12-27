@@ -710,7 +710,7 @@ function paint(s){
  all('#angles button').forEach((b,i)=>choose(b,i===s.angle));
  $('where').textContent='当前 · '+(s.scene>=24?'':s.scene>=19?'字符 · ':s.scene===3?'':isPixel(s.scene)?'像素 · ':'仿真 · ')+titleOf(s.scene);
  $('color').options[0].textContent=(s.style===0||s.style>=5||+$('species').value>=14)?'自然色':'金橙';
- if(!dragging){$('bright').value=s.brightness;$('percent').textContent=s.brightness+'%'}
+ if(!dragging){const level=s.screenMode===2?0:s.screenMode===1?10:s.brightness;$('bright').value=level;$('percent').textContent=level+'%'}
  $('mode').textContent=s.setup?'直连热点':'局域网';$('join').hidden=!s.setup;
  $('net').textContent=['连接路由器后，手机和电脑都能访问鱼缸。','鱼缸正在连接路由器，热点可能短暂中断…','家庭网络访问地址','连接失败，请检查 Wi-Fi 名称、密码和 2.4 GHz 信号。','网段冲突，请避开 192.168.4.x 网段。','已连接，但未能保存家庭网络。'][s.net];
  const address=s.ip?'http://'+s.ip+'/':'';

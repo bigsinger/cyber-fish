@@ -36,16 +36,16 @@ def check_notes(notes, menu, builtins=6, mode=None):
             any(notes.get(k) not in (0, 1) for k in ("enabled", "writable", "running", "shuffle"))):
         raise SystemExit("温馨提示播放设置无效")
     if "follow" in notes:
-        if notes["follow"] not in (0, 1) or mode not in range(6) or builtins != 12:
+        if notes["follow"] not in (0, 1) or mode not in range(9) or builtins != 16:
             raise SystemExit("跟随玩法设置无效")
         if notes["follow"]:
-            mask = (mask & ~0xfc0) | (1 << (mode + 6))
+            mask = (mask & ~0x7fc0) | (1 << (mode + 6))
         if mask != notes.get("effective"):
             raise SystemExit("跟随玩法列表与所选通用类型不匹配")
     used = count = 0
     for f, (lines, flags, preset) in enumerate(zip(lists, custom, defaults)):
         if (any(not isinstance(a, list) for a in (lines, flags, preset)) or
-                len(lines) != len(flags) or len(preset) != (8 if 1 <= f < builtins else 0) or
+                len(lines) != len(flags) or len(preset) != ({9:16, 15:24}.get(f, 8) if 1 <= f < builtins else 0) or
                 any(not isinstance(t, str) or not t.strip() or len(t) > 64 for t in lines + preset) or
                 any(flag not in (0, 1) for flag in flags)):
             raise SystemExit("温馨提示条目无效")
@@ -139,14 +139,14 @@ def main():
         # 两次请求之间可能恰巧有另一台设备保存了新版本。
         state = json.loads(get("state"))
     game = state.get("game")
-    check_notes(state.get("notes", {}), menu, 12 if game is not None else 6, (game or {}).get("mode"))
+    check_notes(state.get("notes", {}), menu, 16 if game is not None else 6, (game or {}).get("mode"))
     if game is not None:
         if not game.get("ready"):
             raise SystemExit("多玩法美术包未加载，请核对 0xB00000 的 CBX1 包")
         mode = game.get("mode")
-        if mode not in range(6) or game.get("fest") not in range(6):
+        if mode not in range(9) or game.get("fest") not in range(6):
             raise SystemExit("玩法或节日编号不正确")
-        if mode and (game.get("style") not in range(3) or game.get("bg") not in range(1 if mode == 5 else 6)):
+        if mode and (game.get("style") not in range(3) or game.get("bg") not in range((0, 6, 6, 9, 6, 1, 6, 7, 13)[mode])):
             raise SystemExit("玩法背景或画风不正确")
         if mode == 5 and "skyMasks" in game:
             masks, star = game["skyMasks"], game.get("star")
@@ -160,10 +160,10 @@ def main():
             elif star not in range(88) or not masks[star >> 5] & (1 << (star & 31)):
                 raise SystemExit("当前星座没有被选中")
             print(f"星海已选 {sum(bin(x).count('1') for x in masks)} / 88 座。")
-        elif mode and not 0 < game.get("mask", 0) < 1 << (0, 15, 6, 6, 8, 24)[mode]:
+        elif mode and not 0 < game.get("mask", 0) < 1 << (0, 15, 6, 18, 6, 24, 12, 8, 6)[mode]:
             raise SystemExit("玩法角色选择不正确")
         props = game.get("props", [])
-        if (len(props) > 3 or any(len(p) != 3 or p[0] not in range(9) or
+        if (len(props) > 3 or any(len(p) != 3 or p[0] not in range(30) or
                 any(v not in range(240) for v in p[1:]) for p in props) or
                 len({p[0] for p in props}) != len(props)):
             raise SystemExit("全局点缀坐标或种类异常")
@@ -174,9 +174,9 @@ def main():
         if "tour" in game:
             if game["tour"] not in (0, 1) or game["tour"] and not (state["cycle"] and state["styleCycle"]):
                 raise SystemExit("自动切换主题未联动换景和画风")
-            if game["tour"] and not 1 <= game["step"] <= game["total"] == (261, 18, 18, 18, 18, 3)[mode]:
+            if game["tour"] and not 1 <= game["step"] <= game["total"] == (243, 18, 18, 27, 18, 3, 18, 21, 39)[mode]:
                 raise SystemExit("组合轮换进度异常")
-        print(f"多玩法包已加载，当前为{('鱼缸', '烟花', '农场', '猫屋', '汪队', '星海')[mode]}。")
+        print(f"多玩法包已加载，当前为{('鱼缸', '烟花', '农场', '萌宠', '草原', '星海', '夜市', '之城', '信仰之光')[mode]}。")
     if not state["saved"] or not state["assets"]:
         raise SystemExit("请检查设备存储状态及背景包")
     print(f"存储与背景包正常，缸内 {len(state['tank'])} 只，仓库 {len(state['box'])} 只。")

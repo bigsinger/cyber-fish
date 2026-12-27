@@ -121,7 +121,15 @@ static remote::Reply applyControl(const remote::Request &q) {
         case remote::AIR:d.aerator=q.a;changed();break;
         case remote::ROTATE:rotation=(q.a+2)%4;changed();break;
         case remote::MIRROR:pond::mirror=q.a;changed();break;
-        case remote::BRIGHT:pond::brightness=q.a;changed();break;
+        case remote::BRIGHT:
+#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+            // 0 和黑屏共用状态。保留最后的正亮度供恢复、预览与找回地址使用。
+            if(q.a>100)return remote::INVALID;
+            quiet::manual=q.a?quiet::Normal:quiet::Off;
+            if(q.a)
+#endif
+            pond::brightness=q.a;
+            changed();break;
 #ifdef CYBERBOX_XIAOZHI_154
         case remote::REFLECT:panel::reflect=q.a;changed();break;
 #ifdef CYBERBOX_SPEAKER

@@ -8,9 +8,9 @@
 
 | 版本 | 玩法 | 声音与天气 | 应用分区余量 |
 | --- | --- | --- | ---: |
-| [C3 六玩法基础包](esp32-c3-local-box-base.zip) | 鱼缸、烟花、农场、草原、星海、夜市 | 均无 | 1,550,224 B |
-| [C3 九玩法扩展包](esp32-c3-local-box-extra.zip) | 六项全部保留，增加萌宠、之城、信仰之光 | 均无 | 158,400 B |
-| S3 九玩法完整版 | 另有完整星图、全局点缀与节日背景等 | 支持天气，声音需扬声器版 | 约 2.8–4.2 MiB |
+| [C3 六玩法基础包](esp32-c3-local-box-base.zip) | 鱼缸、烟花、农场、草原、星海、夜市 | 均无 | 1,550,160 B |
+| [C3 九玩法扩展包](esp32-c3-local-box-extra.zip) | 六项全部保留，增加萌宠、之城、信仰之光 | 均无 | 292,960 B |
+| S3 九玩法完整版 | 另有完整星图、全局点缀与节日背景等 | 支持天气，声音需扬声器版 | 约 2.4–3.8 MiB |
 
 **4 MiB、无 PSRAM 的 C3 可直接选上方任一包。** 九玩法版包含基础内容，只刷一个包。C3 采用分段渲染，星海有 24 组星图。两款的鱼缸均配 14 种宠物、14 种背景、3 种画风。如只需单鱼缸和联网天气，可选下面的浅湾扩展版。[C3 在线说明](https://bigsinger.github.io/cyber-fish/c3/) · [容量和测试](../esp32-c3/README.md)
 
@@ -18,15 +18,15 @@
 
 | 芯片 | 版本 | 应用字节 | ZIP 下载 |
 | --- | --- | ---: | --- |
-| ESP32-S3 N16R8 | 赛博盒子 · 八针外接屏 · 原厂美术 | 3,896,096 | [esp32-s3-local.zip](esp32-s3-local.zip) |
-| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜整屏校正与增亮 · 原厂美术 | 3,897,040 | [esp32-s3-local-xiaozhi-154.zip](esp32-s3-local-xiaozhi-154.zip) |
-| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜校正与增亮 · 扬声器扩展 · 原厂美术 | 5,389,776 | [esp32-s3-local-speaker-xiaozhi-154.zip](esp32-s3-local-speaker-xiaozhi-154.zip) |
+| ESP32-S3 N16R8 | 赛博盒子 · 八针外接屏 · 原厂美术 | 4,309,104 | [esp32-s3-local.zip](esp32-s3-local.zip) |
+| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜整屏校正与增亮 · 原厂美术 | 4,309,984 | [esp32-s3-local-xiaozhi-154.zip](esp32-s3-local-xiaozhi-154.zip) |
+| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜校正与增亮 · 扬声器扩展 · 原厂美术 | 5,803,120 | [esp32-s3-local-speaker-xiaozhi-154.zip](esp32-s3-local-speaker-xiaozhi-154.zip) |
 | ESP8266 4 MiB | 原厂美术 · 基础 | 608,112 | [esp8266-local-base.zip](esp8266-local-base.zip) |
 | ESP8266 4 MiB | 原厂美术 · 扩展 | 778,064 | [esp8266-local-extra.zip](esp8266-local-extra.zip) |
 | ESP8266 4 MiB | 自绘美术 · 基础 | 622,096 | [esp8266-public-base.zip](esp8266-public-base.zip) |
 | ESP8266 4 MiB | 自绘美术 · 扩展 | 792,000 | [esp8266-public-extra.zip](esp8266-public-extra.zip) |
-| ESP32-C3 4 MiB | 赛博盒子 · 六玩法基础版 | 2,316,400 | [esp32-c3-local-box-base.zip](esp32-c3-local-box-base.zip) |
-| ESP32-C3 4 MiB | 赛博盒子 · 九玩法扩展版 | 3,708,224 | [esp32-c3-local-box-extra.zip](esp32-c3-local-box-extra.zip) |
+| ESP32-C3 4 MiB | 赛博盒子 · 六玩法基础版 | 2,316,464 | [esp32-c3-local-box-base.zip](esp32-c3-local-box-base.zip) |
+| ESP32-C3 4 MiB | 赛博盒子 · 九玩法扩展版 | 3,573,664 | [esp32-c3-local-box-extra.zip](esp32-c3-local-box-extra.zip) |
 | ESP32-C3 4 MiB | 浅湾单鱼缸 · 基础版 | 1,132,240 | [esp32-c3-local-base.zip](esp32-c3-local-base.zip) |
 | ESP32-C3 4 MiB | 浅湾单鱼缸 · 扩展版 | 1,521,536 | [esp32-c3-local-extra.zip](esp32-c3-local-extra.zip) |
 

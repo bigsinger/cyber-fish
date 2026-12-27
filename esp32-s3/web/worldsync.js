@@ -61,7 +61,7 @@ const worldSync=(()=>{
   return true;
  }
  async function paint(s){
-  if(S.dynamic&&[4,6,7,8].includes(S.game.mode)&&!S.widgetMask&&!(S.notes?.playing>=0)&&
+  if(S.dynamic&&[3,4,6,7,8].includes(S.game.mode)&&!S.widgetMask&&!(S.notes?.playing>=0)&&
       !S.sound?.power?.enabled&&typeof WebAssembly==='object'&&!(performance.now()<s.worldRetry)){
    try{if(await sync(s))return true}
    catch(e){

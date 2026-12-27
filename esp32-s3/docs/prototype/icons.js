@@ -68,9 +68,9 @@ paths.city=[plane,'M2 21h20M2 6l5 3 6-6 2 1-2 7 8 3-1 3-17-5Z',car,car+'M9 2h6',
 paths.faith=[spark,'M8 12h8v9H8ZM12 2q-6 8 0 8t0-8',wing,star,sun,'M6 18a4 4 0 1 1 0-8 6 6 0 0 1 12 0 4 4 0 1 1 0 8Z',star,spark+'M2 20h20'];
 // 两端共用一个分类栏和一套点缀边界。节日里的烟花和快捷入口共用同一份选择。
 window.sceneAccents=(()=>{
- const names='暖阳 雷雨 飞雪 金斑蝶 蓝闪蝶 紫粉蝶 白云 夕照云 紫霞云 小雀 白鸽 鸽群 小号壁炉火 中号壁炉火 大号壁炉火'.split(' ');
- const bounds=[[28,28],[36,36],[38,38],[18,18],[24,24],[31,31],[27,16],[36,20],[44,23],[19,18],[28,22],[39,26],[48,40],[72,60],[96,80]];
- const groups='节日 天气 蝴蝶 云彩 飞鸟 烟花 火焰'.split(' '),starts=[0,9,12,15,18,21,21,24];
+ const names='暖阳 雷雨 飞雪 金斑蝶 蓝闪蝶 紫粉蝶 白云 夕照云 紫霞云 小雀 白鸽 鸽群 小号壁炉火 中号壁炉火 大号壁炉火 炭火微燃·小 炭火微燃·中 炭火微燃·大 炭火旺燃·小 炭火旺燃·中 炭火旺燃·大'.split(' ');
+ const bounds=[[28,28],[36,36],[38,38],[18,18],[24,24],[31,31],[27,16],[36,20],[44,23],[19,18],[28,22],[39,26],[48,40],[72,60],[96,80],[48,40],[72,60],[96,80],[48,40],[72,60],[96,80]];
+ const groups='节日 天气 蝴蝶 云彩 飞鸟 烟花 火焰'.split(' '),starts=[0,9,12,15,18,21,21,9+names.length];
  const el=id=>document.getElementById(id);
  function icon(k){
   const i=document.createElement('i'),v=(k-9)%3;
@@ -93,7 +93,7 @@ window.sceneAccents=(()=>{
   }else if(k<21){
    color=v?'#fffcf0':'#91cdf0';
    art=v===2?'<g transform="translate(18 0) scale(.55)">'+bird+'</g><g transform="translate(0 27) scale(.5)">'+bird+'</g><g transform="translate(31 33) scale(.46)">'+bird+'</g>':bird;
-  }else{
+  }else if(k<24){
    color='#ff6928';
    const scale=[.62,.81,1][v];
    art='<g transform="translate(32 59) scale('+scale+') translate(-32 -59)">'+
@@ -101,6 +101,16 @@ window.sceneAccents=(()=>{
     '<path fill="#ffbf35" d="M20 47Q12 38 21 29L26 35Q24 24 32 16Q31 24 40 32L46 26Q53 40 44 47Z"/><path fill="#fff3a0" d="M24 46L30 28Q39 36 40 46Z"/>'+
     '<path stroke="#853b21" stroke-width="9" stroke-linecap="round" d="M10 45L51 54M12 55L54 45"/><path stroke="#e98b43" stroke-width="2" stroke-linecap="round" d="M10 43L31 48M13 53L53 43"/>'+
     '<g fill="#ffd27d"><circle cx="11" cy="55" r="4"/><circle cx="52" cy="54" r="4"/><circle cx="19" cy="14" r="2"/><circle cx="43" cy="7" r="1.5"/></g></g>';
+  }else{
+   const high=k>=27,scale=[.62,.81,1][v];
+   color=high?'#ff6516':'#ef3622';
+   art='<g transform="translate(32 59) scale('+scale+') translate(-32 -59)">'+
+    (high?'<path d="M9 44Q3 33 14 18Q13 31 20 29C16 14 34 13 31 1Q43 9 40 26Q50 24 49 13Q64 35 52 46Z"/><path fill="#ffdf58" d="M15 42Q13 36 17 31L23 35Q22 25 34 15Q33 29 42 34L48 27Q54 34 49 44Z"/>':
+     '<path d="M9 44Q7 34 17 31Q17 36 20 37Q22 32 22 23Q30 28 30 35Q44 30 41 23Q49 29 46 37L53 33L54 45Z"/>')+
+    '<ellipse cx="32" cy="51" rx="30" ry="7" fill="#a42b1c"/><path d="M4 45L14 36L28 37L36 33L55 38L61 51L39 56L10 53Z" fill="#ffb62d"/>'+
+    '<path stroke="#ff6315" stroke-width="1.5" fill="#39272c" d="M4 45L13 37L25 39L19 51L7 50ZM31 37L39 34L54 38L49 47L38 46ZM19 52L23 42L34 40L41 51L34 57ZM42 54L42 48L55 42L61 51Z"/>'+
+    '<path fill="none" stroke="#ff8526" stroke-width="2" d="M13 38L15 43L12 48M27 42L32 47L29 49L34 56M43 35L40 41L46 46"/>'+
+    '<g fill="#ffe77e"><circle cx="10" cy="16" r="1.5"/><circle cx="22" cy="11" r="2"/><circle cx="42" cy="19" r="1.4"/></g></g>';
   }
   i.innerHTML='<svg viewBox="0 0 64 64" style="fill:'+color+';stroke:none">'+art+'</svg>';
   return i

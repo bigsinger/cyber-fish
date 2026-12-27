@@ -212,13 +212,15 @@ struct Json {
         int length=vsnprintf(buffer+n,limit-n,fmt,args);va_end(args);
         n+=length<0?limit:size_t(length);
     }
+    void byte(char c){if(n<limit)buffer[n++]=c;}
     void string(const char *v){
-        append("\"");
-        for(;*v;v++){
-            if(*v=='"'||*v=='\\')append("\\");
-            append("%c",(uint8_t)*v<32?' ':*v);
+        byte('"');
+        for(;*v&&n<limit;v++){
+            if(*v=='"'||*v=='\\')byte('\\');
+            byte((uint8_t)*v<32?' ':*v);
         }
-        append("\"");
+        byte('"');
+        if(n<limit)buffer[n]=0;
     }
     void pets(const care::Pet *p,int count){
         append("[");
@@ -642,7 +644,11 @@ static esp_err_t world(httpd_req_t *r){
     // 低位是场景开关，高位保留实屏命中的伙伴编号。0 表示全体。
     if(g.mode==boxgame::Pets)p[3]|=(g.petTarget+1)<<1;
     p[15]=boxgame::worldId(g.mode,v.bg);
-    return httpd_resp_send(r,(const char*)p,sizeof(p));
+    // TCP_NODELAY 下把头和 64 字节状态一次交给 TCP，减少零碎的 Wi-Fi 唤醒。
+    uint16_t packet[(boxdelta::headroom+sizeof(p))/2];
+    auto *body=packet+boxdelta::headroom/2;
+    memcpy(body,p,sizeof p);
+    return boxdelta::reply(r,body,sizeof p);
 }
 #endif
 static esp_err_t animation(httpd_req_t *r){

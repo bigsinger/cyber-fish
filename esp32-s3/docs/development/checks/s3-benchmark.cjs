@@ -63,10 +63,12 @@ function instrument(pin){
  const path=u=>new URL(u,location.href).pathname;
  const reset=()=>{
   const counters=()=>({screen:0,motion:0,world:0});
-  window.bench={pts:[],sizes:[],requests:counters(),responses:counters(),ts:performance.now()};
+  window.bench={raf:0,pts:[],sizes:[],requests:counters(),responses:counters(),ts:performance.now()};
   return Date.now()
  };
  window.resetBench=reset;reset();
+ // 与主画布同页、同时间窗计数，区分浏览器刷新节奏与绘制器漏帧。
+ requestAnimationFrame(function count(){bench.raf++;requestAnimationFrame(count)});
  window.fetch=function(input,options={}){
   const u=new URL(input.url||input,location.href);
   if(u.origin!==location.origin)throw Error('测量时不访问外部网址');
@@ -102,7 +104,7 @@ function result(){
  const real=pts.filter((a,i)=>!i||a[1]!==pts[i-1][1]).map(a=>a[0]);
  const gaps=real.slice(1).map((t,i)=>t-real[i]).sort((a,b)=>a-b);
  const fps=a=>+(a.length*1000/dur).toFixed(2);
- return {dur:+dur.toFixed(1),web:fps(real),submitted:fps(pts),frames:real.length,
+ return {dur:+dur.toFixed(1),raf:bench.raf,web:fps(real),submitted:fps(pts),frames:real.length,
   gaps:[.5,.95,1].map(p=>Math.round(gaps[Math.floor((gaps.length-1)*p)]||0)),
   rx:fps(sizes),kb:+(sizes.reduce((a,b)=>a+b,0)/dur).toFixed(1),requests,responses,
   side:frame.width,live:!!stream?.live,world:!!stream?.world,errors:stream?.errors}

@@ -414,7 +414,7 @@ void setup() {
     if(!background || !city || !availableFrames || !finishedFrames){note("memory error");delay(2500);ESP.restart();}
 #ifdef CYBERBOX_S3
     // 两张渲染帧常驻外部 RAM，给 Wi-Fi 和天气 TLS 留出 115200 字节片内堆。
-    // 一次分配并按缓存行对齐。panel::pack 仍只把片内的 8 行传输块交给 DMA。
+    // 一次分配并按缓存行对齐。送屏时只有片内的分行传输块交给 DMA。
     constexpr size_t line=CONFIG_ESP32S3_DATA_CACHE_LINE_SIZE;
     static_assert(bytes%line==0,"unaligned frame size");
     size_t space=2*bytes+line-1;

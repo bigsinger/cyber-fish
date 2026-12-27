@@ -21,10 +21,10 @@ constexpr bool reflect=false;
 constexpr int sck=4,mosi=5,dc=7,cs=15,rst=6;
 inline void enableBacklight(bool=true){} // 外接屏的 BL 固定接 3V3。
 #endif
-// 8 行占 3840 字节，仍只用一条 DMA 描述符。40 MHz 下每块连续传输
-// 768 µs，给同核网络任务留出更长的调度余量，每帧只收发 30 次。
-constexpr int width=240, rows=8, block=width*rows, depth=2;
-static_assert(width%rows==0 && block*2<=4092,"one DMA descriptor per block");
+// 16 行由 SPI 驱动串接两段 DMA，40 MHz 下每块连续送屏 1.536 ms。
+// 四块轮转，网络唤醒时仍有已准备的像素可发。首块就绪即发，不等整帧。
+constexpr int width=240, rows=16, block=width*rows, depth=4;
+static_assert(width%rows==0 && block%2==0,"complete, aligned strips");
 static spi_transaction_t jobs[depth];
 static uint16_t *data[depth];
 static spi_device_handle_t device;
@@ -159,10 +159,11 @@ inline bool transfer(const uint16_t *pixels,int brightness,uint8_t level,bool fl
 }
 
 inline bool draw(const uint16_t *pixels,int rot,int mhz,int brightness=100,uint8_t level=0,bool flip=false){
-    if(!speed(mhz))return false;
+    if(!speed(mhz)||spi_device_acquire_bus(device,portMAX_DELAY)!=ESP_OK)return false;
     digitalWrite(cs,LOW);
     bool ok=window(rot)&&transfer(pixels,brightness,level,flip);
     digitalWrite(cs,HIGH);
+    spi_device_release_bus(device);
     return ok;
 }
 } // namespace panel

@@ -181,7 +181,7 @@ def enhance(html):
         change('<h3>左右镜像</h3>', '<h3>仅翻转场景</h3>')
         change('aria-label="左右镜像"', 'aria-label="仅翻转场景"')
         change("['mirror',s.mirror]", "['mirror',s.mirror],['reflect',s.reflect]")
-        change('<small>调节画面明暗，背光保持常亮。</small>', """<small>调节画面明暗，背光保持常亮。</small>
+        change('<small id="screenHint" role="status"></small></div>', """<small id="screenHint" role="status"></small></div>
 <div class="row div"><h3>分光镜整屏校正</h3><button class="wSwitch" id="reflect" role="switch" aria-label="分光镜整屏校正" aria-checked="false" data-flip="reflect"></button></div>
 <small>看镜中反射时开启，直视屏幕时关闭。画面和文字一起校正，网页预览保持原方向。</small>
 <h3 class="div">分光镜增亮</h3>
@@ -264,8 +264,8 @@ def enhance(html):
     script += '\n' + (here/'worldsync.js').read_text('utf8').replace('WORLDHASH',version)
     script += '\nwindow.setupFolds();\n'
     script += (proto / 'quiet.js').read_text('utf8').split('// 仅试玩。',1)[0]
-    script += "\nconst paintQuiet=window.createQuietPanel((...a)=>command('quiet',...a),message);\n"
-    change(' box.paint(s);', " box.paint(s);paintQuiet(s.quiet,!!s.sound,'prism' in s);")
+    script += "\nconst paintQuiet=window.createQuietPanel((...a)=>command('quiet',...a),message,mode=>command('screenMode',mode));\n"
+    change(' box.paint(s);', " box.paint(s);paintQuiet(s.quiet,!!s.sound,'prism' in s,s.screenMode??0);")
     change("||r.scene===25||(r.cycle", "||r.quiet?.enabled||r.scene===25||(r.cycle")
     icons = (proto / 'icons.js').read_text('utf8')
     change('\nrefresh();\n</script>', '\n' + icons + '\n' + script + '\nrefresh();\n</script>')

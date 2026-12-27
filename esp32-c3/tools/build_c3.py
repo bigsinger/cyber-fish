@@ -35,6 +35,26 @@ def array(b):
     return "".join(",".join(map(str,b[i:i+64]))+",\n" for i in range(0,len(b),64))
 
 
+def clock_only_page(page):
+    # 保留时间、日期、天气禁用提示及三项组件的固定编号。只处理基础版的构建副本。
+    for begin, end in [
+        ('<div id="weatherOptions"', '<div class="widgetRow">'),
+        ('function weatherMessage(', 'function paintWidgets('),
+        (' fold.hidden=!widgetOn(1)', '\n}\nwidgetRows.forEach('),
+        ('async function savePlace(', "all('[data-tab]').forEach("),
+    ]:
+        if page.count(begin) != 1:
+            raise ValueError("请核对共享控制台的天气模块边界 " + begin)
+        start = page.index(begin)
+        page = page[:start] + page[page.index(end, start):]
+    page = page.replace('let placeTask=0;\n', '')
+    page = re.sub(r'<button id="weatherFold"[^>]*></button>', '', page)
+    page = page.replace("const w=S.weather,fold=$('weatherFold'),available=", "const available=")
+    if any(key in page for key in ("open-meteo.com", "navigator.geolocation", "$('weatherFold')")):
+        raise ValueError("C3 基础版仍有天气定位或城市查询代码")
+    return page
+
+
 def web_assets(work,extra,small=False):
     web = work/"web"
     # 预览和背景选择页从 FSR 图集解码，共用同一份底图。
@@ -77,10 +97,17 @@ def web_assets(work,extra,small=False):
     return sizes
 
 
-def resources(work, local, extra, small=False):
+def resources(work, local, extra, small=False, box=False, expanded=False):
     web = work/"web"
     for name in ("index.html","pond-atlas.png",*EXTRAS):
         write(web/name,(S3/"web"/name).read_bytes())
+    if not small and not extra:
+        page = web/"index.html"
+        content=clock_only_page(page.read_text("utf-8"))
+        if box:
+            from boxpage import enhance
+            content=enhance(content,expanded)
+        write(page,content)
     if local:
         from art_archive import pixel_art
         raw, icons = pixel_art()
@@ -122,6 +149,10 @@ def resources(work, local, extra, small=False):
 
 
 def prepare(work,mode,extra,local,other=None):
+    expanded=mode.endswith("-box-extra")
+    box=expanded or mode.endswith("-box-base")
+    if box and (extra or other):
+        raise ValueError("六玩法基础版只适用于 C3 独立构建目录")
     board=other or ROOT
     tag=("8266-" if other else "c3-")+mode
     if ROOT.parent in work.parents or work==ROOT.parent or work in ROOT.parents:
@@ -140,8 +171,16 @@ def prepare(work,mode,extra,local,other=None):
         if work not in p.resolve().parents:
             raise ValueError("输出目录有外部链接")
         p.mkdir(exist_ok=True)
+    flags = ["-DFISH_C3=1", f"-DFISH_EXTRA={int(extra)}"]
+    if not other and not extra:
+        # C3 基础版保留校时，不编入天气客户端、证书和查询任务。
+        flags.append("-DFISH_NO_WEATHER=1")
+    if box:
+        flags.append("-DCYBERBOX_C3=1")
+        if expanded:
+            flags.append("-DCYBERBOX_C3_EXPANDED=1")
     write(work/"platformio.ini",(board/"platformio.ini").read_text("utf8").replace(
-        "-DFISH_C3=1","-DFISH_C3=1\n    -DFISH_EXTRA="+str(int(extra))))
+        "-DFISH_C3=1","\n    ".join(flags)))
     if not other:
         write(work/"partitions.csv",(ROOT/"partitions.csv").read_bytes())
     # 直接取同一套源码。工作目录只用于 PlatformIO、原生回归和 WASM 构建。
@@ -154,7 +193,11 @@ def prepare(work,mode,extra,local,other=None):
         for f in (board/"src").glob("*.h"):
             write(work/"src"/f.name,f.read_bytes())
     write(work/"src/main.cpp",((other or S3)/"src/main.cpp").read_bytes())
-    return resources(work,local,extra,bool(other))
+    size=resources(work,local,extra,bool(other),box,expanded)
+    if box:
+        from gameart import generate
+        size+=generate(work,expanded=expanded)
+    return size
 
 
 def memory(map_file):
@@ -179,8 +222,10 @@ def publish(work,mode,resource_size):
     app=(out/"firmware.bin").read_bytes()
     validate_app(app,5,APP_SIZE)
     static,tail=memory(out/"firmware.map")
-    if len(app)>2*1024*1024 or static>96*1024 or tail<160*1024:
-        print("超出 C3 首版优化目标，请复核内存及体积。",flush=True)
+    # 六玩法、九玩法分别计入 12、32 张全分辨率背景。低配档继续检查静态 RAM。
+    target=APP_SIZE if "-box-" in mode else 2*1024*1024
+    if len(app)>target or static>96*1024 or tail<160*1024:
+        print("超出所选 C3 版本的优化目标，请复核内存及体积。",flush=True)
     part=(out/"partitions.bin").read_bytes()
     for typ,sub,addr,size,label in [(0,0,0x10000,APP_SIZE,b"factory"),(1,0x40,0x3c0000,0x40000,b"fishnotes")]:
         token=struct.pack("<HBBII",0x50aa,typ,sub,addr,size)+label+b"\0"
@@ -207,15 +252,16 @@ def publish(work,mode,resource_size):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--extra",action="store_true",help="同时编入新增的四张场景和六种宠物")
+    p.add_argument("--box",action="store_true",help="赛博盒子基础版，六种玩法，无音频和天气")
+    p.add_argument("--extra",action="store_true",help="盒子增加萌宠、之城和信仰之光。单鱼缸增加四张背景、六种宠物和天气")
     p.add_argument("--local-art",action="store_true",help="使用随库归档的原厂素材与图标")
     p.add_argument("--prepare-only",action="store_true",help="只生成用于测试的素材、C++ 和 WASM")
     p.add_argument("--work",type=Path,default=Path(tempfile.gettempdir())/"cyber-c3")
     a=p.parse_args()
-    mode=("local" if a.local_art else "public")+("-extra" if a.extra else "-base")
+    mode=("local" if a.local_art else "public")+("-box" if a.box else "")+("-extra" if a.extra else "-base")
     work=(a.work/mode).resolve()
     print(f"构建目录 {work}",flush=True)
-    size=prepare(work,mode,a.extra,a.local_art)
+    size=prepare(work,mode,a.extra and not a.box,a.local_art)
     if not a.prepare_only:
         subprocess.run([sys.executable,"-m","platformio","run","-d",str(work),"-j","5"],cwd=work,check=True)
         publish(work,mode,size)

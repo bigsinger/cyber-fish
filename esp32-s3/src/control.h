@@ -1,7 +1,7 @@
 #pragma once
 #include <stdlib.h>
 #include <ctype.h>
-#ifdef CYBERBOX_S3
+#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
 #include "quiet.h"
 #endif
 
@@ -9,13 +9,15 @@ namespace remote {
 // Commands refer to permanent pet IDs, never the current grid position.
 enum Op {FEED,CAST,VISIT,MEET,SCENE,STYLE,AUTO,AIR,ROTATE,MIRROR,BRIGHT,LOCK,ADD,NAME,REACT,STORE,TAKE,RELEASE,CLASSIC,WHALE,SCARE,NAP,HEARTS,TREASURE,TAP,DESIGN,CLOCK,CYCLE,STYLE_CYCLE,SCENE_MIN,STYLE_MIN,DEMO,ADMIT,WIDGET,PLACE,FORGET_PLACE,SETTIME,NOTE_AUTO,NOTE_MASK,NOTE_DIR,NOTE_PLAY,NOTE_STOP,NOTE_REMOVE,NOTE_SHUFFLE,NOTE_MINUTES,NOTE_STEP,NOTE_RUN,SYNC,
 #ifdef CYBERBOX_S3
-BOX_CMD,NOTE_FOLLOW,QUIET_CMD,
+BOX_CMD,NOTE_FOLLOW,QUIET_CMD,SCREEN_MODE,
 #ifdef CYBERBOX_XIAOZHI_154
 PRISM,REFLECT,
 #ifdef CYBERBOX_SPEAKER
 SOUND_CMD,SOUND_UPLOAD,
 #endif
 #endif
+#elif defined(CYBERBOX_C3)
+BOX_CMD,QUIET_CMD,SCREEN_MODE,
 #endif
 NOTE_TEXT};
 enum Reply {ACCEPT,BUSY,VISITING,NEED_FISH,INVALID,FULL,EMPTY,NEED_PAIR,NO_SAVE,NOTE_STALE,NOTE_EMPTY,NOTE_READONLY};
@@ -47,6 +49,12 @@ static bool parse(char *body,Request &q){
     if(!strcmp(body,"notefollow\n0")||!strcmp(body,"notefollow\n1")){
         q.op=NOTE_FOLLOW;q.a=body[11]-'0';return true;
     }
+#endif
+#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+    if(!strncmp(body,"screenMode\n",11)){
+        if(body[11]<'0'||body[11]>'2'||body[12])return false;
+        q.op=SCREEN_MODE;q.a=body[11]-'0';return true;
+    }
     if(!strncmp(body,"quiet\n",6)){
         q.op=QUIET_CMD;
         return quiet::parse(body+6,q);
@@ -61,7 +69,11 @@ static bool parse(char *body,Request &q){
             if(n>0xffffff||*end!=(i<2?'\n':'\0'))return false;
             (i==0?q.a:i==1?q.b:q.c)=n;p=end+1;
         }
+#ifdef CYBERBOX_C3
+        return c3modes::validCommand(q.a,q.b,q.c);
+#else
         return q.a<=15;
+#endif
     }
 #endif
     static_assert(sizeof(names)/sizeof(names[0])==SYNC+1,"incomplete control table");
@@ -70,6 +82,9 @@ static bool parse(char *body,Request &q){
     while(i<=int(SYNC)&&strcmp(body,names[i]))i++;
     if(i>int(SYNC))return false;
     q.op=Op(i);
+#ifdef FISH_NO_WEATHER
+    if(q.op==PLACE||q.op==FORGET_PLACE)return false;
+#endif
     if(q.op==NOTE_STOP||q.op==FORGET_PLACE||q.op<=MEET||(q.op>=CLASSIC&&q.op<=TREASURE))return !next;
     const bool triple=q.op==ADMIT||q.op==NOTE_PLAY;
     const bool two=q.op==ADD||q.op==WIDGET||q.op==PLACE||q.op==SETTIME||q.op==NOTE_MASK||q.op==NOTE_REMOVE;
@@ -101,6 +116,9 @@ static bool parse(char *body,Request &q){
     if(q.op==NOTE_REMOVE)return q.a>=notes::presetGroups&&q.a<notes::groups;
     if(q.op==NOTE_MINUTES)return notes::interval(q.a);
     if(q.op==NOTE_RUN)return q.a==1;
+#ifdef FISH_NO_WEATHER
+    if(q.op==WIDGET&&q.a==widgets::Weather)return false;
+#endif
     if(q.op==WIDGET)return q.a<widgets::Count&&q.b<=7;
     if(q.op==PLACE)return q.a<=18000&&q.b<=36000&&q.name[0];
     if(q.op==SETTIME)return q.a>=1577836800&&q.a<2147397247U&&q.b<=1560;

@@ -11,15 +11,15 @@ static bool reflect=false;
 constexpr int sck=9,mosi=10,dc=8,cs=14,rst=18,backlight=13;
 // Arduino-ESP32 2.0.17 在 S3 上将 MISO=-1 解析为 GPIO13。
 // SPI.begin / SPI.end 都会把它改成输入，需要在总线交接完成后再开背光。
-inline void enableBacklight(){
+inline void enableBacklight(bool on=true){
     pinMode(backlight,OUTPUT);
-    digitalWrite(backlight,HIGH);
+    digitalWrite(backlight,on?HIGH:LOW);
 }
 #else
 constexpr uint8_t prism=0;
 constexpr bool reflect=false;
 constexpr int sck=4,mosi=5,dc=7,cs=15,rst=6;
-inline void enableBacklight(){} // 外接屏的 BL 固定接 3V3。
+inline void enableBacklight(bool=true){} // 外接屏的 BL 固定接 3V3。
 #endif
 // 8 行占 3840 字节，仍只用一条 DMA 描述符。40 MHz 下每块连续传输
 // 768 µs，给同核网络任务留出更长的调度余量，每帧只收发 30 次。

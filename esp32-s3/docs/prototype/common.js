@@ -18,7 +18,7 @@ $('nameDemo').onchange=e=>{
  document.title=label+' · 多玩法控制台原型'
 };
 function hardwareInfo(){
- sw.value=profile;$('profileHint').textContent=profile==='s3'?'S3 提供九种玩法，背景与画风共 405 组。各机型的演示进度分别保存。':profile==='c3'?'C3 仅提供赛博鱼缸，保留天气组件。':'8266 仅提供赛博鱼缸，天气组件暂不可用。'
+ sw.value=profile;$('profileHint').textContent=profile==='s3'?'S3 提供九种玩法，背景与画风共 405 组。各机型的演示进度分别保存。':profile==='c3'?'此处模拟浅湾单鱼缸基础版。C3 另有六玩法和九玩法盒子固件。':'8266 仅提供赛博鱼缸，天气组件暂不可用。'
 }
 listen('help',()=>{hardwareInfo();$('helpBox').showModal()});listen('closeHelp',()=>$('helpBox').close());
 sw.onchange=()=>{persist();restore(sw.value);refreshQuiet();resetQueue();hardwareInfo();switchMode(model.key);$('helpBox').close()};
@@ -54,7 +54,7 @@ function components(){
  $('decor').hidden=profile!=='s3';
  if(profile==='s3'){decorMenu();paintFx(model);festivals()}
  widgetIds.forEach((id,i)=>{
-  const b=$(id),sel=b.parentElement.querySelector('select'),off=i===1&&profile==='8266';
+  const b=$(id),sel=b.parentElement.querySelector('select'),off=i===1&&profile!=='s3';
   b.disabled=off;check(b,model.open[i]);options(sel,positions,model.slots[i]);sel.disabled=!model.open[i];sel.hidden=off;
   b.parentElement.classList.toggle('unavailable',off);
   sel.onchange=()=>{
@@ -66,7 +66,7 @@ function components(){
    model.open[i]=!model.open[i];components();caption();persist()
   }
  });
- $('weatherUnavailable').hidden=profile!=='8266';$('weatherOptions').hidden=!model.open[1];
+ $('weatherUnavailable').hidden=profile==='s3';$('weatherOptions').hidden=!model.open[1];
  $('city').selectedIndex=model.city;$('city').onchange=()=>{model.city=$('city').selectedIndex;persist()};
  const n=model.notes;
  check($('noteAuto'),n.enabled);$('noteMinutes').value=n.minutes;$('noteDir').value=n.dir;

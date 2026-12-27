@@ -422,13 +422,6 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 <div class="row div timing"><h3>自动换画风</h3><label><input id="styleMinutes" aria-label="自动换画风间隔" type="number" inputmode="numeric" min="1" max="32767" step="1" required> 分钟</label><button class="wSwitch" id="styleCycle" role="switch" aria-label="自动换画风" aria-checked="false" data-flip="styleCycle"></button></div>
 <small id="clockHint"></small></div>
 </div>
-<div id="screenBox">
-<div class="row"><h2>屏幕显示</h2></div>
-<div class="panel"><div class="row"><h3>画面亮度</h3><span id="percent"></span></div><input aria-label="画面亮度" type="range" min="20" max="100" step="5" id="bright">
-<small>调节画面明暗，背光保持常亮。</small>
-<h3 class="div">屏幕旋转</h3><div class="grid four" id="angles" style="margin-top:10px"></div>
-<div class="row div"><h3>左右镜像</h3><button class="wSwitch" id="mirror" role="switch" aria-label="左右镜像" aria-checked="false" data-flip="mirror"></button></div></div>
-</div>
 <div id="quietBox" hidden>
 <div class="row"><h2>免打扰模式</h2><small id="quietStatus" role="status"></small><button class="wSwitch" id="quietMaster" role="switch" aria-checked="false" aria-label="免打扰模式"></button></div>
 <small id="quietHint"></small>
@@ -450,6 +443,17 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 <button id="quietRemove" hidden type="button" class="warn full">删除时段</button>
 </div>
 <small id="quietOverlap"></small>
+</div>
+<div id="screenBox">
+<div class="row"><h2>屏幕显示</h2></div>
+<div class="panel"><div class="row"><h3>画面亮度</h3><span id="percent"></span></div><input aria-label="画面亮度" type="range" min="20" max="100" step="5" id="bright">
+<div id="manualScreen" hidden>
+<h3 class="div">显示模式</h3>
+<div class="grid" id="screenModes" role="group" aria-label="显示模式" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:10px 0">
+<button type="button" class="choice">正常</button><button type="button" class="choice">背光</button><button type="button" class="choice">黑屏</button>
+</div><small id="screenHint" role="status"></small></div>
+<h3 class="div">屏幕旋转</h3><div class="grid four" id="angles" style="margin-top:10px"></div>
+<div class="row div"><h3>左右镜像</h3><button class="wSwitch" id="mirror" role="switch" aria-label="左右镜像" aria-checked="false" data-flip="mirror"></button></div></div>
 </div>
 </section>
 <section id="components" hidden>
@@ -519,7 +523,7 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 <dialog id="helpBox"><div class="row"><h2 id="board">赛博盒子</h2><button id="closeHelp" aria-label="关闭帮助">×</button></div>
 <div id="helpInfo"></div><p>点顶部玩法名称切换。各玩法分别保存进度，切换后沿用全局选项、组件和设备设置。点击预览画面即可互动。右下角可截图、放大或临时收起预览。模拟 S3 时，在「全局」开启自动切换主题，可依次体验九种玩法的 405 组背景与画风。在「组件 → 场景点缀」选「节日」可换节日背景，选「烟花」可直接挑花型。</p>
 <p>原型数据仅保存在当前浏览器。页面不连接开发板，设备地址与天气均为示例。</p>
-<label for="hardware">模拟机型</label><select id="hardware"><option value="s3">ESP32-S3 · 完整版</option><option value="c3">ESP32-C3 · 鱼缸基础版</option><option value="8266">ESP8266 · 鱼缸基础版</option></select>
+<label for="hardware">模拟机型</label><select id="hardware"><option value="s3">ESP32-S3 · 完整版</option><option value="c3">ESP32-C3 · 浅湾单鱼缸</option><option value="8266">ESP8266 · 鱼缸基础版</option></select>
 <p id="profileHint"></p>
 <label for="nameDemo">名称试选（仅本次预览）</label><select id="nameDemo"></select><a href="使用说明.html" target="_blank" rel="noopener">打开玩法说明 ↗</a>
 </dialog>

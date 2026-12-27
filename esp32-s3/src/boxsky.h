@@ -46,7 +46,11 @@ static int glow(int tier,int d2){
 }
 using Profile=uint8_t[256];
 static const Profile *aura(){
+#ifdef CYBERBOX_C3
+    static Profile lut[6];
+#else
     static auto *lut=(Profile*)ps_malloc(6*sizeof(Profile));
+#endif
     static bool ready;
     if(lut&&!ready){
         for(int s=0;s<=5;s++)for(int r=0;r<256;r++)lut[s][r]=glow(s,r);
@@ -57,6 +61,10 @@ static const Profile *aura(){
 static void lamp(int x,int y,int level,int spike,const Ink &ink,int alpha){
     if(alpha<=0)return;
     const int radius=5+level*2,core=5+level*3;
+#ifdef CYBERBOX_C3
+    const int extent=max(radius,spike);
+    if(y+extent<frameTop||y-extent>=frameTop+frameRows)return;
+#endif
     const auto *lut=aura();
     for(int j=-radius;j<=radius;j++)for(int i=-radius;i<=radius;i++){
         int d2=i*i+j*j;
@@ -201,6 +209,7 @@ static bool skyHit(int x,int y){
     // 控制台已将触点转换成未镜像的场景坐标。
     return abs(x-120)<=map.halfW+12&&abs(y-(w.top+w.bottom)/2)<=map.halfH+12;
 }
+#ifndef CYBERBOX_C3
 static void stars(){
     const float now=t();
     if(pond::autoPlay){
@@ -224,3 +233,4 @@ static void starText(){
     if(hasDecor()||burstActive)for(int i=(w.caption-23)*W;i<(w.caption+23)*W;i++)canvas[i]=(canvas[i]&0xf7de)>>1;
     drawSkyCaption(quiz?88:data.star,w.caption,view().style);
 }
+#endif

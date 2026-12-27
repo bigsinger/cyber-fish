@@ -24,6 +24,10 @@ inline uint16_t color(Ink ink,int style){
     return rgb(l/3,bounded(l+32,0,255),bounded(l+90,0,255));
 }
 inline void fill(int x,int X,int y,uint16_t c,int a=255){
+#ifdef CYBERBOX_C3
+    if(!inBand(y))return;
+    y-=frameTop;
+#endif
     if((unsigned)y>=H||X<0||x>=W||a<=0)return;
     x=x<0?0:x;X=X>=W?W-1:X;
 #ifdef WORLDVIEW
@@ -64,7 +68,11 @@ struct Mark{
         if(o>=255){
             for(int i=a;i<=b;++i,pos+=tilt){
                 int y=j+(pos>>8);
+#ifdef CYBERBOX_C3
+                if(inBand(y))canvas[(y-frameTop)*W+i]=c;
+#else
                 if((unsigned)y<H)canvas[y*W+i]=c;
+#endif
             }
             return;
         }
@@ -1113,7 +1121,7 @@ static void pet(int k,int x,int y,int w,int h,int style,bool flip,int turn,float
     if(k==17)hamster(m,now,shut);
 }
 } // namespace worldink
-#ifndef FISH_VIEWER
+#if !defined(FISH_VIEWER) && !defined(CYBERBOX_C3)
 static void companion(int k,int x,int y,int w,int h,int style,bool flip,int turn){
     worldink::pet(k,x,y,w,h,style,flip,turn,t());
 }
@@ -1131,6 +1139,7 @@ static void worldDraw(float dt){
 }
 #endif
 
+#ifndef CYBERBOX_C3
 #include "hearth.h"
 
 // 9–23 为动态点缀。位置、长宽与控制台的可拖动边界一一对应，按下时加快摆动。
@@ -1198,3 +1207,4 @@ static void livingProp(int k,int x,int y,float time,float tap){
         hearth::fire(x,y,v,time,tap);
     }
 }
+#endif // !CYBERBOX_C3

@@ -7,6 +7,7 @@ on:
       - .github/workflows/pages.yml
       - .github/pages/**
       - esp32-s3/docs/赛博鱼缸使用说明.html
+      - esp32-c3/使用说明.html
       - esp32-s3/docs/images/ascii.webp
       - esp32-s3/docs/images/neon.webp
       - esp32-s3/docs/prototype/**

@@ -2,31 +2,45 @@
 
 [项目首页](../README.md) · [美术来源](../assets/README.md) · [发布包 SHA-256](SHA256SUMS)
 
-本目录保存从项目源码生成的构建，便于按芯片和容量选择。S3 已在 N16R8 实机升级，验证了应用、原背景包、分区表、存档和脱离浏览器的天气查询。ESP8266 移植版和 C3 仅编译及离线测试，待实机验收。未改动 ESP8266 参考板。
+先看芯片型号，再选玩法。每个 ZIP 含一份可单独安装的固件、中文使用说明和校验清单。此次只编译和离线验证。S3 旧版有实机记录，C3 尚待上板测试。
+
+## 赛博盒子怎么选
+
+| 版本 | 玩法 | 声音与天气 | 应用分区余量 |
+| --- | --- | --- | ---: |
+| [C3 六玩法基础包](esp32-c3-local-box-base.zip) | 鱼缸、烟花、农场、草原、星海、夜市 | 均无 | 1,550,224 B |
+| [C3 九玩法扩展包](esp32-c3-local-box-extra.zip) | 六项全部保留，增加萌宠、之城、信仰之光 | 均无 | 158,400 B |
+| S3 九玩法完整版 | 另有完整星图、全局点缀与节日背景等 | 支持天气，声音需扬声器版 | 约 2.8–4.2 MiB |
+
+**4 MiB、无 PSRAM 的 C3 可直接选上方任一包。** 九玩法版包含基础内容，只刷一个包。C3 采用分段渲染，星海有 24 组星图。两款的鱼缸均配 14 种宠物、14 种背景、3 种画风。如只需单鱼缸和联网天气，可选下面的浅湾扩展版。[C3 在线说明](https://bigsinger.github.io/cyber-fish/c3/) · [容量和测试](../esp32-c3/README.md)
+
+## 全部下载
 
 | 芯片 | 版本 | 应用字节 | ZIP 下载 |
 | --- | --- | ---: | --- |
-| ESP32-S3 N16R8 | 赛博盒子 · 八针外接屏 · 原厂美术 | 3,895,376 | [esp32-s3-local.zip](esp32-s3-local.zip) |
-| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜整屏校正与增亮 · 原厂美术 | 3,896,416 | [esp32-s3-local-xiaozhi-154.zip](esp32-s3-local-xiaozhi-154.zip) |
-| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜校正与增亮 · 扬声器扩展 · 原厂美术 | 5,389,168 | [esp32-s3-local-speaker-xiaozhi-154.zip](esp32-s3-local-speaker-xiaozhi-154.zip) |
+| ESP32-S3 N16R8 | 赛博盒子 · 八针外接屏 · 原厂美术 | 3,896,096 | [esp32-s3-local.zip](esp32-s3-local.zip) |
+| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜整屏校正与增亮 · 原厂美术 | 3,897,040 | [esp32-s3-local-xiaozhi-154.zip](esp32-s3-local-xiaozhi-154.zip) |
+| ESP32-S3 N16R8 | 赛博盒子 · 小智 1.54 一体屏 · 分光镜校正与增亮 · 扬声器扩展 · 原厂美术 | 5,389,776 | [esp32-s3-local-speaker-xiaozhi-154.zip](esp32-s3-local-speaker-xiaozhi-154.zip) |
 | ESP8266 4 MiB | 原厂美术 · 基础 | 608,112 | [esp8266-local-base.zip](esp8266-local-base.zip) |
 | ESP8266 4 MiB | 原厂美术 · 扩展 | 778,064 | [esp8266-local-extra.zip](esp8266-local-extra.zip) |
 | ESP8266 4 MiB | 自绘美术 · 基础 | 622,096 | [esp8266-public-base.zip](esp8266-public-base.zip) |
 | ESP8266 4 MiB | 自绘美术 · 扩展 | 792,000 | [esp8266-public-extra.zip](esp8266-public-extra.zip) |
-| ESP32-C3 4 MiB | 原厂美术 · 基础 | 1,346,432 | [esp32-c3-local-base.zip](esp32-c3-local-base.zip) |
-| ESP32-C3 4 MiB | 原厂美术 · 扩展 | 1,517,808 | [esp32-c3-local-extra.zip](esp32-c3-local-extra.zip) |
+| ESP32-C3 4 MiB | 赛博盒子 · 六玩法基础版 | 2,316,400 | [esp32-c3-local-box-base.zip](esp32-c3-local-box-base.zip) |
+| ESP32-C3 4 MiB | 赛博盒子 · 九玩法扩展版 | 3,708,224 | [esp32-c3-local-box-extra.zip](esp32-c3-local-box-extra.zip) |
+| ESP32-C3 4 MiB | 浅湾单鱼缸 · 基础版 | 1,132,240 | [esp32-c3-local-base.zip](esp32-c3-local-base.zip) |
+| ESP32-C3 4 MiB | 浅湾单鱼缸 · 扩展版 | 1,521,536 | [esp32-c3-local-extra.zip](esp32-c3-local-extra.zip) |
 
-`local` 表示使用归档原厂素材，`public` 表示自绘版。S3 使用赛博盒子，低配移植版沿用浅湾。`extra` 已包含基础包。S3 应用字节数不含独立的 319,844 B 鱼缸主题包和 628,247 B 多玩法美术包。此处没有店家原固件和用户的设备快照。
+`local` 表示使用归档原厂素材，`public` 表示自绘版。C3 文件名中带 `box` 的为多玩法，另两款沿用浅湾。`extra` 已包含基础包。S3 应用字节数不含独立的 319,844 B 鱼缸主题包和 628,247 B 多玩法美术包。此处没有店家原固件和用户的设备快照。
 
 **三款 S3 固件共用玩法和美术包。** 请按[引脚表](../esp32-s3/docs/编译与烧录.md#使用预编译-zip)选择外接屏或一体屏版本。两台都用默认热点时，先让另一台断电再配网。两台加入家庭网络后，可分别用各自的局域网 IP 打开控制台。
 
 **语音声效**　仅 `speaker-xiaozhi-154` 包含[十三条 PCM16 音频和一首合成曲](../esp32-s3/art/speaker/README.md)，支持上传 MP3/WAV、定时、独立闹钟和电量估算。适用于 BCLK 15、WS 16、数据输出 7 的小智一体屏。默认关闭，实机已验证素材上传、重启保留及删除。升级请保留 boxart 尾部的 3 MiB 用户声音区，发布包中没有个人上传的音频。参见[操作说明](https://bigsinger.github.io/cyber-fish/guide/#sound)。
 
-**天气支持**　ESP8266 两档均停用天气，控制台提示“设备资源有限，天气暂不可用”。S3 与 C3 均可联网自主查询，支持关闭网页后继续更新。详见[组件与测试](../esp32-s3/docs/development/屏幕组件.md)。
+**天气支持**　ESP8266 两档均停用天气，控制台提示“设备资源有限，天气暂不可用”。C3 仅浅湾单鱼缸扩展版提供天气，S3 各版均可联网自主查询，支持关闭网页后继续更新。详见[组件与测试](../esp32-s3/docs/development/屏幕组件.md)。
 
 ## 下载与校验
 
-1. 按芯片选择一个 ZIP。GitHub 文件页显示二进制文件时，点右上角的下载按钮保存原始文件。4 MiB 移植版的 `base` 有 14 个背景、14 种宠物和 3 种画风，`extra` 有 18 个背景、20 种宠物和 6 种画风。选扩展版时只要下载这一个文件。
+1. 按芯片选择一个 ZIP。GitHub 文件页显示二进制文件时，点右上角的下载按钮保存原始文件。浅湾单鱼缸系列的 `base` 有 14 个背景、14 种宠物和 3 种画风，`extra` 有 18 个背景、20 种宠物和 6 种画风。选扩展版时只要下载这一个文件。
 2. 下载与 ZIP **同一次提交**的 [SHA256SUMS](SHA256SUMS)。下例在下载目录执行，以 S3 为例。把输出的 SHA-256 与清单中同名文件的一行比对，忽略大小写。如果不一致，请重新下载和核对版本。
 3. 解压后保留包内清单，在解压目录核对每个镜像和离线帮助。出现任何错误时先暂停烧录。两层清单分别对应整个压缩包和里面的文件，核对时请使用对应清单。
 
@@ -65,7 +79,7 @@ Get-Content -LiteralPath '.\SHA256SUMS' -Encoding UTF8 | ForEach-Object {
 
 ## 第一次连接
 
-新版 S3 固件通电后连接热点 `CyberBox`，密码 `12345678`，打开 [http://192.168.4.1/](http://192.168.4.1/)。建议在「设置」启用访问码。每个 ZIP 内的 `使用说明.html` 均可独立离线阅读。以前打包的低配固件可能仍使用旧热点名，请以 ZIP 内说明为准。S3 帮助还包含配网二维码、店家接线图和实机样片。这些说明图片不会写入开发板。
+新版 S3 和 C3 固件通电后连接热点 `CyberBox`，密码 `12345678`，打开 [http://192.168.4.1/](http://192.168.4.1/)。建议在「设置」启用访问码。每个 ZIP 内的 `使用说明.html` 均可独立离线阅读。以前打包的低配固件可能仍使用旧热点名，请以 ZIP 内说明为准。S3 帮助还包含配网二维码、店家接线图和实机样片。这些说明图片不会写入开发板。
 
 ## 如何重新打包
 
@@ -77,6 +91,7 @@ $env:TMP = $env:TEMP
 python -B firmware/package.py esp8266 --work E:\temp\fish-8266
 python -B firmware/package.py esp8266 --art public --work E:\temp\fish-8266
 python -B firmware/package.py esp32-c3 --work E:\temp\cyber-fish-c3
+python -B firmware/package.py esp32-c3 --box --work E:\temp\cyber-fish-c3
 python -B firmware/package.py esp32-s3 --work E:\temp\cyber-fish-s3\local
 python -B firmware/package.py esp32-s3 --work E:\temp\cyber-fish-s3\xiaozhi-154
 python -B firmware/package.py esp32-s3 --work E:\temp\cyber-fish-s3\speaker-xiaozhi-154

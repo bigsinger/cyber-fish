@@ -32,7 +32,7 @@ assert.ok(html.includes('function boxFrame('));
  const errors=[],posts=[],names=['我的留言','爱人表白','为自己加油','英语单词','生活关怀','晚安好梦','鱼缸','烟花','农场','萌宠','草原','星海','夜市','城市','信仰','毛主席语录','自建'];
  const lists=names.map(n=>[n+'测试']);
  const prism=html.includes('id="prism"');
- const s={reflect:prism?0:undefined,prism:prism?2:undefined,scene:4,live:+high,style:0,cycle:1,styleCycle:1,brightness:100,angle:0,automatic:true,widgetMask:0,synced:1,net:2,ip:'192.168.3.22',nearby:[],saved:1,assets:1,
+ const s={screenMode:0,quiet:{enabled:0,synced:1,active:0,periods:Array(6).fill(null)},reflect:prism?0:undefined,prism:prism?2:undefined,scene:4,live:+high,style:0,cycle:1,styleCycle:1,brightness:100,angle:0,automatic:true,widgetMask:0,synced:1,net:2,ip:'192.168.3.22',nearby:[],saved:1,assets:1,
   resources:{app:1827072,slot:8323072,sram:{free:100352,min:24576},psram:{free:7340032,min:6815744}},
   tankLimit:9,boxLimit:20,tank:[[2,18,0,1,1,6,8,'斑斑']],box:[[3,1,0,1,1,6,9,'星星']],positions:[0,1,2],
   notes:{enabled:1,follow:0,rev:1,mask:4,effective:4,folder:2,next:0,writable:1,minutes:5,playing:-1,wait:298,count:1}};
@@ -51,6 +51,7 @@ assert.ok(html.includes('function boxFrame('));
  const lib={rev:1,names,lists,defaults:lists.map((a,i)=>i>0&&i<16?a:[]),used:2,custom:lists.map(()=>[0])};
  function post(txt){
   posts.push(txt);const [k,...v]=txt.split('\n'),[op,a,c]=v.map(Number),g=s.game;
+  if(k==='screenMode')s.screenMode=op;
   if(k==='prism')s.prism=op;
   if(k==='reflect')s.reflect=op;
   if(k==='sound'){
@@ -205,7 +206,19 @@ assert.ok(html.includes('function boxFrame('));
  assert.equal(await $('#rail > #player').count(),0);
  await click('#tab-global');
  const globalHeads=$('#global .panelFold');
- assert.deepEqual(await globalHeads.allTextContents(),['自动播放','屏幕显示','免打扰模式',...(speaker?['扬声器音量']:[])]);
+ assert.equal(await $('#screenModes .sel').textContent(),'正常');
+ for(const i of [1,2,0]){
+  s.quiet.enabled=s.quiet.active=+(i===0);
+  await click('#screenModes button:nth-child('+(i+1)+')');
+  await p.waitForFunction(v=>!busy&&S.screenMode===v,i);
+  assert.equal(posts.at(-1),'screenMode\n'+i);
+  assert.equal(await $('#screenModes [aria-pressed=true]').textContent(),['正常','背光','黑屏'][i]);
+  assert.equal(await $('#bright').inputValue(),'100')
+ }
+ assert.match(await $('#screenHint').textContent(),/免打扰生效中.*10%/);
+ assert.match(await $('#screenHint').textContent(),prism?/关闭背光/:/直连电源/);
+ s.quiet.enabled=s.quiet.active=0;
+ assert.deepEqual(await globalHeads.allTextContents(),['自动播放','免打扰模式','屏幕显示',...(speaker?['扬声器音量']:[])]);
  assert.equal(await $('#components #soundVolume').count(),0);
  assert.equal(await $('#global #soundVolume').count(),speaker?1:0);
  for(const id of ['autoBox','screenBox',...(speaker?['volumeBox']:[])]){

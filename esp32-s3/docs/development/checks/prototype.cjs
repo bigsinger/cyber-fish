@@ -236,7 +236,7 @@ const path=resolve(__dirname,'../../prototype/index.html');
    await click('#noteAll');assert.equal(await selectedNotes(),6);
    await click('#noteNone');assert.equal(await selectedNotes(),0);assert.ok(await $('#notePlay').isDisabled())
   }
-  assert.equal(await $('#weather').isDisabled(),m==='8266');assert.equal(await $('#play').isDisabled(),m!=='s3');
+  assert.equal(await $('#weather').isDisabled(),m!=='s3');assert.equal(await $('#weatherUnavailable').isVisible(),m!=='s3');assert.equal(await $('#play').isDisabled(),m!=='s3');
   assert.equal(await $('#decor').isVisible(),m==='s3');await tab('global');assert.equal(await $('#tour').isVisible(),m==='s3');
   console.log(m,await $('#play').innerText(),await $('#weatherUnavailable').isVisible())
  }

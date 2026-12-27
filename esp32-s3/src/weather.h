@@ -1,5 +1,7 @@
 #pragma once
 #include "widgets.h"
+#include <sys/time.h>
+#ifndef FISH_NO_WEATHER
 #include <esp_http_client.h>
 #if defined(FISH_C3)
 #include <esp_heap_caps.h>
@@ -8,7 +10,6 @@
 // Use the ESP-IDF implementation and its bundled roots from libmbedtls.
 extern "C" esp_err_t esp_crt_bundle_attach(void *conf);
 #include <cJSON.h>
-#include <sys/time.h>
 
 // 只有后台任务执行 DNS、TLS 和 JSON 解析。渲染任务每帧只检查队列和计时器。
 namespace weather {
@@ -23,8 +24,7 @@ static bool inFlight=false;
 static QueueHandle_t requests;
 #endif
 static uint32_t ticket=0,nextTry=0,measured=0;
-static bool running=false,connected=false,ntp=false;
-static widgets::Config savedConfig=widgets::defaults;
+static bool running=false,connected=false;
 
 inline esp_err_t receive(esp_http_client_event_t *event){
     if(event->event_id==HTTP_EVENT_ON_DATA&&event->data_len>0){
@@ -111,16 +111,29 @@ inline bool launch(bool dma){
     return started;
 }
 #endif
+} // namespace weather
+#endif // FISH_NO_WEATHER
+
+// 时钟和日期不依赖天气。两种构建沿用同一份组件位置和时区存档。
+namespace weather {
+static widgets::Config savedConfig=widgets::defaults;
 inline void reset(){
+#ifdef FISH_NO_WEATHER
+    widgets::config.mask&=~(1u<<widgets::Weather);
+    widgets::reading=widgets::Reading{};
+#else
     ++ticket;running=false;nextTry=millis();widgets::reading=widgets::Reading{};
 #if !defined(FISH_C3)
     if(requests)xQueueReset(requests);
 #endif
+#endif
 }
+#ifndef FISH_NO_WEATHER
 inline void place(int lat,int lon,const char *name){
     auto &c=widgets::config;c.lat=lat;c.lon=lon;
     memset(c.place,0,sizeof(c.place));memcpy(c.place,name,strlen(name));reset();
 }
+#endif
 inline bool clock(uint32_t utc,int offset){
     timeval tv={(time_t)utc,0};
     if(settimeofday(&tv,nullptr)!=0)return false;
@@ -130,8 +143,9 @@ inline bool clock(uint32_t utc,int offset){
 }
 inline void tick(bool online,bool dma){
     using namespace widgets;
+    static bool ntp=false;
     bool needsTime=config.mask!=0;
-#ifdef CYBERBOX_S3
+#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
     needsTime=needsTime||quiet::plan.enabled;
 #endif
 #ifdef CYBERBOX_SPEAKER
@@ -146,6 +160,7 @@ inline void tick(bool online,bool dma){
     if(utc>=1577836800 && utc!=previous){
         previous=utc;ascii::timeOfDay=localSeconds(utc);
     }
+#ifndef FISH_NO_WEATHER
     uint32_t now=millis();
     if(online&&!connected)nextTry=now;
     connected=online;
@@ -183,12 +198,16 @@ inline void tick(bool online,bool dma){
     if(launch(dma)&&xQueueOverwrite(requests,&q)==pdTRUE){running=true;reading.status=FETCHING;}
 #endif
     else {reading.status=FAILED;nextTry=now+300000u;}
+#else
+    (void)dma;
+#endif
 }
 inline void load(Preferences &prefs){
     widgets::Config c;
     if(prefs.getBytesLength("widgets1")==sizeof(c)&&prefs.getBytes("widgets1",&c,sizeof(c))==sizeof(c)&&widgets::valid(c))
-        savedConfig=widgets::config=c;
+        widgets::config=c;
     reset();
+    savedConfig=widgets::config;
 }
 inline bool save(Preferences &prefs){
     const auto &c=widgets::config;

@@ -1,5 +1,5 @@
 // 统一实机与试玩的面板。控制台编辑整条记录后一次提交，时间计算由设备自己执行。
-window.createQuietPanel=function(send,notify){
+window.createQuietPanel=function(send,notify,setDisplay){
  const el=id=>document.getElementById(id);
  const slots=6,master=el('quietMaster'),list=el('quietList'),edit=el('quietEditor'),add=el('quietAdd');
  const name=el('quietName'),title=el('quietEditTitle'),warn=el('quietWarn');
@@ -90,7 +90,22 @@ window.createQuietPanel=function(send,notify){
   });
   add.hidden=index>=0||!value.periods.includes(null)
  }
- function paint(next,speaker,backlight){
+ const modes=Array.from(el('screenModes').children);
+ modes.forEach((button,i)=>button.onclick=()=>setDisplay(i));
+ function paint(next,speaker,backlight,manual){
+  el('manualScreen').hidden=manual==null;
+  if(manual!=null){
+   modes.forEach((button,i)=>{
+    button.classList.toggle('sel',i===manual);
+    button.setAttribute('aria-pressed',String(i===manual))
+   });
+   const timed=next?.active?(next.dark?2:1):0;
+   const hint=el('screenHint');
+   const text=(timed>manual?'免打扰生效中，当前'+(timed===2?'黑屏':'亮度 10%')+'。结束后恢复所选模式。':
+    '正常使用上方亮度，背光保留 10% 亮度。')+
+    (backlight?'黑屏会关闭背光。':'黑屏显示纯黑，直连电源的背光仍亮。')+'仅影响实屏。';
+   if(hint.textContent!==text)hint.textContent=text
+  }
   el('quietBox').hidden=!next;
   if(!next){signature='';value=null;return}
   audio=!!speaker;
@@ -104,7 +119,7 @@ window.createQuietPanel=function(send,notify){
    '、'+(value.mute?'静音':'正常音量')+'、'+(value.blockAlarm?'闹钟不响':'闹钟可响'):'');
   el('quietHint').textContent=!value.enabled?'开关关闭时，所有时段均暂停。':
    !value.synced?'等待本地校时，暂不生效。请保持页面打开。':
-   active?'当前实屏'+summary+'。预览和控制可继续使用。':
+   active?'当前时段设置为'+summary+'。预览和控制可继续使用。':
    value.periods.some(p=>p&&p[2]&1)?'每天按设备当地时间执行，点时段即可修改。':'还没有启用的时段。';
   el('quietHelp').textContent='背光模式保留画面，亮度降至 10%。'+
    (backlight?'黑屏模式同时关闭背光。':'外接屏黑屏时显示纯黑，直连电源的背光仍亮。');
@@ -124,7 +139,11 @@ window.makeDemoQuiet=function(modelForProfile,save,notify){
   if(i===6)q.enabled=a;
   else q.periods[i]=d?[a,b,c,d]:null;
   save();refresh();return true
- },notify);
+ },notify,mode=>{
+  const model=modelForProfile();
+  if(!model)return false;
+  model.screenMode=mode;save();refresh();return true
+ });
  function refresh(){
   const model=modelForProfile();
   if(!model){draw(null);return}
@@ -138,7 +157,7 @@ window.makeDemoQuiet=function(modelForProfile,save,notify){
     report.active|=1<<i;report.dark|=f&2;report.mute|=f&4;report.blockAlarm|=!(f&8)
    }
   });
-  draw(report,true,true)
+  draw(report,true,true,model.screenMode??0)
  }
  return refresh
 };

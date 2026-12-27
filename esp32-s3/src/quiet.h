@@ -22,6 +22,29 @@ struct State {
     bool black,mute,blockAlarm,synced;
 };
 static State state;
+// 手动设置独立保存，兼容旧 quiet-v1 时段和 layout3 亮度。仅作用于本地屏幕。
+enum Display : uint8_t { Normal=0, Dim=1, Off=2 };
+static uint8_t manual=Normal;
+constexpr char displayKey[]="screenMode";
+template<class Storage> inline void loadDisplay(Storage &storage){
+    const uint8_t saved=storage.getUChar(displayKey,Normal);
+    manual=saved<=Off?saved:uint8_t(Normal);
+}
+template<class Storage> inline bool saveDisplay(Storage &storage){
+    return storage.getUChar(displayKey,Normal)==manual||storage.putUChar(displayKey,manual)==1;
+}
+inline uint8_t display(){
+    if(!state.matches)return manual;
+    return state.black||manual==Off?Off:Dim;
+}
+inline void adjustDisplay(uint8_t &brightness,uint8_t &prism,uint32_t now,uint32_t &reveal){
+    const uint8_t mode=display();
+    if(reveal&&(mode==Normal||int32_t(now-reveal)>=0))reveal=0;
+    if(mode!=Normal&&!reveal){
+        prism=0;
+        brightness=mode==Off?0:10;
+    }
+}
 struct Report {Plan schedule; State current;};
 constexpr char key[]="quiet-v1";
 

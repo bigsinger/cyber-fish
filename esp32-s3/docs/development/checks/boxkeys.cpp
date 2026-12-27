@@ -9,7 +9,8 @@
 static unsigned millis(){return 0;}
 static int prefs,rotation;
 static bool hasNvs;
-static void changed(){}
+static unsigned changes;
+static void changed(){++changes;}
 namespace weather {
 static void reset(){}
 static void place(int,int,const char*){}
@@ -39,8 +40,40 @@ static bool command(unsigned op,unsigned slot,unsigned b){
 #include "actions.h"
 #include "boxkeys.h"
 
+static bool parseWire(const char *wire,remote::Request &q){
+    char body[48];
+    assert(strlen(wire)<sizeof(body));
+    memcpy(body,wire,strlen(wire)+1);
+    q={};
+    return remote::parse(body,q);
+}
+static void screenCommands(){
+    remote::Request q={};
+    const char *invalid[]={"screenMode","screenMode\n","screenMode\n-1","screenMode\n3",
+        "screenMode\n255","screenMode\n00","screenMode\n2\n","screenMode\n1\n0",
+        "screenMode\n1x","screenMode\n 1","bright\n0","bright\n19","bright\n101"};
+    for(auto wire:invalid)assert(!parseWire(wire,q));
+    const uint8_t original=pond::brightness;
+    assert(quiet::manual==quiet::Normal);
+    assert(parseWire("screenMode\n1",q)&&q.op==remote::SCREEN_MODE&&q.a==quiet::Dim);
+    assert(applyControl(q)==remote::ACCEPT&&quiet::manual==quiet::Dim&&changes==1);
+    assert(applyControl(q)==remote::ACCEPT&&changes==1); // 重发不触发保存
+    q.a=3;
+    assert(applyControl(q)==remote::INVALID&&quiet::manual==quiet::Dim&&changes==1);
+    assert(parseWire("screenMode\n2",q)&&applyControl(q)==remote::ACCEPT);
+    assert(quiet::manual==quiet::Off&&changes==2&&pond::brightness==original);
+    // 黑屏时仍能调整正常亮度，恢复显示时保留调整后的值。
+    assert(parseWire("bright\n20",q)&&applyControl(q)==remote::ACCEPT);
+    assert(quiet::manual==quiet::Off&&pond::brightness==20);
+    assert(parseWire("screenMode\n0",q)&&applyControl(q)==remote::ACCEPT);
+    assert(quiet::manual==quiet::Normal&&pond::brightness==20);
+    assert(parseWire("bright\n100",q)&&applyControl(q)==remote::ACCEPT&&pond::brightness==100);
+    pond::brightness=original;
+    puts("PASS screenMode: parser, dispatcher, duplicate, invalid values and independent brightness");
+}
 int main(){
     using namespace boxgame;
+    screenCommands();
     static_assert(sizeof(boxKeys::Cycle)==ModeCount,"one byte per mode");
     boxKeys::Cycle keys;
     // 轮换中途来回切换。两种含义不同的快捷操作不能互相推进进度。

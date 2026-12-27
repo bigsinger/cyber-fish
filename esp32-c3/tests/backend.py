@@ -35,7 +35,7 @@ def extract(template, header, blocks):
 def prepare_flash(tmp):
     # 复用 S3 的 NOR 单向写入、掉电故障及真实目录测试，只替换分区和映射内存的生命周期。
     mock = read(CHECKS / "notestore_mock.h")
-    begin = mock.index("struct Partition ")
+    begin = mock.index("constexpr int ESP_PARTITION_TYPE_DATA=")
     end = mock.index("static size_t esp_partition_find", begin)
     mock = mock[:begin] + read(HERE / "flash_mock.h") + "\n" + mock[end:]
     mock = replace(mock, "0xa00000", "0x3c0000")
@@ -51,7 +51,8 @@ def prepare_flash(tmp):
     test = read(CHECKS / "notes.cpp")
     test = replace(test, "for(auto *p:ns::book->custom)free(p);",
                    "for(auto *p:ns::book->custom)if(p)assert(p>=flash.data()&&p<flash.data()+flash.size());")
-    test = replace(test, "assert(notestore::begin());", "verifyPartitions(notestore::begin);")
+    test = replace(test, "assert(notestore::begin());\n    ns::Legacy original",
+                   "verifyPartitions(notestore::begin);\n    ns::Legacy original")
     return test
 
 
@@ -101,6 +102,9 @@ def main():
                     data["lists"][0] != ["🐠" * 64] * 32 or sum(map(len, data["lists"])) != 72):
                 raise ValueError("分块传输的分类或正文不完整")
         if args.only in (None, "weather"):
+            clock = read(SRC / "weather.h").replace("#pragma once", "")
+            clock = replace(clock, "#include <sys/time.h>", "")
+            run("clock", replace(read(HERE / "clock.cpp"), "// INSERT_CLOCK", clock))
             run("weather", extract("weather.cpp", "weather.h", [
                 ("TYPES", "namespace weather {", "inline esp_err_t receive("),
                 ("WORKER", "inline bool roomForTls(", "#else\ninline void worker("),

@@ -17,7 +17,12 @@ namespace remote {
 struct State {
 #ifdef CYBERBOX_S3
     boxgame::Snapshot game;
+#elif defined(CYBERBOX_C3)
+    c3modes::Snapshot game;
+#endif
+#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
     quiet::Report quietPlan;
+    uint8_t screenMode;
 #endif
     care::Save pets;
     lan::Network network;
@@ -82,7 +87,11 @@ static void capture(const uint16_t* p
 #endif
 ){
 #if defined(FISH_C3)
+#ifdef CYBERBOX_C3
+    if(online&&top==0&&c3modes::mode==c3modes::Fish)live::publish();
+#else
     if(online&&top==0)live::publish();
+#endif
     if(!online||!xSemaphoreTake(frameLock,0))return;
     if(top!=nextTop){
         // 跨帧前不能跳段。丢失中间段时中止本次传输，不等待下一帧的同位置。
@@ -125,7 +134,11 @@ static void capture(const uint16_t* p
 static void live(State& s){
 #ifdef CYBERBOX_S3
     boxgame::capture(s.game);
-    s.quietPlan={quiet::plan,quiet::state};
+#elif defined(CYBERBOX_C3)
+    c3modes::capture(s.game);
+#endif
+#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+    s.quietPlan={quiet::plan,quiet::state};s.screenMode=quiet::manual;
 #ifdef CYBERBOX_XIAOZHI_154
     s.prism=panel::prism;
     s.reflect=panel::reflect;
@@ -246,11 +259,22 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
     j.append("\"c3\":1,\"noteUpload\":%u,",noteUpload);
   #endif
 #endif
-    j.append("\"build\":\"%s\",\"live\":%d,\"dma\":%d,\"fps10\":%u,",::live::build,::live::lock?1:0,int(panelDma),unsigned(panelFps10));
+    bool motionAvailable=::live::lock!=nullptr;
+#ifdef CYBERBOX_C3
+    // 只有鱼缸能在浏览器内重建鱼群。其他玩法读取同一帧的五个真实条带。
+    motionAvailable=motionAvailable&&s.game.mode==c3modes::Fish;
+    c3modes::json(j,s.game);
+#endif
+    j.append("\"build\":\"%s\",\"live\":%d,\"dma\":%d,\"fps10\":%u,",::live::build,int(motionAvailable),int(panelDma),unsigned(panelFps10));
 #ifdef CYBERBOX_S3
     boxgame::json(j,s.game);
     j.append("\"clockMs\":%u,\"dynamic\":%d,",unsigned(s.game.seconds*1000.f),int(s.game.dynamic));
+#endif
+#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+    j.append("\"screenMode\":%u,",unsigned(s.screenMode));
     quiet::json(j,s.quietPlan);
+#endif
+#ifdef CYBERBOX_S3
     resources(j);
 #ifdef CYBERBOX_XIAOZHI_154
     j.append("\"prism\":%u,\"reflect\":%d,",unsigned(s.prism),int(s.reflect));
@@ -268,10 +292,18 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
         unsigned(a.revision),unsigned(a.wait),a.enabled,a.folder,a.direction,a.count,a.next,a.playing,a.index,a.heading,a.writable,unsigned(a.mask),a.shuffle,a.minutes,a.running);
     j.append("\"sceneMinutes\":%u,\"styleMinutes\":%u,\"styleCycle\":%d,",
         unsigned(s.sceneMinutes),unsigned(s.styleMinutes),s.styleCycle);
+#ifdef FISH_NO_WEATHER
+    j.append("\"weatherAvailable\":0,");
+#endif
     const auto &c=s.settings;const auto &w=s.weather;
     j.append("\"widgetMask\":%d,\"positions\":[%d,%d,%d],\"weather\":{\"status\":%d,\"code\":%d,\"temp\":%d,\"age\":%d,\"place\":",
         c.mask,c.pos[0],c.pos[1],c.pos[2],w.status,w.code,w.temp,w.age);
-    j.string(c.place);j.append("},");
+#ifdef FISH_NO_WEATHER
+    j.string("");
+#else
+    j.string(c.place);
+#endif
+    j.append("},");
     j.append("\"design\":%d,\"clock\":%d,\"cycle\":%d,\"whale\":%d,\"sleep\":%d,\"shake\":%d,\"synced\":%d,",
         s.design,s.clock,s.cycle,s.whale,s.sleep,s.shake,s.synced);
     j.append("\"setup\":%s,\"net\":%d,\"ip\":\"%s\",\"oxygen\":%d,\"air\":%d,\"meeting\":%d,\"angle\":%d,\"mirror\":%d,\"brightness\":%d,\"locked\":%d,\"saved\":%d,\"assets\":%d,\"scan\":%d,\"nearby\":[",
@@ -318,6 +350,11 @@ static esp_err_t screen(httpd_req_t *r){
             }
             xSemaphoreGive(frameLock);
             if(!ok)break;
+#ifdef CYBERBOX_C3
+            // 渲染端只借出未调色的条带。锁外处理 HTTP 副本，实屏黑屏时仍可正常预览。
+            const int level=work->http.state.brightness;
+            if(level<100)pond::dimPixels(out,W*8/step,level);
+#endif
             started=true;
             ok=httpd_resp_send_chunk(r,(const char*)out,W*8*2/step)==ESP_OK;
         }
@@ -608,6 +645,10 @@ static esp_err_t world(httpd_req_t *r){
 #endif
 static esp_err_t animation(httpd_req_t *r){
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");
+#ifdef CYBERBOX_C3
+    if(work->http.state.game.mode!=c3modes::Fish&&!strncmp(r->uri,"/motion",7))
+        return fail(r,"409 Conflict","screen");
+#endif
     return ::live::serve(r);
 }
 static esp_err_t connected(httpd_handle_t,int fd){

@@ -212,7 +212,7 @@ function init(){
  }
  const pet=(k,i)=>({id:i+1,k,xp:2*i,hue:0,name:''});
  games.fish.state={tank:modes.fish.items.map(pet),box:[pet(6,8),pet(12,9)],id:11};
- return {games,key:'fish',auto:true,tour:profile==='s3',cycles:[false,false],mins:[60,30],fest:0,props:[],bright:100,angle:0,mirror:false,lock:false,city:0,slots:[0,1,2],open:[false,false,false],
+ return {games,key:'fish',auto:true,tour:profile==='s3',cycles:[false,false],mins:[60,30],fest:0,props:[],bright:100,screenMode:0,angle:0,mirror:false,lock:false,city:0,slots:[0,1,2],open:[false,false,false],
  notes:{enabled:false,follow:false,minutes:5,dir:4,random:false,groups:['我的留言','爱人表白','为自己加油','英语单词','生活关怀','晚安好梦'].map((name,i)=>({name,yes:i>0&&i<3,lines:i?[...presets[i-1]]:[]}))}}
 }
 // 玩法只消费全局自动化设定。运行时属性不写入各玩法的存档。
@@ -271,7 +271,7 @@ function restore(id){
  sky.atlas88=true;sky.bg=0;lastChange=[now,now];
  if(id!=='s3'){model.key='fish';const f=model.games.fish;f.bg=f.bg>=4&&f.bg<=12||f.bg>=19&&f.bg<=23?f.bg:4;f.style=[2,4,5].includes(f.style)?f.style:2;
   if(!f.state.lite){f.state.lite=1;f.state.tank=f.state.tank.filter(x=>x.k<14)}}
- if(id==='8266')model.open[1]=false;
+ if(id!=='s3')model.open[1]=false;
  if(id==='s3'&&!allowed().includes(model.games.fish.bg))model.games.fish.bg=25;
  if(model.fishCatalog!==2){model.fishCatalog=2;if(model.key==='fish')delete model.route}
 }

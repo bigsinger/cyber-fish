@@ -641,7 +641,7 @@ inline void paintWater(uint16_t *target,float t){
 }
 
 // RGB565 只有 32 + 64 + 32 个分量值。提前计算亮度，精确保留 mix565 的舍入规则。
-inline void dimFrame(uint16_t *target,int percent){
+inline void dimPixels(uint16_t *target,int count,int percent){
     uint16_t red[32],green[64],blue[32];
     const unsigned gain=percent*256/100;
     for(unsigned i=0;i<64;++i){
@@ -649,12 +649,27 @@ inline void dimFrame(uint16_t *target,int percent){
         green[i]=v<<5;
         if(i<32){red[i]=v<<11;blue[i]=v;}
     }
-    for(int i=0;i<spriteSide()*bufferHeight();++i){
+    for(int i=0;i<count;++i){
         unsigned p=target[i];
         target[i]=red[p>>11]|green[(p>>5)&63]|blue[p&31];
     }
 }
+inline void dimFrame(uint16_t *target,int percent){
+    dimPixels(target,spriteSide()*bufferHeight(),percent);
+}
 
+// 统一条带与整帧的收尾顺序。先镜像场景，时间和文字仍从左向右显示。
+inline void finishFrame(uint16_t *target){
+    const int side=spriteSide();
+    if(mirror)for(int y=0;y<bufferHeight();y++)for(int x=0;x<side/2;x++){
+        uint16_t &a=target[y*side+x],&b=target[y*side+side-x-1],c=a;a=b;b=c;
+    }
+    notes::draw();
+    widgets::draw(int(ascii::timeOfDay));
+#if !defined(CYBERBOX_S3) && !defined(CYBERBOX_C3)
+    if(brightness<100)dimFrame(target,brightness);
+#endif
+}
 void frame(uint16_t *target,float elapsed) {
     canvas=target;
 #ifdef __wasm__
@@ -711,16 +726,7 @@ void frame(uint16_t *target,float elapsed) {
 #elif defined(FISH_VIEWER)
     fishDecor::overlay();
 #endif
-    target=canvas;
-    const int side=spriteSide();
-    if(mirror)for(int y=0;y<bufferHeight();y++)for(int x=0;x<side/2;x++){
-        uint16_t &a=target[y*side+x],&b=target[y*side+side-x-1],c=a;a=b;b=c;
-    }
-    notes::draw();
-    widgets::draw(int(ascii::timeOfDay));
-#ifndef CYBERBOX_S3
-    if(brightness<100)dimFrame(target,brightness);
-#endif
+    finishFrame(canvas);
 }
 } // namespace pond
 #if defined(CONFIG_IDF_TARGET_ESP32S3)

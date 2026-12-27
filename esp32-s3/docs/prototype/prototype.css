@@ -129,7 +129,7 @@ header h1 svg{height:36px;width:36px}
 #timers h3 svg{width:20px;height:20px;stroke:var(--glow);stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
 #timers .timing{padding-top:9px;margin-top:9px}
 #timers small,#skyHint,#friends small{margin-top:6px}
-#global #angles button.sel{color:var(--glow);border-color:var(--glow);background:#0d4247}
+#global #screenModes button.sel,#global #angles button.sel{color:var(--glow);border-color:var(--glow);background:#0d4247}
 #percent{font-variant-numeric:tabular-nums}
 #pane #tank.pack{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
 #pane #tank.pack canvas{width:min(100%,66px);height:auto}

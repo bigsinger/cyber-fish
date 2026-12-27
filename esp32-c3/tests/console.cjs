@@ -78,8 +78,9 @@ function checkArt(wasm,sprites,bg,species){
 async function check(browser,dir,options={}){
  const read=file=>readFileSync(resolve(dir,file));
  const name=read('.cyber-fish-work').toString().trim();
- assert.match(name,options.state?.esp8266?/^(c3|8266)-(public|local)-(base|extra)$/:/^c3-(public|local)-(base|extra)$/);
- const extra=name.endsWith('-extra'),base=read('base.fsr');
+ assert.match(name,options.state?.esp8266?/^(c3|8266)-(public|local)-(base|extra)$/:/^c3-(public|local)-(base|extra|box-base|box-extra)$/);
+ const expanded=name.endsWith('-box-extra');
+ const extra=!expanded&&name.endsWith('-extra'),base=read('base.fsr');
  const sprites=extra?Buffer.concat([base,read('extra.fsr')]):base;
  const wasm=read('viewer/viewer.wasm'),bg=plate(base);
  const policy=read('src/remote.h').toString().match(/"Content-Security-Policy",\s*"([^"]+)"/)[1];
@@ -93,6 +94,12 @@ async function check(browser,dir,options={}){
   tank:(extra?[0,14,15,16,17,18,19]:[0,1,2,3,4,7,12]).map((k,i)=>[i+1,k,0,1,0,6,60,'']),
   noteUpload:8192,notes:{rev:1,folder:0,mask:0,count:0,playing:-1,index:-1,next:0,minutes:5,wait:300,writable:1}
  };
+ const box=expanded||name.endsWith('-box-base');
+ if(box){
+  state.game={mode:0,bg:0,style:0,mask:7,extra:1,tour:1,step:1,total:42};
+  state.screenMode=0;state.quiet={enabled:0,synced:1,active:0,periods:Array(6).fill(null)}
+ }
+ if(!extra)state.weatherAvailable=0;
  Object.assign(state,options.state);
  const context=await browser.newContext({serviceWorkers:'block',isMobile:true,hasTouch:true,
   viewport:{width:390,height:844},locale:'zh-CN',offline:true});
@@ -107,15 +114,26 @@ async function check(browser,dir,options={}){
    hits[file]=(hits[file]||0)+1;
    if(req.method()==='POST'){
     assert.equal(file,'/control');assert.equal(req.headers()['x-lagoon'],'1');
-    const [op,a]=req.postData().split('\n');
+    const [op,a,b,c]=req.postData().split('\n');
     if(op==='settime')return await route.fulfill({json:state});
     posted.push(req.postData());
     if(op==='scene'||op==='style')state[op]=+a;
     else if(op==='cast')state.activity=2;
+    else if(box&&op==='screenMode')state.screenMode=+a;
+    else if(box&&op==='box'){
+     const field=['mode','bg','style','mask','extra',null,null,'tour'][+a];
+     if(field)state.game[field]=+b;
+     if(+a===0){
+      assert.ok((expanded?[0,1,2,3,4,5,6,7,8]:[0,1,2,4,5,6]).includes(+b));state.live=+(+b===0);
+      Object.assign(state.game,{mask:7,bg:0,style:0,extra:1});state.activity=0
+     }
+     assert.ok(c!=null)
+    }
     else throw Error('未预期指令 '+op);
     return await route.fulfill({json:state});
    }
    if(file==='/')return await route.fulfill({path:options.html||resolve(dir,'web/index.html'),headers:{'Content-Security-Policy':options.policy?.(policy)||policy}});
+   if(box&&file==='/screen')return await route.fulfill({body:Buffer.alloc(240*240*2)});
    if(file==='/state')return await route.fulfill({json:state});
    if(file==='/notes')return await route.fulfill({json:{rev:1,used:0,names:['我的留言'],lists:[[]],custom:[[]],defaults:[[]]}});
    if(file==='/motion')return await route.fulfill({body:sample(state,ms+=60)});
@@ -161,6 +179,15 @@ async function check(browser,dir,options={}){
   await page.waitForFunction(()=>$('rates').textContent.includes('网页'));
   assert.equal(await page.evaluate(()=>assets.viewer.v.spriteBytes()),sprites.length);
   assert.equal(await page.innerText('#caption'),'水草溪流 · 像素');
+  if(!state.esp8266){
+   assert.equal(read('web/index.html').includes('navigator.geolocation'),extra);
+   assert.equal(read('web/index.html').includes('geocoding-api.open-meteo.com'),extra);
+   await page.click('#tab-components');
+   assert.equal(await page.isVisible('#weatherUnavailable'),!extra);
+   assert.equal(await page.isDisabled('#weather'),!extra);
+   assert.equal(await page.isEnabled('#clock'),true);
+   assert.equal(await page.isEnabled('#calendar'),true);
+  }
   await page.click('#tab-layout');
   await moving();
   assert.equal(await page.locator('#styles button').count(),extra?6:3);
@@ -189,6 +216,40 @@ async function check(browser,dir,options={}){
   assert.equal(hits['/screen'],undefined,'有意外的全屏回退请求');
   assert.equal(hits['/plate'],undefined,'C3 应直接使用图集还原场景');
   for(const path of ['/viewer','/sprites'])assert.equal(hits[path],1,path);
+  if(box){
+   const $=sel=>page.locator(sel),ready=()=>page.waitForFunction(()=>!busy&&online);
+   const press=async(sel,cmd)=>{await page.click(sel);await ready();assert.equal(posted.at(-1),cmd)};
+   assert.deepEqual(await $('#play option').allTextContents(),expanded?['赛博鱼缸','赛博烟花','赛博农场','赛博萌宠','赛博草原','赛博星海','赛博夜市','赛博之城','信仰之光']:['赛博鱼缸','赛博烟花','赛博农场','赛博草原','赛博星海','赛博夜市']);
+   await page.click('#tab-global');
+   assert.deepEqual(await $('#global .panelFold').allTextContents(),['自动播放','免打扰模式','屏幕显示']);
+   await press('#screenModes button:last-child','screenMode\n2');
+   await press('#tour','box\n7\n0\n0');
+   const games=[[1,15],[2,6],[4,6],[5,24],[6,12]];
+   if(expanded)games.push([3,18],[7,8],[8,6]);
+   for(const [i,count] of [...games,[0,0]]){
+    await $('#play').selectOption(String(i));
+    await page.waitForFunction(i=>!busy&&S.game.mode===i&&stream?.ready,i);
+    if(!i)break;
+    await page.click('#tab-pets');
+    assert.equal(await $('#boxThings button').count(),count);
+    await press('#boxThings button','box\n3\n6\n0');
+    await page.click('#tab-layout');
+    const backgrounds=[0,6,6,9,6,1,6,7,13][i];
+    assert.equal(await $('#boxScenes button').count(),backgrounds);
+    if(i!==5)await press('#boxScenes button:last-child','box\n1\n'+(backgrounds-1)+'\n0');
+    await press('#boxStyles button:last-child','box\n2\n2\n0');
+    await page.click('#tab-interact');
+    assert.equal(await $('#boxActions button').count(),8);
+    await press('#boxActions button:last-child','box\n5\n7\n0');
+    await press('#boxExtra','box\n4\n0\n0');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&$('pane').scrollWidth<=$('pane').clientWidth+1))
+   }
+   assert.ok(hits['/screen']>=games.length);
+   await moving();await page.click('#tab-global');
+   assert.equal(await $('#screenModes .sel').textContent(),'黑屏');
+   await press('#screenModes button:first-child','screenMode\n0');
+   console.log((expanded?'九':'六')+'玩法切换、模式控制、实屏取帧、全局设置与鱼缸预览恢复通过')
+  }
   await options.verify?.(page,state,moving);
   assert.deepEqual(errors,[]);
   console.log((options.label||name)+' 通过预览、切景、换画风和抛竿。'+(extra?20:14)+' 种宠物的 240 和 480 像素绘制均已验证，WASM '+wasm.length+' B，图集 '+sprites.length+' B');

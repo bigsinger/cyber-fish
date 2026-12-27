@@ -7,20 +7,32 @@ static remote::Reply applyControl(const remote::Request &q) {
     remote::Reply reply=remote::ACCEPT;
 #ifdef CYBERBOX_S3
     if(boxgame::data.tour&&(q.op==remote::CYCLE||q.op==remote::STYLE_CYCLE)&&!q.a)return remote::INVALID;
+#elif defined(CYBERBOX_C3)
+    if(c3modes::data.tour&&(q.op==remote::CYCLE||q.op==remote::STYLE_CYCLE)&&!q.a)return remote::INVALID;
 #endif
     bool edit=false,ok=true;
     auto &d=care::data;
     if(q.op<remote::NOTE_AUTO && q.op!=remote::SETTIME && q.op!=remote::DEMO)pond::showcase=0;
     switch(q.op){
-#ifdef CYBERBOX_S3
+#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+        case remote::SCREEN_MODE:
+            if(q.a>quiet::Off)return remote::INVALID;
+            if(quiet::manual!=q.a){quiet::manual=q.a;changed();}
+            break;
         case remote::QUIET_CMD:
             ok=quiet::apply(q);
             if(ok&&quiet::modified)changed();
             break;
         case remote::BOX_CMD:
+#ifdef CYBERBOX_C3
+            if(!c3modes::command(q.a,q.b,q.c))reply=remote::INVALID;
+#else
             if(!boxgame::command(q.a,q.b,q.c))reply=remote::INVALID;
+#endif
             else pond::showcase=0;
             break;
+#endif
+#ifdef CYBERBOX_S3
         case remote::NOTE_FOLLOW:
 #endif
         case remote::NOTE_AUTO:case remote::NOTE_MASK:case remote::NOTE_DIR:case remote::NOTE_PLAY:
@@ -66,13 +78,22 @@ static remote::Reply applyControl(const remote::Request &q) {
             changed();break;
         case remote::CLOCK:widgets::select(widgets::Clock,q.a?7:6);changed();break;
         case remote::WIDGET:
+#ifdef FISH_NO_WEATHER
+            if(q.a==widgets::Weather)return remote::INVALID;
+#endif
             if(!widgets::select(q.a,q.b)){reply=remote::INVALID;break;}
+#ifndef FISH_NO_WEATHER
             if(q.a==widgets::Weather&&q.b>=6)weather::reset();
+#endif
             changed();break;
+#ifdef FISH_NO_WEATHER
+        case remote::PLACE:case remote::FORGET_PLACE:return remote::INVALID;
+#else
         case remote::PLACE:
             if(!widgets::on(widgets::Weather)){reply=remote::INVALID;break;}
             weather::place(int(q.a)-9000,int(q.b)-18000,q.name);changed();break;
         case remote::FORGET_PLACE:weather::place(0,0,"");changed();break;
+#endif
         case remote::SETTIME:{
             const int offset=int(q.b)-720;
             const bool different=offset!=widgets::config.offset;
@@ -127,6 +148,9 @@ static remote::Reply applyControl(const remote::Request &q) {
 #ifdef CYBERBOX_S3
     if(!boxgame::data.mode&&reply==remote::ACCEPT&&(q.op==remote::SCENE||q.op==remote::STYLE||
        q.op==remote::CLASSIC||q.op==remote::DESIGN))boxgame::resetTour(millis());
+#elif defined(CYBERBOX_C3)
+    if(!c3modes::mode&&reply==remote::ACCEPT&&(q.op==remote::SCENE||q.op==remote::STYLE||
+       q.op==remote::CLASSIC||q.op==remote::DESIGN))c3modes::resetTour(millis());
 #endif
     if(!ok)reply=remote::INVALID;
 #ifdef CYBERBOX_SPEAKER
@@ -140,3 +164,27 @@ static remote::Reply applyControl(const remote::Request &q) {
     if(edit){pond::syncPets();changed();}
     return reply;
 }
+#ifdef CYBERBOX_C3
+// 单击按当前玩法轮流互动，双击执行第二项，不推进单击游标。
+namespace boxKeys {
+struct Cycle {
+    uint8_t next[c3modes::Slots]={};
+    static bool perform(unsigned slot){
+        constexpr remote::Op fish[]={remote::FEED,remote::CAST,remote::VISIT,remote::MEET,
+            remote::SCARE,remote::HEARTS,remote::WHALE,remote::TREASURE};
+        remote::Request q={};
+        if(c3modes::mode==c3modes::Fish)q.op=fish[slot];
+        else {q.op=remote::BOX_CMD;q.a=5;q.b=slot;}
+        return applyControl(q)==remote::ACCEPT;
+    }
+    void single(){
+        auto &cursor=next[c3modes::mode];
+        for(unsigned i=0;i<8;i++){
+            const unsigned slot=(cursor+i)%8;
+            if(perform(slot)){cursor=(slot+1)%8;return;}
+        }
+    }
+    void twice()const{perform(1);}
+};
+}
+#endif

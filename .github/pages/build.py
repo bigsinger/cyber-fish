@@ -23,6 +23,8 @@ def build(site):
     site.mkdir(parents=True, exist_ok=False)
     guide, demo = site / "guide", site / "demo"
     guide.mkdir()
+    (site/"c3").mkdir()
+    copyfile(HERE.parents[1]/"esp32-c3/使用说明.html",site/"c3/index.html")
     demo.mkdir()
     copyfile(HERE / "index.html.in", site / "index.html")
     for name in ("ascii.webp", "neon.webp"):

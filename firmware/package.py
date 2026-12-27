@@ -86,8 +86,15 @@ if __name__=="__main__":
     p.add_argument("board",choices=["esp8266","esp32-c3","esp32-s3"])
     p.add_argument("--work",required=True,type=Path,help="该板的构建目录。S3 指向单版本，另两种指向包含两档的父目录")
     p.add_argument("--art",choices=["local","public"],default="local")
+    p.add_argument("--box",action="store_true",help="打包 ESP32-C3 六玩法基础版和九玩法扩展版")
     a=p.parse_args()
-    if a.board=="esp32-s3":
+    if a.box and a.board!="esp32-c3":
+        p.error("--box 仅用于 C3")
+    if a.box:
+        for suffix in ("box-base","box-extra"):
+            key=a.art+"-"+suffix
+            package(a.board,key,a.work/key)
+    elif a.board=="esp32-s3":
         package(a.board,a.art,a.work)
     else:
         for suffix in ("base","extra"):

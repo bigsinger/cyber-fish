@@ -539,9 +539,10 @@ static esp_err_t post(httpd_req_t *r){
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");
     char body[72];Request item={};
 #ifdef CYBERBOX_SPEAKER
-    if(!strcmp(r->uri,"/sound")){
+    const bool native=!strcmp(r->uri,"/mp3");
+    if(native||!strcmp(r->uri,"/sound")){
         const size_t bytes=r->content_len;
-        if(bytes<64+boxFiles::minBytes||bytes>64+boxFiles::maxBytes)
+        if(bytes<64+(native?boxFiles::minMp3Bytes:boxFiles::minBytes)||bytes>64+boxFiles::maxBytes)
             return fail(r,"413 Payload Too Large","size");
         if(!work->http.state.sound.total)return fail(r,"503 Service Unavailable","storage");
         if(bytes-64>work->http.state.sound.free)return fail(r,"409 Conflict","insufficient space");
@@ -555,7 +556,11 @@ static esp_err_t post(httpd_req_t *r){
         if(!boxFiles::validName((const char*)item.body)){
             free(item.body);return fail(r,"400 Bad Request","invalid title");
         }
-        item.op=SOUND_UPLOAD;item.a=bytes-64;
+        item.op=SOUND_UPLOAD;item.a=bytes-64;item.b=native;
+        boxMp3::Info info;
+        if(native&&!boxMp3::inspect(item.body+64,nullptr,item.a,info)){
+            free(item.body);return fail(r,"400 Bad Request","invalid mp3 frames");
+        }
     }else
 #endif
     if(!strcmp(r->uri,"/notes")){
@@ -695,7 +700,7 @@ bool begin(){
     cfg.stack_size=8192;cfg.max_open_sockets=5;
     cfg.max_uri_handlers=sizeof(webdata::files)/sizeof(webdata::files[0])+12;
 #else
-    cfg.stack_size=12288;cfg.max_open_sockets=9;cfg.max_uri_handlers=sizeof(webdata::files)/sizeof(webdata::files[0])+14;
+    cfg.stack_size=12288;cfg.max_open_sockets=9;cfg.max_uri_handlers=sizeof(webdata::files)/sizeof(webdata::files[0])+15;
 #endif
     cfg.core_id=0;cfg.lru_purge_enable=true;
     cfg.open_fn=connected;
@@ -712,6 +717,7 @@ bool begin(){
         &&route("/plate",HTTP_GET,animation)&&route("/sprites",HTTP_GET,animation)
 #ifdef CYBERBOX_SPEAKER
         &&route("/sound",HTTP_POST,post)
+        &&route("/mp3",HTTP_POST,post)
 #endif
         &&route("/control",HTTP_POST,post)&&route("/network",HTTP_POST,configure);
     return online;

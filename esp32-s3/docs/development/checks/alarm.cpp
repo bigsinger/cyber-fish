@@ -220,7 +220,53 @@ static void simultaneous(){
     removeAlarm(1);assert(!snd::isRinging()&&!speakerDriver::playing());
     removeAlarm(3);assert(snd::command(9,snd::Dog));
 }
-int main(){
+// 默认生成 MPEG-1 Layer III 空帧。可额外传入已去标签、有信号的本地 MP3 检查解码输出。
+static void nativeAudio(const char *file){
+    flashMock::reset();
+    Preferences prefs;
+    reboot(prefs);
+    assert(snd::command(snd::Enable,1));
+    static uint8_t data[64+boxFiles::maxBytes];
+    strcpy(reinterpret_cast<char*>(data),"MP3-test");
+    uint8_t *raw=data+64;
+    unsigned bytes=417*15;
+    if(file){
+        FILE *fp=fopen(file,"rb");
+        assert(fp);bytes=unsigned(fread(raw,1,boxFiles::maxBytes,fp));assert(fgetc(fp)==EOF);fclose(fp);
+    }else{
+        memset(raw,0,bytes);
+        for(unsigned i=0;i<bytes;i+=417){raw[i]=255;raw[i+1]=0xfb;raw[i+2]=0x90;}
+    }
+    boxMp3::Info info;
+    assert(!boxMp3::inspect(raw,nullptr,bytes-1,info));
+    raw[1]^=2;
+    assert(!boxMp3::inspect(raw,nullptr,bytes,info));
+    raw[1]^=2;
+    assert(boxMp3::inspect(raw,nullptr,bytes,info));
+    expectedRate=int(info.rate);
+    const unsigned before=boxFiles::available();
+    assert(boxFiles::begin(data,bytes,true));
+    int result;
+    do{result=snd::uploadStep();}while(!result);
+    boxFiles::upload=nullptr;
+    assert(result==1&&snd::plan.mask&(1u<<snd::Custom));
+    assert(snd::persist(prefs));
+    reboot(prefs);
+    snd::Status status={};snd::capture(status);
+    assert(status.mp3==(1u<<snd::Custom)&&status.user[0].bytes==bytes);
+    assert(snd::command(snd::Play,snd::Custom));
+    drain();
+    assert(!speakerDriver::failed()&&boxMp3::decodedRate==info.rate);
+    assert(boxMp3::decodedFrames*(info.rate>24000?1152:576)==info.samples);
+    assert(file?peak>0:peak==0);
+    printf("PASS MP3 %u Hz, %u frames, peak %u, %u bytes\n",info.rate,boxMp3::decodedFrames,peak,bytes);
+    assert(snd::start(snd::Custom,false,2));drain();
+    assert(!speakerDriver::failed()&&output>=2*info.rate);
+    assert(snd::command(snd::Play,snd::Custom)&&snd::press(0));
+    assert(snd::command(9,snd::Custom)&&boxFiles::available()==before);
+    expectedRate=32000;
+}
+int main(int argc,char **argv){
     flashMock::reset();
     commands();calendar();simultaneous();
     now=0;utc=0;
@@ -398,5 +444,7 @@ int main(){
     snd::Program test;
     assert(test.update(0,1,0)&&test.update(4,1u<<30,0)&&test.update(1,1,0));
     assert(test.restore(test.pack(),0)&&test.next(300000,0)==30);
+    nativeAudio(nullptr);
+    for(int i=1;i<argc;++i)nativeAudio(argv[i]);
     puts("PASS multi-alarm, migration, edits, clock sync, exceptions, daily/once, queue, DND, custom audio and playlist");
 }

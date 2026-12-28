@@ -112,10 +112,10 @@ def enhance(html):
 <small id="alarmHint"></small>
 </div><div id="decor">""")
         change('if((r.widgetMask||r.scene===25', 'if((r.sound?.alarm?.enabled||r.widgetMask||r.scene===25')
-        change("await get(net?'/network'", "await get(net==='sound'?'/sound':net?'/network'")
-        change('undefined,body instanceof Uint8Array?25000:5500', "undefined,net==='sound'?90000:body instanceof Uint8Array?25000:5500")
-        change("  if(e===400||e===403){message(", """  if(net==='sound'){
-   $('uploadState').textContent=({400:'音频格式或名称无效。',403:'请通过设备控制台上传。',409:'列表或空间已变化，请刷新后重试。',413:'文件过大，或剩余空间不足。',503:'存储区忙或暂不可用，请稍后再试。'})[e]||'未收到确认，请刷新列表后再试。';
+        change("await get(net?'/network'", "await get(net==='sound'||net==='mp3'?'/'+net:net?'/network'")
+        change('undefined,body instanceof Uint8Array?25000:5500', "undefined,net==='sound'||net==='mp3'?90000:body instanceof Uint8Array?25000:5500")
+        change("  if(e===400||e===403){message(", """  if(net==='sound'||net==='mp3'){
+   $('uploadState').textContent=({400:net==='mp3'?'盒子无法读取这段 MP3，请尝试「兼容转码」。':'音频格式或名称无效。',403:'请通过设备控制台上传。',409:'列表或空间已变化，请刷新后重试。',413:'文件过大，或剩余空间不足。',503:'存储区忙或暂不可用，请稍后再试。'})[e]||'未收到确认，请刷新列表后再试。';
    return
   }
   if(e===400||e===403){message(""")
@@ -133,7 +133,8 @@ def enhance(html):
 </div>
 <div class="row" id="soundStorage"><div><h3>我的音频</h3><small id="soundFree"></small></div>
 <button type="button" id="soundUpload">＋ 上传</button><input hidden id="soundFile" type="file" accept=".wav,.mp3,audio/wav,audio/mpeg"></div>
-<small id="uploadHint">MP3 或 WAV，单个不超过 12 MiB，时长 0.1 到 120 秒，最多 20 条。浏览器在本地转码，上传后自动勾选。取消勾选会保留文件，删除才会释放空间。</small>
+<div class="row" id="mp3Row"><label for="mp3Mode">MP3 上传方式</label><select id="mp3Mode" aria-describedby="uploadHint"><option value="native">原生播放</option><option value="convert">兼容转码</option></select></div>
+<small id="uploadHint">MP3 原生播放会去掉封面和标签，音频限 256～1,920,000 字节。WAV 和兼容转码的源文件限 12 MiB。每条 0.1～120 秒，最多 20 条。上传后自动勾选，取消勾选会保留文件，删除才会释放空间。</small>
 <small id="uploadState" role="status"></small>
 <div id="soundPlayer" class="componentPlayer" role="group" aria-label="声效播放器"></div>
 <small id="soundHint"></small>
@@ -190,6 +191,9 @@ def enhance(html):
 #alarmWarn{color:#ffd493;margin:6px 0}
 #soundStorage{margin:10px 0 6px;border-top:1px solid var(--rim);padding-top:12px}
 #soundStorage button,#soundRestore button{white-space:nowrap;font-size:14px;min-height:38px;color:var(--glow)}
+#mp3Row{margin-bottom:6px;flex-wrap:wrap;gap:6px}
+#mp3Row label{margin:0 auto 0 0;color:inherit;font-size:15px}
+#mp3Mode{min-width:0;width:auto;min-height:38px;font-size:16px;margin:0}
 #soundRestore summary{padding:10px 0;cursor:pointer;color:var(--glow)}
 #soundRestore button{margin:4px 5px 0 0}
 #uploadState{margin-top:4px;color:#ffda99;overflow-wrap:anywhere}

@@ -183,7 +183,7 @@ static void handleRemote() {
     if(xQueueReceive(remote::requests,&q,0)!=pdTRUE)return;
 #ifdef CYBERBOX_SPEAKER
     if(q.op==remote::SOUND_UPLOAD){
-        if(boxFiles::begin(q.body,q.a)){ticket=q.id;return;}
+        if(boxFiles::begin(q.body,q.a,q.b!=0)){ticket=q.id;return;}
         free(q.body);remote::respond(q.id,remote::INVALID);return;
     }
 #endif

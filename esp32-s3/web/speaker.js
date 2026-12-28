@@ -1,7 +1,7 @@
-// 仅在扬声器扩展版打包。音频在浏览器中转码，不上传原文件或调用外部服务。
+// 仅在扬声器扩展版打包。原生 MP3 保留音频帧，其他音频在浏览器内转码。
 const speaker=(()=>{
  const panel=$('soundBox'),list=$('soundList'),restore=$('soundRestore'),status=$('uploadState');
- const minutes=$('soundMinutes'),volume=$('soundVolume'),percent=$('soundPercent'),file=$('soundFile');
+ const minutes=$('soundMinutes'),volume=$('soundVolume'),percent=$('soundPercent'),file=$('soundFile'),mode=$('mp3Mode');
  const hours=$('alarmHour'),mins=$('alarmMinute'),seconds=$('alarmSeconds'),clip=$('alarmClip');
  const switches=[['soundEnable','enabled',0],['soundTimer','timer',1],['soundLink','linked',8]];
  const pad=i=>String(i).padStart(2,'0'),size=b=>b>=1048576?(b/1048576).toFixed(2)+' MiB':(b/1024).toFixed(1)+' KiB';
@@ -160,7 +160,8 @@ const speaker=(()=>{
     check.onchange=()=>set(4,(S.sound.mask^(1<<i))>>>0);
     text.textContent=name;
     if(a.bytes?.[i]){
-     const info=document.createElement('small');info.textContent=size(a.bytes[i]);text.append(info)
+     const info=document.createElement('small');
+     info.textContent=(a.mp3&(1<<i)?'原生 MP3 · ':custom?'已转码 · ':'')+size(a.bytes[i]);text.append(info)
     }
     label.append(check,text);play.type='button';play.className='listen';
     play.onclick=()=>S.sound.playing===i?set(7,0):set(6,i);
@@ -192,7 +193,7 @@ const speaker=(()=>{
   const b=a?.power,r=a?.alarm;
   $('powerRow').hidden=!b;$('alarmBox').hidden=!r;
   if(!a)return;
-  const names=JSON.stringify([a.names,a.hidden,a.bytes]);
+  const names=JSON.stringify([a.names,a.hidden,a.bytes,a.mp3]);
   if(names!==key){key=names;catalog(a)}
   if(b){
    $('powerEnable').setAttribute('aria-checked',String(!!b.enabled));
@@ -240,7 +241,8 @@ const speaker=(()=>{
   volume.disabled=off;
   if(off)return;
   if(a.alarms)alarmLocks(a);
-  $('soundUpload').disabled=converting||!a.total||a.free<1600||a.names.slice(11).filter(Boolean).length>=20;
+  mode.disabled=converting;
+  $('soundUpload').disabled=converting||!a.total||a.free<(mode.value==='native'?256:1600)||a.names.slice(11).filter(Boolean).length>=20;
   list.querySelectorAll('.sceneAuditions button').forEach(b=>b.disabled=!a.enabled||!!S?.quiet?.mute||!!a.alarm?.ringing);
   $('soundTimer').disabled=!a.enabled||(!a.mask&&!a.timer);
   const mask=available(),ring=!!a.alarm?.ringing;
@@ -251,7 +253,55 @@ const speaker=(()=>{
   $('soundPlay').disabled=skip&&!ring&&!a.running&&a.playing<0;
   for(const {play,i} of tracks)play.disabled=(!a.enabled||S?.quiet?.mute||ring)&&a.playing!==i
  }
- // 直接让浏览器按 16 kHz 解码、重采样，避免在 S3 端安装 MP3 解码器。
+ // 两条上传路径都用 64 字节的 UTF-8 名称头，按字符边界截断。
+ function packet(f,length){
+  const out=new Uint8Array(64+length),enc=new TextEncoder();
+  let name='';
+  for(const c of f.name.replace(/\.[^.]+$/,'').replace(/[\x00-\x1f\x7f-\x9f]/g,'').trim()){
+   if(enc.encode(name+c).length>62)break;
+   name+=c
+  }
+  out.set(enc.encode(name.trim()||'我的音频'));
+  return out
+ }
+ async function nativeMp3(f){
+  const bad='MP3 格式不支持或文件不完整，请尝试「兼容转码」。';
+  const limit='原生 MP3 去掉标签后限 256～1,920,000 字节，请剪短或尝试「兼容转码」。';
+  // 仅读取 ID3v2 头以跳过封面，不将大图载入手机内存。
+  let start=0;
+  for(let tags=0;;tags++){
+   const h=new Uint8Array(await f.slice(start,start+10).arrayBuffer());
+   if(h[0]!==73||h[1]!==68||h[2]!==51)break;
+   if(tags>=4||h.length!==10||h[3]<2||h[3]>4||(h[6]|h[7]|h[8]|h[9])&128)throw Error(bad);
+   start+=10+(h[6]<<21)+(h[7]<<14)+(h[8]<<7)+h[9]+(h[3]===4&&(h[5]&16)?10:0);
+   if(start>=f.size)throw Error(bad)
+  }
+  if(f.size-start>1920000+128||f.size-start<256)throw Error(limit);
+  const raw=new Uint8Array(await f.slice(start).arrayBuffer());
+  const high=[0,32,40,48,56,64,80,96,112,128,160,192,224,256,320];
+  const low=[0,8,16,24,32,40,48,56,64,80,96,112,128,144,160];
+  let pos=0,rate=0,samples=0;
+  while(pos<raw.length){
+   // 只在帧边界识别 128 字节的 ID3v1 尾标，避免截掉有效数据。
+   if(raw.length-pos===128&&raw[pos]===84&&raw[pos+1]===65&&raw[pos+2]===71)break;
+   const b=raw[pos+1],c=raw[pos+2],ver=b>>3&3;
+   if(pos+4>raw.length||raw[pos]!==255||(b&0xe6)!==0xe2||ver===1)throw Error(bad);
+   const hz=[44100,48000,32000][c>>2&3]/(ver===3?1:ver===2?2:4);
+   const kbps=(ver===3?high:low)[c>>4];
+   if(!hz||!kbps||(rate&&hz!==rate))throw Error(bad);
+   rate=hz;
+   samples+=ver===3?1152:576;
+   pos+=Math.floor((ver===3?144000:72000)*kbps/hz)+(c>>1&1);
+   if(pos>raw.length)throw Error(bad)
+  }
+  if(pos<256||pos>1920000)throw Error(limit);
+  if(samples<rate/10||samples>rate*120)throw Error('请把音频剪辑到 0.1 至 120 秒。');
+  if(pos>S.sound.free)throw Error('音频占用 '+size(pos)+'，可用空间不足。');
+  const out=packet(f,pos);
+  out.set(raw.subarray(0,pos),64);
+  return out
+ }
+ // 兼容模式由浏览器解码并重采样为 16 kHz 单声道。
  // 某些内嵌浏览器没有 Web Audio。标准单/双声道 PCM16 WAV 仍可直接解码。
  function pcmWav(raw){
   const d=new DataView(raw),n=d.byteLength;
@@ -293,13 +343,7 @@ const speaker=(()=>{
   if(data.length<1600||data.length>1920000)throw Error('请把音频剪辑到 0.1 至 120 秒。');
   if(data.length>S.sound.free)throw Error('转换后占用 '+size(data.length)+'，可用空间不足。');
   const channels=Array.from({length:data.numberOfChannels},(_,k)=>data.getChannelData(k));
-  const out=new Uint8Array(64+data.length),enc=new TextEncoder();
-  let name='';
-  for(const c of f.name.replace(/\.[^.]+$/,'').replace(/[\x00-\x1f\x7f-\x9f]/g,'').trim()){
-   if(enc.encode(name+c).length>62)break;
-   name+=c
-  }
-  out.set(enc.encode(name.trim()||'我的音频'));
+  const out=packet(f,data.length);
   for(let i=0;i<data.length;i++){
    let sample=0;
    for(let j=0;j<channels.length;j++)sample+=channels[j][i];
@@ -308,17 +352,19 @@ const speaker=(()=>{
   }
   return out
  }
+ mode.onchange=()=>{status.textContent='';locks()};
  $('soundUpload').onclick=()=>file.click();
  file.onchange=async()=>{
   const f=file.files[0];file.value='';
   if(!f||busy||converting||!online)return;
   converting=true;locks();
-  status.textContent='正在本地转换音频…';
+  const native=mode.value==='native'&&/\.mp3$/i.test(f.name);
+  status.textContent=native?'正在检查 MP3 音频帧…':'正在本地转换音频…';
   try{
-   const bytes=await convertFile(f);
+   const bytes=await (native?nativeMp3(f):convertFile(f));
    if(!online||busy)throw Error('控制台忙，请稍后重新上传。');
    status.textContent='正在写入盒子 · '+size(bytes.length-64)+'，请勿断电。';
-   const ok=await refresh(bytes,'sound');
+   const ok=await refresh(bytes,native?'mp3':'sound');
    if(ok)status.textContent='已保存到盒子并在「自定义音频」中勾选。';
    else if(status.textContent.startsWith('正在'))status.textContent='未收到确认，请刷新列表后再试。'
   }catch(e){status.textContent=e.message||'音频转换失败，请尝试其他文件。'}

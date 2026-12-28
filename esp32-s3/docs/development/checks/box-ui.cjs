@@ -39,8 +39,13 @@ assert.ok(html.includes('function boxFrame('));
  const speaker=html.includes('id="soundBox"');
  if(speaker)s.sound={enabled:0,running:0,timer:0,minutes:5,volume:25,mask:3,shuffle:0,linked:0,playing:-1,wait:0,error:0,names:[
   '烟花绽放','生日欢呼和彩炮','鱼缸泡泡','农场咯咯鸡','猫咪撒娇','小狗问好','流星划过','圣诞铃铛 · 原创','生日快乐 · 音乐盒','木鱼与寺钟','生日快乐'],
-  total:3000000,free:3000000,bytes:[113920,72960,68160,34240,44480,29760,74720,210560,308160,160000,0],hidden:0,
+  total:3000000,free:3000000,bytes:[113920,72960,68160,34240,44480,29760,74720,210560,308160,160000,0],hidden:0,mp3:0,
   alarms:[],alarm:{enabled:0,rev:1,limit:8,active:-1,ringing:0,synced:1,year:2026,firstYear:2025,lastYear:2027},power:{enabled:0,percent:65,mv:3900}};
+ // 48 kHz 静音帧，交替 128/160 kbps，检查可变码率、字节保真及去标签。
+ const frames=Buffer.concat(Array.from({length:42},(_,i)=>{
+  const buf=Buffer.alloc(i%2?480:384);buf.set([255,251,i%2?0xa4:0x94,192]);return buf
+ }));
+ let refuseMp3=false;
  const modes=Array.from({length:9},(_,mode)=>({mode,ready:true,bg:0,style:0,mask:mode===5?0xffffffff:3,skyMasks:[0xffffffff,0xffffffff,0xffffff],extra:1,fest:0,star:12,quiz:false,props:[],pats:1,harvest:1,ripe:3}));
  const shared={tour:1,fest:0,props:[],fx:0,fxMask:0,burst:0};
  function switchGame(i){
@@ -74,8 +79,9 @@ assert.ok(html.includes('function boxFrame('));
    else if(op===6){z.running=0;z.playing=a}
    else if(op===7){z.playing=-1;z.running=0;z.alarm.ringing=0}
    else if(op===9){
+    if(z.playing===a){z.playing=-1;z.running=0}
     if(a<11)z.hidden|=1<<a;
-    else{z.names[a]='';z.free+=4096*Math.ceil(z.bytes[a]/4096);z.bytes[a]=0}
+    else{z.names[a]='';z.free+=4096*Math.ceil(z.bytes[a]/4096);z.bytes[a]=0;z.mp3&=~(1<<a)}
     z.mask&=~(1<<a)
    }
    else if(op===10)z.hidden&=~(1<<a);
@@ -145,13 +151,21 @@ assert.ok(html.includes('function boxFrame('));
   if(path==='/sprites')return body(sprites);
   if(path==='/motion')return body(motion(s.scene));
   if(path==='/plate')return body(Buffer.alloc(115200));
-  if(path==='/sound'){
+  if(path==='/sound'||path==='/mp3'){
    const buf=req.postDataBuffer();
    assert.equal(req.headers()['x-lagoon'],'1');
    assert.equal(req.headers()['content-type'],'application/octet-stream');
-   assert.equal(buf.subarray(0,buf.indexOf(0)).toString(),'我的铃声');
-   assert.equal(buf.length,16064);assert.ok(buf.subarray(64).some(x=>x!==255));
-   s.sound.names[11]='我的铃声';s.sound.bytes[11]=16000;s.sound.free-=16384;s.sound.mask|=1<<11;
+   const name=buf.subarray(0,buf.indexOf(0)).toString(),data=buf.subarray(64);
+   if(path==='/mp3'){
+    assert.equal(name,'静音测试');assert.deepEqual(data,frames);
+    if(refuseMp3)return route.fulfill({status:400});
+    s.sound.mp3|=1<<11
+   }else if(name==='静音测试'){
+    assert.ok(data.length>=1600&&data.length<=1920000);assert.notDeepEqual(data,frames)
+   }else{
+    assert.equal(name,'我的铃声');assert.equal(data.length,16000);assert.ok(data.some(x=>x!==255))
+   }
+   s.sound.names[11]=name;s.sound.bytes[11]=data.length;s.sound.free-=4096*Math.ceil(data.length/4096);s.sound.mask|=1<<11;
    return route.fulfill({json:s})
   }
   if(path==='/control')post(req.postData());
@@ -400,12 +414,48 @@ assert.ok(html.includes('function boxFrame('));
   await click(selected.last());await click('#soundTimer');assert.equal(s.sound.mask,2048);assert.equal(s.sound.timer,1);
   p.once('dialog',d=>d.accept());await click($('#soundList .remove').last());assert.equal(s.sound.free,s.sound.total);assert.equal(s.sound.timer,0);
   assert.equal(s.sound.mask,0);assert.equal(s.sound.names[11],'');assert.match(await $('#uploadState').innerText(),/已删除/);
+  const mp3=buffer=>$('#soundFile').setInputFiles({name:'静音测试.MP3',mimeType:'audio/mpeg',buffer});
+  const uploadMessage=text=>p.waitForFunction(t=>!busy&&$('uploadState').textContent.includes(t),text);
+  assert.equal(await $('#mp3Mode').inputValue(),'native');
+  await mp3(frames.subarray(0,384));await uploadMessage('120 秒');
+  await mp3(frames.subarray(0,-2));await uploadMessage('文件不完整');
+  await mp3(Buffer.alloc(1920129));await uploadMessage('1,920,000');
+  const before=Buffer.alloc(138),after=Buffer.alloc(128);
+  before.set([73,68,51,4,0,0,0,0,1,0]);after.write('TAG');
+  const tagged=Buffer.concat([before,frames,after]);
+  // 禁用 Web Audio 验证原生路径不依赖浏览器解码。
+  await p.evaluate(()=>{
+   for(const k of ['OfflineAudioContext','webkitOfflineAudioContext']){
+    window['_'+k]=window[k];window[k]=undefined
+   }
+  });
+  refuseMp3=true;await mp3(tagged);await uploadMessage('盒子无法读取');
+  assert.ok(!s.sound.names[11]&&await $('#soundUpload').isEnabled());
+  refuseMp3=false;await mp3(tagged);await uploadMessage('勾选');
+  assert.equal(s.sound.bytes[11],frames.length);assert.ok(await selected.last().isChecked());
+  assert.match(await $('#soundList label').last().textContent(),/原生 MP3/);
+  assert.equal(await $('#alarmClip option').last().textContent(),'静音测试');
+  await click(songs.last());assert.equal(s.sound.playing,11);await click(songs.last());
+  p.once('dialog',d=>d.accept());await click($('#soundList .remove').last());
+  assert.equal(s.sound.mp3,0);assert.equal(s.sound.free,s.sound.total);
+  await $('#mp3Mode').selectOption('convert');await mp3(frames);await uploadMessage('浏览器不支持');
+  await p.evaluate(()=>{
+   for(const k of ['OfflineAudioContext','webkitOfflineAudioContext']){
+    window[k]=window['_'+k];delete window['_'+k]
+   }
+  });
+  if(!ipad){
+   await mp3(frames);await uploadMessage('勾选');
+   assert.equal(s.sound.mp3,0);assert.match(await $('#soundList label').last().textContent(),/已转码/);
+   p.once('dialog',d=>d.accept());await click($('#soundList .remove').last());
+   assert.equal(s.sound.free,s.sound.total)
+  }
   p.once('dialog',d=>d.accept());await click($('#soundList .remove').nth(4));assert.equal(s.sound.hidden,4);
   await click('#soundAll');assert.equal(s.sound.mask,presetMask&~(1<<2));await click('#soundNone');
   await click('#soundRestore summary');await click('#soundRestore button');assert.equal(s.sound.hidden,0);
   await click('#soundEnable');
   await p.evaluate(()=>speaker.paint(null));assert.ok(await $('#soundBox').isHidden());
-  console.log('组件折叠、闹钟、电量、WAV 上传、播放轮播、删除与恢复 OK')
+  console.log('组件折叠、闹钟、电量、WAV、MP3 原生与兼容上传、播放轮播、删除与恢复 OK')
  }
  await click('#tab-pets');
  if(ipad){

@@ -18,8 +18,9 @@ struct i2s_pin_config_t { int mck_io_num,data_in_num,bck_io_num,ws_io_num,data_o
 enum Fault { None,Install,Pins,Write,ShortWrite };
 static Fault fault;
 static unsigned installed,closed;
+static int expectedRate=32000;
 static int i2s_driver_install(int port,const i2s_config_t *c,int,void*){
-    assert(port==I2S_NUM_0&&c->sample_rate==32000&&c->bits_per_sample==32);
+    assert(port==I2S_NUM_0&&c->sample_rate==expectedRate&&c->bits_per_sample==32);
     assert(c->channel_format==I2S_CHANNEL_FMT_RIGHT_LEFT&&c->communication_format==I2S_COMM_FORMAT_STAND_I2S);
     assert(c->dma_buf_len==256&&c->dma_buf_count==6&&c->tx_desc_auto_clear);
     if(fault==Install)return -1;

@@ -54,6 +54,7 @@ def prepare(work, local, speaker=False):
     paths += [Path("web")/n for n in ("box.py","box.js","box.css","box.webp","boxframe.js","worldlive.js","worldsync.js")]
     if speaker:
         paths.append(Path("web/speaker.js"))
+        paths.append(Path("third_party/minimp3/minimp3.h"))
     paths.extend([Path("art/box.z"),Path("art/skytext.z")])
     paths += [f.relative_to(ROOT) for f in (ROOT / "src").glob("*.h")
               if f.name not in GENERATED]

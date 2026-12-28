@@ -59,10 +59,11 @@ struct Request {
     uint32_t bytes,version;
     uint8_t volume;
     Reader read;
-    uint32_t duration;
+    uint32_t duration,nativeRate;
 };
 static portMUX_TYPE mux=portMUX_INITIALIZER_UNLOCKED;
 static Request current={};
+static const uint8_t *reading=nullptr;
 static bool error=false,enabled=false;
 static TaskHandle_t task=nullptr;
 
@@ -92,7 +93,7 @@ inline bool writeBlock(const int32_t *block){
 }
 
 static bool stream(const Request &clip){
-    // 只由一个工作任务使用，块缓冲不挤占 4 KiB 任务栈。每条音频重置滤波历史。
+    // 只由一个工作任务使用，块缓冲不挤占任务栈。每条音频重置滤波历史。
     Interpolator filter;
     for(auto &s:samples)s=0;
     if(!writeBlock(samples))return false;
@@ -137,10 +138,48 @@ static bool stream(const Request &clip){
     return true;
 }
 
+// MP3 直接使用音频帧的采样率，解码后单声道样本复制到两个槽。保留淡入、
+// 闹钟循环接缝、实时调音量和停止渐弱，避免先降到 16 kHz 再插值。
+static bool streamNative(const Request &clip){
+    const unsigned edgeSamples=clip.nativeRate*8/1000;
+    const unsigned attackSamples=4*edgeSamples;
+    int gain=int(clip.volume)*32768/100;
+    uint32_t at=0;
+    for(uint32_t pos=0;pos<clip.duration;){
+        const Request latest=snapshot();
+        const bool cancel=latest.version!=clip.version;
+        if(cancel&&!pos)break;
+        int target=cancel?0:int(latest.volume)*32768/100;
+        for(unsigned i=0;i<outFrames;++i){
+            int v=0;
+            if(pos<clip.duration){
+                const int s=clip.read(clip.data,at);
+                if(s>32767||s< -32768)return false;
+                int g=gain+rounded((target-gain)*int(i+1),8);
+                const unsigned rise=pos<attackSamples?(pos+3)/4:at;
+                unsigned edge=clip.bytes-1-at;
+                if(rise<edge)edge=rise;
+                if(clip.duration-1-pos<edge)edge=clip.duration-1-pos;
+                if(edge<edgeSamples)g=g*int(edge)/int(edgeSamples);
+                v=slot(rounded(s*g,7));
+                if(++at==clip.bytes)at=0;
+                ++pos;
+            }
+            samples[2*i]=samples[2*i+1]=v;
+        }
+        if(!writeBlock(samples))return false;
+        gain=target;
+        if(cancel)break;
+    }
+    for(auto &s:samples)s=0;
+    for(unsigned i=0;i<buffers;++i)if(!writeBlock(samples))return false;
+    return true;
+}
+
 static bool output(const Request &clip){
     i2s_config_t cfg={};
     cfg.mode=i2s_mode_t(I2S_MODE_MASTER|I2S_MODE_TX);
-    cfg.sample_rate=32000;
+    cfg.sample_rate=clip.nativeRate?clip.nativeRate:32000;
     cfg.bits_per_sample=I2S_BITS_PER_SAMPLE_32BIT;
     cfg.channel_format=I2S_CHANNEL_FMT_RIGHT_LEFT;
     cfg.communication_format=I2S_COMM_FORMAT_STAND_I2S;
@@ -161,8 +200,9 @@ static bool output(const Request &clip){
     // 每次打开时先让时钟和功放在数字零上稳定。和 stream 的首块合计 120 ms。
     // 等待期间也响应停止和换曲，静音预热不占歌曲采样或闹钟循环的一部分。
     for(auto &v:samples)v=0;
-    for(unsigned i=0;ok&&i<warmup&&snapshot().version==clip.version;++i)ok=writeBlock(samples);
-    if(ok&&snapshot().version==clip.version)ok=stream(clip);
+    const unsigned blocks=clip.nativeRate?(clip.nativeRate*120/1000+outFrames-1)/outFrames:warmup;
+    for(unsigned i=0;ok&&i<blocks&&snapshot().version==clip.version;++i)ok=writeBlock(samples);
+    if(ok&&snapshot().version==clip.version)ok=clip.nativeRate?streamNative(clip):stream(clip);
     // 安装、中断释放和撤销引脚都在同一任务。空闲时停止时钟、释放 DMA。
     if(i2s_driver_uninstall(port)!=ESP_OK)ok=false;
     gpio_config_t idle={};
@@ -175,10 +215,14 @@ static bool output(const Request &clip){
 static void worker(void *){
     for(;;){
         ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
-        Request clip=snapshot();
+        portENTER_CRITICAL(&mux);
+        Request clip=current;
+        reading=clip.data;
+        portEXIT_CRITICAL(&mux);
         if(!clip.data)continue;
         bool ok=output(clip);
         portENTER_CRITICAL(&mux);
+        reading=nullptr;
         if(current.version==clip.version){
             current.data=nullptr;
             error=!ok;
@@ -194,7 +238,7 @@ inline bool enable(){
     if(enabled)return true;
     // 同核网页预览与面板 DMA 的优先级分别为 5、6。音频每送完一块就阻塞等待 DMA，
     // 短暂优先补足音频，避免预览编码连续占用 CPU 超过 48 ms 时扬声器断流。
-    if(!task && xTaskCreatePinnedToCore(worker,"speaker",4096,nullptr,tskIDLE_PRIORITY+8,&task,0)!=pdPASS){
+    if(!task && xTaskCreatePinnedToCore(worker,"speaker",28672,nullptr,tskIDLE_PRIORITY+8,&task,0)!=pdPASS){
         task=nullptr;
         error=true;
         return false;
@@ -211,15 +255,29 @@ inline void stop(){
     error=false;
     portEXIT_CRITICAL(&mux);
 }
+// stop 只撤销请求。真正擦除离散页前，还要等上一次读取及末块淡出结束。
+inline bool releasedFile(const uint8_t *file){
+    using namespace detail;
+    for(unsigned attempt=0;attempt<90;++attempt){
+        portENTER_CRITICAL(&mux);
+        bool free=reading!=file&&current.data!=file;
+        portEXIT_CRITICAL(&mux);
+        if(free)return true;
+#ifdef ESP_PLATFORM
+        vTaskDelay(pdMS_TO_TICKS(5));
+#endif
+    }
+    return false;
+}
 inline void disable(){
     detail::enabled=false;
     stop();
 }
-inline bool play(const uint8_t *data,uint32_t bytes,uint8_t volume,Reader read=nullptr,uint32_t duration=0){
+inline bool play(const uint8_t *data,uint32_t bytes,uint8_t volume,Reader read=nullptr,uint32_t duration=0,uint32_t nativeRate=0){
     using namespace detail;
-    if(!enabled||!data||!bytes||volume>100)return false;
+    if(!enabled||!data||!bytes||volume>100||(nativeRate&&(!read||nativeRate<8000||nativeRate>48000)))return false;
     portENTER_CRITICAL(&mux);
-    current={data,bytes,current.version+1,volume,read,duration?duration:bytes};
+    current={data,bytes,current.version+1,volume,read,duration?duration:bytes,nativeRate};
     error=false;
     portEXIT_CRITICAL(&mux);
     xTaskNotifyGive(task);

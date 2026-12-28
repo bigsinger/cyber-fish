@@ -5,6 +5,7 @@
 #include "alarmplan.h"
 #include "speakerdriver.h"
 #include "soundstore.h"
+#include "mp3stream.h"
 #include "soundsynth.h"
 #include "powerstatus.h"
 
@@ -128,7 +129,7 @@ inline bool start(unsigned id,bool byTimer,unsigned ringSeconds=0){
     const bool scene=id>=count&&id<SceneEnd&&!ring;
     if((!scene&&!exists(id))||(!ring&&(!plan.enabled||isRinging())))return false;
     if(ring&&!speakerDriver::enable())return false;
-    unsigned duration=ringSeconds*16000u;
+    unsigned duration=ringSeconds*16000u,nativeRate=0;
     const uint8_t *samples;
     uint32_t frames;
     speakerDriver::Reader reader=nullptr;
@@ -146,9 +147,15 @@ inline bool start(unsigned id,bool byTimer,unsigned ringSeconds=0){
         }
     }else{
         const auto &e=boxFiles::entry(id-Custom);
-        samples=reinterpret_cast<const uint8_t*>(&e);frames=e.bytes;reader=customSample;
+        samples=reinterpret_cast<const uint8_t*>(&e);
+        if(boxFiles::isMp3(e)){
+            boxMp3::Info info;
+            if(!boxMp3::inspect(nullptr,&e,e.bytes,info)||!boxMp3::prepare())return false;
+            frames=info.samples;nativeRate=info.rate;reader=boxMp3::sample;
+            duration=ringSeconds*nativeRate;
+        }else{frames=e.bytes;reader=customSample;}
     }
-    if(!speakerDriver::play(samples,frames,plan.volume,reader,duration))return false;
+    if(!speakerDriver::play(samples,frames,plan.volume,reader,duration,nativeRate))return false;
     track=id;timed=byTimer;
     return true;
 }
@@ -214,7 +221,8 @@ inline bool command(unsigned op,unsigned value){
             if(!exists(value)||alarms.uses(value))return false;
             if(track==int(value))stop();
             if(value<Custom)hidden|=1u<<value;
-            else if(!boxFiles::removeFile(value-Custom))return false;
+            else if(!speakerDriver::releasedFile(reinterpret_cast<const uint8_t*>(&boxFiles::entry(value-Custom)))||
+                    !boxFiles::removeFile(value-Custom))return false;
             clean();resetOrder(track);
             if(!plan.mask&&running)stop();
             break;
@@ -341,7 +349,7 @@ inline void game(unsigned op,unsigned action){
 }
 
 struct Status {
-    uint32_t wait,mask,hidden,available,total,free,keys;
+    uint32_t wait,mask,hidden,available,total,free,keys,mp3;
     int16_t mv;
     int8_t level,lastKey,playing;
     uint16_t minutes;
@@ -362,9 +370,10 @@ inline void capture(Status &s){
     s.power=boxPower::enabled;s.level=boxPower::percent();s.mv=boxPower::millivolts();
     s.lastKey=lastKey;s.keys=keys;s.hidden=hidden;s.available=visible();
     s.total=boxFiles::ready?boxFiles::pages*boxFiles::page:0;
-    s.free=boxFiles::available();
+    s.free=boxFiles::available();s.mp3=0;
     for(unsigned i=0;i<boxFiles::slots;i++)if(exists(Custom+i)){
         const auto &e=boxFiles::entry(i);
+        if(boxFiles::isMp3(e))s.mp3|=1u<<(Custom+i);
         memcpy(s.user[i].name,e.name,64);s.user[i].bytes=e.bytes;
     }
 }
@@ -373,7 +382,8 @@ template<class Json> void json(Json &j,const Status &s){
              "\"shuffle\":%d,\"linked\":%d,\"playing\":%d,\"wait\":%u,\"error\":%d,",
              s.enabled,s.timer,unsigned(s.minutes),unsigned(s.volume),unsigned(s.mask),
              s.shuffle,s.linked,int(s.playing),unsigned(s.wait),s.error);
-    j.append("\"running\":%d,",s.running);
+    j.append("\"running\":%d,\"mp3\":%u,\"mp3Frames\":%u,\"mp3Rate\":%u,",
+             s.running,unsigned(s.mp3),unsigned(boxMp3::decodedFrames),unsigned(boxMp3::decodedRate));
 #ifdef ESP_PLATFORM
     j.append("\"maxBlockUs\":%u,\"scoreReady\":%u,",unsigned(speakerDriver::detail::maxInterval),unsigned(s.scoreReady));
 #endif

@@ -47,10 +47,10 @@ static void verify(unsigned id,unsigned n){
     assert(e.bytes==n&&!memcmp(e.name,body,64)&&e.crc==f::crc(body+64,n));
     for(unsigned i=0;i<n;++i)assert(f::block(e.list[i/f::page])[i%f::page]==body[i+64]);
 }
-static void save(unsigned id,unsigned n,unsigned seed=13){
+static void save(unsigned id,unsigned n,unsigned seed=13,bool mp3=false){
     make(n,seed);
     unsigned before=f::available(),prior=f::present;
-    assert(f::begin(body,n)&&f::slot==id);
+    assert(f::begin(body,n,mp3)&&f::slot==id);
     assert(!f::begin(body,n)); // 不覆盖正在上传的文件。
     for(unsigned i=0;i<f::blocks(n);++i){
         unsigned writes=sim::writes;
@@ -60,6 +60,7 @@ static void save(unsigned id,unsigned n,unsigned seed=13){
     assert(f::step()==1);
     f::upload=nullptr; // 由主循环清空请求。
     verify(id,n);
+    assert(f::isMp3(f::entry(id))==mp3);
     assert(f::available()+f::page*f::blocks(n)==before);
 }
 static void boundaries(){
@@ -76,12 +77,64 @@ static void boundaries(){
     fresh();sim::flash[sim::start]=1;locked();
     fresh();assert(boot()&&f::empty&&f::available()==capacity);
     assert(!f::begin(body,f::minBytes-1)&&!f::begin(body,f::maxBytes+1));
+    assert(!f::begin(body,f::minMp3Bytes-1,true)&&!f::begin(body,f::maxBytes+1,true));
+    assert(!f::begin(nullptr,f::minMp3Bytes,true));
     memset(body,0,64);assert(!f::begin(body,f::minBytes));
     body[0]=32;assert(!f::begin(body,f::minBytes));
     body[0]=0xff;assert(!f::begin(body,f::minBytes));
     body[0]='a';body[63]=1;assert(!f::begin(body,f::minBytes));
     memset(body,'a',63);body[63]=0;assert(!f::begin(body,f::minBytes));
     assert(!sim::writes&&!sim::erases);
+}
+static void mp3(){
+    fresh();assert(boot());
+    save(0,f::page);
+    save(1,f::page+1,44);
+    // 由旧版的结构和常量独立构造目录，比对签名、保留位和原校验范围。
+    struct Legacy {
+        uint32_t magic,bytes,crc;
+        char name[64];
+        uint16_t list[469],pad;
+        uint32_t check;
+    } legacy={};
+    legacy.magic=0x31445541;legacy.bytes=f::page+1;legacy.crc=f::crc(body+64,legacy.bytes);
+    memcpy(legacy.name,body,64);legacy.list[0]=1;legacy.list[1]=2;
+    legacy.check=f::crc(&legacy,offsetof(Legacy,check));
+    assert(!memcmp(&legacy,&f::entry(1),sizeof(legacy)));
+    assert(!strcmp(reinterpret_cast<const char*>(f::region),"CyberBox sound library v1"));
+    assert(f::removeFile(0)&&boot());
+    constexpr unsigned n=2*f::page+7;
+    make(n,97);
+    assert(f::begin(body,n,true)&&!f::step()&&!f::step()&&!f::step());
+    assert(boot()&&f::present==2&&f::available()==capacity-2*f::page); // 数据写完、目录提交前断电。
+    make(f::page+1,44);verify(1,f::page+1);
+    save(0,n,97,true);
+    assert(boot()&&f::present==3&&f::available()==capacity-5*f::page);
+    auto snapshot=f::entry(0);
+    assert(f::isMp3(snapshot)&&snapshot.magic!=legacy.magic&&!f::isMp3(f::entry(1)));
+    assert(snapshot.list[0]==0&&snapshot.list[1]==3&&snapshot.list[2]==4);
+    uint8_t buf[n+1]={};
+    buf[n]=0x5b;
+    assert(f::read(snapshot,0,buf,~0u)==n&&!memcmp(buf,body+64,n)&&buf[n]==0x5b);
+    assert(f::read(snapshot,f::page-3,buf,4)==4&&!memcmp(buf,body+64+f::page-3,4));
+    assert(f::read(snapshot,n-1,buf,~0u)==1&&buf[0]==body[64+n-1]);
+    assert(!f::read(snapshot,n,buf,4)&&!f::read(snapshot,~0u,buf,4));
+    assert(!f::read(snapshot,0,buf,0)&&!f::read(snapshot,0,nullptr,4));
+    snapshot.list[1]=f::pages;buf[1]=0x43;
+    assert(f::read(snapshot,f::page-1,buf,4)==1&&buf[0]==body[64+f::page-1]&&buf[1]==0x43);
+    assert(!f::read(snapshot,f::page,buf,4));
+    snapshot.bytes=~0u;assert(!f::read(snapshot,f::maxBytes+f::page,buf,4));
+    assert(f::removeFile(0)&&boot()&&f::present==2&&f::available()==capacity-2*f::page);
+    make(f::page+1,44);
+    assert(f::read(f::entry(1),0,buf,sizeof(buf))==f::page+1&&!memcmp(buf,body+64,f::page+1));
+    save(0,f::minMp3Bytes,86,true);
+    assert(boot()&&f::isMp3(f::entry(0)));
+    auto &e=*reinterpret_cast<f::Entry*>(sim::flash+sim::start+f::page);
+    const auto good=e;
+    e.format=0;e.check=f::crc(&e,offsetof(f::Entry,check));locked();
+    assert(!f::read(good,0,buf,4));
+    e=good;e.bytes=f::minMp3Bytes-1;e.crc=f::crc(body+64,e.bytes);
+    e.check=f::crc(&e,offsetof(f::Entry,check));locked();
 }
 static void pages(){
     fresh();assert(boot());
@@ -158,6 +211,6 @@ static void corrupt(){
     locked();
 }
 int main(){
-    boundaries();pages();full();faults();corrupt();
-    puts("OK soundstore multi-page, reload, capacity, slots, corruption, ownership, I/O faults");
+    boundaries();pages();mp3();full();faults();corrupt();
+    puts("OK soundstore legacy, MP3, fragmented reads, reload, capacity, slots, corruption, ownership, I/O faults");
 }

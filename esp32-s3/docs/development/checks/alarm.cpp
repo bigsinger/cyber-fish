@@ -22,12 +22,32 @@ inline int t(){return 0;}
 }
 struct Preferences {
     uint64_t playlist=0,alarm=0;
+    uint8_t data[104]={};
+    size_t length=0;
+    unsigned writes=0;
+    bool fail=false;
     uint64_t getULong64(const char *name,uint64_t d){
         if(playlist&&!strcmp(name,"speaker-v1"))return playlist;
         if(alarm&&!strcmp(name,"alarm-v1"))return alarm;
         return d;
     }
-    unsigned putULong64(const char*,uint64_t){return 8;}
+    unsigned putULong64(const char *name,uint64_t v){
+        if(!strcmp(name,"speaker-v1"))playlist=v;
+        else{assert(!strcmp(name,"alarm-v1"));alarm=v;}
+        return 8;
+    }
+    size_t getBytesLength(const char *name){
+        assert(!strcmp(name,"alarm-v2"));return length;
+    }
+    size_t getBytes(const char *name,void *to,size_t n){
+        assert(n==getBytesLength(name)&&n<=sizeof(data));
+        memcpy(to,data,n);return n;
+    }
+    size_t putBytes(const char *name,const void *from,size_t n){
+        assert(!strcmp(name,"alarm-v2")&&n==sizeof(data));
+        if(fail)return 0;
+        memcpy(data,from,n);++writes;return length=n;
+    }
 };
 struct {void println(const char*){assert(false);}} Serial;
 static uint32_t now;
@@ -42,6 +62,7 @@ static void changed(){}
 #include "speaker.h"
 #undef time
 namespace snd=boxSound;
+namespace ap=alarmPlan;
 static unsigned output,peak;
 static int i2s_write(int,const void *buf,size_t n,size_t *written,int){
     assert(n==2048);
@@ -57,12 +78,157 @@ static void drain(){
     if(setjmp(idle)==0)workerTask(nullptr);
     assert(!speakerDriver::playing()&&installed==released);
 }
+// 模拟一次断电，保留存档和音频分区，清除运行状态与已使用页的 RAM 索引。
+static void reboot(Preferences &prefs){
+    snd::stop();speakerDriver::disable();
+    snd::plan=snd::Program{};snd::hidden=0;boxPower::enabled=false;
+    boxFiles::ready=boxFiles::empty=false;boxFiles::present=0;boxFiles::upload=nullptr;
+    memset(boxFiles::used,0,sizeof(boxFiles::used));
+    snd::restore(prefs,true);
+}
+static void setAlarm(unsigned slot,unsigned minute,unsigned repeat,unsigned seconds,unsigned clip,bool on=true){
+    ap::Entry e;
+    e.minute=minute;e.seconds=seconds;e.clip=clip;e.repeat=repeat;e.enabled=on;
+    assert(snd::alarmCommand(slot,e.pack(),snd::alarms.rev));
+    const auto &saved=snd::alarms.rows[slot];
+    assert(saved.used&&saved.pack()==e.pack());
+}
+static void removeAlarm(unsigned slot){
+    assert(snd::alarmCommand(slot,0,snd::alarms.rev));
+    assert(!snd::alarms.rows[slot].used);
+}
+static void commands(){
+    Preferences prefs;
+    reboot(prefs);
+    assert(!snd::alarms.enabled()&&!snd::clockDirty&&snd::alarms.rows[0].repeat==ap::Workday);
+    struct Request {uint32_t a,b,c;} q={};
+    const char *bad[]={
+        "", "-1\n1\ndel","8\n1\ndel","0\n0\ndel","0\n2147483648\ndel","0\n1\ndel\n",
+        "0\n1\n1440\n1\n30\n0\n1","0\n1\n1\n3\n30\n0\n1","0\n1\n1\n1\n0\n0\n1",
+        "0\n1\n1\n1\n301\n0\n1","0\n1\n1\n1\n30\n31\n1","0\n1\n1\n1\n30\n0\n2",
+        "0\n1\n1\n1\n30\n0","0\n1\n1\n1\n30\n0\n1x","0\n1\n1\n1\n30\n0\n1\n"
+    };
+    for(const char *text:bad)assert(!ap::parse(text,q));
+    assert(ap::parse("7\n2147483647\n1439\n2\n300\n30\n1",q));
+    assert(q.a==7&&q.c==0x7fffffffu&&ap::Entry::unpack(q.b).minute==1439);
+    assert(!snd::alarmCommand(q.a,q.b,1)); // 尚未上传第 20 份音频。
+    assert(ap::parse("0\n1\n0\n0\n1\n0\n0",q)&&q.b);
+    assert(!snd::alarmCommand(ap::limit,q.b,q.c)&&!snd::alarmCommand(0,0,1));
+    assert(!snd::alarmCommand(0,q.b|0x80000000u,1)&&!snd::alarmCommand(0,1,1));
+    assert(!snd::clockDirty&&snd::alarms.rev==1);
+    assert(snd::alarmCommand(q.a,q.b,q.c));
+    assert(!snd::alarmCommand(0,0,q.c)); // 另一个浏览器编辑后拒绝旧页面的删除请求。
+    assert(ap::parse("0\n2\ndel",q)&&!q.b&&snd::alarmCommand(q.a,q.b,q.c));
+    for(unsigned n=0;n<ap::limit;++n)setAlarm(n,100+n,n%3,30,n,n%2==0);
+    const auto prev=snd::alarms.rows[2].pack();
+    const auto revision=snd::alarms.rev;
+    setAlarm(1,820,ap::Daily,120,6);
+    assert(snd::alarms.rev==revision+1&&snd::alarms.rows[2].pack()==prev);
+    setAlarm(1,820,ap::Daily,120,6);
+    assert(snd::alarms.rev==revision+1); // 重复提交同一份编辑无副作用。
+    setAlarm(1,820,ap::Daily,120,6,false);
+    assert(!snd::alarms.rows[1].enabled&&snd::alarms.rows[2].enabled);
+    removeAlarm(1);
+    assert(snd::alarms.rows[2].pack()==prev&&snd::alarms.rows[7].used);
+    prefs.fail=true;
+    assert(!snd::persist(prefs)&&snd::clockDirty&&!prefs.writes);
+    prefs.fail=false;
+    const auto book=snd::alarms;
+    assert(snd::persist(prefs)&&!snd::clockDirty&&prefs.writes==1);
+    assert(snd::persist(prefs)&&prefs.writes==1);
+    reboot(prefs);
+    assert(!memcmp(&book,&snd::alarms,sizeof(book)));
+    prefs.data[0]=0; // 无效版本只恢复旧键的兼容闹钟。
+    reboot(prefs);
+    assert(snd::alarms.rows[0].repeat==ap::Daily&&!snd::alarms.rows[7].used&&snd::clockDirty);
+    prefs.length=0;
+    prefs.alarm=(1ull<<38)|(420ull<<13)|(30ull<<24)|(10ull<<33);
+    reboot(prefs);
+    assert(!snd::alarms.rows[0].used&&!snd::alarms.uses(10)); // 未启用的出厂默认值不占槽。
+    prefs.alarm=(1ull<<38)|(1ull<<11)|(1ull<<12)|(485ull<<13)|(45ull<<24)|(9ull<<33);
+    reboot(prefs);
+    const auto &migrated=snd::alarms.rows[0];
+    assert(snd::clockDirty&&migrated.used&&migrated.enabled&&migrated.repeat==ap::Daily);
+    assert(migrated.minute==485&&migrated.seconds==45&&migrated.clip==snd::Woodbell&&boxPower::enabled);
+    assert(snd::persist(prefs));reboot(prefs);
+    assert(!snd::clockDirty&&migrated.enabled&&migrated.clip==snd::Woodbell&&boxPower::enabled);
+}
+// 本地时间按初始时区 UTC+8，从 2026 年 1 月 1 日 00:00 起算。
+static void at(int day,int minute){
+    utc=1767225600-8*3600+(day-1)*86400+minute*60;
+    snd::tick(now+=17);
+}
+static void calendar(){
+    Preferences prefs;
+    reboot(prefs);utc=0;
+    setAlarm(0,0,ap::Once,2,snd::Cat);
+    setAlarm(2,420,ap::Daily,1,snd::Dog);
+    setAlarm(6,480,ap::Workday,30,snd::Woodbell);
+    const auto &once=snd::alarms.rows[0];
+    snd::tick(now+=17);
+    assert(once.day<0&&once.enabled&&!snd::isRinging()&&!snd::calendar.year);
+    at(0,1439);
+    assert(snd::calendar.year==2025&&once.day>0&&snd::persist(prefs));
+    reboot(prefs);at(1,0);
+    assert(snd::calendar.year==2026&&snd::ringing==0&&!once.enabled&&snd::track==snd::Cat);
+    snd::Status info={};snd::capture(info);
+    assert(info.synced&&info.year==2026&&info.active==0&&info.clocks.enabled()&&!info.clocks.rows[0].enabled);
+    assert(!snd::plan.enabled&&snd::press(0)&&snd::persist(prefs));
+    reboot(prefs);at(1,0);
+    assert(!once.enabled&&!snd::isRinging());
+    setAlarm(0,0,ap::Once,3,snd::Cat); // 当前分钟再开启，约到次日。
+    assert(once.day==snd::calendar.minute/1440+1);
+    at(1,420);assert(snd::ringing==2&&snd::press(0));
+    setAlarm(2,420,ap::Daily,15,snd::Cat);
+    assert(snd::persist(prefs));
+    reboot(prefs);at(1,420);
+    assert(!snd::isRinging()); // 只改铃声或时长，重启后同一分钟也不重响。
+    at(1,419);at(1,420);assert(!snd::isRinging());
+    at(1,480);assert(!snd::isRinging()&&!snd::calendar.work); // 元旦周四放假。
+    reboot(prefs);at(2,1);
+    assert(!snd::isRinging()&&!once.enabled); // 断电错过的一次性闹钟不补响。
+    at(2,420);assert(snd::ringing==2&&snd::track==snd::Cat&&snd::press(0));
+    at(4,480);assert(snd::calendar.work&&snd::ringing==6); // 1 月 4 日周日补班。
+    assert(snd::press(0));at(4,480);assert(!snd::isRinging());
+    at(5,480);assert(snd::ringing==6&&snd::press(0)); // 普通周一。
+    at(10,480);assert(!snd::isRinging()&&!snd::calendar.work);
+    setAlarm(0,481,ap::Once,3,snd::Cat);
+    quiet::state.blockAlarm=true;at(10,481);
+    assert(!snd::isRinging()&&!once.enabled);
+    quiet::state.blockAlarm=false;at(10,481);
+    assert(!snd::isRinging());
+}
+static void simultaneous(){
+    Preferences prefs;
+    reboot(prefs);at(11,419);
+    setAlarm(5,420,ap::Daily,2,snd::Cat);
+    setAlarm(3,420,ap::Once,4,snd::Dog);
+    setAlarm(1,420,ap::Daily,1,snd::Hen);
+    at(11,420);
+    assert(snd::ringing==1&&snd::waiting==((1u<<3)|(1u<<5))&&!snd::alarms.rows[3].enabled);
+    assert(!snd::command(9,snd::Dog)); // 未启用的条目也保留铃声引用。
+    snd::tick(now+=999);assert(snd::ringing==1);
+    snd::tick(now+=1);assert(snd::ringing==3&&snd::track==snd::Dog);
+    snd::tick(now+=4000);assert(snd::ringing==5&&snd::track==snd::Cat);
+    snd::tick(now+=2000);assert(!snd::isRinging()&&!snd::waiting);
+    at(12,420);assert(snd::ringing==1&&snd::waiting&&snd::press(0));
+    at(12,420);assert(!snd::isRinging()&&!snd::waiting);
+    at(13,420);assert(snd::ringing==1&&snd::waiting&&snd::command(snd::Stop,0));
+    at(13,420);assert(!snd::isRinging()&&!snd::waiting);
+    at(14,420);assert(snd::ringing==1&&snd::waiting);
+    removeAlarm(5);assert(!snd::waiting&&snd::ringing==1);
+    removeAlarm(1);assert(!snd::isRinging()&&!speakerDriver::playing());
+    removeAlarm(3);assert(snd::command(9,snd::Dog));
+}
 int main(){
     flashMock::reset();
+    commands();calendar();simultaneous();
+    now=0;utc=0;
     Preferences prefs;
-    snd::restore(prefs,true);
+    reboot(prefs);
+    const auto &first=snd::alarms.rows[0];
     static_assert(snd::Woodbell==9&&snd::Candle==10&&snd::Custom==11,"preserve existing clip IDs");
-    assert(snd::alarm.seconds==30&&!snd::alarm.enabled&&!snd::plan.enabled&&snd::alarm.clip==10);
+    assert(first.seconds==30&&!first.enabled&&!snd::plan.enabled&&first.clip==10);
     assert(snd::exists(9)&&(snd::plan.mask&(1u<<9)));
     // 老存档中已开启的闹钟绑定了停用的 9 号。保留时间与时长，关掉闹钟，不替用户换铃开播。
     snd::Program old;
@@ -71,7 +237,8 @@ int main(){
     prefs.playlist=old.pack();
     prefs.alarm=(1ull<<12)|(480ull<<13)|(30ull<<24)|(9ull<<33);
     snd::restore(prefs,true);
-    assert(!snd::alarm.enabled&&snd::alarm.clip==10&&snd::alarm.minute==480&&snd::alarm.seconds==30);
+    assert(first.used&&!first.enabled&&first.clip==10&&first.minute==480&&first.seconds==30);
+    assert(first.repeat==ap::Daily&&snd::clockDirty);
     assert(snd::plan.enabled&&snd::plan.timer&&snd::plan.mask==((1u<<10)|(1u<<4)));
     assert(snd::command(6,9)&&snd::command(9,9)&&snd::command(10,9));
     assert(snd::command(4,1u<<9)&&snd::command(4,old.mask)&&!speakerDriver::playing());
@@ -79,7 +246,7 @@ int main(){
     old.mask=1u<<9;
     prefs.playlist=old.pack();
     snd::restore(prefs,true);
-    assert(!snd::plan.mask&&!snd::plan.timer&&!snd::alarm.enabled&&snd::exists(9));
+    assert(!snd::plan.mask&&!snd::plan.timer&&!first.enabled&&snd::exists(9));
     assert(snd::command(0,0)&&snd::command(4,snd::visible()));
     assert(!snd::command(13,1440)&&!snd::command(14,0)&&!snd::command(14,301));
     assert(!snd::command(15,31)&&!snd::command(15,11));
@@ -89,20 +256,20 @@ int main(){
     now=0xffffff00u;
     utc=1704067200; // UTC 零点，默认当地时间 08:00
     snd::tick(now);
-    assert(snd::alarm.ringing&&speakerDriver::detail::snapshot().duration==480000);
+    assert(snd::isRinging()&&speakerDriver::detail::snapshot().duration==480000);
     assert(!snd::command(9,snd::Candle));
     assert(snd::press(0)&&!snd::press(0));
     snd::tick(now+=250);
-    assert(!snd::alarm.ringing&&!speakerDriver::playing()&&snd::alarm.enabled);
+    assert(!snd::isRinging()&&!speakerDriver::playing()&&first.enabled);
     {
         assert(snd::command(15,snd::Candle));
         utc+=86400;
         snd::tick(now+=1000);
-        assert(snd::alarm.ringing);
+        assert(snd::isRinging());
         drain(); // 短音频持续循环 30 秒
         assert(output==30*32000+22*256&&peak>500*256);
         snd::tick(now+=30000);
-        assert(!snd::alarm.ringing);
+        assert(!snd::isRinging());
     }
     assert(snd::command(0,1));
     {
@@ -135,22 +302,38 @@ int main(){
     assert(snd::command(9,8)&&!snd::command(6,8)&&snd::command(10,8));
     static uint8_t body[64+65535];
     strcpy((char*)body,"demo");
+    const unsigned prior=snd::plan.mask,available=boxFiles::available();
     assert(boxFiles::begin(body,65535));
+    flashMock::failWrite=true;
+    assert(snd::uploadStep()==-1&&snd::plan.mask==prior&&!snd::exists(11));
+    flashMock::failWrite=false;boxFiles::upload=nullptr;
+    assert(boxFiles::available()==available&&boxFiles::begin(body,65535));
     int result=0;
-    while(!result)result=boxFiles::step();
-    assert(result==1&&snd::command(15,11)&&!snd::command(9,11));
+    while(!result){
+        assert(snd::plan.mask==prior);
+        result=snd::uploadStep();
+    }
+    boxFiles::upload=nullptr;
+    assert(result==1&&snd::plan.mask==(prior|(1u<<11))&&available==boxFiles::available()+65536);
+    assert(snd::command(15,11)&&!snd::command(9,11));
+    setAlarm(6,755,ap::Workday,90,11,false);
+    assert(snd::persist(prefs));reboot(prefs);
+    assert(snd::plan.mask==(prior|(1u<<11))&&snd::exists(11)&&snd::alarms.rows[6].clip==11);
     utc+=86400;
     assert(snd::command(14,2));
     snd::tick(now=0xffffff00u);
-    assert(snd::alarm.ringing);
+    assert(snd::isRinging());
     snd::tick(now+=1999);
-    assert(snd::alarm.ringing);
+    assert(snd::isRinging());
     snd::tick(now+=1);
-    assert(!snd::alarm.ringing);
+    assert(!snd::isRinging());
     assert(snd::command(6,11));
     drain();
     assert(output==65536*2+22*256&&peak>500*256);
-    assert(snd::command(15,3)&&snd::command(9,11)&&!snd::command(6,11));
+    assert(snd::command(15,3)&&!snd::command(9,11)); // 第七格仍引用同一条用户铃声。
+    removeAlarm(6);
+    assert(snd::command(9,11)&&!snd::command(6,11)&&snd::plan.mask==prior);
+    assert(boxFiles::available()==available);
     // 检查真实的命令路径，使用模拟 I²S，无物理扬声器。
     assert(snd::command(0,0)&&snd::command(4,0)&&snd::command(5,0));
     assert(!snd::command(16,1)&&!snd::command(17,1));
@@ -172,10 +355,10 @@ int main(){
     assert(snd::command(16,1)&&snd::command(0,0)&&!snd::running&&!speakerDriver::playing());
     assert(snd::command(0,1)&&snd::command(16,1));
     utc+=86400; snd::tick(now+=5000);
-    assert(snd::alarm.ringing&&snd::track==3&&!snd::running);
+    assert(snd::isRinging()&&snd::track==3&&!snd::running);
     assert(!snd::command(16,1)&&!snd::command(17,1));
     assert(snd::command(4,0)&&speakerDriver::playing()&&snd::press(0));
-    assert(!snd::alarm.ringing&&!snd::running);
+    assert(!snd::isRinging()&&!snd::running);
     // 开启跟随前按键只操作画面。播放期间不抢占，按下消音后才能开始下一声。
     boxgame::data.mode=boxgame::Farm;
     snd::game(6,0);assert(!speakerDriver::playing());
@@ -204,16 +387,16 @@ int main(){
     assert(snd::command(0,1)&&snd::command(6,4)&&speakerDriver::playing());
     quiet::state.mute=quiet::state.blockAlarm=true;
     utc+=86400;snd::tick(now+=5000);
-    assert(!snd::alarm.ringing&&!speakerDriver::playing()&&!snd::command(6,4));
+    assert(!snd::isRinging()&&!speakerDriver::playing()&&!snd::command(6,4));
     quiet::state.blockAlarm=false;snd::tick(now+=100);
-    assert(!snd::alarm.ringing&&!speakerDriver::playing());
+    assert(!snd::isRinging()&&!speakerDriver::playing());
     utc+=86400;snd::tick(now+=5000);
-    assert(snd::alarm.ringing&&speakerDriver::playing());
+    assert(snd::isRinging()&&speakerDriver::playing());
     quiet::state.blockAlarm=true;snd::tick(now+=100);
-    assert(!snd::alarm.ringing&&!speakerDriver::playing());
+    assert(!snd::isRinging()&&!speakerDriver::playing());
     quiet::state={};
     snd::Program test;
     assert(test.update(0,1,0)&&test.update(4,1u<<30,0)&&test.update(1,1,0));
     assert(test.restore(test.pack(),0)&&test.next(300000,0)==30);
-    puts("PASS daily alarm, midnight, button, custom sound, retired ID, cached synthesis and 31-bit playlist");
+    puts("PASS multi-alarm, migration, edits, clock sync, exceptions, daily/once, queue, DND, custom audio and playlist");
 }

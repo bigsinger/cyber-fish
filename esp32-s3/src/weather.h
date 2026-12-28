@@ -149,7 +149,7 @@ inline void tick(bool online,bool dma){
     needsTime=needsTime||quiet::plan.enabled;
 #endif
 #ifdef CYBERBOX_SPEAKER
-    needsTime=needsTime||boxSound::alarm.enabled;
+    needsTime=needsTime||boxSound::alarms.enabled();
 #endif
     if(needsTime && online && !ntp){
         configTime(0,0,"ntp.aliyun.com","time.cloudflare.com","pool.ntp.org");

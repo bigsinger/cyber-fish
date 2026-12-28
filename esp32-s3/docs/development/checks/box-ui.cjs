@@ -40,7 +40,7 @@ assert.ok(html.includes('function boxFrame('));
  if(speaker)s.sound={enabled:0,running:0,timer:0,minutes:5,volume:25,mask:3,shuffle:0,linked:0,playing:-1,wait:0,error:0,names:[
   '烟花绽放','生日欢呼和彩炮','鱼缸泡泡','农场咯咯鸡','猫咪撒娇','小狗问好','流星划过','圣诞铃铛 · 原创','生日快乐 · 音乐盒','木鱼与寺钟','生日快乐'],
   total:3000000,free:3000000,bytes:[113920,72960,68160,34240,44480,29760,74720,210560,308160,160000,0],hidden:0,
-  alarm:{enabled:0,minute:420,seconds:30,clip:0,ringing:0,synced:1},power:{enabled:0,percent:65,mv:3900}};
+  alarms:[],alarm:{enabled:0,rev:1,limit:8,active:-1,ringing:0,synced:1,year:2026,firstYear:2025,lastYear:2027},power:{enabled:0,percent:65,mv:3900}};
  const modes=Array.from({length:9},(_,mode)=>({mode,ready:true,bg:0,style:0,mask:mode===5?0xffffffff:3,skyMasks:[0xffffffff,0xffffffff,0xffffff],extra:1,fest:0,star:12,quiz:false,props:[],pats:1,harvest:1,ripe:3}));
  const shared={tour:1,fest:0,props:[],fx:0,fxMask:0,burst:0};
  function switchGame(i){
@@ -55,6 +55,18 @@ assert.ok(html.includes('function boxFrame('));
   if(k==='bright'){s.screenMode=op?0:2;if(op)s.brightness=op}
   if(k==='prism')s.prism=op;
   if(k==='reflect')s.reflect=op;
+  if(k==='alarm'){
+   const z=s.sound,r=z.alarm;
+   assert.equal(a,r.rev);assert.ok(op>=0&&op<r.limit);
+   z.alarms=z.alarms.filter(e=>e.id!==op);
+   if(v[2]!=='del'){
+    const [id,rev,minute,repeat,seconds,clip,enabled]=v.map(Number);
+    assert(v.length===7&&minute<1440&&repeat<=2&&seconds>0&&seconds<=300&&z.names[clip]&&enabled<2);
+    z.alarms.push({id,minute,repeat,seconds,clip,enabled});
+    z.alarms.sort((a,b)=>a.id-b.id)
+   }
+   r.rev++;r.enabled=+z.alarms.some(e=>e.enabled)
+  }
   if(k==='sound'){
    const z=s.sound,prop=['enabled','timer','minutes','volume','mask','shuffle','','','linked'][op];
    assert.ok(z&&v.length===2&&Number.isInteger(a)&&([0,3,4,5].includes(op)||op>=7||z.enabled));
@@ -63,7 +75,7 @@ assert.ok(html.includes('function boxFrame('));
    else if(op===7){z.playing=-1;z.running=0;z.alarm.ringing=0}
    else if(op===9){
     if(a<11)z.hidden|=1<<a;
-    else{z.names[a]='';z.free+=z.bytes[a];z.bytes[a]=0}
+    else{z.names[a]='';z.free+=4096*Math.ceil(z.bytes[a]/4096);z.bytes[a]=0}
     z.mask&=~(1<<a)
    }
    else if(op===10)z.hidden&=~(1<<a);
@@ -139,7 +151,7 @@ assert.ok(html.includes('function boxFrame('));
    assert.equal(req.headers()['content-type'],'application/octet-stream');
    assert.equal(buf.subarray(0,buf.indexOf(0)).toString(),'我的铃声');
    assert.equal(buf.length,16064);assert.ok(buf.subarray(64).some(x=>x!==255));
-   s.sound.names[11]='我的铃声';s.sound.bytes[11]=16000;s.sound.free-=16000;
+   s.sound.names[11]='我的铃声';s.sound.bytes[11]=16000;s.sound.free-=16384;s.sound.mask|=1<<11;
    return route.fulfill({json:s})
   }
   if(path==='/control')post(req.postData());
@@ -329,12 +341,33 @@ assert.ok(html.includes('function boxFrame('));
    await click(fold);assert.ok(await content.isVisible())
   }
   await click('#powerEnable');assert.equal(s.sound.power.enabled,1);assert.match(await $('#powerState').innerText(),/65%/);
-  await $('#alarmHour').selectOption('23');await p.waitForFunction(()=>!busy&&S.sound.alarm.minute===1380);
-  await $('#alarmMinute').selectOption('59');await p.waitForFunction(()=>!busy&&S.sound.alarm.minute===1439);
+  const alarmSwitch=$('#alarmList [role=switch]'),editAlarm=$('#alarmList .alarmEdit');
+  const fits=async id=>assert.ok(await $(id).evaluate(el=>el.scrollWidth<=el.clientWidth+1),id+' 太宽');
+  await click('#alarmAdd');
+  await fits('#alarmEditor');
+  assert.equal(await $('#alarmRepeat').inputValue(),'1');
+  assert.equal(await $('#alarmSeconds').inputValue(),'30');
+  await $('#alarmHour').selectOption('23');await $('#alarmMinute').selectOption('59');
   const sec=$('#alarmSeconds');
-  await sec.fill('301');await sec.press('Enter');assert.equal(await sec.inputValue(),'30');
-  await sec.fill('9');await sec.press('Enter');await p.waitForFunction(()=>!busy&&S.sound.alarm.seconds===9);
-  await click('#alarmEnable');assert.equal(s.sound.alarm.enabled,1);assert.equal(s.sound.enabled,0);
+  await sec.fill('301');await click('#alarmSave');assert.equal(s.sound.alarms.length,0);
+  await sec.fill('9');await p.evaluate(()=>refresh());
+  assert.equal(await sec.inputValue(),'9');
+  await click('#alarmSave');
+  assert.deepEqual(s.sound.alarms,[{id:0,minute:1439,seconds:9,clip:10,repeat:1,enabled:1}]);
+  await click('#alarmAdd');await $('#alarmRepeat').selectOption('0');await $('#alarmClip').selectOption('4');
+  await click('#alarmSave');assert.equal(await editAlarm.count(),2);await fits('#alarmList');
+  await click(alarmSwitch.first());
+  assert.deepEqual(s.sound.alarms.map(a=>a.enabled),[0,1]);
+  await click(editAlarm.last());await $('#alarmRepeat').selectOption('2');await click('#alarmSave');
+  assert.equal(s.sound.alarms[1].repeat,2);assert.equal(s.sound.enabled,0);
+  await click(editAlarm.last());await $('#alarmMinute').selectOption('15');await click('#alarmCancel');
+  assert.equal(s.sound.alarms[1].minute,420);
+  await click(editAlarm.first());
+  s.sound.alarm.rev++;await p.evaluate(()=>refresh());assert.ok(await $('#alarmSave').isDisabled());
+  await click('#alarmCancel');await click(editAlarm.first());
+  p.once('dialog',d=>d.accept());await click('#alarmDelete');
+  assert.deepEqual(s.sound.alarms.map(a=>a.id),[1]);
+  assert.equal(s.sound.alarm.enabled,1);s.sound.alarm.active=1;
   s.sound.alarm.ringing=1;await p.evaluate(()=>refresh());
   // 开启闹钟会异步校时，等本轮请求结束再检查可用状态。
   await p.waitForFunction(()=>!busy&&S.sound.alarm.ringing&&!document.getElementById('soundPlay').disabled);
@@ -349,14 +382,24 @@ assert.ok(html.includes('function boxFrame('));
   wave.writeUInt16LE(1,22);wave.writeUInt32LE(16000,24);wave.writeUInt32LE(32000,28);wave.writeUInt16LE(2,32);
   wave.writeUInt16LE(16,34);wave.write('data',36);wave.writeUInt32LE(32000,40);
   for(let i=0;i<16000;i++)wave.writeInt16LE(Math.round(2000*Math.sin(i/7)),44+2*i);
+  await click(selected.nth(1));
+  const priorMask=s.sound.mask;
   await load(wave);await p.waitForFunction(()=>!busy&&S.sound.names[11]);
+  assert.equal(s.sound.enabled,0);assert.equal(s.sound.timer,0);
+  assert.equal(s.sound.mask,priorMask|(1<<11));assert.ok(await selected.last().isChecked());
+  assert.match(await $('#uploadState').innerText(),/勾选/);
+  await click(selected.last());assert.equal(s.sound.mask,priorMask);
+  assert.equal(s.sound.free,s.sound.total-16384);assert.equal(s.sound.names[11],'我的铃声');
+  p.once('dialog',d=>d.dismiss());await click($('#soundList .remove').last());
+  assert.equal(s.sound.free,s.sound.total-16384);assert.equal(s.sound.names[11],'我的铃声');
   await click('#soundAll');assert.equal(s.sound.mask,presetMask|(1<<11));await click('#soundNone');
-  await $('#alarmClip').selectOption('11');await p.waitForFunction(()=>!busy&&S.sound.alarm.clip===11);
+  await click(editAlarm.first());await $('#alarmClip').selectOption('11');await click('#alarmSave');assert.equal(s.sound.alarms[0].clip,11);
   await click($('#soundList .remove').last());assert.equal(s.sound.names[11],'我的铃声');
-  await $('#alarmClip').selectOption('10');await p.waitForFunction(()=>!busy&&S.sound.alarm.clip===10);
+  await click(editAlarm.first());await $('#alarmClip').selectOption('10');await click('#alarmSave');assert.equal(s.sound.alarms[0].clip,10);
   await click('#soundEnable');await click(songs.last());assert.equal(s.sound.playing,11);
   await click(selected.last());await click('#soundTimer');assert.equal(s.sound.mask,2048);assert.equal(s.sound.timer,1);
   p.once('dialog',d=>d.accept());await click($('#soundList .remove').last());assert.equal(s.sound.free,s.sound.total);assert.equal(s.sound.timer,0);
+  assert.equal(s.sound.mask,0);assert.equal(s.sound.names[11],'');assert.match(await $('#uploadState').innerText(),/已删除/);
   p.once('dialog',d=>d.accept());await click($('#soundList .remove').nth(4));assert.equal(s.sound.hidden,4);
   await click('#soundAll');assert.equal(s.sound.mask,presetMask&~(1<<2));await click('#soundNone');
   await click('#soundRestore summary');await click('#soundRestore button');assert.equal(s.sound.hidden,0);

@@ -1,5 +1,13 @@
 #pragma once
 static void persistLayout(uint32_t now){
+#ifdef CYBERBOX_SPEAKER
+    // 触发记录优先单独保存，避免自动关闭的一次性闹钟因重启再响。
+    static uint32_t retry=0;
+    if(hasNvs&&boxSound::clockDirty&&(!retry||int32_t(now-retry)>=0)){
+        if(boxSound::saveAlarms(prefs))retry=0;
+        else{retry=now+30000;remote::saved=false;}
+    }
+#endif
     if(dirty && int32_t(now-saveAt)>=0){
         // Keep the old three style bits and use the spare top bit for styles 8..15.
         uint32_t opt=pond::scene|((pond::style&7)<<5)|(uint32_t(pond::style&8)<<28)|(rotation<<8)|(!pond::autoPlay<<10)|

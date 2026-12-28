@@ -307,7 +307,7 @@ ___V__________·________V__</em></span></pre>
 <a href="#decorate"><span aria-hidden="true">↳</span>布置与画风</a><a href="#global"><span aria-hidden="true">↳</span>轮换与固定</a><a href="#fish"><span aria-hidden="true">↳</span>预览与截图</a><a href="#screen"><span aria-hidden="true">↳</span>亮度与按键</a>
 <a href="#weather"><span aria-hidden="true">↳</span>天气与定位</a><a href="#widgets"><span aria-hidden="true">↳</span>共用组件</a><a href="#write-note"><span aria-hidden="true">↳</span>导入留言</a><a href="#help"><span aria-hidden="true">↳</span>常见问题</a>
 <a href="#undersea"><span aria-hidden="true">↳</span>海底新伙伴</a><a href="#birthday"><span aria-hidden="true">↳</span>生日祝福</a><a href="#tips"><span aria-hidden="true">↳</span>选播与停播</a><a href="#ipad"><span aria-hidden="true">↳</span>iPad 切换玩法</a>
-<a href="#sound"><span aria-hidden="true">↳</span>语音声效</a><a href="#upload"><span aria-hidden="true">↳</span>上传音频</a><a href="#alarm"><span aria-hidden="true">↳</span>每日闹钟</a><a href="#power"><span aria-hidden="true">↳</span>电量显示</a>
+<a href="#sound"><span aria-hidden="true">↳</span>语音声效</a><a href="#upload"><span aria-hidden="true">↳</span>上传音频</a><a href="#alarm"><span aria-hidden="true">↳</span>多组闹钟</a><a href="#power"><span aria-hidden="true">↳</span>电量显示</a>
 </div></div>
 <section id="lan">
 <h2><span>02</span>设置与家庭网络</h2>
@@ -511,7 +511,7 @@ ___V__________·________V__</em></span></pre>
 <strong>背光模式</strong>保留画面，亮度最高 10%，原来更暗时不提亮。<strong>黑屏模式</strong>显示纯黑，小智一体机同时关闭背光。外接屏 BL 直连 3V3 时背光仍会亮。控制台预览保持正常，随时可修改或停用时段。如果需要查看访问码或家庭网络地址，长按 BOOT 约 3 秒，屏幕会短暂恢复，提示结束后重新进入免打扰。<br>
 小智扬声器版可独立选择<strong>声效静音</strong>和<strong>允许闹钟响铃</strong>。例如夜间关闭声效、保留早晨的闹钟。若多个时段重叠，黑屏、声效静音和闹钟不响分别优先。</dd>
 <dt>屏幕显示</dt><dd>在“画面亮度”下方选<strong>正常、背光或黑屏</strong>。只想马上熄屏时，把亮度拖到 0% 或选择“黑屏”即可，无需创建免打扰时段。用网页切回“正常”即可恢复滑块设定的亮度。详见<a href="#screen">显示设置与机身按键</a>。</dd>
-<dt id="volume">扬声器音量</dt><dd>仅小智扬声器版提供。从“全局”展开此组，拖动滑块调节音量（1%–100%）。<a href="#sound">语音声效</a>和<a href="#alarm">每日闹钟</a>共用这个音量。首次试听建议从低音量开始。</dd>
+<dt id="volume">扬声器音量</dt><dd>仅小智扬声器版提供。从“全局”展开此组，拖动滑块调节音量（1%–100%）。<a href="#sound">语音声效</a>和<a href="#alarm">多组闹钟</a>共用这个音量。首次试听建议从低音量开始。</dd>
 </dl>
 <h3>还有哪些场景？</h3>
 <p>除了生态鱼缸、深海探照、珊瑚表盘和 5 套字符背景，还有“赛博之夜”，以及下面 9 个场景的像素版和仿真版。</p>
@@ -548,14 +548,20 @@ ___V__________·________V__</em></span></pre>
 <h3 id="power" class="pet-info">电量显示 · 电池图标和百分比</h3>
 <p>小智扬声器版在<strong>“组件 → 屏幕信息”</strong>里找到“天气”下方的<strong>“电量显示”</strong>。默认关闭。打开后，电池图标优先放在右上角，有其他组件时会选空位。绿色表示电量充足，黄色或红色表示电量较低。</p>
 <p class="hint">电量根据板上电压采样估算，约 5 秒刷新一次。充电和播放声音会影响读数。暂时无法测量时显示“--%”，不代表电量耗尽。</p>
-<h3 id="alarm" class="pet-info">闹钟 · 每天定时响铃</h3>
+<h3 id="alarm" class="pet-info">闹钟 · 最多 8 条，独立开关</h3>
 <ol>
-<li>在<strong>“组件 → 闹钟”</strong>选择小时和分钟，采用 24 小时制。初始时间 07:00，默认关闭。打开开关时，若已经是设定的那一分钟，下次在次日响铃。</li>
-<li>选择任意预置音频、代码合成音或<a href="#upload">已上传的声音</a>。时长默认 <strong>30 秒</strong>，可以设为 1 到 300 秒。短声音循环，长声音到点停止。在<a href="#volume">“全局 → 扬声器音量”</a>提前调好音量，闹钟和声效共用。</li>
-<li>开启闹钟，核对状态显示的时刻。显示“等待校时”时，请用手机或电脑打开控制台完成校时。设备联网也能自动对时。关闭网页后照常计时，断电时不会响铃。</li>
-<li><strong>停止本次响铃</strong>可点闹钟标题旁的“停止”，也可以短按对应的机身功能键。停止本次不影响明天。要取消每日响铃，请关掉闹钟开关。</li>
+<li>打开带扬声器的小智 S3 控制台，在<strong>“组件 → 闹钟”</strong>点<strong>“＋ 添加闹钟”</strong>。选择 24 小时制的小时和分钟，设置重复方式、铃声和时长，点<strong>“保存”</strong>。新建默认 07:00、法定工作日、30 秒，保存前可关闭该条开关。</li>
+<li>每条记录右侧的开关单独控制启用状态。点时间或“编辑”进入设置，点“取消”放弃改动。点“删除”并确认，只删除这条闹钟，保留对应音频。原先已设置的多组闹钟会沿用原来的时间、时长、铃声和开关。</li>
+<li>铃声可选预置音频、代码合成音或<a href="#upload">已上传的声音</a>，无需勾入声效歌单。每次响 1～300 秒，短声音循环，时间到自动停止。音量在<a href="#volume">“全局 → 扬声器音量”</a>统一调节。</li>
+<li>同一分钟到点的多条闹钟依列表顺序响铃。点标题旁的<strong>“停止”</strong>或短按机身功能键，停止本次响铃并取消已排队的铃声。之后的重复计划保留。</li>
 </ol>
-<aside class="banner"><strong>闹钟独立于语音声效总开关。</strong>闹钟到点时优先播放，即使平时的语音声效关闭也会响。需要完全静音时，请在生效的<a href="#quiet">免打扰时段</a>打开“声效静音”并关闭“允许闹钟响铃”。</aside>
+<dl class="options">
+<dt>只一次</dt><dd>下一次到达设定时刻时响铃，随后自动关闭。如果本分钟已到或已过，则排在明天。断电错过了已确定的时刻，恢复校时后自动关闭，不补响。</dd>
+<dt>法定工作日</dt><dd>按中国大陆放假调休安排，假期不响，调休补班的周六或周日也会响。内置 2025～2027 年日历。超出范围后页面会提示，暂按周一到周五执行。可核对<a href="https://www.beijing.gov.cn/cs/gncs/zcwj/202603/t20260327_4568275.html">2026 年安排</a>与<a href="https://www.forestry.gov.cn/lyj/1/szxx/20261105/695102.html">2027 年安排</a>。</dd>
+<dt>每天</dt><dd>包括周末、节假日，每天在设定时分响一次。</dd>
+</dl>
+<p>使用盒子当前的本地时间。显示“等待校时”时，请用手机或电脑打开控制台同步，或让盒子接入可联网的家庭网络。未校时不响铃，校时后关闭网页可以继续运行。断电期间无法响铃。</p>
+<aside class="banner"><strong>闹钟独立于语音声效总开关。</strong>需要完全静音时，在生效的<a href="#quiet">免打扰时段</a>打开“声效静音”并关闭“允许闹钟响铃”。被拦截的时刻不补响，“只一次”也会自动关闭。</aside>
 <h3 class="pet-info" id="scene-decor">场景点缀 · 拖到想放的位置</h3>
 <p>展开<strong>组件 → 场景点缀</strong>，在 7 个分类中选图案。冬天可以试试<strong>火焰 → 炭火微燃·大</strong>，配上深色背景，观察炭块的裂纹、橙黄色火舌和缓缓飘起的火星。同一时间可摆放 <strong>3 件</strong>，同一种只能放一件。切换玩法后位置不变。在预览上拖动到合适的位置，轻点看看反应。再次点已选图卡可移除，点“清空”会移除所有分类里摆好的点缀。</p>
 <dl class="options">
@@ -676,11 +682,11 @@ glimmer　微光</pre>
 <ol>
 <li>连到盒子所在的家庭网络或直连盒子热点。打开设备地址，展开<strong>“组件 → 语音声效”</strong>，查看自定义条数和剩余容量。点<strong>“＋ 上传”</strong>，从手机“文件”或电脑选择一条 MP3、WAV。上传和管理不需要打开喇叭。</li>
 <li>每条原文件最多 <strong>12 MiB</strong>，时长 <strong>0.1 到 120 秒</strong>。手机或电脑在本地解码并转成单声道的紧凑格式，只将转换结果发送到盒子。请保留原件。MP3 需要支持音频解码的浏览器。如果无法解码，可换新版 Safari 或 Chrome，或使用标准 16 位 PCM WAV。</li>
-<li>写入期间保持通电和网络连接。成功后，在“自定义音频”中找到新条目。打开语音声效可立即播放，勾选后加入轮播。要用作闹铃，直接在<a href="#alarm">闹钟</a>的铃声列表中选择。</li>
+<li>写入期间保持通电和网络连接。上传成功后，新条目会在“自定义音频”里<strong>自动勾选</strong>，保留之前的勾选和开关状态。取消勾选只会退出歌单，音频仍在盒子上。开启语音声效后可以单独播放或轮播。要用作闹铃，直接在<a href="#alarm">闹钟</a>的铃声列表中选择。</li>
 </ol>
 <dl class="options">
 <dt>能存多少</dt><dd>最多 20 条，合计可用约 2.92 MiB。每秒约 16,000 字节，每条按 4 KiB 向上取整。实际容量约 3 分钟，取决于条数和每条长度。例如 30 秒约占 472 KiB。</dd>
-<dt>删除自定义音频</dt><dd>点条目旁的“删除”并确认，即可释放空间。如果它正被选作闹铃，请先换一条铃声。删除后想再使用需要重新上传。</dd>
+<dt>删除自定义音频</dt><dd>点条目旁的“删除”并确认，即可释放空间。如果有闹钟使用这条铃声，请先为所有相关闹钟更换铃声，或删除对应闹钟。已关闭的闹钟也会保留铃声关联。删除后想再使用需要重新上传。</dd>
 <dt>移除预置声音</dt><dd>点“移除”隐藏预置音频或合成音，也会将其从轮播中移除。展开“恢复已移除的预置声音”即可恢复。这些素材与程序一起存放，移除不会改变上传空间。</dd>
 </dl>
 <aside class="banner"><strong>想让盒子保持安静？</strong>关闭“语音声效”总开关会停止普通播放、定时和跟随互动。再检查独立的闹钟开关。重新打开总开关后，音量、勾选和间隔仍保留，定时和互动需要单独开启。</aside>

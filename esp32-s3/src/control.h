@@ -5,6 +5,10 @@
 #include "quiet.h"
 #endif
 
+#ifdef CYBERBOX_SPEAKER
+#include "alarmplan.h"
+#endif
+
 namespace remote {
 // Commands refer to permanent pet IDs, never the current grid position.
 enum Op {FEED,CAST,VISIT,MEET,SCENE,STYLE,AUTO,AIR,ROTATE,MIRROR,BRIGHT,LOCK,ADD,NAME,REACT,STORE,TAKE,RELEASE,CLASSIC,WHALE,SCARE,NAP,HEARTS,TREASURE,TAP,DESIGN,CLOCK,CYCLE,STYLE_CYCLE,SCENE_MIN,STYLE_MIN,DEMO,ADMIT,WIDGET,PLACE,FORGET_PLACE,SETTIME,NOTE_AUTO,NOTE_MASK,NOTE_DIR,NOTE_PLAY,NOTE_STOP,NOTE_REMOVE,NOTE_SHUFFLE,NOTE_MINUTES,NOTE_STEP,NOTE_RUN,SYNC,
@@ -13,7 +17,7 @@ BOX_CMD,NOTE_FOLLOW,QUIET_CMD,SCREEN_MODE,
 #ifdef CYBERBOX_XIAOZHI_154
 PRISM,REFLECT,
 #ifdef CYBERBOX_SPEAKER
-SOUND_CMD,SOUND_UPLOAD,
+SOUND_CMD,SOUND_UPLOAD,ALARM_CMD,
 #endif
 #endif
 #elif defined(CYBERBOX_C3)
@@ -31,6 +35,10 @@ static bool parse(char *body,Request &q){
         q.op=REFLECT;q.a=body[8]-'0';return true;
     }
 #ifdef CYBERBOX_SPEAKER
+    if(!strncmp(body,"alarm\n",6)){
+        q.op=ALARM_CMD;
+        return alarmPlan::parse(body+6,q);
+    }
     if(!strncmp(body,"sound\n",6)){
         if(!isdigit((unsigned char)body[6]))return false;
         char *end=nullptr;

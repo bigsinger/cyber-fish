@@ -26,7 +26,7 @@ def run():
     ext = ".exe" if os.name == "nt" else ""
 
     with tempfile.TemporaryDirectory(prefix="fish-check-") as scratch:
-        def check(name, source, *argv, defines=()):
+        def check(name, source, *argv, defines=(), includes=()):
             binary = Path(scratch) / (name + ext)
             if msvc:
                 flags = ["/nologo", "/std:c++14", "/O2", "/EHsc", "/utf-8", "/UNDEBUG",
@@ -36,6 +36,7 @@ def run():
                 flags = ["-std=c++14", "-O2", "-UNDEBUG", "-I", str(root / "src"),
                          "-o", str(binary)]
                 flags.extend("-D" + item for item in defines)
+            flags.extend(("/I" if msvc else "-I") + str(path) for path in includes)
             print(f"[{name}]", flush=True)
             subprocess.run([compiler, *flags, str(source)], cwd=scratch, check=True)
             subprocess.run([str(binary), *argv], cwd=root, check=True)
@@ -43,11 +44,15 @@ def run():
         check("first-light", HERE.parent / "first-light/preview/preview.cpp",
               os.devnull, "240", defines=("_CRT_SECURE_NO_WARNINGS",))
         check("care", HERE / "care.cpp")
+        check("workdays", HERE / "workdays.cpp")
         check("quiet", HERE / "quiet.cpp", defines=("_CRT_SECURE_NO_WARNINGS",))
         if args.basic:
             return
         if not (root / "src/meadowdata.h").is_file():
             parser.error("Prepare the project with src/meadowdata.h before running the full suite")
+        if (root / "src/sounddata.h").is_file():
+            check("alarm", HERE / "alarm.cpp", defines=("_CRT_SECURE_NO_WARNINGS",),
+                  includes=(HERE / "speaker-driver/mock", HERE / "soundstore/mock"))
         # Reuse the actual startup and save functions with an in-memory NVS.
         main = (root / "src/tankstore.h").read_text(encoding="utf-8").replace("#pragma once", "")
         storage = Path(scratch) / "storage.cpp"

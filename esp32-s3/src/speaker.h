@@ -2,6 +2,7 @@
 #include "sounddata.h"
 #include "soundplan.h"
 #include "quiet.h"
+#include "alarmplan.h"
 #include "speakerdriver.h"
 #include "soundstore.h"
 #include "soundsynth.h"
@@ -22,27 +23,28 @@ static bool timed=false,running=false;
 static Order<count> order;
 static boxChime::ScoreBuffer score;
 constexpr char key[]="speaker-v1",extraKey[]="alarm-v1";
-struct Alarm {
-    unsigned minute=420,seconds=30,clip=Candle;
-    bool enabled=false,ringing=false;
-    uint32_t until=0;
-    int32_t last=-1;
-    int32_t localMinute()const{
-        time_t now=time(nullptr);
-        return now<1577836800?-1:int32_t(now/60)+widgets::config.offset;
-    }
-    void reset(){last=localMinute();}
-    bool due(){
-        int32_t now=localMinute();
-        if(!enabled||now<0||now==last||unsigned(now%1440)!=minute)return false;
-        last=now;return true;
-    }
-};
-static Alarm alarm;
+constexpr char alarmKey[]="alarm-v2";
+static alarmPlan::Book alarms;
+static alarmPlan::Calendar calendar;
+static int ringing=-1;
+static uint32_t ringUntil=0;
+static unsigned waiting=0;
+static bool clockDirty=false;
+static int32_t localMinute(){
+    const time_t now=time(nullptr);
+    return now<1577836800?-1:int32_t(now/60)+widgets::config.offset;
+}
+inline bool isRinging(){return ringing>=0;}
+inline bool saveAlarms(Preferences &store){
+    if(!clockDirty)return true;
+    if(store.putBytes(alarmKey,&alarms,sizeof(alarms))!=sizeof(alarms))return false;
+    clockDirty=false;
+    return true;
+}
 // 盒子开机后按小块准备生日曲。由渲染线程独占进度，限时完成，不阻塞触控及网络。
 inline void prepareScores(){
 #ifdef ESP_PLATFORM
-    if(!plan.enabled&&!alarm.enabled)return;
+    if(!plan.enabled&&!alarms.enabled())return;
     static bool done=false;
     if(done||(hidden&(1u<<Candle)))return;
     constexpr unsigned id=Candle;
@@ -63,37 +65,51 @@ inline bool exists(unsigned i){return i<count&&(visible()&(1u<<i));}
 inline void clean(){
     plan.mask&=visible();
     if(!plan.mask)plan.timer=false;
-    if(!exists(alarm.clip)){
-        alarm.enabled=false;
-        alarm.clip=exists(Candle)?Candle:(visible()?unsigned(__builtin_ctz(visible())):Candle);
+    for(auto &e:alarms.rows)if(e.used&&!exists(e.clip)){
+        e.enabled=0;e.day=-1;
+        e.clip=exists(Candle)?unsigned(Candle):(visible()?unsigned(__builtin_ctz(visible())):unsigned(Candle));
+        clockDirty=true;
     }
 }
 inline uint64_t extra(){
-    return (1ull<<38)|hidden|(uint64_t(boxPower::enabled)<<11)|(uint64_t(alarm.enabled)<<12)|
-        (uint64_t(alarm.minute)<<13)|(uint64_t(alarm.seconds)<<24)|(uint64_t(alarm.clip)<<33);
+    // 旧键继续保存电量开关和隐藏曲目，并保留首个槽位的兼容信息。
+    const auto &a=alarms.rows[0];
+    return (1ull<<38)|hidden|(uint64_t(boxPower::enabled)<<11)|(uint64_t(a.used&&a.enabled)<<12)|
+        (uint64_t(a.minute)<<13)|(uint64_t(a.seconds)<<24)|(uint64_t(a.clip)<<33);
 }
 inline void restore(Preferences &store,bool valid){
     if(!boxFiles::mount())Serial.println("Sound library unavailable");
     plan.mask=presets;
+    alarms=alarmPlan::Book{};calendar=alarmPlan::Calendar{};
+    ringing=-1;waiting=0;clockDirty=false;
     if(valid){
         plan.restore(store.getULong64(key,plan.pack()),millis());
-        uint64_t v=store.getULong64(extraKey,extra());
+        uint64_t v=store.getULong64(extraKey,0);
         unsigned minute=(v>>13)&2047,seconds=(v>>24)&511,id=(v>>33)&31;
         if(!(v>>39)&&minute<1440&&seconds&&seconds<=300&&id<count){
             hidden=v&presets;boxPower::enabled=(v>>11)&1;
-            alarm.enabled=(v>>12)&1;alarm.minute=minute;alarm.seconds=seconds;alarm.clip=id;
+            // 已经设过的旧闹钟仍按每天响，出厂未启用的 07:00 不占用列表。
+            auto &a=alarms.rows[0];
+            a.enabled=(v>>12)&1;a.minute=minute;a.seconds=seconds;a.clip=id;
+            a.used=a.enabled||minute!=420||seconds!=30||id!=Candle;
+            if(a.used)a.repeat=alarmPlan::Daily;
             if(!(v&(1ull<<38))){
                 plan.mask&=~(1u<<Woodbell);hidden&=~(1u<<Woodbell);
-                if(id==Woodbell){alarm.enabled=false;alarm.clip=Candle;}
+                if(id==Woodbell){a.enabled=0;a.clip=Candle;}
             }
         }
+        alarmPlan::Book saved;
+        if(store.getBytesLength(alarmKey)==sizeof(saved)&&
+           store.getBytes(alarmKey,&saved,sizeof(saved))==sizeof(saved)&&saved.valid())alarms=saved;
+        else clockDirty=alarms.rows[0].used;
     }
     clean();
     if(plan.enabled&&!speakerDriver::enable())plan.update(Enable,0,millis());
 }
 inline bool persist(Preferences &store){
     const uint64_t v=plan.pack(),a=extra();
-    return (store.getULong64(key,0)==v||store.putULong64(key,v)==sizeof(v))&&
+    return saveAlarms(store)&&
+           (store.getULong64(key,0)==v||store.putULong64(key,v)==sizeof(v))&&
            (store.getULong64(extraKey,0)==a||store.putULong64(extraKey,a)==sizeof(a));
 }
 // 预置 WAV 直接读取对齐的有符号样本，上传库仍兼容旧版的 G.711 码字。
@@ -106,12 +122,13 @@ inline int customSample(const uint8_t *p,uint32_t i){
     if(k>=boxFiles::pages)return 0;
     return speakerDriver::detail::decode(boxFiles::block(k)[i%boxFiles::page]);
 }
-inline bool start(unsigned id,bool byTimer,bool ring=false){
+inline bool start(unsigned id,bool byTimer,unsigned ringSeconds=0){
+    const bool ring=ringSeconds!=0;
     if(ring?quiet::state.blockAlarm:quiet::state.mute)return false;
     const bool scene=id>=count&&id<SceneEnd&&!ring;
-    if((!scene&&!exists(id))||(!ring&&(!plan.enabled||alarm.ringing)))return false;
+    if((!scene&&!exists(id))||(!ring&&(!plan.enabled||isRinging())))return false;
     if(ring&&!speakerDriver::enable())return false;
-    unsigned duration=ring?alarm.seconds*16000u:0;
+    unsigned duration=ringSeconds*16000u;
     const uint8_t *samples;
     uint32_t frames;
     speakerDriver::Reader reader=nullptr;
@@ -135,31 +152,48 @@ inline bool start(unsigned id,bool byTimer,bool ring=false){
     track=id;timed=byTimer;
     return true;
 }
-inline void stop(){
-    if(alarm.ringing||running||speakerDriver::playing())plan.start=millis();
+inline void stop(bool cancelQueue=true){
+    if(cancelQueue)waiting=0;
+    if(isRinging()||running||speakerDriver::playing())plan.start=millis();
     running=false;
-    alarm.ringing=false;track=-1;timed=false;
+    ringing=-1;track=-1;timed=false;
     if(plan.enabled)speakerDriver::stop();else speakerDriver::disable();
 }
 inline bool press(unsigned pin){
     lastKey=pin;keys++;
-    if(!alarm.ringing&&!running&&!speakerDriver::playing())return false;
+    if(!isRinging()&&!running&&!speakerDriver::playing())return false;
     stop();return true;
 }
 inline void resetOrder(int anchor=-1){
     order.reset(plan,plan.shuffle?esp_random():0,anchor);
 }
 inline bool step(bool forward){
-    if(!plan.enabled||!plan.mask||alarm.ringing)return false;
+    if(!plan.enabled||!plan.mask||isRinging())return false;
     if(order.mask!=plan.mask||order.shuffle!=plan.shuffle)resetOrder(track);
     int id=order.step(forward);
     if(id<0||!start(id,false)){running=false;return false;}
     plan.start=millis();
     return true;
 }
+inline bool alarmCommand(unsigned slot,uint32_t word,uint32_t rev){
+    if(slot>=alarmPlan::limit||rev!=alarms.rev)return false;
+    auto &old=alarms.rows[slot];
+    alarmPlan::Entry e;
+    if(word){
+        e=alarmPlan::Entry::unpack(word);
+        if(!e.valid()||e.pack()!=word||!exists(e.clip))return false;
+        if(old.used&&old.pack()==word)return true;
+        if(old.used&&e.enabled==old.enabled&&e.minute==old.minute&&e.repeat==old.repeat)e.day=old.day;
+        else e.arm(localMinute());
+    }else if(!old.used)return false;
+    if(ringing==int(slot))stop(false);
+    waiting&=~(1u<<slot);
+    old=e;alarms.bump();clockDirty=true;
+    changed();return true;
+}
 inline bool command(unsigned op,unsigned value){
     if(op==16){
-        if(value>1||alarm.ringing)return false;
+        if(value>1||isRinging())return false;
         if(!value){stop();return true;}
         if(!plan.enabled||!plan.mask)return false;
         resetOrder();
@@ -177,7 +211,7 @@ inline bool command(unsigned op,unsigned value){
     if(op>=9){
         switch(op){
         case 9:
-            if(!exists(value)||value==alarm.clip)return false;
+            if(!exists(value)||alarms.uses(value))return false;
             if(track==int(value))stop();
             if(value<Custom)hidden|=1u<<value;
             else if(!boxFiles::removeFile(value-Custom))return false;
@@ -188,17 +222,15 @@ inline bool command(unsigned op,unsigned value){
             if(value>=Custom)return false;
             hidden&=~(1u<<value);break;
         case 11:if(value>1)return false;boxPower::enabled=value;break;
-        case 12:
-            if(value>1||(value&&!exists(alarm.clip)))return false;
-            if(!value&&alarm.ringing)stop();
-            if(value&&!alarm.enabled)alarm.reset();
-            alarm.enabled=value;break;
-        case 13:
-            if(value>=1440)return false;
-            if(value!=alarm.minute){alarm.minute=value;alarm.reset();}
-            break;
-        case 14:if(!value||value>300)return false;alarm.seconds=value;break;
-        case 15:if(!exists(value))return false;alarm.clip=value;break;
+        // 旧版控制台只修改原闹钟所在的第一格。
+        case 12:case 13:case 14:case 15:{
+            auto e=alarms.rows[0];
+            if(op==12){if(value>1)return false;e.enabled=value;}
+            if(op==13){if(value>=1440)return false;e.minute=value;}
+            if(op==14){if(!value||value>300)return false;e.seconds=value;}
+            if(op==15){if(!exists(value))return false;e.clip=value;}
+            return alarmCommand(0,e.pack(),alarms.rev);
+        }
         default:return false;
         }
         changed();return true;
@@ -212,7 +244,7 @@ inline bool command(unsigned op,unsigned value){
     if(!next.update(op,value,millis()))return false;
     if(op==Enable){
         if(value&&!speakerDriver::enable())return false;
-        if(!value&&!alarm.ringing){speakerDriver::disable();track=-1;timed=running=false;}
+        if(!value&&!isRinging()){speakerDriver::disable();track=-1;timed=running=false;}
     }
     const bool reset=next.mask!=plan.mask||next.shuffle!=plan.shuffle;
     if(plan.timer&&!next.timer&&timed){speakerDriver::stop();timed=false;}
@@ -227,20 +259,39 @@ inline bool command(unsigned op,unsigned value){
     }
     return true;
 }
+// 目录写入并校验成功后才把新条目加入歌单，保留已有勾选、开关和定时进度。
+inline int uploadStep(){
+    const int state=boxFiles::step();
+    if(state>0)command(Mask,plan.mask|(1u<<(Custom+boxFiles::slot)));
+    return state;
+}
 inline void tick(uint32_t now){
     prepareScores();
-    // 已到点的闹钟一律消费本分钟。免打扰结束时不补响。
-    if((alarm.ringing&&quiet::state.blockAlarm)||
-       (!alarm.ringing&&quiet::state.mute&&(running||speakerDriver::playing())))stop();
-    if(alarm.due()&&!quiet::state.blockAlarm){
-        running=false;
-        alarm.ringing=start(alarm.clip,false,true);
-        alarm.until=now+alarm.seconds*1000u;
-        plan.start=now;
+    if(calendar.update(localMinute())){
+        bool modified=false;
+        unsigned due=calendar.due(alarms,modified);
+        if(modified)clockDirty=true;
+        if(!quiet::state.blockAlarm)waiting|=due;
     }
-    if(alarm.ringing){
-        if(!speakerDriver::playing()||int32_t(now-alarm.until)>=0)stop();
-        return;
+    if(quiet::state.blockAlarm){
+        waiting=0;
+        if(isRinging())stop();
+    }
+    if(isRinging()){
+        if(speakerDriver::playing()&&int32_t(now-ringUntil)<0)return;
+        stop(false);
+    }
+    if(quiet::state.mute&&(running||speakerDriver::playing()))stop(false);
+    // 同一分钟的多个闹钟按槽号依次播放。按实体键或网页停止会取消本轮余下铃声。
+    while(waiting){
+        unsigned slot=__builtin_ctz(waiting);
+        waiting&=waiting-1;
+        const auto &a=alarms.rows[slot];
+        running=false;plan.start=now;
+        if(start(a.clip,false,a.seconds)){
+            ringing=int(slot);ringUntil=now+a.seconds*1000u;
+            return;
+        }
     }
     if(quiet::state.mute){plan.start=now;return;}
     if(running){
@@ -297,7 +348,9 @@ struct Status {
     uint8_t volume;
     bool enabled,timer,shuffle,linked,error,power,synced,running;
     uint8_t scoreReady;
-    Alarm clock;
+    alarmPlan::Book clocks;
+    int16_t year;
+    int8_t active;
     struct CustomStatus {char name[64];unsigned bytes;} user[boxFiles::slots];
 };
 inline void capture(Status &s){
@@ -305,7 +358,7 @@ inline void capture(Status &s){
     s.scoreReady=score.ready(Candle)?1:0;
     s.running=running;s.enabled=plan.enabled;s.timer=plan.timer;s.shuffle=plan.shuffle;s.linked=plan.linked;
     s.playing=speakerDriver::playing()?track:-1;s.error=speakerDriver::failed();
-    s.clock=alarm;s.synced=alarm.localMinute()>=0;
+    s.clocks=alarms;s.synced=localMinute()>=0;s.year=calendar.year;s.active=ringing;
     s.power=boxPower::enabled;s.level=boxPower::percent();s.mv=boxPower::millivolts();
     s.lastKey=lastKey;s.keys=keys;s.hidden=hidden;s.available=visible();
     s.total=boxFiles::ready?boxFiles::pages*boxFiles::page:0;
@@ -327,9 +380,20 @@ template<class Json> void json(Json &j,const Status &s){
     j.append("\"hidden\":%u,\"free\":%u,\"total\":%u,\"lastKey\":%d,\"keys\":%u,",
              unsigned(s.hidden),unsigned(s.free),unsigned(s.total),s.lastKey,unsigned(s.keys));
     j.append("\"power\":{\"enabled\":%d,\"percent\":%d,\"mv\":%d},",s.power,s.level,s.mv);
-    const auto &a=s.clock;
-    j.append("\"alarm\":{\"enabled\":%d,\"minute\":%u,\"seconds\":%u,\"clip\":%u,\"ringing\":%d,\"synced\":%d},",
-             a.enabled,a.minute,a.seconds,a.clip,a.ringing,s.synced);
+    const auto &a=s.clocks.rows[0];
+    j.append("\"alarm\":{\"enabled\":%d,\"minute\":%u,\"seconds\":%u,\"clip\":%u,\"ringing\":%d,\"synced\":%d,"
+             "\"active\":%d,\"limit\":%u,\"rev\":%u,\"year\":%d,\"firstYear\":%d,\"lastYear\":%d},\"alarms\":[",
+             int(s.clocks.enabled()),unsigned(a.minute),unsigned(a.seconds),unsigned(a.clip),s.active>=0,s.synced,
+             int(s.active),alarmPlan::limit,unsigned(s.clocks.rev),int(s.year),workdays::firstYear,workdays::lastYear);
+    bool comma=false;
+    for(unsigned i=0;i<alarmPlan::limit;i++){
+        const auto &e=s.clocks.rows[i];
+        if(!e.used)continue;
+        j.append("%s{\"id\":%u,\"minute\":%u,\"repeat\":%u,\"seconds\":%u,\"clip\":%u,\"enabled\":%u}",
+                 comma?",":"",i,unsigned(e.minute),unsigned(e.repeat),unsigned(e.seconds),unsigned(e.clip),unsigned(e.enabled));
+        comma=true;
+    }
+    j.append("],");
     unsigned len=Custom;
     for(unsigned i=Custom;i<count;i++)if(s.available&(1u<<i))len=i+1;
     j.append("\"names\":[");

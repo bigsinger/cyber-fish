@@ -55,7 +55,7 @@ struct Workspace {
         uint16_t rows[3072];
     };
 #elif defined(CYBERBOX_SPEAKER)
-    char payload[12288]; // 另含声效名称和当前状态。
+    char payload[13312]; // 另含声效名称、闹钟列表和当前状态。
 #else
     char payload[7680]; // 设备资源、宠物名、12 个附近网络及转义字符。
 #endif

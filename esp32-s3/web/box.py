@@ -90,16 +90,25 @@ def enhance(html):
         change(end_global, """<div id="volumeBox" hidden>
 <div class="row"><h2>扬声器音量</h2><small id="soundPercent"></small></div>
 <input type="range" aria-label="扬声器音量" aria-describedby="volumeHint" min="1" max="100" id="soundVolume">
-<small id="volumeHint">语音声效和每日闹钟共用此音量。</small>
+<small id="volumeHint">语音声效和所有闹钟共用此音量。</small>
 </div>""" + end_global)
         change('</div></div><div id="decor">', """<div id="powerRow" class="row" hidden>
 <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="18" height="12" rx="2"/><path d="M23 10v4M6 10v4m4-4v4"/></svg>电量显示</h3>
 <small id="powerState"></small><button class="wSwitch" id="powerEnable" role="switch" aria-label="电量显示" aria-checked="false"></button></div></div></div>
 <div id="alarmBox" class="div" hidden>
-<div class="row"><h3>闹钟</h3><small id="alarmState" role="status"></small><button id="alarmStop" hidden>停止</button><button class="wSwitch" id="alarmEnable" role="switch" aria-label="每日闹钟" aria-checked="false"></button></div>
-<div class="row"><h3>每天 · 24 小时制</h3><div class="alarmTime"><select id="alarmHour" aria-label="闹钟小时"></select>∶<select id="alarmMinute" aria-label="闹钟分钟"></select></div></div>
+<div class="row"><h3>闹钟</h3><small id="alarmState" role="status"></small><button id="alarmStop" hidden>停止</button></div>
+<div id="alarmList" role="group" aria-label="闹钟列表"></div>
+<button type="button" id="alarmAdd" aria-controls="alarmEditor">＋ 添加闹钟</button>
+<div id="alarmEditor" role="group" aria-labelledby="alarmTitle" hidden>
+<div class="row"><h3 id="alarmTitle">添加闹钟</h3><button id="alarmEnable" class="wSwitch" type="button" role="switch" aria-label="启用此闹钟" aria-checked="true"></button></div>
+<div class="row"><label for="alarmHour">时间 · 24 小时</label><div class="alarmTime"><select id="alarmHour" aria-label="闹钟小时"></select>∶<select id="alarmMinute" aria-label="闹钟分钟"></select></div></div>
+<div class="row"><label for="alarmRepeat">重复</label><select id="alarmRepeat"><option value="0">只一次</option><option value="1" selected>法定工作日</option><option value="2">每天</option></select></div>
+<small id="alarmRule"></small>
 <div class="row"><label for="alarmSeconds">响铃时长</label><div class="alarmTime"><input id="alarmSeconds" type="number" inputmode="numeric" min="1" max="300" step="1" required value="30">秒</div></div>
 <div class="row"><label for="alarmClip">铃声</label><select id="alarmClip"></select></div>
+<small id="alarmWarn" role="alert" hidden></small>
+<div class="row alarmActions"><button id="alarmDelete" type="button">删除</button><button id="alarmCancel" type="button">取消</button><button id="alarmSave" type="button">保存</button></div>
+</div>
 <small id="alarmHint"></small>
 </div><div id="decor">""")
         change('if((r.widgetMask||r.scene===25', 'if((r.sound?.alarm?.enabled||r.widgetMask||r.scene===25')
@@ -124,7 +133,7 @@ def enhance(html):
 </div>
 <div class="row" id="soundStorage"><div><h3>我的音频</h3><small id="soundFree"></small></div>
 <button type="button" id="soundUpload">＋ 上传</button><input hidden id="soundFile" type="file" accept=".wav,.mp3,audio/wav,audio/mpeg"></div>
-<small id="uploadHint">MP3 或 WAV，单个不超过 12 MiB，时长 0.1 到 120 秒，最多 20 条。手机或电脑先在本地转换，盒子仅保存压缩音频。</small>
+<small id="uploadHint">MP3 或 WAV，单个不超过 12 MiB，时长 0.1 到 120 秒，最多 20 条。浏览器在本地转码，上传后自动勾选。取消勾选会保留文件，删除才会释放空间。</small>
 <small id="uploadState" role="status"></small>
 <div id="soundPlayer" class="componentPlayer" role="group" aria-label="声效播放器"></div>
 <small id="soundHint"></small>
@@ -156,7 +165,29 @@ def enhance(html):
 #alarmClip{width:0;flex:1;max-width:74%}
 #alarmSeconds{width:79px;text-align:center}
 #alarmStop{font-size:14px;padding:6px 14px;min-height:36px;color:#031d28;background:var(--glow)}
-#alarmHint{margin-top:6px}
+#alarmHint{margin-top:9px}
+#alarmBox .alarmItem{min-width:0;gap:10px;border-bottom:1px solid var(--rim)}
+#alarmList .alarmEdit{display:block;flex:1;min-width:0;border:none;background:none;text-align:left;padding:11px 0}
+#alarmList .alarmEdit>span{display:flex;align-items:center;gap:8px}
+#alarmList .alarmEdit b{font-size:23px;font-variant-numeric:tabular-nums;letter-spacing:.4px}
+#alarmList .alarmEdit em{font-size:12px;font-style:normal;font-weight:500;padding:2px 6px;border-radius:6px;background:#7bb3cb1a}
+#alarmList .alarmEdit i{font-size:13px;color:var(--glow);font-style:normal;margin-left:auto}
+#alarmList .alarmEdit small{margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#alarmList .off .alarmEdit span{color:var(--quiet)}
+#alarmList .active .alarmEdit span,#alarmList .active .alarmEdit small{color:var(--glow)}
+#alarmAdd{color:var(--glow);width:100%;margin-top:10px}
+#alarmEditor{padding:4px 10px 9px;border:1px solid var(--rim);border-radius:13px;background:#102a3b55;margin-top:9px}
+#alarmEditor .row{gap:6px}
+#alarmEditor label,#alarmEditor h3{margin-right:auto}
+#alarmEditor select{min-width:0;margin:0;font-size:16px}
+#alarmEditor .alarmTime{gap:3px}
+#alarmEditor .alarmTime select{width:60px}
+#alarmEditor .alarmActions{justify-content:flex-end;margin-top:6px}
+#alarmEditor .alarmActions button{padding:5px 13px;min-height:38px;font-size:14px}
+#alarmDelete{margin-right:auto;color:#ffb6a2;background:transparent;border-color:transparent}
+#alarmSave{background:var(--glow);color:#062432}
+#alarmEditor #alarmTitle{font-weight:650;color:var(--glow)}
+#alarmWarn{color:#ffd493;margin:6px 0}
 #soundStorage{margin:10px 0 6px;border-top:1px solid var(--rim);padding-top:12px}
 #soundStorage button,#soundRestore button{white-space:nowrap;font-size:14px;min-height:38px;color:var(--glow)}
 #soundRestore summary{padding:10px 0;cursor:pointer;color:var(--glow)}

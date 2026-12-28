@@ -171,7 +171,7 @@ static void handleRemote() {
 #ifdef CYBERBOX_SPEAKER
     static uint32_t ticket;
     if(boxFiles::upload){
-        int state=boxFiles::step();
+        int state=boxSound::uploadStep();
         if(state){
             free(boxFiles::upload);boxFiles::upload=nullptr;
             remote::respond(ticket,state>0?remote::ACCEPT:remote::NO_SAVE);

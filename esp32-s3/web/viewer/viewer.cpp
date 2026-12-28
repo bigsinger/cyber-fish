@@ -63,7 +63,12 @@ API(photo) uint16_t *photo(int id){
     retina::photoScene=id;
     return retina::photo;
 }
+#ifdef CARE_ELEMENTS
+static Sample wire;
+API(input) void *input(){return &wire;}
+#else
 API(input) void *input(){return &incoming;}
+#endif
 API(capacity) unsigned capacity(){return sizeof(incoming);}
 API(size) int size(){return retina::enabled?480:240;}
 API(reset) void reset(){count=head=0;interval=65;lag=jitter=0;atLatest=false;}
@@ -82,6 +87,9 @@ static bool valid(const Sample &s,unsigned length){
     return true;
 }
 API(push) int push(unsigned length,double now){
+#ifdef CARE_ELEMENTS
+    if(!incoming.unpack(wire,length))return 0;
+#endif
     if(!valid(incoming,length))return 0;
     const Sample &last=past(0);
     unsigned dt=incoming.stamp-last.stamp;

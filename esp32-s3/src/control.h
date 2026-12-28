@@ -13,7 +13,7 @@ namespace remote {
 // Commands refer to permanent pet IDs, never the current grid position.
 enum Op {FEED,CAST,VISIT,MEET,SCENE,STYLE,AUTO,AIR,ROTATE,MIRROR,BRIGHT,LOCK,ADD,NAME,REACT,STORE,TAKE,RELEASE,CLASSIC,WHALE,SCARE,NAP,HEARTS,TREASURE,TAP,DESIGN,CLOCK,CYCLE,STYLE_CYCLE,SCENE_MIN,STYLE_MIN,DEMO,ADMIT,WIDGET,PLACE,FORGET_PLACE,SETTIME,NOTE_AUTO,NOTE_MASK,NOTE_DIR,NOTE_PLAY,NOTE_STOP,NOTE_REMOVE,NOTE_SHUFFLE,NOTE_MINUTES,NOTE_STEP,NOTE_RUN,SYNC,
 #ifdef CYBERBOX_S3
-BOX_CMD,NOTE_FOLLOW,QUIET_CMD,SCREEN_MODE,
+BOX_CMD,NOTE_FOLLOW,QUIET_CMD,SCREEN_MODE,PACK_OP,PACK_UPLOAD,REF_CMD,
 #ifdef CYBERBOX_XIAOZHI_154
 PRISM,REFLECT,
 #ifdef CYBERBOX_SPEAKER
@@ -54,6 +54,19 @@ static bool parse(char *body,Request &q){
         q.op=PRISM;q.a=body[6]-'0';return true;
     }
 #endif
+    if(!strncmp(body,"bundle\n",7)||!strncmp(body,"refs\n",5)){
+        q.op=body[0]=='b'?PACK_OP:REF_CMD;
+        const char *p=body+(q.op==PACK_OP?7:5);
+        for(int i=0;i<3;i++){
+            if(!isdigit((unsigned char)*p))return false;
+            char *end=nullptr;
+            unsigned long long value=strtoull(p,&end,10);
+            if(value>0xffffffffu||*end!=(i<2?'\n':'\0'))return false;
+            (i==0?q.a:i==1?q.b:q.c)=uint32_t(value);
+            p=end+1;
+        }
+        return true;
+    }
     if(!strcmp(body,"notefollow\n0")||!strcmp(body,"notefollow\n1")){
         q.op=NOTE_FOLLOW;q.a=body[11]-'0';return true;
     }

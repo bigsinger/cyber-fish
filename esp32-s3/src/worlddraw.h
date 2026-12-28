@@ -553,6 +553,17 @@ static void market(float now,int op,float age,unsigned mask,int style,bool extra
         int cx=n?(2*j+1)*120/n:120;
         int size=n==1?396:n==2?339:265;
         int cy=162+(j&1)*9;
+#ifndef CYBERBOX_C3
+        // 4～6 个摊位分成近、远两排，避免商品与摊主相互覆盖。
+        if(n>3){
+            int back=n/2;
+            bool far=j<back;
+            int across=far?back:n-back;
+            cx=(2*(far?j:j-back)+1)*120/across;
+            size=far?184:219;
+            cy=far?103:174;
+        }
+#endif
         if(op==0)cy-=ir(4*fabsf(sinf(age*5+j))*w);
         stall(cx,cy,size,k,style,now,op,age,w);
         ++j;

@@ -204,6 +204,9 @@ static void chart(float now,Window w,const Ink &ink){
 }
 } // namespace nightsky
 static bool skyHit(int x,int y){
+#ifndef CYBERBOX_C3
+    if(!skySet(current).count())return false;
+#endif
     auto w=nightsky::layout();
     nightsky::Chart map(skyFigures[data.star],w);
     // 控制台已将触点转换成未镜像的场景坐标。
@@ -212,12 +215,21 @@ static bool skyHit(int x,int y){
 #ifndef CYBERBOX_C3
 static void stars(){
     const float now=t();
+    const bool visible=skySet(current).count()!=0;
     if(pond::autoPlay){
-        if(!quiz&&now>=starAt)skyNext();
+        if(visible&&!quiz&&now>=starAt){
+            skyNext();
+#ifdef CYBER_NATIVE_PACKS
+            packages::trigger(2);
+#endif
+        }
         if(now>=meteorAt){
             unsigned r=rnd(12);
             if(!r)shoot(125,64,-1,0,true);
             else meteorRain(r<3?6:r<6?2:1);
+#ifdef CYBER_NATIVE_PACKS
+            if(!packages::remaining(millis()))packages::trigger(!r?4:r<3?3:5,1700);
+#endif
             meteorAt=now+1.15f+rnd(170)*.01f;
         }
     }else {starAt=now+12;meteorAt=now+1;}
@@ -225,9 +237,10 @@ static void stars(){
     const auto &ink=nightsky::inks[view().style];
     nightsky::field(now,w);
     nightsky::meteors(now,ink);
-    nightsky::chart(now,w,ink);
+    if(visible)nightsky::chart(now,w,ink);
 }
 static void starText(){
+    if(!skySet(current).count())return;
     auto w=nightsky::layout();
     if(!w.info)return;
     if(hasDecor()||burstActive)for(int i=(w.caption-23)*W;i<(w.caption+23)*W;i++)canvas[i]=(canvas[i]&0xf7de)>>1;

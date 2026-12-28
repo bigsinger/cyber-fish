@@ -1,0 +1,247 @@
+// packprofiles.py 插入当前源码的玩法命令和存档逻辑。真实 ZIP、双目录、分页读写、
+// 切换、自动轮换和互动状态在同一进程内运行。仅模拟闪存、NVS、时钟与屏幕。
+#undef NDEBUG
+#define CYBERBOX_S3 1
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <cstddef>
+#include <algorithm>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <string>
+#include <vector>
+#ifdef _MSC_VER
+#include <intrin.h>
+static int __builtin_popcount(unsigned v){return __popcnt(v);}
+static int __builtin_ctz(unsigned v){unsigned long i=0;_BitScanForward(&i,v);return int(i);}
+#endif
+#include "swim.h"
+#include "boxtour.h"
+#include "skypick.h"
+using std::min;
+using std::max;
+using Bytes=std::vector<uint8_t>;
+#define CHECK(expr) do { if(!(expr)){fprintf(stderr,"FAIL %d: %s\n",__LINE__,#expr);exit(1);} } while(false)
+static uint32_t clockMs=100;
+static uint32_t millis(){return clockMs;}
+static uint32_t esp_random(){return 1234;}
+static bool layoutDirty;
+static uint32_t layoutDeadline;
+static void changed(){layoutDirty=true;layoutDeadline=millis()+2300;}
+static struct {void println(const char *s){fprintf(stderr,"%s\n",s);}} Serial;
+struct Preferences {
+    std::map<std::string,Bytes> nv;
+    bool isKey(const char *s){return nv.count(s)!=0;}
+    size_t getBytesLength(const char *s){return isKey(s)?nv[s].size():0;}
+    size_t getBytes(const char *s,void *out,size_t n){
+        if(!isKey(s)||n<nv[s].size())return 0;
+        memcpy(out,nv[s].data(),nv[s].size());return nv[s].size();
+    }
+    size_t putBytes(const char *s,const void *src,size_t n){
+        auto p=static_cast<const uint8_t*>(src);
+        nv[s]=Bytes(p,p+n);return n;
+    }
+} prefs;
+namespace sceneStorage {
+static struct Book {unsigned bytes;} head={256},*book=&head;
+// 只装无图 ZIP。若误调用解码，立即失败。
+static void *decode(const uint8_t*,unsigned,unsigned,bool){CHECK(false);return nullptr;}
+}
+using esp_partition_subtype_t=int;
+enum {ESP_OK=0,ESP_PARTITION_TYPE_DATA=1,esp_flash_default_chip=0};
+struct esp_partition_t {unsigned address,size;bool encrypted;int flash_chip;};
+static esp_partition_t banks[]={{0x800000,0x200000,false,0},{0xb00000,0x500000,false,0}};
+static Bytes flash(0x1000000,255);
+static const esp_partition_t *esp_partition_find_first(int,int type,const char*){
+    return type==0x41?banks:type==0x42?banks+1:nullptr;
+}
+static uint8_t *address(const esp_partition_t *p,unsigned at,unsigned n){
+    unsigned a=p->address+at;
+    CHECK((a>=0x860000&&a+n<=0xa00000)||(a>=0xba0000&&a+n<=0xd00000));
+    return flash.data()+a;
+}
+static int esp_partition_read(const esp_partition_t *p,unsigned at,void *out,unsigned n){
+    memcpy(out,address(p,at,n),n);return 0;
+}
+static int esp_partition_erase_range(const esp_partition_t *p,unsigned at,unsigned n){
+    CHECK(n==4096&&at%4096==0);memset(address(p,at,n),255,n);return 0;
+}
+static int esp_partition_write(const esp_partition_t *p,unsigned at,const void *src,unsigned n){
+    memcpy(address(p,at,n),src,n);return 0;
+}
+static uint32_t esp_rom_crc32_le(uint32_t initial,const uint8_t *p,unsigned n){
+    unsigned v=~initial;
+    while(n--){
+        v^=*p++;
+        for(int b=0;b<8;++b)v=(v>>1)^((v&1)?0xedb88320u:0u);
+    }
+    return ~v;
+}
+static void *ps_calloc(size_t n,size_t bytes){return calloc(n,bytes);}
+static void *ps_malloc(size_t n){return malloc(n);}
+#include "bundles.h"
+namespace boxgame {
+static struct Archive {uint32_t size;} graphics={128},*art=&graphics;
+static bool mount(){return true;}
+static void drop(unsigned){}
+static void clear(){}
+static void forgetWorld(){}
+static void fishOverlay(float){}
+// INSERT_BOXGAME
+static void resetShow(){}
+static unsigned globalFire(unsigned,int,int){return 100;}
+static void clearGlobalFire(){}
+static void tap(int,int){}
+static bool tapProp(int,int){return false;}
+static void start(int op,int,int,int){action[data.mode]=op;}
+}
+#include "packevents.h"
+using namespace boxgame;
+namespace pk=packages;
+static void install(const char *name,int dest,bool running=true){
+    std::ifstream in(std::string(name)+".zip",std::ios::binary);
+    CHECK(in);
+    Bytes zip((std::istreambuf_iterator<char>(in)),std::istreambuf_iterator<char>());
+    auto &db=*pk::db;
+    CHECK(db.begin(zip.data(),unsigned(zip.size()),pk::none,db.disk.serial));
+    int status=0;
+    do{status=db.step();}while(status==0);
+    CHECK(status==1&&db.target==dest);
+    db.upload=nullptr;
+    if(running)packageChanged(dest,false);
+}
+static void erase(unsigned s){
+    CHECK(pk::manage(1,s,pk::db->disk.serial));
+    CHECK(!pk::has(s));
+}
+static void reboot(){
+    free(pk::settings);pk::settings=nullptr;
+    free(pk::db);pk::db=nullptr;
+    pk::selected=pk::none;pk::saveAt=0;pk::resetEffects();pk::cue={};
+    current={};previous={};dirty=writable=false;saveAfter=0;layoutDirty=false;
+    begin(prefs,true);CHECK(writable&&valid(current));
+    mountPackages(prefs,true);CHECK(pk::settings&&pk::db&&pk::db->ready);
+    resume(millis());beginEffects();
+}
+static void flush(unsigned elapsed=2400){
+    clockMs+=elapsed;
+    // 与 main.cpp 相同的顺序。layout3、pets3 各自的字节格式由独立测试负责。
+    const bool layout=layoutDirty&&int32_t(clockMs-layoutDeadline)>=0;
+    const bool checkpoint=layout||(dirty&&int32_t(clockMs-saveAfter)>=0);
+    CHECK(savePackages(prefs,millis(),checkpoint));
+    if(layout)layoutDirty=false;
+    CHECK(persist(prefs,millis()));
+}
+static void selectSlot(unsigned s){
+    CHECK(pk::manage(0,s,pk::db->disk.serial)&&pk::selected==s);
+}
+static void setup(){
+    static uint16_t base[W*H],night[W*H];
+    static notes::Book book;
+    care::init();pond::init(base,73,night);
+    notes::init(&book,notes::defaults(),43,0);
+    CHECK(pk::mount());
+    install("0",0,false);install("1",1,false);install("2",2,false);install("5",5,false);
+    begin(prefs,true);
+    data.mode=Farm;data.harvest=43;data.plots[4]={5,92};view().bg=2;view().style=1;
+    setSky(SkySet::all());data.star=67;
+    CHECK(valid(current));
+    prefs.putBytes("box5",&current,sizeof(current));
+    reboot();
+    CHECK(pk::selected==Farm&&data.harvest==43&&pk::settings->row[Farm].fields[9]==92);
+    CHECK(pk::settings->row[Fish].mask==care::elementMask());
+    CHECK(pk::settings->row[Space].star==67);
+    CHECK(!prefs.isKey("cbp2"));flush();CHECK(prefs.isKey("cbp2"));
+    selectSlot(Space);CHECK(command(15,6,0)&&command(10,83,0));
+    selectSlot(Farm);CHECK(data.plots[4].age==92&&view().style==1);
+    install("a",9);install("b",10);
+}
+static void fishTest(){
+    const unsigned old=care::elementMask();
+    install("fish",11);selectSlot(11);
+    CHECK(data.mode==Fish&&care::elementMask()==7);
+    flush();CHECK(!pk::saveAt&&!dirty);
+    CHECK(command(3,1u<<23,0));
+    CHECK(layoutDirty&&!pk::saveAt);
+    flush(2300);
+    // 原生布局尚未恢复时，cbp2 仍应能独自恢复本包勾选。
+    CHECK(pond::selectElements(old));
+    reboot();CHECK(pk::selected==11&&care::elementMask()==(1u<<23));
+    selectSlot(Fish);CHECK(care::elementMask()==old);
+    selectSlot(11);CHECK(care::elementMask()==(1u<<23));
+    erase(11);CHECK(pk::selected==0&&care::elementMask()==old);
+    flush();
+}
+static void cueTest(){
+    CHECK(pk::assign(9,0,3)&&pk::assign(9,1,4)&&pk::assign(9,2,9));
+    CHECK(!pk::assign(10,0,3)&&!pk::assign(9,1,1u<<31));
+    CHECK(!pk::assign(9,2,1u<<30)&&!pk::assign(9,0,1u<<22));
+    CHECK(!pk::assign(9,3,1)&&!pk::assign(9,4,1)&&!pk::assign(9,5,1));
+    clockMs=0xffffff00;
+    pk::trigger(2);
+    Snapshot s={};capture(s);
+    CHECK(s.show==2&&s.remain==3000&&s.duration==3000&&s.bundle==9&&s.refs[2]==9);
+    const unsigned seq=s.pulse;
+    pk::dispatch();CHECK(!pk::cue.pending&&pk::overlay()&&pk::accent==0);
+    clockMs+=1200;capture(s);CHECK(s.remain==1800&&s.pulse==seq);
+    pk::trigger(2,1500);pk::dispatch();capture(s);
+    CHECK(s.pulse==seq+1&&s.remain==1500&&pk::accent==3);
+    clockMs+=1500;capture(s);CHECK(!s.remain&&s.show==-1&&!pk::overlay());
+    pk::trigger(0);pk::dispatch();CHECK(pk::overlay());
+}
+static void farmTest(bool interrupted){
+    selectSlot(9);CHECK(view().mask==3);
+    CHECK(command(1,1,0)&&command(2,2,0)&&command(3,8,0));
+    data.harvest=123;data.plots[0]={4,75};change();
+    flush();CHECK(!pk::saveAt&&!dirty);
+    CHECK(command(4,0,0)&&!pk::saveAt);
+    const auto before=prefs.nv.at("cbp2");
+    flush(2399);CHECK(before==prefs.nv.at("cbp2"));
+    flush(1);CHECK(before!=prefs.nv.at("cbp2"));
+    reboot();CHECK(pk::selected==9&&!view().extra&&data.harvest==123);
+    cueTest();flush();
+    selectSlot(10);CHECK(view().mask==5&&!pk::refs()[0]&&!pk::overlay()&&pk::cue.action==-1);
+    CHECK(command(1,4,0)&&command(2,1,0)&&command(3,16,0));
+    data.harvest=234;data.plots[0]={5,67};change();CHECK(pk::assign(10,0,6));
+    flush();reboot();
+    CHECK(pk::selected==10&&data.harvest==234&&view().mask==16&&pk::refs()[0]==6);
+    selectSlot(9);
+    CHECK(data.harvest==123&&data.plots[0].age==75&&view().mask==8&&view().style==2);
+    CHECK(pk::refs()[0]==3&&pk::refs()[1]==4&&pk::refs()[2]==9);
+    flush(interrupted?1600:2400);
+    if(interrupted){
+        Record stillOld={};
+        CHECK(prefs.getBytes("box5",&stillOld,sizeof(stillOld))==sizeof(stillOld));
+        CHECK(stillOld.state.harvest==234);
+        pk::Settings saved={};
+        CHECK(prefs.getBytes("cbp2",&saved,sizeof(saved))==sizeof(saved)&&saved.selected==9);
+    }
+    reboot();
+    CHECK(pk::selected==9&&view().mask==8&&data.harvest==123&&!view().extra);
+    selectSlot(10);CHECK(data.harvest==234&&data.plots[0].age==67&&view().bg==4);
+    selectSlot(Farm);CHECK(data.harvest==43&&data.plots[4].age==92&&view().bg==2);
+    selectSlot(Space);CHECK(data.star==83&&skySet(current).count()==1&&skySet(current).has(83));
+    pk::unlink(0,0,true);CHECK(pk::settings->row[9].refs[0]==1&&pk::settings->row[10].refs[0]==3);
+}
+static void tourTest(){
+    CHECK(data.mode==Space&&data.tour);
+    CHECK(pk::nextSlot(5)==9&&pk::nextSlot(10)==0);
+    pond::rotationPlan.sceneMinutes=pond::rotationPlan.styleMinutes=1;
+    resetTour(clockMs);
+    for(int k=0;k<3;++k){clockMs+=60000;tick(clockMs);}
+    CHECK(pk::selected==9&&data.mode==Farm);
+    erase(9);CHECK(pk::selected==0);
+    install("c",9);selectSlot(9);
+    CHECK(view().mask==9&&!pk::refs()[0]&&!pk::refs()[1]);
+    for(unsigned slot:{0u,1u,2u,5u,10u,9u})erase(slot);
+    CHECK(pk::selected==pk::none&&data.mode==Fish&&!data.tour);
+    flush();reboot();
+    CHECK(pk::selected==pk::none&&!pk::meta()&&data.mode==Fish&&!data.tour);
+}
+int main(int argc,char**){
+    setup();fishTest();farmTest(argc>1);tourTest();
+    if(argc>1)puts("PASS mixed-age box5 / cbp2 restart after 1600 ms");
+    puts("PASS S3 profile migration, two custom farms, NVS restart, refs, cue, rotation, removal");
+}

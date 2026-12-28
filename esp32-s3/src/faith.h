@@ -100,7 +100,12 @@ static void faith(float t,int op,float age,unsigned mask,int bg,int style,bool e
             glint(x+ir(r*cosf(a)),y+ir(r*sinf(a)),3,light,ir(w*222));
         }
     }
-    if(mask&2||op==5||(extra&&bg==1)){
+#ifdef CYBERBOX_C3
+    if(extra&&bg==1)mask|=2;
+    if(extra&&temple)mask|=1;
+    if(extra&&bg==6)mask|=16;
+#endif
+    if(mask&2||op==5){
         for(int i=0;i<(op==5?9:3);i++){
             float p=cycle(t*(op==5?.106f:.023f)+.362f*i);
             int x=ir(-57+354*p),y=(bg==1?78:18)+i*9+ir(5*sinf(t*.6f+i));
@@ -135,7 +140,7 @@ static void faith(float t,int op,float age,unsigned mask,int bg,int style,bool e
             if(alpha>0)votive(Mark(x,y,size),t+2.41f*i,alpha,light,lake||temple,bg<=2);
         }
     }
-    if(mask&1||op==0||(temple&&extra)){
+    if(mask&1||op==0){
         for(int i=0;i<(op==0?53:20);i++){
             float p=cycle(t*(.048f+i%7*.006f)+i*.412f);
             int x=ir(12+(i*97)%213+9*sinf(t*.94f+i)),y=ir(244-240*p);
@@ -149,7 +154,7 @@ static void faith(float t,int op,float age,unsigned mask,int bg,int style,bool e
             Mark(x,y).glow(0,0,(i%5==0?7:3),i%4?light:tone,a);
         }
     }
-    if(mask&16||op==3||(extra&&bg==6))drift(t,op==3?55:10,bg==6?0xffb129:cream,bg==6?0xcf3323:tone);
+    if(mask&16||op==3)drift(t,op==3?55:10,bg==6?0xffb129:cream,bg==6?0xcf3323:tone);
     if(mask&32||op==6)for(int i=0;i<(op==6?38:11);++i){
         float f=unit(sinf(t*2+i*.49f));int x=(13+i*83)%234,y=(11+i*31)%203;
         if(abs(x-120)>41||y>136)glint(x,y,ir(f*5)+1,i&1?light:white,ir(f*250));

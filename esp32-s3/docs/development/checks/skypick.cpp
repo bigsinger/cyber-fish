@@ -16,8 +16,9 @@ int main(){
     assert(custom.step(23,true)==0&&custom.step(0,false)==23);
     SkySet a=all;
     for(unsigned i=0;i<5;i++)assert(a.group(i,0));
-    assert(a.count()==16&&!a.group(5,0));
-    assert(!a.group(6,0)&&!a.group(5,65536)&&!a.group(0,4096)&&!a.group(7,1));
+    assert(a.count()==16&&a.group(5,0)&&!a.count());
+    assert(a.group(6,1)&&a.count()==88&&a.group(6,0)&&!a.count());
+    assert(!a.group(6,2)&&!a.group(5,65536)&&!a.group(0,4096)&&!a.group(7,1));
     assert(a.group(5,32768)&&a.has(87)&&a.step(87,true)==87&&a.nth(0)==87);
     assert(a.group(2,0x0180)&&a.has(31)&&a.has(32));
     assert(a.group(4,0x0180)&&a.has(63)&&a.has(64));

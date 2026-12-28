@@ -46,7 +46,7 @@ async function check(page,{offline=false,touch=false}={}){
   const time=await page.evaluate(()=>now);
   await page.waitForFunction(t=>now>t,time);
  }
- await tap('#tab-pets');
+ await tap('#tab-layout');
  await tap('#expand');await at('#cinema #frame').waitFor();
  await tap('#shrink');await at('#stage #frame').waitFor();
  console.log(before,'控制区',Math.round(original.width),Math.round(original.height),'→',Math.round(folded.width),Math.round(folded.height));

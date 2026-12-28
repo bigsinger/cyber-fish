@@ -59,6 +59,11 @@ def run():
         mock = (HERE / "storage.cpp").read_text(encoding="utf-8")
         storage.write_bytes(mock.replace("// INSERT_BOARD_STORAGE", main).encode("utf-8"))
         check("storage", storage, defines=("_CRT_SECURE_NO_WARNINGS",))
+        if (root / "art/bundles-a.bin").exists():
+            subprocess.run([sys.executable, "-B", str(HERE / "bundles.py"), "--prepared", str(root)], check=True)
+            subprocess.run([sys.executable, "-B", str(HERE / "packprofiles.py"), "--prepared", str(root),
+                            "--interrupted"], check=True)
+        check("elements", HERE / "elements.cpp", "art/themes.bin", defines=("_CRT_SECURE_NO_WARNINGS",))
         # 用实际的工作区、应答、截图函数配合可控的信号量时序。
         source = (root / "src/remote.h").read_text(encoding="utf-8")
         remote = Path(scratch) / "remote.cpp"

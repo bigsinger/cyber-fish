@@ -27,6 +27,7 @@ constexpr char key[]="speaker-v1",extraKey[]="alarm-v1";
 constexpr char alarmKey[]="alarm-v2";
 static alarmPlan::Book alarms;
 static alarmPlan::Calendar calendar;
+static alarmPlan::Replays replays;
 static int ringing=-1;
 static uint32_t ringUntil=0;
 static unsigned waiting=0;
@@ -82,6 +83,7 @@ inline void restore(Preferences &store,bool valid){
     if(!boxFiles::mount())Serial.println("Sound library unavailable");
     plan.mask=presets;
     alarms=alarmPlan::Book{};calendar=alarmPlan::Calendar{};
+    replays=alarmPlan::Replays{};
     ringing=-1;waiting=0;clockDirty=false;
     if(valid){
         plan.restore(store.getULong64(key,plan.pack()),millis());
@@ -159,8 +161,15 @@ inline bool start(unsigned id,bool byTimer,unsigned ringSeconds=0){
     track=id;timed=byTimer;
     return true;
 }
+inline void cancelAlarms(unsigned mask){
+    waiting&=~mask;
+    replays.cancel(mask);
+}
 inline void stop(bool cancelQueue=true){
-    if(cancelQueue)waiting=0;
+    if(isRinging()){
+        if(cancelQueue)cancelAlarms(replays.group[ringing]);
+        else if(replays.played[ringing]>=alarmPlan::maxRings)cancelAlarms(1u<<ringing);
+    }
     if(isRinging()||running||speakerDriver::playing())plan.start=millis();
     running=false;
     ringing=-1;track=-1;timed=false;
@@ -168,7 +177,12 @@ inline void stop(bool cancelQueue=true){
 }
 inline bool press(unsigned pin){
     lastKey=pin;keys++;
-    if(!isRinging()&&!running&&!speakerDriver::playing())return false;
+    if(!isRinging()&&!running&&!speakerDriver::playing()){
+        // 间歇时也可按键取消最近一轮。正在试听普通音频时，按键只停试听。
+        const unsigned mask=replays.nearestGroup(millis());
+        if(!mask)return false;
+        cancelAlarms(mask);return true;
+    }
     stop();return true;
 }
 inline void resetOrder(int anchor=-1){
@@ -185,6 +199,12 @@ inline bool step(bool forward){
 inline bool alarmCommand(unsigned slot,uint32_t word,uint32_t rev){
     if(slot>=alarmPlan::limit||rev!=alarms.rev)return false;
     auto &old=alarms.rows[slot];
+    if(word==alarmPlan::dismiss){
+        if(!old.used||!replays.played[slot])return false;
+        if(ringing==int(slot))stop(false);
+        cancelAlarms(1u<<slot);
+        return true;
+    }
     alarmPlan::Entry e;
     if(word){
         e=alarmPlan::Entry::unpack(word);
@@ -194,7 +214,7 @@ inline bool alarmCommand(unsigned slot,uint32_t word,uint32_t rev){
         else e.arm(localMinute());
     }else if(!old.used)return false;
     if(ringing==int(slot))stop(false);
-    waiting&=~(1u<<slot);
+    cancelAlarms(1u<<slot);
     old=e;alarms.bump();clockDirty=true;
     changed();return true;
 }
@@ -214,7 +234,13 @@ inline bool command(unsigned op,unsigned value){
         running=false;resetOrder(track);
         return true;
     }
-    if(op==Stop){if(value)return false;stop();return true;}
+    if(op==Stop){
+        if(value)return false;
+        // 网页的停止命令可能刚好在响铃结束后到达。
+        if(!isRinging()&&!running&&!speakerDriver::playing()&&replays.scheduled)
+            cancelAlarms(replays.nearestGroup(millis()));
+        stop();return true;
+    }
     if(op>=9){
         switch(op){
         case 9:
@@ -279,27 +305,38 @@ inline void tick(uint32_t now){
         bool modified=false;
         unsigned due=calendar.due(alarms,modified);
         if(modified)clockDirty=true;
-        if(!quiet::state.blockAlarm)waiting|=due;
+        if(due&&!quiet::state.blockAlarm){
+            replays.begin(due);
+            waiting|=due;
+        }
     }
+    unsigned dueAgain=0;
     if(quiet::state.blockAlarm){
-        waiting=0;
-        if(isRinging())stop();
+        if(isRinging())stop(false);
+        if(waiting||replays.scheduled)cancelAlarms((1u<<alarmPlan::limit)-1);
+    }else{
+        dueAgain=replays.due(now);
+        waiting|=dueAgain;
     }
     if(isRinging()){
         if(speakerDriver::playing()&&int32_t(now-ringUntil)<0)return;
         stop(false);
     }
     if(quiet::state.mute&&(running||speakerDriver::playing()))stop(false);
-    // 同一分钟的多个闹钟按槽号依次播放。按实体键或网页停止会取消本轮余下铃声。
+    // 首响优先于重响。同一分钟的闹钟按槽号依次播放，按停止会取消同一轮。
     while(waiting){
         unsigned slot=__builtin_ctz(waiting);
-        waiting&=waiting-1;
+        for(unsigned i=slot+1;i<alarmPlan::limit&&replays.played[slot];++i)
+            if((waiting&(1u<<i))&&replays.played[i]<replays.played[slot])slot=i;
+        waiting&=~(1u<<slot);
         const auto &a=alarms.rows[slot];
         running=false;plan.start=now;
         if(start(a.clip,false,a.seconds)){
+            replays.started(slot,now,(dueAgain&(1u<<slot))!=0);
             ringing=int(slot);ringUntil=now+a.seconds*1000u;
             return;
         }
+        cancelAlarms(1u<<slot);
     }
     if(quiet::state.mute){plan.start=now;return;}
     if(running){
@@ -357,6 +394,7 @@ struct Status {
     bool enabled,timer,shuffle,linked,error,power,synced,running;
     uint8_t scoreReady;
     alarmPlan::Book clocks;
+    uint8_t played[alarmPlan::limit],retryMinutes[alarmPlan::limit];
     int16_t year;
     int8_t active;
     struct CustomStatus {char name[64];unsigned bytes;} user[boxFiles::slots];
@@ -367,6 +405,10 @@ inline void capture(Status &s){
     s.running=running;s.enabled=plan.enabled;s.timer=plan.timer;s.shuffle=plan.shuffle;s.linked=plan.linked;
     s.playing=speakerDriver::playing()?track:-1;s.error=speakerDriver::failed();
     s.clocks=alarms;s.synced=localMinute()>=0;s.year=calendar.year;s.active=ringing;
+    const uint32_t now=millis();
+    for(unsigned i=0;i<alarmPlan::limit;++i){
+        s.played[i]=replays.played[i];s.retryMinutes[i]=replays.minutes(i,now);
+    }
     s.power=boxPower::enabled;s.level=boxPower::percent();s.mv=boxPower::millivolts();
     s.lastKey=lastKey;s.keys=keys;s.hidden=hidden;s.available=visible();
     s.total=boxFiles::ready?boxFiles::pages*boxFiles::page:0;
@@ -399,8 +441,10 @@ template<class Json> void json(Json &j,const Status &s){
     for(unsigned i=0;i<alarmPlan::limit;i++){
         const auto &e=s.clocks.rows[i];
         if(!e.used)continue;
-        j.append("%s{\"id\":%u,\"minute\":%u,\"repeat\":%u,\"seconds\":%u,\"clip\":%u,\"enabled\":%u}",
+        j.append("%s{\"id\":%u,\"minute\":%u,\"repeat\":%u,\"seconds\":%u,\"clip\":%u,\"enabled\":%u",
                  comma?",":"",i,unsigned(e.minute),unsigned(e.repeat),unsigned(e.seconds),unsigned(e.clip),unsigned(e.enabled));
+        if(s.played[i])j.append(",\"played\":%u,\"retryMinutes\":%u",unsigned(s.played[i]),unsigned(s.retryMinutes[i]));
+        j.append("}");
         comma=true;
     }
     j.append("],");

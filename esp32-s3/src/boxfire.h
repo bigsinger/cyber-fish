@@ -79,11 +79,17 @@ static void resetShow(){
 static void autoFire(){
     static int previous=-1;
     unsigned mask=view().mask;
+#ifndef CYBERBOX_C3
+    if(!mask){nextAuto[Fireworks]=t()+1;return;}
+#endif
     if(previous>=0&&(mask&(mask-1)))mask&=~(1u<<previous);
     previous=pick(mask);
     unsigned ms=feature.pattern(previous,t(),46+rnd(149),52+rnd(55));
     // 普通单弹可以交错，整场演出播完再接下一场。
     nextAuto[Fireworks]=t()+(feature.op>=0?ms*.001f:1.1f);
+#ifdef CYBER_NATIVE_PACKS
+    packages::trigger(feature.op<0?0:feature.op,ms);
+#endif
 }
 static void showFire(int op,int x,int y){
     feature.play(op,t(),view().mask,x,y);

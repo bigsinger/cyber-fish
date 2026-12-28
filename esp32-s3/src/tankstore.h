@@ -3,7 +3,11 @@ static bool hasNvs=false;
 static uint32_t saveAt,careSaveAt;
 static bool dirty;
 static void changed(){dirty=true;saveAt=millis()+2300;}
+#ifdef CARE_ELEMENTS
+static constexpr char saveKey[]="pets3";
+#else
 static constexpr char saveKey[]="pets2";
+#endif
 static bool tankWritable=false;
 #ifdef FISH_8266_STORE
 // 在 8266 上按块比较闪存，少存一份常驻的 29 只宠物快照。
@@ -50,7 +54,21 @@ static bool loadTank(){
         tankWritable=true;
         return true;
     }
+#ifdef CARE_ELEMENTS
+    // 旧版 v2 镜像只在迁移时使用。不要把 1764 B 和 v1 缓冲同时留在任务栈。
+    union Legacy {care::SaveV2 v2;care::SaveV1 v1;} old;
+    bytes=sizeof(old.v2);
+    result=nvs_get_blob(handle,"pets2",&old.v2,&bytes);
+    if(result!=ESP_ERR_NVS_NOT_FOUND){
+        nvs_close(handle);
+        if(result!=ESP_OK||bytes!=sizeof(old.v2)||!care::migrate(old.v2,care::data))return false;
+        tankWritable=true;
+        return saveTank();
+    }
+    auto &legacy=old.v1;
+#else
     care::SaveV1 legacy;
+#endif
     bytes=sizeof(legacy);
     result=nvs_get_blob(handle,"pets",&legacy,&bytes);
     nvs_close(handle);
@@ -60,6 +78,6 @@ static bool loadTank(){
     }
     if(result!=ESP_OK || bytes!=sizeof(legacy) || !care::migrate(legacy,care::data))return false;
     tankWritable=true;
-    return saveTank(); // Keep pets intact for rollback. Subsequent saves use pets2.
+    return saveTank(); // Keep the legacy key intact for rollback.
 }
 #endif

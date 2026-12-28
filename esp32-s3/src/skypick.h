@@ -27,12 +27,17 @@ struct SkySet {
     }
     bool group(unsigned page,unsigned mask){
         if(page==6&&mask==1){*this=all();return true;}
+#ifndef CYBERBOX_C3
+        if(page==6&&mask==0){*this=SkySet{};return true;}
+#endif
         unsigned len=page<2?12:16;
         if(page>=6||mask>=(1u<<len))return false;
         unsigned start=page<2?page*12:24+(page-2)*16;
         SkySet copy=*this;
         for(unsigned i=0;i<len;i++)copy.set(start+i,mask&(1u<<i));
+#ifdef CYBERBOX_C3
         if(!copy.count())return false;
+#endif
         *this=copy;return true;
     }
     unsigned step(unsigned id,bool forward)const{

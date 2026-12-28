@@ -1,0 +1,30 @@
+/* 玩法目录与其余全局分组等宽，整行可折叠，日常操作不占用预览空间。 */
+#bundleBox .packs{border:1px solid #254553;border-radius:15px;overflow:hidden;background:#091d2880;margin:0 0 13px}
+#bundleBox summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:9px;user-select:none;min-height:46px}
+#bundleBox summary::-webkit-details-marker{display:none}
+#bundleBox summary:after{content:"";width:7px;height:7px;flex:none;border:solid currentColor;border-width:0 1.65px 1.65px 0;transform:rotate(45deg);margin:0 4px 4px}
+#bundleBox details[open]>summary:after{margin:5px 4px 0;transform:rotate(225deg)}
+#bundleBox .packHead{background:#14323f;color:#bdeae9;padding:9px 12px;font-size:15px;font-weight:650;letter-spacing:.04em}
+#bundleBox .packHead svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
+#bundleBox .packHead small{font-weight:400;margin-left:auto;color:#9bbec4;letter-spacing:0}
+#bundleBox .packBody{padding:10px 12px}
+#bundleBox .row{gap:6px;flex-wrap:wrap;justify-content:space-between}
+#bundleBox .row small{font-variant-numeric:tabular-nums;font-size:12px}
+#bundleBox progress{display:block;width:100%;height:5px;accent-color:#66e3c6;background:#244352;border:0;border-radius:6px;margin:10px 0}
+#bundleBox progress::-webkit-progress-bar{background:#244352;border-radius:6px}
+#bundleBox progress::-webkit-progress-value{background:#66e3c6;border-radius:6px}
+#bundleBox .packGuide,#bundleBox .packNotice{display:block;margin:6px 0 10px;line-height:1.6;overflow-wrap:anywhere}
+#bundleBox .packNotice{color:#8df3d8}
+#bundleBox .packNotice.problem{color:#ffd699}
+#bundleBox .packNotice:empty,#bundleBox .packUndo:empty{display:none}
+#bundleBox .packRow{border-top:1px solid #27404b;padding:3px 0}
+#bundleBox .packRow summary{padding:4px 0}
+#bundleBox .tile{display:block;width:37px;height:37px;border-radius:10px;flex:none}
+#bundleBox .packName{min-width:0;flex:1;font-size:14px;overflow-wrap:anywhere}
+#bundleBox .packName small{display:block;font-size:11px;color:#90abb7;margin-top:3px}
+#bundleBox .packNow{color:#7fe9cf;font-size:11px;white-space:nowrap}
+#bundleBox .packActions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:5px 0 7px}
+#bundleBox .packActions button,#bundleBox .packUndo button{padding-inline:2px;font-size:13px;min-width:0}
+#bundleBox .packRemove{color:#ffb2a7}
+#bundleBox .packUndo{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding-top:9px;border-top:1px solid #27404b}
+#bundleBox .packUndo small{grid-column:1/-1;overflow-wrap:anywhere}

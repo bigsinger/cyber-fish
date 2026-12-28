@@ -373,6 +373,17 @@ void visit(bool summoned=true){
     bool shoal=summoned||pick(5)<2;
     school.kind=shoal?(pick(3)?2:pick(3)):pick(5);
     school.count=shoal?11+pick(5):1;
+#ifdef CARE_ELEMENTS
+    if(!summoned){
+        // 访客动画只有前五种鱼，不能自动派出被取消的种类。
+        const uint32_t pool=care::elementMask()&31u;
+        if(!pool){school.count=0;nextSwim=range(5,15);return;}
+        if(!(pool&(1u<<school.kind))){
+            int n=0;
+            for(int i=0;i<5;++i)if((pool&(1u<<i))&&!pick(++n))school.kind=i;
+        }
+    }
+#endif
 #endif
     school.near=school.count==1 && pick(3)!=0;
     school.dir=pick(2)?1:-1;
@@ -398,20 +409,45 @@ inline float petSize(const care::Pet& p){
 #endif
     };
     static_assert(sizeof(sizes)==care::speciesCount,"missing pet length");
-    return sizes[p.species]*(1+.018f*(p.level-1));
+    float scale=1+.018f*(p.level-1);
+#ifdef CARE_ELEMENTS
+    // 保留旧版 1～9 条的画幅。拥挤时按接近恒定覆盖面积缓慢减小，金龙鱼保持主角比例。
+    const int n=care::data.count;
+    if(n>9)scale*=1.f/(1.f+(n-9)*(p.species==23?.023f:.036f));
+#endif
+    return sizes[p.species]*scale;
 }
 void syncPets(){
-    Body prior[care::tankLimit];memcpy(prior,group,sizeof(prior));
+#ifdef CARE_ELEMENTS
+    // 动画任务独占，24 条鱼的旧位姿不能临时压到任务栈。
+    static Body prior[care::tankLimit];
+#else
+    Body prior[care::tankLimit];
+#endif
+    memcpy(prior,group,sizeof(prior));
     ascii::sleep=0;pair={};nextPair=range(4,7);
-    const int levels[]={70,111,147,44,74,160,109,169,99};
-    const int initial[]={62,174,104,117,192,47,52,181,115};
+    const uint8_t levels[]={70,111,147,44,74,160,109,169,99
+#ifdef CARE_ELEMENTS
+        ,134,63,136,104,53,95,116,71,60,156,130,186,157,166,101
+#endif
+    };
+    const uint8_t initial[]={62,174,104,117,192,47,52,181,115
+#ifdef CARE_ELEMENTS
+        ,84,29,210,142,145,98,69,140,54,151,29,47,204,184,135
+#endif
+    };
     static_assert(sizeof(levels)==sizeof(initial) && sizeof(levels)/sizeof(levels[0])==care::tankLimit,
                   "initial position for every tank slot");
     for(int i=0;i<care::data.count;i++){
         auto &p=care::data.tank[i];
         Body &f=group[i];f=Body{};
         for(auto &b:prior)if(p.id==b.id)f=b;
-        if(f.id)continue;
+        if(f.id){
+#ifdef CARE_ELEMENTS
+            f.length=petSize(p);
+#endif
+            continue;
+        }
         f.id=p.id;f.kind=p.species;f.length=petSize(p);
         bool low=f.kind==5||f.kind==7||f.kind==12||f.kind==14;
         f.home=bottom(f.kind)?202+i%3*6:low?159+i%3*8:levels[i];
@@ -454,6 +490,24 @@ void syncPets(){
     }
     for(int i=care::data.count;i<care::tankLimit;i++)group[i]=Body{};
 }
+#ifdef CARE_ELEMENTS
+inline bool selectElements(uint32_t mask){
+    if(mask>>care::speciesCount)return false;
+    if(care::elementMask()==mask)return true;
+    // 改勾选时，已咬钩的鱼按稳定 ID 继续挣扎，只有目标被移除才中止本次钓鱼。
+    const uint32_t caughtId=biting>=0&&biting<care::data.count?care::data.tank[biting].id:0;
+    if(!care::select(mask))return false;
+    biting=caughtId?care::slot(caughtId):-1;
+    if(!mask||(action==FISHING&&(!canCast()||(caughtId&&biting<0)))){
+        action=CRUISE;actionTime=0;reelT=-1;biting=-1;nextAction=range(10,16);
+        for(auto &p:food)p.active=false;
+    }
+    if(!(mask&(1u<<school.kind)))school.count=0;
+    if(!(mask&(1u<<17)))ascii::whale=-1;
+    syncPets();
+    return true;
+}
+#endif
 void init(uint16_t *bg,uint32_t seed,uint16_t *neonBackground){
     showcase=0;
 #if defined(FISH_C3)
@@ -557,7 +611,11 @@ bool fishOnLine(float t,float dt){
 void updateEvent(float dt){
     if(!school.count){
         nextSwim-=dt;
-        if(nextSwim<=0 && autoPlay) visit(false);
+        if(nextSwim<=0 && autoPlay
+#ifdef CARE_ELEMENTS
+           && care::data.count
+#endif
+        )visit(false);
     }else {
         school.x+=school.dir*dt*school.speed;
         school.y+=dt*school.vy;

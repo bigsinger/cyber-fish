@@ -39,7 +39,7 @@ def workspace(path, mode):
         raise ValueError("为保护已有文件，首次使用 --work 请指定空目录或新目录。")
     else:
         marker.write_text(mode, encoding="utf-8")
-    for folder in ("art", "web", "web/themes", "web/viewer", "web/viewer/include", "viewer", "src", "preview", ".pio"):
+    for folder in ("art", "bundles", "web", "web/themes", "web/viewer", "web/viewer/include", "viewer", "src", "preview", ".pio"):
         if work not in (work / folder).resolve().parents:
             raise ValueError("构建目录下的链接指向了外部位置。")
     if mode.startswith("public") and (work / "src/petdata.h").exists():
@@ -51,7 +51,7 @@ def prepare(work, local, speaker=False):
     paths = [Path(name) for name in ("platformio.ini", "partitions.csv", "src/main.cpp",
              "web/index.html", "web/pack.py", "web/pcyber.png", "web/meadow.png", "web/garden.png", "web/abyss.png", "web/lagoon.png", "web/ocean.png", "web/pond-atlas.png", "preview/preview.cpp")]
     paths += [Path("docs/prototype")/n for n in ("index.html","controls.js","space.js","icons.js","quiet.js","prototype.css")]
-    paths += [Path("web")/n for n in ("box.py","box.js","box.css","box.webp","boxframe.js","worldlive.js","worldsync.js")]
+    paths += [Path("web")/n for n in ("box.py","box.js","box.css","bundle.js","bundle.css","box.webp","boxframe.js","worldlive.js","worldsync.js")]
     if speaker:
         paths.append(Path("web/speaker.js"))
         paths.append(Path("third_party/minimp3/minimp3.h"))
@@ -92,10 +92,20 @@ def prepare(work, local, speaker=False):
     python(ROOT / "art/reef_hd.py",work,"--ocean",cwd=work)
     build_sky(work)
     from worldpack import pack as pack_worlds
-    pack_worlds(ROOT,work)
+    from bundlepack import IDS, seed, official
+    for rel in ["art/bundles-a.bin","art/bundles-b.bin",*(f"bundles/{k}.zip" for k in IDS)]:
+        if (work/rel).is_symlink() or work not in (work/rel).resolve().parents:
+            raise ValueError(f"输出位置超出构建目录 {rel}")
+    from bundlepack import IMAGES
+    tiles=pack_worlds(ROOT,work)
+    seed(official(tiles),work)
+    art_crc=",".join("{"+",".join(str(zlib.crc32(tiles[k]))+"u" for k in ids)+"}" for ids in IMAGES)
     packet=box_package(work/"art/box.z")
+    if len(packet)>0xa0000 or len(theme_archive(themes))>0x60000:
+        raise ValueError("基础美术超出原生包保留区，请勿烧录")
     (work/"art/box.bin").write_bytes(packet)
-    (work/"src/boxversion.h").write_text("#pragma once\n#define BOX_CRC 0x%08xu\n"%zlib.crc32(packet[16:]),encoding="ascii")
+    (work/"src/boxversion.h").write_text("#pragma once\n#define BOX_CRC 0x%08xu\n"%zlib.crc32(packet[16:])+
+        "static constexpr unsigned originalArtCrc[9][10]={"+art_crc+"};\n",encoding="ascii")
     python(work / "web/pack.py", cwd=work)
     python(work / "web/viewer/build.py", cwd=work)
     header = (work / "src/webdata.h").read_text(encoding="ascii")
@@ -204,6 +214,8 @@ def publish(work, mode, themes):
     release.mkdir(parents=True, exist_ok=True)
     files = {"app-0x10000.bin": app, "themes-0x800000.bin": theme_archive(themes),
              "partitions.bin": partitions, "box-0xb00000.bin": (work/"art/box.bin").read_bytes()}
+    from bundlepack import checked_parts
+    files.update(checked_parts(work,app,files["themes-0x800000.bin"],files["box-0xb00000.bin"]))
     sums = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n"
                    for name, data in files.items())
     files["SHA256SUMS"] = sums.encode("ascii")

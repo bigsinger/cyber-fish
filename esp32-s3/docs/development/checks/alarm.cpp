@@ -220,6 +220,92 @@ static void simultaneous(){
     removeAlarm(1);assert(!snd::isRinging()&&!speakerDriver::playing());
     removeAlarm(3);assert(snd::command(9,snd::Dog));
 }
+// 每条日程只触发一轮，首次与两次重响分别在 0、10、20 分钟开始。
+static void reminders(){
+    constexpr uint32_t gap=600000u;
+    Preferences prefs;
+    reboot(prefs);at(10,1437);
+    setAlarm(4,1438,ap::Once,30,snd::Cat);
+    now=0xfffff000u;
+    at(10,1438);
+    const uint32_t initial=now;
+    assert(snd::ringing==4&&!snd::alarms.rows[4].enabled);
+    assert(snd::persist(prefs));
+    const unsigned writes=prefs.writes;
+    snd::Status status={};
+    for(unsigned i=0;i<3;++i){
+        snd::capture(status);
+        assert(status.active==4&&status.played[4]==i+1&&snd::track==snd::Cat);
+        snd::tick(now+=29999);
+        assert(snd::isRinging());
+        snd::tick(++now);
+        assert(!snd::isRinging()&&!speakerDriver::playing());
+        snd::capture(status);
+        if(i<2)assert(status.played[4]==i+1&&status.retryMinutes[4]==10);
+        else assert(!status.played[4]&&!status.retryMinutes[4]);
+        utc+=600;
+        snd::tick(now=initial+gap*(i+1)-1);
+        assert(!snd::isRinging());
+        snd::tick(now+=i==0?28:1); // 第二次晚 27 ms 执行，第三次仍应在首响后 20 分钟。
+    }
+    assert(!snd::isRinging()&&!snd::replays.scheduled&&!snd::waiting);
+    assert(snd::persist(prefs)&&prefs.writes==writes);
+    // 独立取消等待中的一条，保留同一分钟其他条目和原本的每日开关。
+    reboot(prefs);at(11,419);
+    setAlarm(0,420,ap::Daily,1,snd::Cat);
+    setAlarm(5,420,ap::Workday,1,snd::Dog);
+    at(12,420);assert(snd::ringing==0&&snd::waiting==(1u<<5));
+    snd::tick(now+=1000);assert(snd::ringing==5);
+    snd::tick(now+=1000);assert(!snd::isRinging()&&snd::replays.scheduled==33);
+    struct Request {uint32_t a,b,c;} q={};
+    assert(ap::parse("0\n1\ndismiss",q)&&!q.a&&q.b==ap::dismiss&&q.c==1);
+    assert(!ap::parse("0\n1\ndismiss\n",q));
+    assert(!snd::alarmCommand(0,ap::dismiss,snd::alarms.rev-1));
+    assert(snd::alarmCommand(0,ap::dismiss,snd::alarms.rev));
+    assert(!snd::alarmCommand(0,ap::dismiss,snd::alarms.rev));
+    assert(snd::alarms.rows[0].enabled&&snd::replays.scheduled==32);
+    snd::tick(now+=gap-2000);assert(!snd::isRinging());
+    snd::tick(now+=1000);assert(snd::ringing==5&&snd::replays.played[5]==2);
+    assert(snd::command(snd::Stop,0));
+    snd::tick(now+=gap);assert(!snd::isRinging());
+    // 不同时间相互独立。按键在间歇可停止最近一轮，不误取消另一条。
+    setAlarm(5,421,ap::Daily,1,snd::Dog);
+    at(13,420);snd::tick(now+=1000);
+    now+=59000;at(13,421);snd::tick(now+=1000);
+    assert(snd::replays.scheduled==33&&snd::press(0)&&snd::replays.scheduled==32);
+    snd::tick(now+=gap);assert(snd::ringing==5);
+    assert(snd::press(40)&&!snd::replays.scheduled&&!snd::press(0));
+    // 关闹钟、重新编辑、删除或重启都不留下旧的重响。
+    at(14,420);snd::tick(now+=1000);
+    setAlarm(0,420,ap::Daily,1,snd::Cat,false);
+    assert(!snd::replays.scheduled);
+    at(14,421);snd::tick(now+=1000);
+    setAlarm(5,422,ap::Daily,1,snd::Dog);
+    assert(!snd::replays.scheduled);
+    at(14,422);snd::tick(now+=1000);
+    removeAlarm(5);assert(!snd::replays.scheduled);
+    setAlarm(1,423,ap::Daily,1,snd::Hen);
+    at(14,423);snd::tick(now+=1000);
+    assert(snd::replays.scheduled&&snd::persist(prefs));
+    reboot(prefs);snd::tick(now+=gap);assert(!snd::isRinging()&&!snd::replays.scheduled);
+    // 声效试听、停止普通声音不应取消重响。免打扰禁止闹铃时，余下两次也不补响。
+    at(15,423);snd::tick(now+=1000);
+    assert(snd::command(snd::Enable,1)&&snd::command(snd::Play,snd::Dog)&&snd::press(0));
+    assert(snd::replays.scheduled==2);
+    quiet::state.blockAlarm=true;snd::tick(now+=10);
+    assert(!snd::replays.scheduled);
+    quiet::state={};snd::tick(now+=gap);
+    assert(!snd::isRinging());
+    // 首响和另一条的重响相遇，先响新闹钟，停止新闹钟不影响旧轮次。
+    setAlarm(2,433,ap::Daily,1,snd::Cat);
+    at(16,423);snd::tick(now+=1000);
+    now+=gap-1017;at(16,433);
+    assert(snd::ringing==2&&snd::waiting==2&&snd::command(snd::Stop,0));
+    snd::tick(++now);assert(snd::ringing==1&&snd::replays.played[1]==2);
+    snd::tick(now+=1000);assert(snd::replays.scheduled==2&&!snd::isRinging());
+    assert(snd::command(snd::Stop,0)&&!snd::replays.scheduled);
+    puts("PASS alarm retries 0/10/20, rollover, midnight, queue, edits, DND and dismiss");
+}
 // 默认生成 MPEG-1 Layer III 空帧。可额外传入已去标签、有信号的本地 MP3 检查解码输出。
 static void nativeAudio(const char *file){
     flashMock::reset();
@@ -268,7 +354,7 @@ static void nativeAudio(const char *file){
 }
 int main(int argc,char **argv){
     flashMock::reset();
-    commands();calendar();simultaneous();
+    commands();calendar();simultaneous();reminders();
     now=0;utc=0;
     Preferences prefs;
     reboot(prefs);

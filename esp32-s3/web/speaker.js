@@ -43,7 +43,7 @@ const speaker=(()=>{
  function rule(){
   const r=S.sound.alarm;
   $('alarmRule').textContent=[
-   '下一个设定时刻响一次，到点后自动关闭。',
+   '只在下一个设定时刻提醒一轮。首次响铃后开关自动关闭。',
    '按中国大陆放假与调休安排，跳过假期，补班日响铃。内置 '+r.firstYear+'～'+r.lastYear+' 年日历。',
    '包括周末和节假日，每天都响。'
   ][repeat.value]
@@ -91,29 +91,43 @@ const speaker=(()=>{
     const row=document.createElement('div'),edit=document.createElement('button'),sw=document.createElement('button');
     const line=document.createElement('span'),time=document.createElement('b'),tag=document.createElement('em');
     const text=document.createElement('small'),more=document.createElement('i'),active=r.ringing&&r.active===e.id;
-    row.className='row alarmItem'+(active?' active':e.enabled?'':' off');
+    const pending=!active&&e.played>0;
+    row.className='row alarmItem'+(active?' active':e.enabled||pending?'':' off');
     edit.type=sw.type='button';edit.className='alarmEdit';sw.className='wSwitch';
     const stamp=alarmTime(e.minute);
     time.textContent=stamp;tag.textContent=labels[e.repeat];more.textContent='编辑';
-    text.textContent=(active?'响铃中 · ':'')+e.seconds+' 秒 · '+(a.names[e.clip]||'请选择铃声');
+    text.textContent=(active?'第 '+(e.played||1)+' 次响铃 · ':'')+e.seconds+' 秒 · '+(a.names[e.clip]||'请选择铃声');
     line.append(time,tag,more);edit.append(line,text);
     edit.onclick=()=>editAlarm(e);
     sw.setAttribute('role','switch');sw.setAttribute('aria-label',stamp+' '+labels[e.repeat]+'闹钟');
     sw.setAttribute('aria-checked',String(!!e.enabled));
     sw.onclick=()=>writeAlarm(e.id,r.rev,{...e,enabled:+!e.enabled});
-    row.append(edit,sw);alarmList.append(row)
+    row.append(edit,sw);
+    if(pending){
+     const cancel=document.createElement('button');
+     const when=e.retryMinutes?'约 '+e.retryMinutes+' 分钟后':'排队中';
+     cancel.type='button';cancel.className='alarmDismiss';
+     cancel.textContent=when+' · 第 '+(e.played+1)+' 次 · 取消重响';
+     cancel.setAttribute('aria-label','取消 '+stamp+' 闹钟本轮重响');
+     cancel.onclick=()=>command('alarm',e.id,r.rev,'dismiss');
+     row.style.flexWrap='wrap';
+     cancel.style.cssText='flex:1 0 100%;font-size:13px;min-height:38px;margin-bottom:10px;color:var(--glow)';
+     row.append(cancel)
+    }
+    alarmList.append(row)
    })
   }
   $('alarmStop').hidden=!r.ringing;
-  const count=entries.filter(e=>e.enabled).length;
-  $('alarmState').textContent=r.ringing?'响铃中':!entries.length?'未设置':!r.synced&&count?'等待校时':count+' / '+entries.length+' 已开启';
+  const count=entries.filter(e=>e.enabled).length,pending=entries.filter(e=>e.played>0).length;
+  $('alarmState').textContent=r.ringing?'响铃中':pending?pending+' 条待重响':!entries.length?'未设置':!r.synced&&count?'等待校时':count+' / '+entries.length+' 已开启';
   $('alarmAdd').textContent=entries.length>=r.limit?'已满 '+r.limit+' 条':'＋ 添加闹钟';
   const info=[];
   if(!tracks.length)info.push('请先上传或恢复一条声音。');
   if(!r.synced)info.push('等待校时，请保持控制台打开或连接家庭网络。');
   if(r.synced&&(r.year<r.firstYear||r.year>r.lastYear))info.push('当前年份没有调休数据，法定工作日暂按周一至周五执行。');
   if(S?.quiet?.blockAlarm)info.push('本段免打扰已禁止响铃，结束后不补响。');
-  info.push('最多 '+r.limit+' 条，独立于声效开关。音量在「全局」调整，按机身按键可停止响铃。');
+  info.push('未停止时每隔 10 分钟重响，含首次共 3 次。按机身键或点「停止」可结束本轮，间隔内可点「取消重响」。');
+  info.push('最多 '+r.limit+' 条，独立于声效开关。音量在「全局」调整。');
   $('alarmHint').textContent=info.join('');
   if(!busy&&online)alarmLocks(a)
  }
@@ -226,7 +240,7 @@ const speaker=(()=>{
   $('soundCount').textContent='已选 '+count+' / '+tracks.length;
   const wait=Math.max(0,a.wait||0);
   const next=(wait>=60?Math.floor(wait/60)+' 分 ':'')+(wait%60)+' 秒';
-  const name=a.names[a.playing]||['草原鸟鸣','铁板滋响','列车掠过'][a.playing-31]||'';
+  const name=a.names[a.playing]||['草原鸟鸣','铁板滋响','列车掠过','玩法包音效'][a.playing-31]||'';
   $('soundHint').textContent=r?.ringing?'闹钟响铃中，点中间的停止键可关闭本次响铃。':
    S?.quiet?.mute?'免打扰静音中，可在「全局 → 免打扰模式」更改。':
    a.error?'扬声器未就绪，请检查连接后重试。':

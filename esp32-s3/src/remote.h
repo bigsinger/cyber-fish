@@ -54,8 +54,8 @@ struct Workspace {
         char payload[6144];
         uint16_t rows[3072];
     };
-#elif defined(CYBERBOX_SPEAKER)
-    char payload[13312]; // 另含声效名称、闹钟列表和当前状态。
+#elif defined(CYBERBOX_S3)
+    char payload[18432]; // 另含声效名称、闹钟列表和当前状态。
 #else
     char payload[7680]; // 设备资源、宠物名、12 个附近网络及转义字符。
 #endif
@@ -232,6 +232,7 @@ struct Json {
     }
 };
 #ifdef CYBERBOX_S3
+#include "packhttp.h"
 // 镜像长度校验只在启动时做一次。动态堆信息只在 HTTP 状态请求采样，不进入渲染热路径。
 static uint32_t appBytes,slotBytes;
 static void resources(Json &j){
@@ -270,6 +271,7 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
     j.append("\"build\":\"%s\",\"live\":%d,\"dma\":%d,\"fps10\":%u,",::live::build,int(motionAvailable),int(panelDma),unsigned(panelFps10));
 #ifdef CYBERBOX_S3
     boxgame::json(j,s.game);
+    packageList(j);
     j.append("\"clockMs\":%u,\"dynamic\":%d,",unsigned(s.game.seconds*1000.f),int(s.game.dynamic));
 #endif
 #if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
@@ -313,7 +315,11 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
         s.pets.oxygen,s.pets.aerator,s.meeting,s.angle,s.mirror,s.brightness,s.locked,s.saved,s.assets,s.scan);
     if(setup)for(int i=0;i<s.names;i++){if(i)j.append(",");j.string(s.nearby[i]);}
     j.append("],\"tank\":");j.pets(s.pets.tank,s.pets.count);
+#ifdef CYBERBOX_S3
+    j.append(",\"box\":[]}");
+#else
     j.append(",\"box\":");j.pets(s.pets.box,s.pets.stored);j.append("}");
+#endif
     if(j.n>=j.limit)return ESP_FAIL;
     httpd_resp_set_type(req,"application/json; charset=utf-8");
     httpd_resp_set_hdr(req,"Cache-Control","no-store");
@@ -540,6 +546,32 @@ static esp_err_t post(httpd_req_t *r){
     char body[72];Request item={};
 #ifdef CYBERBOX_SPEAKER
     const bool native=!strcmp(r->uri,"/mp3");
+#endif
+#ifdef CYBERBOX_S3
+    if(!strcmp(r->uri,"/bundle")){
+        auto *db=packages::db;
+        if(!db||!db->ready)return fail(r,"503 Service Unavailable","storage");
+        if(r->content_len<=8||r->content_len>packages::limit+8)
+            return fail(r,"413 Payload Too Large","zip size");
+        uint8_t head[8];
+        for(unsigned pos=0;pos<8;){
+            int n=httpd_req_recv(r,(char*)head+pos,8-pos);
+            if(n<=0)return fail(r,"400 Bad Request","header");
+            pos+=n;
+        }
+        item.op=PACK_UPLOAD;item.a=r->content_len-8;
+        item.b=packages::u32(head);item.c=packages::u32(head+4);
+        if(item.c!=db->disk.serial||item.a>db->freeBytes())return fail(r,"409 Conflict","catalog");
+        item.body=(uint8_t*)ps_malloc(item.a);
+        if(!item.body)return fail(r,"503 Service Unavailable","memory");
+        for(unsigned pos=0;pos<item.a;){
+            int n=httpd_req_recv(r,(char*)item.body+pos,item.a-pos);
+            if(n<=0){free(item.body);return fail(r,"400 Bad Request","short zip");}
+            pos+=n;
+        }
+    }else
+#endif
+#ifdef CYBERBOX_SPEAKER
     if(native||!strcmp(r->uri,"/sound")){
         const size_t bytes=r->content_len;
         if(bytes<64+(native?boxFiles::minMp3Bytes:boxFiles::minBytes)||bytes>64+boxFiles::maxBytes)
@@ -590,6 +622,9 @@ static esp_err_t post(httpd_req_t *r){
     if(xQueueSend(requests,&item,0)!=pdTRUE){free(item.body);return fail(r,"503 Service Unavailable","busy");}
     auto &ack=work->http;
     unsigned timeout=item.op==NOTE_TEXT?9000:1200;
+#ifdef CYBERBOX_S3
+    if(item.op==PACK_UPLOAD)timeout=75000;
+#endif
 #ifdef CYBERBOX_SPEAKER
     if(item.op==SOUND_UPLOAD)timeout=65000;
 #endif
@@ -629,9 +664,15 @@ static esp_err_t world(httpd_req_t *r){
         char *end=nullptr;
         const long id=strtol(key,&end,10);
         if(end==key||*end||id<0||id>=26)return fail(r,"400 Bad Request","art");
+        const auto &g=work->http.state.game;
+        if(!boxgame::hasWorld(g.mode)||boxgame::worldId(g.mode,g.sel.bg)!=id)
+            return fail(r,"409 Conflict","changed");
+        unsigned n=0;
+        auto *buf=packages::image(g.bundle,g.sel.bg,n);
+        if(!buf)return fail(r,"503 Service Unavailable","art");
         httpd_resp_set_hdr(r,"Content-Encoding","deflate");
-        const auto *a=worldArt::start;
-        return httpd_resp_send(r,(const char*)(worldArt::bytes+a[id]),a[id+1]-a[id]);
+        auto rc=httpd_resp_send(r,(const char*)buf,n);
+        free(buf);return rc;
     }
     const auto &s=work->http.state;
     const auto &g=s.game;
@@ -700,7 +741,7 @@ bool begin(){
     cfg.stack_size=8192;cfg.max_open_sockets=5;
     cfg.max_uri_handlers=sizeof(webdata::files)/sizeof(webdata::files[0])+12;
 #else
-    cfg.stack_size=12288;cfg.max_open_sockets=9;cfg.max_uri_handlers=sizeof(webdata::files)/sizeof(webdata::files[0])+15;
+    cfg.stack_size=12288;cfg.max_open_sockets=9;cfg.max_uri_handlers=sizeof(webdata::files)/sizeof(webdata::files[0])+17;
 #endif
     cfg.core_id=0;cfg.lru_purge_enable=true;
     cfg.open_fn=connected;
@@ -712,6 +753,7 @@ bool begin(){
         &&route("/notes",HTTP_GET,listNotes)&&route("/notes",HTTP_POST,post)
 #ifdef CYBERBOX_S3
         &&route("/world",HTTP_GET,world)
+        &&route("/bundle",HTTP_POST,post)&&route("/bundle",HTTP_GET,downloadPackage)
 #endif
         &&route("/motion",HTTP_GET,animation)&&route("/viewer",HTTP_GET,animation)
         &&route("/plate",HTTP_GET,animation)&&route("/sprites",HTTP_GET,animation)

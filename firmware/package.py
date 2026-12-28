@@ -65,6 +65,8 @@ def package(kind,mode,work):
             if pack_box(work/"art/box.z")!=box:
                 raise ValueError("多玩法美术包校验失败")
             contents["box-0xb00000.bin"]=box
+            from bundlepack import checked_parts
+            contents.update(checked_parts(work,app,blob,box))
     contents["使用说明.html"]=guide.read_bytes()
     contents["SHA256SUMS"]=manifest(contents)
     buf=BytesIO()

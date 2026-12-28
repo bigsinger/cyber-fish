@@ -1,5 +1,8 @@
 // 向 Node 输出带长度的测试帧。使用模拟鱼缸，无网络、硬件或个人数据。
+// 使用和 S3 预览相同的元素容量与软件亮度。此测试不搭载全局点缀。
+#define FISH_VIEWER 1
 #include "motion.h"
+namespace fishDecor {static void overlay(){}}
 #include "spriteparts.h"
 #include <cstdio>
 #include <cassert>
@@ -17,7 +20,7 @@ int main(int argc,char **argv){
     }
     themes::assets=atlas;
     care::init();
-    while(care::data.count<care::tankLimit)assert(care::add(care::data.count,0,""));
+    assert(care::select(0xffffff));
     notes::init(&book,notes::defaults(),43,0);
     using namespace pond;
     init(base,124,neonPixels);autoPlay=false;

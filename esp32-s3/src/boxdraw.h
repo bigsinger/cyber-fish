@@ -68,7 +68,7 @@ static void sprite(unsigned id,int cx,int cy,int w=0,int h=0,int style=0,bool fl
         }
     }
 }
-// 新主题图片编入应用，按需解码一张，旧美术分区、声音库不变。
+// 当前玩法包只解码一张底图。HTTP 预览读取同一压缩块。
 static bool worldBackdrop(int index){
     if(index<0||index>=26)return false;
     if(activeWorld!=index){
@@ -77,9 +77,11 @@ static bool worldBackdrop(int index){
             if(!worldPixels)return false;
             cached+=W*H*2;
         }
-        const auto *a=worldArt::start;
-        if(!sceneStorage::inflateInto(worldArt::bytes+a[index],a[index+1]-a[index],
-                                       reinterpret_cast<uint8_t*>(worldPixels),W*H*2,true)){
+        unsigned length=0;
+        auto *packed=packages::image(packages::selected,view().bg,length);
+        bool ok=packed&&sceneStorage::inflateInto(packed,length,reinterpret_cast<uint8_t*>(worldPixels),W*H*2,true);
+        free(packed);
+        if(!ok){
             forgetWorld();return false;
         }
         activeWorld=index;
@@ -171,12 +173,32 @@ static void props(float time,bool sky){
         }
     }
 }
-static bool hasDecor(){return data.fest||decor().num;}
+static bool hasDecor(){return data.fest||decor().num||packages::overlay();}
 static void drawDecor(){
     if(!art)return;
     const bool sky=data.mode==Space;
     if(data.fest)festival(t(),sky);
     if(decor().num)props(t(),sky);
+    if(packages::overlay()){
+        if(packages::accent>=0){
+            unsigned k=packages::accent;
+            bool duplicate=false;
+            for(int i=0;i<decor().num;++i)if(decor().props[i].k==k)duplicate=true;
+            if(!duplicate){
+                // 临时点缀借用原有绘制和动画函数，不写入组件的三个固定落点。
+                Selection saved=decor();
+                decor().num=1;decor().props[0]=placed(k,120,k>=21?239:150);
+                props(t(),sky);decor()=saved;
+            }
+        }
+        if(packages::badge&&packages::privateArt){
+            int y0=50+int(4*sinf(t()*3));
+            for(int y=0;y<64;y++)for(int x=0;x<64;x++){
+                uint16_t c=packages::privateArt[y*64+x];
+                if(c!=0xf81f)canvas[(y+y0)*W+x+88]=c;
+            }
+        }
+    }
 }
 // 鱼缸换景会重置自身计时，试映也会暂停鱼群。点缀单独用帧间隔推进。
 static void fishOverlay(float elapsed){
@@ -210,11 +232,13 @@ static void farm(float dt){
         auto &p=data.plots[i];const int x=49+i%4*46,y=138+i/4*32;
         water[i]=max(0.f,water[i]-dt);
         bool wet=water[i]>0||g.extra||now<rainUntil;
-        if(p.crop&&p.age<100){
+        // 保留旧档地块；新版仅显示和生长已选作物。
+        const bool visible=p.crop&&(g.mask&(1u<<(p.crop-1)));
+        if(visible&&p.age<100){
             fraction[i]+=dt*(wet?3.8f:.8f);
             int n=int(fraction[i]);fraction[i]-=n;p.age=min(100,p.age+n);
         }
-        if(p.crop){
+        if(visible){
             int w=12+p.age*17/100;
             int id=(p.age<40?128:18)+p.crop-1;
             sprite(id,x,y+9-w/2,w,w,g.style,false,int(sinf(now*2+i)*3));
@@ -250,9 +274,11 @@ static void start(int op,int x,int y,int target){
     focus[m]=target;effectAt[m]=t();action[m]=op;aimX[m]=x;aimY[m]=y;
     nextAuto[m]=t()+6+rnd(5);
     if(m==Fireworks)showFire(op,x,y);
+    packages::trigger(op==8?1:op,m==Fireworks?unsigned((showEnd-t())*1000+.5f):0);
     if(m==Farm)farmOp(op,target);
     if((m==Pets)&&op==1)data.pats[0]+=target<0?__builtin_popcount(g.mask):1;
     if(m==Space){
+        if((op<=2||op>=6)&&!skySet(current).count())return;
         if(op<=1){
             skySelect(skySet(current).step(data.star,op!=0));
         }
@@ -284,13 +310,12 @@ static void tap(int x,int y){
         case Grass:case Market:case Faith:start(x*4/240+(y>120?4:0),x,y);break;
         case City:{
             unsigned pair=g.bg>=4?0:2*g.bg;
-            if(!(g.mask&(3u<<pair))){g.mask|=1u<<pair;change();}
             start(pair+(x>119),x,y);break;
         }
         case Space:
             if(quiz)start(7);
             else if(skyHit(x,y))start(6);
-            else shoot(x,y,x>120?-1:1,0);
+            else {shoot(x,y,x>120?-1:1,0);packages::trigger(4);}
             break;
     }
 }
@@ -300,12 +325,19 @@ static void draw(uint16_t *pixels,float elapsed){
     if(pond::autoPlay&&m!=Space&&t()>=nextAuto[m]){
         if(m==Fireworks)autoFire();
         if(m==Farm)start(4+rnd(4));
-        if(m==Pets)start(2+rnd(5));
+        if(m==Pets){
+            if(view().mask)start(2+rnd(5));
+            else nextAuto[m]=t()+6;
+        }
         if(m==City){
             const int k=view().bg<4?view().bg*2:0;
             if(view().mask&(3u<<k))start(action[m]<0?k+(k==0?1:0):action[m]^1);
             else nextAuto[m]=t()+6;
-        }else if(m==Market||m==Grass||m==Faith)start(rnd(7));
+        }else if(m==Market||m==Grass||m==Faith){
+            const unsigned pool=ambient(m,view().mask);
+            if(pool)start(pick(pool));
+            else nextAuto[m]=t()+6;
+        }
     }
     background();
     if(m==Fireworks)fireworks();

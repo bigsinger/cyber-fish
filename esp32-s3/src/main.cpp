@@ -155,6 +155,9 @@ static void displayTask(void *) {
 static void note(const char *s) {
     if(Serial)Serial.printf("pond %s\n",s);
 }
+#ifdef CYBERBOX_S3
+#include "packevents.h"
+#endif
 #include "actions.h"
 #ifdef CYBERBOX_S3
 #include "boxkeys.h"
@@ -168,6 +171,19 @@ static void updateQuiet(){
 #endif
 static void handleRemote() {
     if(!remote::online)return;
+#ifdef CYBERBOX_S3
+    static uint32_t packTicket=0;
+    auto *db=packages::db;
+    if(db&&db->upload){
+        int result=db->step();
+        if(result){
+            free(db->upload);db->upload=nullptr;
+            if(result>0)boxgame::packageChanged(db->target,true);
+            remote::respond(packTicket,result>0?remote::ACCEPT:remote::NO_SAVE);
+        }
+        return;
+    }
+#endif
 #ifdef CYBERBOX_SPEAKER
     static uint32_t ticket;
     if(boxFiles::upload){
@@ -181,6 +197,12 @@ static void handleRemote() {
 #endif
     remote::Request q;
     if(xQueueReceive(remote::requests,&q,0)!=pdTRUE)return;
+#ifdef CYBERBOX_S3
+    if(q.op==remote::PACK_UPLOAD){
+        if(db&&db->begin(q.body,q.a,q.b,q.c)){packTicket=q.id;return;}
+        free(q.body);remote::respond(q.id,remote::INVALID);return;
+    }
+#endif
 #ifdef CYBERBOX_SPEAKER
     if(q.op==remote::SOUND_UPLOAD){
         if(boxFiles::begin(q.body,q.a,q.b!=0)){ticket=q.id;return;}
@@ -190,6 +212,10 @@ static void handleRemote() {
     remote::Reply reply=applyControl(q);
 #if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
     if(q.op==remote::QUIET_CMD||q.op==remote::SETTIME)updateQuiet();
+#endif
+#ifdef CYBERBOX_S3
+    // 让本次操作的应答直接带上点缀和声效状态，避免短互动在两次轮询间结束。
+    if(reply==remote::ACCEPT)packages::dispatch();
 #endif
     free(q.body);
     remote::respond(q.id,reply);
@@ -316,9 +342,14 @@ static void input(){
         case '?':note("a=feed h=cast v=visitors 1/2/3/4=scene e=style r=rotate s/m/f=10/20/40MHz w=network t=show-addr");break;
         }
     }
+#ifdef CYBERBOX_S3
+    const bool checkpoint=(dirty&&int32_t(now-saveAt)>=0)||
+                          (boxgame::dirty&&int32_t(now-boxgame::saveAfter)>=0);
+    const bool savedProfiles=!hasNvs||boxgame::savePackages(prefs,now,checkpoint);
+#endif
     persistLayout(now);
 #ifdef CYBERBOX_S3
-    if(!boxgame::persist(prefs,now))remote::saved=false;
+    if(!boxgame::persist(prefs,now)||!savedProfiles)remote::saved=false;
 #endif
 }
 
@@ -439,6 +470,7 @@ void setup() {
     pond::rotationPlan.sceneAt=pond::rotationPlan.styleAt=millis();
     pond::fade=1;
 #ifdef CYBERBOX_S3
+    boxgame::mountPackages(prefs,hasNvs);
     boxgame::resume(millis());
     if(boxgame::art)boxgame::beginEffects();
 #elif defined(CYBERBOX_C3)
@@ -477,6 +509,7 @@ void loop() {
     }
 #ifdef CYBERBOX_S3
     boxgame::tick(millis());
+    packages::dispatch();
 #ifdef CYBERBOX_SPEAKER
     boxPower::tick(millis());
     boxSound::tick(millis());
@@ -532,6 +565,7 @@ void loop() {
 #endif
     pond::frame(pixels,elapsed);
 #ifdef CYBERBOX_S3
+    if(!boxgame::data.mode)boxgame::fishSignal();
     // 本地地址、访问码保留最高亮度，不进入截图。串口导出也保留原字节序。
     // 每帧带上一次设置快照，网页和截图保持原色，只有最终传屏时补偿。
 #ifdef CYBERBOX_SPEAKER

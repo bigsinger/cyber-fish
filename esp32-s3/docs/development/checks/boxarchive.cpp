@@ -119,9 +119,34 @@ static void tour(){
     }
     assert(data.mode==Fish&&route.step==1);
     assert(!command(0,ModeCount,0)&&command(0,Market,0));
-    assert(!command(3,0xf,0)&&!command(3,64,0)&&command(3,0x7c3,0));
-    assert(command(0,Pets,0)&&command(3,0x3fff,0));
-    assert(!command(3,0x7fff,0));
+    assert(command(3,0xf,0)&&command(3,64,0)&&command(3,0x7c3,0));
+    for(unsigned m=0;m<ModeCount;m++){
+        assert(command(0,m,0));
+        if(m==Space){
+            assert(command(15,6,0)&&!skySet(current).count()&&valid(current));
+            assert(persist(p,clockMs+60000));reboot(p);
+            assert(!skySet(current).count()&&command(15,6,1)&&skySet(current).count()==88);
+        }else{
+            unsigned full=m==Fish?0xffffff:choices(m);
+            assert(command(3,0,0)&&valid(current));
+            Snapshot s={};capture(s);assert(!s.sel.mask);
+            if(m==Farm)for(auto a:data.plots)assert(!a.crop);
+            assert(command(3,full,0)&&!command(3,full+1,0)&&valid(current));
+            capture(s);assert(s.sel.mask==full);
+            if(m==Farm){
+                unsigned represented=0;
+                for(auto a:data.plots)if(a.crop)represented|=1u<<(a.crop-1);
+                assert(represented==full);
+            }
+        }
+    }
+    for(unsigned m:{Market,Grass,Faith}){
+        assert(!ambient(m,0)&&ambient(m,choices(m))==127);
+        assert(command(0,m,0)&&command(3,0,0));
+        // 空选仍可手动试一次，但不能自动改动选择。
+        assert(command(6,3,0)&&!view().mask);
+    }
+    assert(ambient(Grass,8)==0x69&&ambient(Faith,8)==0x12);
     assert(command(0,City,0));
     for(unsigned i=0;i<8;++i)assert(command(6,i,0)&&view().bg==i/2&&action[City]==int(i));
     assert(command(0,Faith,0)&&command(1,12,0)&&!command(1,13,0));

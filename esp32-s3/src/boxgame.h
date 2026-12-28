@@ -1,6 +1,6 @@
 #pragma once
 #include "boxversion.h"
-#include "worldart.h"
+#include "bundles.h"
 #include "boxtour.h"
 #include "skypick.h"
 #include <string.h>
@@ -156,15 +156,26 @@ static int pick(uint32_t mask){
 static unsigned ripe(){
     unsigned n=0;for(auto &p:data.plots)n+=p.crop&&p.age>=100;return n;
 }
+// 自动互动只从已选的常驻元素中取角色。主动点击可做一次演示，不会改动勾选。
+static unsigned ambient(unsigned m,unsigned mask){
+    if(!mask)return 0;
+    if(m==Grass)return 0x61u|(mask&0x1eu); // 放牧、细雨、落花与各类已选动物
+    if(m==Market)return 0x10u|((mask&63)?0x2du:0u)|((mask>>6)?0x43u:0u);
+    if(m==Faith){
+        constexpr unsigned cues[]={0,5,2,1,3,6};
+        unsigned pool=1u<<4; // 光晕
+        for(int i=0;i<6;++i)if(mask&(1u<<i))pool|=1u<<cues[i];
+        return pool;
+    }
+    return 0;
+}
 static bool validSet(unsigned mode,unsigned mask){
-    if(!mask||mask>choices(mode))return false;
-    if(mode==Market)return (mask&63)&&__builtin_popcount(mask&63)<=3;
-    if(mode==Pets)return __builtin_popcount(mask)<=14;
-    return true;
+    return mode<ModeCount&&mask<=choices(mode);
 }
 static bool valid(const Record &r){
     const auto &v=r.state;
-    if(v.mode>=(v.version<5?6:ModeCount)||v.fest>5||!skySet(r).has(v.star)||r.high[1]>0xffffffu)return false;
+    if(v.mode>=(v.version<5?6:ModeCount)||v.fest>5||v.star>=SkySet::size||
+       ((v.version<5||skySet(r).count())&&!skySet(r).has(v.star))||r.high[1]>0xffffffu)return false;
     if(v.version>=2){
         const auto &d=v.game[Fish];
         if(v.tour>1||d.num>3||d.extra>1||d.mask>choices(Fireworks))return false;
@@ -266,6 +277,8 @@ static void begin(Preferences &prefs,bool nvs){
         route={};
     }
     data.version=5;
+    // 旧版勾选仅限制下次播种，清除已取消的作物，避免隐藏地块还能收获。
+    for(auto &p:data.plots)if(p.crop&&!(data.game[Farm].mask&(1u<<(p.crop-1))))p={};
     // 不修改烟花主题单独设置的演出列表。公共烟花复用图形、色彩与算法。
     // 兼容早期 box2 的独立开关。关闭时旧花型仅是预选，不能在升级后自动燃放。
     if(!decor().extra)decor().mask=0;
@@ -335,20 +348,39 @@ struct Snapshot {
     int8_t action;
     bool dynamic;
     int8_t show,petTarget;
+#ifdef CYBER_NATIVE_PACKS
+    uint8_t bundle;
+    uint32_t refs[5],pulse;
+    uint16_t duration;
+    bool localActive,localAudio,localProp;
+#endif
 };
 static void capture(Snapshot &s){
     s.sel=view();s.sky=skySet(current);s.mode=data.mode;s.fest=data.fest;
     s.remain=s.mode==Fireworks&&showAction>=0&&showEnd>t()?uint16_t((showEnd-t())*1000):0;
     s.show=s.remain?showAction:-1;
+#ifdef CYBER_NATIVE_PACKS
+    s.bundle=packages::selected;
+    memcpy(s.refs,packages::refs(),sizeof(s.refs));
+    s.remain=packages::remaining(millis());
+    s.show=s.remain?packages::cue.action:-1;
+    s.duration=packages::cue.duration;s.pulse=packages::cue.seq;
+    s.localActive=packages::overlay();
+    auto *pack=packages::meta();
+    s.localAudio=pack&&pack->sound.bytes;s.localProp=pack&&pack->prop.bytes;
+#endif
     s.fx=decor().extra;s.fxMask=decor().mask;s.burst=burstActive;
-    if(s.mode==Fish){s.sel.mask=0;s.sel.extra=0;}
+    if(s.mode==Fish){s.sel.mask=care::elementMask();s.sel.extra=0;}
     s.sel.num=decor().num;memcpy(s.sel.props,decor().props,sizeof(s.sel.props));
     s.tour=data.tour;s.step=data.tour?route.step:0;s.total=backgrounds()*styles();
-    s.star=quiz?255:data.star;s.quiz=quiz;s.ready=art!=nullptr;
+    s.star=quiz||!s.sky.count()?255:data.star;s.quiz=quiz;s.ready=art!=nullptr;
     s.seconds=t();s.effect=effectAt[s.mode];s.action=action[s.mode];
     s.aimX=aimX[s.mode];s.aimY=aimY[s.mode];
     s.dynamic=!s.fest&&!s.fx&&!s.burst&&(lit<0||s.seconds-flashAt>=.84f);
     for(int i=0;i<s.sel.num;i++)if(s.sel.props[i].k<9)s.dynamic=false;
+#ifdef CYBER_NATIVE_PACKS
+    if(s.localActive)s.dynamic=false;
+#endif
     s.petTarget=data.mode==Pets&&s.action==1?focus[Pets]:-1;
     s.pats=data.mode==Pets?data.pats[0]:0;
     s.harvest=data.harvest;s.ripe=ripe();
@@ -356,6 +388,11 @@ static void capture(Snapshot &s){
 template<class Json> static void json(Json &j,const Snapshot &s){
     const auto &g=s.sel;
     j.append("\"game\":{\"tour\":%d,\"step\":%d,\"total\":%d,",s.tour,s.step,s.total);
+#ifdef CYBER_NATIVE_PACKS
+    j.append("\"bundle\":%u,\"refs\":[%u,%u,%u,%u,%u],\"duration\":%u,\"pulse\":%u,\"localActive\":%d,\"localAudio\":\"%s\",\"localProp\":\"%s\",",
+        unsigned(s.bundle),unsigned(s.refs[0]),unsigned(s.refs[1]),unsigned(s.refs[2]),unsigned(s.refs[3]),
+        unsigned(s.refs[4]),unsigned(s.duration),unsigned(s.pulse),s.localActive,s.localAudio?"主题音效":"",s.localProp?"主题点缀":"");
+#endif
     if(s.mode==Space)j.append("\"skyMasks\":[%u,%u,%u],",unsigned(s.sky.bits[0]),unsigned(s.sky.bits[1]),unsigned(s.sky.bits[2]));
     j.append("\"show\":%d,\"remain\":%d,",s.show,s.remain);
     j.append("\"fx\":%d,\"fxMask\":%u,\"burst\":%d,",s.fx,unsigned(s.fxMask),s.burst);
@@ -371,14 +408,37 @@ static void skySelect(unsigned id){
     starPool.set(id,false);
 }
 static void skyNext(){
-    skySelect(starPool.draw(skySet(current),data.star,esp_random()));
+    const auto set=skySet(current);
+    if(set.count())skySelect(starPool.draw(set,data.star,esp_random()));
 }
 static void skyUpdate(const SkySet &set){
     setSky(set);
-    if(!set.has(data.star))skyNext();
+    if(!set.count()){quiz=false;glowUntil=0;}
+    else if(!set.has(data.star))skyNext();
+    else starAt=t()+12;
 }
 static void plant(int i){
+    if(!data.game[Farm].mask)return;
     auto &p=data.plots[i];p.crop=1+pick(data.game[Farm].mask);p.age=5;water[i]=4;
+}
+// 增删作物立即体现在农田。保留未动的地块和成熟度，满田时仅替换重复品种。
+static void chooseCrops(unsigned mask){
+    unsigned seen=0,duplicates=0;
+    for(int i=0;i<12;++i){
+        auto &p=data.plots[i];
+        if(!p.crop)continue;
+        unsigned bit=1u<<(p.crop-1);
+        if(!(mask&bit)){p={};water[i]=0;continue;}
+        if(seen&bit)duplicates|=1u<<i;
+        seen|=bit;
+    }
+    unsigned missing=mask&~seen;
+    for(int round=0;round<2&&missing;++round)for(int i=0;i<12&&missing;++i){
+        auto &p=data.plots[i];
+        if(round==0?p.crop!=0:!(duplicates&(1u<<i)))continue;
+        p.crop=uint8_t(1+__builtin_ctz(missing));p.age=5;water[i]=4;
+        missing&=missing-1;
+    }
 }
 static void farmOp(int op,int target){
     for(int i=0;i<12;i++){
@@ -407,18 +467,29 @@ static void changeBg(int i){
     if(data.mode==City&&g.bg!=i){action[City]=-1;effectAt[City]=-100;}
     g.bg=i;
 }
+#ifdef CYBER_NATIVE_PACKS
+#include "packplay.h"
+#endif
 static bool command(unsigned op,unsigned a,unsigned b){
+    if(data.mode==Fish&&op==3){
+        if(b||!pond::selectElements(a))return false;
+        ::changed();return true;
+    }
     if(!art||op>15)return false;
     const int m=data.mode;
     auto &g=view();
     if(!op){
         if(a>=ModeCount)return false;
+#ifdef CYBER_NATIVE_PACKS
+        return packages::has(a)&&activate(a);
+#else
         if(a!=m){
             resetShow();clear();data.mode=a;quiz=false;lit=-1;
             if(a==Space)starAt=t()+12;
             notes::setMode(a);beginEffects();
             resetTour(millis());
         }
+#endif
     }else if(op==5){
         if(a>5)return false;
         if(data.fest)drop(43+data.fest);
@@ -448,16 +519,22 @@ static bool command(unsigned op,unsigned a,unsigned b){
         case 1:if(a>=backgrounds()||m==Space)return false;changeBg(a);pond::rotationPlan.sceneAt=millis();resetTour(millis());break;
         case 2:if(a>=3)return false;g.style=a;pond::rotationPlan.styleAt=millis();resetTour(millis());break;
         case 3:
-            if(!validSet(m,a))return false;
+            if(b||!validSet(m,a))return false;
             if(m==Space)skyUpdate(SkySet{{a,0,0}}); // 兼容旧页面的 24 位指令
-            else g.mask=a;
+            else if(g.mask!=a){
+                g.mask=a;
+                if(m==Farm)chooseCrops(a);
+                if((m==Grass||m==Faith||m==Market)&&action[m]>=0&&!(ambient(m,a)&(1u<<action[m]))){
+                    effectAt[m]=-100;action[m]=-1;
+                }
+                if(m==Fireworks){resetShow();nextAuto[m]=t()+.1f;}
+            }
             break;
         case 4:if(a>1)return false;g.extra=a;break;
         case 6:
             if(a>7)return false;
             if(m==City){
                 if(g.bg!=a/2){changeBg(a/2);resetTour(millis());}
-                if(!(g.mask&(3u<<(a&~1u))))g.mask|=1u<<(a&~1u);
             }
             start(a);break;
         case 7:
@@ -526,7 +603,13 @@ static void tick(uint32_t now){
         if(!route.advance(backgrounds(),styles(),due.scene,due.style)){
             // 与手选共用一条切换路径，释放旧图块并切换跟随提示。
             pond::showcase=0;
+#ifdef CYBER_NATIVE_PACKS
+            unsigned next=packages::nextSlot(packages::selected);
+            if(next==packages::selected)resetTour(now);
+            else activate(next);
+#else
             command(0,(data.mode+1)%ModeCount,0);
+#endif
             return;
         }
         if(data.mode==Fish){

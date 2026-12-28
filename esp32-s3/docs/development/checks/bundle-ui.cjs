@@ -1,0 +1,185 @@
+// node docs/development/checks/box-ui.cjs <S3 构建目录> --bundles [--ipad]
+// 复用原生包测试的 ZIP、WAV 与点缀样本。HTTP 全部拦截，模拟目录与命令，不接触设备。
+const assert=require('node:assert/strict'),{execFileSync}=require('node:child_process');
+function fixtures(){
+ const data=execFileSync(process.env.PYTHON||'python',['-B','-c',[
+  'from bundles import fixtures',
+  'from pathlib import Path',
+  'from tempfile import TemporaryDirectory',
+  'import json,base64',
+  'with TemporaryDirectory() as tmp:',
+  ' d=Path(tmp);fixtures(d,None)',
+  ' print(json.dumps({p.stem:base64.b64encode(p.read_bytes()).decode() for p in [*(d/"bundles").glob("*.zip"),d/"garden.zip",d/"upgrade.zip",d/"wrong.zip"]}))'
+ ].join('\n')],{cwd:__dirname,maxBuffer:8*1024*1024});
+ const raw=JSON.parse(data);
+ return Object.fromEntries(Object.entries(raw).map(([key,encoded])=>[key,Buffer.from(encoded,'base64')]))
+}
+module.exports=(s,modes,switchGame)=>{
+ const files=fixtures();
+ const names=['aquarium','fireworks','farm','pets','grassland','space','market','city','faith'];
+ const manifest=(key,slot)=>{
+  // 打包程序固定以 ZIP_STORED 的 manifest.json 开头。
+  const buf=files[key],start=30+buf.readUInt16LE(26)+buf.readUInt16LE(28);
+  assert.equal(buf.readUInt16LE(8),0);
+  const {name,id,version,renderer}=JSON.parse(buf.subarray(start,start+buf.readUInt32LE(18)));
+  return {slot,name,id,version,mode:names.indexOf(renderer),bytes:buf.length}
+ };
+ const list=s.bundles={format:'CBP2-S3',ready:1,revision:0,total:766*4096,free:0,undo:-1,reserved:0,items:[]};
+ let installed=names.slice(),backup=null,uploads=0,downloaded=0,hold=null,reject=0;
+ const custom=9;
+ modes[custom]={...modes[2],refs:[0,0,0,0,0]};
+ function select(slot){
+  if(slot===255){switchGame(0);s.game.bundle=slot;return}
+  const key=installed[slot],art=key==='garden';
+  switchGame(slot);
+  Object.assign(s.game,{localAudio:art?'主题音效':'',localProp:art?'主题点缀':'',bundle:slot});
+  if(!art)s.game.refs[3]=s.game.refs[4]=0
+ }
+ function rebuild(){
+  list.revision++;
+  list.items=installed.map((name,i)=>name&&manifest(name,i)).filter(Boolean);
+  list.undo=backup?.slot??-1;list.reserved=backup?files[backup.name].length:0;
+  const size=n=>4096*Math.ceil(n/4096);
+  list.free=list.total-list.items.reduce((n,i)=>n+size(i.bytes),size(list.reserved));
+  const slot=s.game.bundle??0;
+  select(installed[slot]?slot:list.items[0]?.slot??255)
+ }
+ rebuild();
+ function manage(action,slot,revision){
+  assert.equal(revision,list.revision);
+  if(!action){assert.ok(installed[slot]);return select(slot)}
+  if(action===1){
+   if(slot===16||slot===list.undo)backup=null;
+   if(slot!==16)installed[slot]=null
+  }else{
+   assert.equal(action,2);assert.equal(slot,list.undo);
+   [installed[slot],backup.name]=[backup.name,installed[slot]]
+  }
+  rebuild()
+ }
+ async function transfer(route,url){
+  const req=route.request();
+  if(req.method()==='GET'){
+   const slot=+url.searchParams.get('slot');
+   assert.ok(installed[slot]);
+   if(url.searchParams.has('bg')){
+    assert.equal(slot,4);assert.equal(url.searchParams.get('bg'),'0');
+    return route.fulfill({body:Buffer.alloc(115200),contentType:'application/octet-stream'})
+   }
+   downloaded++;
+   return route.fulfill({body:files[installed[slot]],contentType:'application/zip'})
+  }
+  const buf=req.postDataBuffer(),slot=buf.readUInt32LE(0);
+  assert.equal(req.headers()['x-lagoon'],'1');assert.equal(req.headers()['content-type'],'application/octet-stream');
+  assert.equal(buf.readUInt32LE(4),list.revision);
+  const key=Object.keys(files).find(k=>files[k].equals(buf.subarray(8)));
+  assert.ok(key);uploads++;
+  if(hold)await new Promise(done=>hold=done);
+  if(reject){const status=reject;reject=0;return route.fulfill({status})}
+  if(slot===255){
+   assert.equal(key,'garden');assert(!installed[custom]);installed[custom]=key
+  }else{
+   assert.equal(slot,custom);
+   if(key==='wrong')return route.fulfill({json:{...s,reply:4}});
+   assert.equal(key,'upgrade');backup={slot,name:installed[slot]};installed[slot]=key
+  }
+  rebuild();return route.fulfill({json:s})
+ }
+ async function run(p,touch){
+  p.setDefaultTimeout(7500);
+  const $=q=>typeof q==='string'?p.locator(q):q;
+  const hit=async q=>{if(touch)await $(q).tap();else await $(q).click();await p.waitForFunction(()=>online&&!busy)};
+  const go=async slot=>{
+   await hit('#play');await hit('#modes button[data-slot="'+slot+'"]');
+   assert.equal(s.game.bundle,slot);assert.equal(await $('#modes').isVisible(),false);
+   assert.equal(await $('#play b').textContent(),list.items.find(i=>i.slot===slot).name);
+   assert.equal(await $('#modes [aria-selected=true]').getAttribute('data-slot'),String(slot))
+  };
+  const expectText=async text=>{await p.waitForFunction(t=>!busy&&document.querySelector('.packNotice').textContent.includes(t),text)};
+  const card='#packList .packRow[data-id="test.garden"]';
+  const option=i=>$(card+' .packActions button').nth(i);
+  const ok=()=>p.once('dialog',d=>d.accept());
+  async function upload(key,add=true){
+   const picker=p.waitForEvent('filechooser');await hit(add?'#packAdd':option(1));
+   if(!add)ok();
+   await (await picker).setFiles({name:key+'.zip',mimeType:'application/zip',buffer:files[key]||Buffer.alloc(1048577)})
+  }
+  await hit('#previewFold');
+  assert.equal(await $('#modes button').count(),9);
+  assert.equal(await $('#nav button').count(),5);
+  assert.equal(await $('#pets,#box,#add,#tab-pets').count(),0);
+  assert.doesNotMatch(await $('#pane').textContent(),/投放生物|缸中宠物|仓库/);
+  await hit('#tab-layout');
+  for(const slot of [1,2,3,4,5,6,7,8,0]){
+   if(slot===4)list.items[4].custom=1;
+   await go(slot);
+   if(slot===4){
+    const node=$('#themes .worldThumb').first();await node.scrollIntoViewIfNeeded();
+    await p.waitForFunction(()=>document.querySelector('#themes .worldThumb')?.style.backgroundImage.includes('image/png'));
+    assert.equal(await $('#themes .worldThumb').nth(1).evaluate(b=>b.style.backgroundImage.includes('image/webp')),true)
+   }
+  }
+  await hit('#tab-global');await hit('#bundleBox .packHead');
+  assert.equal(await $('#packList .packRow').count(),9);
+  assert.equal(await $('.packSwitch:disabled').count(),1);
+  await hit('#screenBox .panelFold');assert.ok(await $('#packAdd').isEnabled());
+  await upload('too-big');await expectText('不超过');assert.equal(uploads,0);
+  reject=409;await upload('garden');await expectText('目录或剩余空间');assert.equal(list.items.length,9);
+  hold=true;await upload('garden');
+  await p.waitForFunction(()=>busy);assert.ok(await $('#packAdd').isDisabled());assert.ok(await $('#play').isDisabled());
+  for(let i=0;i<250&&typeof hold!=='function';i++)await p.waitForTimeout(20);
+  assert.equal(typeof hold,'function','浏览器没有发出包上传请求');
+  hold();hold=null;await expectText('安装完成');
+  assert.equal(await $('#modes button').count(),10);
+  assert.equal(await $('#packList .packRow').count(),10);
+  assert.equal(await $('#packSpace').evaluate(b=>b.value),list.total-list.free);
+  assert.ok(await $('#play').isEnabled());
+  await hit(card+' summary');await hit(option(0));
+  assert.equal(await $('#play b').textContent(),'测试小花园');
+  assert.ok(await option(0).isDisabled());assert.equal(s.game.mode,2);
+  await hit('#tab-interact');
+  const sound=!!s.sound;
+  for(const [id,type,index] of [[0,0,8],[0,0,1],[1,1,0],[1,3,0],[2,2,29],[2,4,0]]){
+   if(id===1&&!sound)continue;
+   const selector='#refGroup'+id;
+   if(!await $(selector).evaluate(d=>d.open))await hit(selector+' summary');
+   await hit(selector+' input[data-type="'+type+'"][value="'+index+'"]')
+  }
+  assert.deepEqual(s.game.refs,[258,+sound,1<<29,+sound,1]);
+  await go(2);assert.deepEqual(s.game.refs,[0,0,0,0,0]);assert.equal(await $('#refLists input:checked').count(),0);
+  await go(custom);assert.equal(await $('#refLists input:checked').count(),sound?6:4);
+  await hit('#tab-global');
+  if(!touch){
+   const download=p.waitForEvent('download');await hit(option(2));
+   assert.equal((await download).suggestedFilename(),'test.garden-1.0.0.zip');assert.equal(downloaded,1)
+  }
+  await upload('wrong',false);await expectText('包无效');assert.equal(list.undo,-1);
+  await upload('upgrade',false);await expectText('更新完成');assert.equal(list.undo,custom);
+  assert.match(await $(card).textContent(),/1\.0\.1/);
+  assert.equal(await $('#refLists input[data-type="4"]').count(),0);
+  assert.equal(await $('#modes button').count(),10);
+  ok();await hit($('.packUndo button').first());assert.match(await $(card).textContent(),/1\.0\.0/);
+  assert.equal(await $('#refLists input[data-type="4"]').count(),1);
+  for(const [width,height] of (touch?[[834,1194],[1194,834]]:[[320,640],[360,720],[430,860],[1440,880]])){
+   await p.setViewportSize({width,height});
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&$('pane').scrollWidth<=$('pane').clientWidth+2),String(width));
+   await go(3);await go(custom)
+  }
+  ok();await hit($('.packUndo button').last());assert.equal(list.undo,-1);
+  p.once('dialog',d=>d.dismiss());await hit(option(3));assert.equal(list.items.length,10);
+  ok();await hit(option(3));assert.equal(list.items.length,9);assert.equal(await $('#modes button').count(),9);
+  assert.equal(await $('#play b').textContent(),'赛博鱼缸');
+  await hit('#packList .packRow:first-child summary');
+  ok();await hit('#packList .packRow:first-child .packRemove');
+  assert.equal(await $('#play b').textContent(),'赛博烟花');assert.equal(await $('#modes button').count(),8);
+  installed=[];rebuild();await p.evaluate(()=>refresh());assert.ok(await $('#play').isDisabled());
+  assert.ok(await $('#references').evaluate(el=>el.hidden));assert.equal(await $('#play b').textContent(),'基础鱼缸');
+  await upload('garden');await expectText('安装完成');assert.equal(await $('#play b').textContent(),'测试小花园');
+  assert.equal(await $('#modes button').count(),1);assert.ok(await $('#play').isEnabled());
+  list.ready=0;list.items=[];s.game.bundle=255;await p.evaluate(()=>refresh());
+  assert.ok(await $('#packAdd').isDisabled());assert.ok(await $('#play').isDisabled());
+  assert.match(await $('.packNotice').textContent(),/只读/);
+  console.log(touch?'WebKit iPad':'Chromium 手机及桌面','9 个原生主题 + 自定义 ZIP，目录同步、互动引用、更新、回滚、删除与重装 OK')
+ }
+ return {manage,transfer,run}
+}

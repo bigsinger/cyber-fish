@@ -54,6 +54,55 @@ struct Book {
 };
 static_assert(sizeof(Book)==104,"alarm-v2 archive layout");
 
+// 首次响铃与重响构成一轮，运行中的轮次不写入闹钟存档。只一次闹钟在
+// 首响时关闭日历开关，仍可完成本轮。用单调时钟，避免校时、跨日影响间隔。
+constexpr uint32_t intervalMs=10u*60u*1000u;
+constexpr unsigned maxRings=3;
+constexpr uint32_t dismiss=0xffffffffu; // 不与 Entry::pack() 和删除命令的 0 冲突
+struct Replays {
+    uint32_t next[limit]={};
+    uint8_t played[limit]={},group[limit]={};
+    unsigned scheduled=0;
+    void cancel(unsigned mask){
+        scheduled&=~mask;
+        for(unsigned i=0;i<limit;++i){
+            group[i]&=~mask;
+            if(mask&(1u<<i))played[i]=0;
+        }
+    }
+    void begin(unsigned mask){
+        cancel(mask);
+        for(unsigned i=0;i<limit;++i)if(mask&(1u<<i))group[i]=uint8_t(mask);
+    }
+    void started(unsigned i,uint32_t now,bool immediate){
+        if(++played[i]<maxRings){
+            // 首响起算，隔帧检查的几毫秒误差不累计。若排队等待其他闹钟，
+            // 重新按实际响铃时间计时，避免等待太久后接连补响。
+            if(played[i]==1||!immediate||now-next[i]>=intervalMs)next[i]=now;
+            next[i]+=intervalMs;
+            scheduled|=1u<<i;
+        }
+    }
+    unsigned due(uint32_t now){
+        if(!scheduled)return 0;
+        unsigned ready=0;
+        for(unsigned i=0;i<limit;++i)
+            if((scheduled&(1u<<i))&&int32_t(now-next[i])>=0)ready|=1u<<i;
+        scheduled&=~ready;
+        return ready;
+    }
+    unsigned minutes(unsigned i,uint32_t now)const{
+        if(!(scheduled&(1u<<i))||int32_t(now-next[i])>=0)return 0;
+        return (next[i]-now+59999u)/60000u;
+    }
+    unsigned nearestGroup(uint32_t now)const{
+        unsigned nearest=limit;
+        for(unsigned i=0;i<limit;++i)if(scheduled&(1u<<i))
+            if(nearest==limit||int32_t(next[i]-now)<int32_t(next[nearest]-now))nearest=i;
+        return nearest==limit?0:group[nearest];
+    }
+};
+
 struct Calendar {
     int32_t minute=-1;
     int year=0;
@@ -100,7 +149,7 @@ struct Calendar {
     }
 };
 
-// /control 的一条命令包含槽号、列表版本和整条配置，或以 del 结尾。
+// /control 的一条命令包含槽号、列表版本和整条配置，或以 del / dismiss 结尾。
 inline bool number(const char *&s,unsigned max,unsigned &n,char end){
     if(*s<'0'||*s>'9')return false;
     n=0;
@@ -118,6 +167,7 @@ template<class Request> inline bool parse(const char *s,Request &q){
     if(!number(s,limit-1,id,'\n')||!number(s,0x7fffffffu,rev,'\n')||!rev)return false;
     q.a=id;q.c=rev;q.b=0;
     if(!strcmp(s,"del"))return true;
+    if(!strcmp(s,"dismiss")){q.b=dismiss;return true;}
     if(!number(s,1439,minute,'\n')||!number(s,Daily,repeat,'\n')||
        !number(s,300,seconds,'\n')||!seconds||!number(s,30,clip,'\n')||
        !number(s,1,enabled,0))return false;

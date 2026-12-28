@@ -20,13 +20,8 @@ def pack(root,work):
         src.resize((80,80),Image.LANCZOS).save(buffer,'WEBP',quality=64)
         thumbs.append('data:image/webp;base64,'+base64.b64encode(buffer.getvalue()).decode('ascii'))
     (work/'web/worldtiles.js').write_text('const worldTiles='+str(thumbs)+';\n',encoding='utf8')
-    with (work/'src/worldart.h').open('w',encoding='ascii',newline='\n') as f:
-        f.write('#pragma once\nnamespace worldArt {\nstatic const unsigned start[]={'+','.join(map(str,offsets))+'};\n')
-        f.write('static const unsigned char bytes[]={\n')
-        for i in range(0,len(data),64):
-            f.write(','.join(map(str,data[i:i+64]))+',\n')
-        f.write('};}\n')
-    print('新场景图集 %d B'%len(data))
+    print('原生包底图 %d B'%len(data))
+    return [bytes(data[a:b]) for a,b in zip(offsets, offsets[1:])]
 
 if __name__ == '__main__':
     import argparse, json

@@ -37,6 +37,14 @@ static bool command(unsigned op,unsigned slot,unsigned b){
     action[data.mode]=slot;return true;
 }
 }
+namespace packages {
+// 只替换闪存和资源取用。保留真实协议、输入校验和互动分派。
+static unsigned pulses=0;
+static bool manage(unsigned action,unsigned slot,uint32_t rev){return !action&&slot==12&&rev==345;}
+static bool assign(unsigned slot,unsigned type,uint32_t mask){return slot==12&&type==2&&mask==0x3fffffffu;}
+static void unlink(unsigned,unsigned,bool){}
+static void trigger(unsigned op){if(pulses<8)assert(op==pulses);++pulses;}
+}
 #include "actions.h"
 #include "boxkeys.h"
 
@@ -53,6 +61,11 @@ static void screenCommands(){
         "screenMode\n255","screenMode\n00","screenMode\n2\n","screenMode\n1\n0",
         "screenMode\n1x","screenMode\n 1","bright\n-1","bright\n101"};
     for(auto wire:invalid)assert(!parseWire(wire,q));
+    assert(parseWire("bundle\n0\n12\n345",q)&&applyControl(q)==remote::ACCEPT);
+    assert(parseWire("bundle\n0\n12\n344",q)&&applyControl(q)==remote::INVALID);
+    assert(parseWire("refs\n12\n2\n1073741823",q)&&applyControl(q)==remote::ACCEPT);
+    assert(parseWire("refs\n12\n1\n1",q)&&applyControl(q)==remote::INVALID);
+    assert(!parseWire("refs\n12\n2\n4294967296",q)&&!parseWire("bundle\n0\n12",q));
     const uint8_t original=pond::brightness;
     assert(quiet::manual==quiet::Normal);
     assert(parseWire("screenMode\n1",q)&&q.op==remote::SCREEN_MODE&&q.a==quiet::Dim);
@@ -110,6 +123,7 @@ int main(){
     keys.single();assert(pond::heartsLeft>0);
     ascii::whale=42;keys.single();assert(!ascii::whale);
     keys.single();assert(pond::treasureLeft>0&&!keys.next[Fish]);
+    assert(packages::pulses==8);
     keys.twice();assert(pond::action==pond::FISHING&&!keys.next[Fish]);
     // 忙碌、来访鱼群仍在，轮到爱心泡泡。不能打断钓鱼。
     keys.single();assert(keys.next[Fish]==6&&pond::action==pond::FISHING);

@@ -1,0 +1,237 @@
+// 配合 bundles.py 运行。使用固件的包解析器及分页目录，读写仅限本进程内的模拟区。
+#undef NDEBUG
+#include <assert.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <algorithm>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <vector>
+
+namespace packages {
+uint32_t crc32(uint32_t,const void*,unsigned);
+bool validImage(const uint8_t*,unsigned,unsigned);
+bool readDisk(unsigned,void*,unsigned);
+bool writeDisk(unsigned,const void*,unsigned);
+}
+static bool noMem=false;
+static void *ps_malloc(size_t n){return noMem?nullptr:malloc(n);}
+#include "bundleio.h"
+
+using Bytes=std::vector<uint8_t>;
+using namespace packages;
+static Bytes file(const std::string &path){
+    std::ifstream src(path,std::ios::binary);
+    assert(src);
+    return Bytes(std::istreambuf_iterator<char>(src),std::istreambuf_iterator<char>());
+}
+static Bytes flash((pages+2)*page,255),images;
+static unsigned writes=0;
+static bool noRead=false,tear=false,corrupt=false;
+namespace packages {
+uint32_t crc32(uint32_t previous,const void *ptr,unsigned n){
+    static uint32_t table[256];
+    if(!table[1])for(unsigned i=0;i<256;++i){
+        unsigned v=i;
+        for(unsigned j=0;j<8;++j)v=(v>>1)^((v&1)?0xedb88320u:0u);
+        table[i]=v;
+    }
+    uint32_t crc=~previous;
+    auto p=static_cast<const uint8_t*>(ptr);
+    while(n--)crc=table[(crc^*p++)&255]^(crc>>8);
+    return ~crc;
+}
+// 图像内容已由 Python zlib 校验。这里只接受同一块压缩数据和对应像素数。
+bool validImage(const uint8_t *ptr,unsigned n,unsigned bytes){
+    for(unsigned at=0;at<images.size();){
+        assert(at+8<=images.size());
+        unsigned unpacked=u32(images.data()+at),size=u32(images.data()+at+4);
+        at+=8;
+        assert(at+size<=images.size());
+        if(size==n&&unpacked==bytes&&!memcmp(images.data()+at,ptr,n))return true;
+        at+=size;
+    }
+    return false;
+}
+bool readDisk(unsigned offset,void *out,unsigned n){
+    assert(offset<=flash.size()&&n<=flash.size()-offset&&n&&n<=page-offset%page);
+    if(noRead)return false;
+    memcpy(out,flash.data()+offset,n);
+    return true;
+}
+bool writeDisk(unsigned offset,const void *src,unsigned n){
+    assert(offset%page==0&&offset<flash.size()&&n&&n<=page);
+    ++writes;
+    memset(flash.data()+offset,255,page);
+    memcpy(flash.data()+offset,src,tear?n/2:n);
+    if(corrupt)flash[offset]^=1;
+    return !tear;
+}
+} // namespace packages
+
+static void equal(const Store &s,unsigned slot,const Bytes &zip){
+    assert(slot<=slots&&s.disk.bytes[slot]==zip.size());
+    auto *data=s.load(slot,{0,unsigned(zip.size())});
+    assert(data&&!memcmp(data,zip.data(),zip.size()));
+    free(data);
+}
+static void reboot(Store &s){
+    s=Store{};
+    assert(s.mount()&&s.ready);
+}
+static void add(Store &s,Bytes &zip,unsigned slot,unsigned old=none){
+    assert(s.begin(zip.data(),unsigned(zip.size()),old,s.disk.serial));
+    assert(unsigned(s.target)==slot);
+    const unsigned rev=s.disk.serial;
+    unsigned blocks=0;
+    int result;
+    do{
+        result=s.step();
+        if(!result)assert(++blocks<=limit/page&&s.disk.serial==rev);
+    }while(!result);
+    s.upload=nullptr;
+    assert(result==1&&s.disk.serial==rev+1&&blocks==(zip.size()+page-1)/page);
+    equal(s,slot,zip);
+}
+static void invalid(Store &s){
+    Bytes bad=file("bad.dat");
+    unsigned count=0,start=writes;
+    for(unsigned i=0;i<bad.size();){
+        assert(i+4<=bad.size());
+        unsigned size=u32(bad.data()+i);i+=4;
+        assert(size&&i+size<=bad.size());
+        Meta m={};
+        if(parse(bad.data()+i,size,m,true))fprintf(stderr,"Unexpected valid sample %u\n",count);
+        assert(!parse(bad.data()+i,size,m,true));
+        assert(!s.begin(bad.data()+i,size,none,s.disk.serial));
+        ++count;i+=size;
+    }
+    assert(count>=40&&!s.upload&&start==writes);
+    Directory d=s.disk;
+    d.owner[0]=slots+2;d.check=crc32(0,&d,sizeof(d)-4);assert(!valid(d));
+    d=s.disk;d.owner[0]=0;d.check=crc32(0,&d,sizeof(d)-4);assert(!valid(d));
+    d=s.disk;d.bytes[0]=limit+1;d.check=crc32(0,&d,sizeof(d)-4);assert(!valid(d));
+    uint8_t byte;
+    assert(!s.read(0,{s.disk.bytes[0],1},&byte)&&!s.read(slots+1,{0,1},&byte));
+    assert(!s.read(0,{0,1},nullptr)&&!s.load(0,{0,limit+1}));
+    noRead=true;assert(!s.load(0,{0,1}));noRead=false;
+    noMem=true;assert(!s.load(0,{0,1}));noMem=false;
+    printf("PASS %u malformed ZIP, manifest, image and WAV fixtures, catalog and read bounds\n",count);
+}
+static void powerLoss(Store &s,Bytes &old,Bytes &update){
+    // 资源写到一半、全部写完但没有提交、目录只写了一半、回读校验失败。
+    const unsigned slot=9,serial=s.disk.serial,avail=s.freeBytes();
+    for(unsigned stage=0;stage<4;++stage){
+        assert(s.begin(update.data(),unsigned(update.size()),slot,serial));
+        assert(!s.remove(0)&&!s.rollback(slot)&&!s.begin(old.data(),unsigned(old.size()),slot,serial));
+        if(stage==0){tear=true;assert(s.step()==-1);tear=false;}
+        else if(stage==3){corrupt=true;assert(s.step()==-1);corrupt=false;}
+        else{
+            while(s.done<update.size())assert(s.step()==0);
+            if(stage==2){tear=true;assert(s.step()==-1);tear=false;}
+        }
+        reboot(s);
+        assert(s.disk.serial==serial&&s.freeBytes()==avail&&s.rollbackSlot()<0);
+        equal(s,slot,old);
+    }
+    add(s,update,slot,slot);
+    assert(s.rollbackSlot()==int(slot)&&!s.rollback(0));
+    equal(s,undo,old);
+    reboot(s);equal(s,slot,update);equal(s,undo,old);
+    tear=true;assert(!s.rollback(slot));tear=false;
+    reboot(s);equal(s,slot,update);
+    assert(s.rollback(slot));
+    reboot(s);equal(s,slot,old);equal(s,undo,update);
+    assert(s.rollback(slot));equal(s,slot,update);
+    tear=true;assert(!s.remove(slot));tear=false;
+    reboot(s);equal(s,slot,update);equal(s,undo,old);
+    assert(s.remove(slot)&&!s.remove(slot)&&s.rollbackSlot()<0);
+    reboot(s);assert(!s.disk.bytes[undo]&&s.locate("test.garden")==-1);
+}
+int main(){
+    Store s={};
+    images=file("images.dat");
+    auto a=file("art/bundles-a.bin"),b=file("art/bundles-b.bin");
+    assert(a.size()==first*page&&a.size()+b.size()<=flash.size());
+    memcpy(flash.data(),a.data(),a.size());memcpy(flash.data()+a.size(),b.data(),b.size());
+    const Bytes seed=flash;
+    reboot(s);
+    const unsigned initial=s.freeBytes();
+    assert(writes==0&&s.disk.serial==1&&s.rollbackSlot()<0);
+    Bytes zips[9];
+    unsigned used=0,total=0;
+    for(unsigned i=0;i<9;++i){
+        auto &zip=zips[i];
+        zip=file(std::string("bundles/")+ids[i]+".zip");
+        Meta m={};
+        assert(parse(zip.data(),unsigned(zip.size()),m,true));
+        assert(m.mode==i&&m.id==std::string("cyber.")+ids[i]&&s.locate(m.id)==int(i));
+        assert(!strcmp(m.version,"2.0.0")&&!strcmp(m.name,s.items[i].name));
+        for(unsigned j=0;j<8;++j)assert(m.duration[j]>=500&&m.duration[j]<=60000);
+        for(unsigned j=0;j<count[i];++j){
+            auto *block=s.load(i,m.image[j]);
+            assert(block&&validImage(block,m.image[j].bytes,115200));free(block);
+        }
+        equal(s,i,zip);
+        total+=unsigned(zip.size());
+        used+=unsigned((zip.size()+page-1)/page)*page;
+    }
+    assert(initial+used==page*pages);
+    printf("PASS official seed, nine ZIPs, 26 scenes: %u B, allocated %u B, free %u B\n",total,used,initial);
+    invalid(s);
+    auto garden=file("garden.zip"),update=file("upgrade.zip"),wrong=file("wrong.zip");
+    assert(!s.begin(garden.data(),unsigned(garden.size()),none,0)); // 旧页面
+    assert(!s.begin(garden.data(),unsigned(garden.size()),9,s.disk.serial)); // 不能更新空槽
+    add(s,garden,9);
+    assert(!s.begin(garden.data(),unsigned(garden.size()),none,s.disk.serial));
+    assert(!s.begin(garden.data(),unsigned(garden.size()),8,s.disk.serial));
+    assert(!s.begin(wrong.data(),unsigned(wrong.size()),9,s.disk.serial));
+    reboot(s);
+    assert(s.items[9].sound.bytes==32000&&s.items[9].prop.bytes);
+    auto *pcm=s.load(9,s.items[9].sound);
+    assert(pcm&&std::all_of(pcm,pcm+32000,[](uint8_t v){return v==0;}));free(pcm);
+    powerLoss(s,garden,update);
+    assert(s.freeBytes()==initial);
+    // 删除部分小包再插入含音频和图像的第十种玩法，确保读操作能穿过空洞。
+    assert(s.remove(1)&&s.remove(5));
+    add(s,garden,9);reboot(s);equal(s,9,garden);
+    assert(s.map[s.start[9]]+1!=s.map[s.start[9]+1]);
+    add(s,zips[1],1);add(s,zips[5],5);
+    for(unsigned i=0;i<6;++i){
+        auto z=file("extra"+std::to_string(i)+".zip");
+        add(s,z,10+i);
+    }
+    auto full=file("extra6.zip");
+    assert(!s.begin(full.data(),unsigned(full.size()),none,s.disk.serial));
+    assert(s.remove(12));add(s,full,12);
+    // 镜像中的各个包可删除再装回，最后一个空位也可复用。
+    for(unsigned i=0;i<9;++i){
+        assert(s.remove(i));reboot(s);assert(!s.disk.bytes[i]);
+        add(s,zips[i],i);
+    }
+    add(s,zips[8],8,8);
+    assert(s.freeBytes()<zips[8].size()&&!s.begin(zips[8].data(),unsigned(zips[8].size()),8,s.disk.serial));
+    assert(s.rollbackSlot()==8&&s.remove(undo)&&s.rollbackSlot()<0);
+    reboot(s);for(unsigned i=0;i<9;++i)equal(s,i,zips[i]);
+    // 最新包数据错误时应挂载旧目录。两个目录都不可用或未知数据时不要写入。
+    flash=seed;reboot(s);add(s,garden,9);
+    flash[s.map[s.start[9]]*page]^=1;
+    reboot(s);assert(s.disk.serial==1&&!s.disk.bytes[9]&&s.freeBytes()==initial);
+    flash[0]^=1;
+    const unsigned before=writes;
+    assert(!s.mount()&&!s.ready&&!s.remove(1)&&writes==before);
+    flash.assign(flash.size(),255);flash.back()=0;
+    assert(!s.mount()&&writes==before);
+    flash.back()=255;
+    reboot(s);
+    assert(s.freeBytes()==pages*page&&s.locate("cyber.aquarium")==-1);
+    assert(s.begin(garden.data(),unsigned(garden.size()),none,s.disk.serial));
+    assert(!s.step()); // 空白设备首次写入一页后停电
+    reboot(s);assert(!s.disk.bytes[9]&&s.freeBytes()==pages*page);
+    for(unsigned i=9;i>0;--i)add(s,zips[i-1],i-1);
+    reboot(s);for(unsigned i=0;i<9;++i)equal(s,i,zips[i]);
+    assert(s.freeBytes()==initial);
+    puts("PASS 10th theme, private audio and sprite, fragmented reads, slot/space limits, update, rollback, delete, power loss, blank recovery");
+}

@@ -29,6 +29,8 @@ const worldSync=(()=>{
   if(packet.byteLength!==64)return false;
   let p=new Int32Array(packet.buffer);
   if(p[0]!==S.game.mode)return false;
+  const key=(S.bundles?.revision||0)+':'+(S.game.bundle??S.game.mode);
+  if(a.pack!==key){a.pack=key;a.tiles.clear();a.id=undefined}
   const id=p[15];
   if(a.id!==id){
    stop(s);

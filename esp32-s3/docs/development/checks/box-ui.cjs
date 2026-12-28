@@ -6,7 +6,7 @@ const {gunzipSync}=require('node:zlib');
 const entry=resolve(process.argv[2],'web/index.html');
 const html=readFileSync(entry,'utf8');
 // 有完整构建副本时，实际运行 WASM，验证点缀和烟花结束后回到 480px 鱼缸。
-const viewer=resolve((process.argv[3]==='--ipad'?null:process.argv[3])||process.argv[2],'viewer');
+const viewer=resolve(process.argv[3]&&!process.argv[3].startsWith('--')?process.argv[3]:process.argv[2],'viewer');
 const high=existsSync(resolve(viewer,'viewer.wasm'))&&existsSync(resolve(viewer,'sprites.gz'));
 const wasm=high&&readFileSync(resolve(viewer,'viewer.wasm'));
 const sprites=high&&gunzipSync(readFileSync(resolve(viewer,'sprites.gz')));
@@ -46,16 +46,18 @@ assert.ok(html.includes('function boxFrame('));
   const buf=Buffer.alloc(i%2?480:384);buf.set([255,251,i%2?0xa4:0x94,192]);return buf
  }));
  let refuseMp3=false;
- const modes=Array.from({length:9},(_,mode)=>({mode,ready:true,bg:0,style:0,mask:mode===5?0xffffffff:3,skyMasks:[0xffffffff,0xffffffff,0xffffff],extra:1,fest:0,star:12,quiz:false,props:[],pats:1,harvest:1,ripe:3}));
+ const modes=Array.from({length:9},(_,mode)=>({mode,ready:true,bg:0,style:0,mask:mode===5?0xffffffff:mode?3:1<<18,refs:[0,0,0,0,0],localAudio:mode===4?'风声':'',localProp:mode===4?'小木屋':'',skyMasks:[0xffffffff,0xffffffff,0xffffff],extra:1,fest:0,star:12,quiz:false,props:[],pats:1,harvest:1,ripe:3}));
  const shared={tour:1,fest:0,props:[],fx:0,fxMask:0,burst:0};
  function switchGame(i){
   s.game=modes[i];Object.assign(s.game,shared,{step:1,total:i===5?3:i?18:243})
  }
  switchGame(0);let seq=0,delta=0;
+ const packs=process.argv.includes('--bundles')&&require('./bundle-ui.cjs')(s,modes,switchGame);
  const reads={'/motion':0,'/screen':0,'/plate':0,'/viewer':0,'/sprites':0};
  const lib={rev:1,names,lists,defaults:lists.map((a,i)=>i>0&&i<16?a:[]),used:2,custom:lists.map(()=>[0])};
  function post(txt){
   posts.push(txt);const [k,...v]=txt.split('\n'),[op,a,c]=v.map(Number),g=s.game;
+  if(k==='bundle')return packs.manage(op,a,c);
   if(k==='screenMode')s.screenMode=op;
   if(k==='bright'){s.screenMode=op?0:2;if(op)s.brightness=op}
   if(k==='prism')s.prism=op;
@@ -108,6 +110,12 @@ assert.ok(html.includes('function boxFrame('));
   }
   if(k==='notefollow')s.notes.follow=op;
   if(k==='noteauto')s.notes.enabled=op;
+  if(k==='refs'){
+   assert.equal(op,g.bundle??g.mode);assert(a>=0&&a<=4);
+   g.refs[a]=c;return
+  }
+  const action=k==='box'&&op===6?a:['feed','cast','visit','meet','scare','hearts','whale','treasure'].indexOf(k);
+  if(action>=0){g.show=action;g.duration=g.remain=3000;g.pulse=(g.pulse||0)+1}
   if(k!=='box')return;
   if(op===0)switchGame(a);
   if(op===13){shared.fxMask=g.fxMask=a;shared.fx=g.fx=+!!a;g.burst=0}
@@ -121,12 +129,12 @@ assert.ok(html.includes('function boxFrame('));
   if(op===10||op===15){
    const set=(i,on)=>g.skyMasks[i>>>5]=((g.skyMasks[i>>>5]&~(1<<(i&31)))|(+!!on<<(i&31)))>>>0;
    if(op===10){g.star=a;set(a,true);g.quiz=false}
-   else if(a===6)g.skyMasks=[0xffffffff,0xffffffff,0xffffff];
+   else if(a===6)g.skyMasks=c?[0xffffffff,0xffffffff,0xffffff]:[0,0,0];
    else{
     const start=[0,12,24,40,56,72][a];
     for(let i=0;i<(a<2?12:16);i++)set(start+i,c&(1<<i))
    }
-   g.mask=g.skyMasks[0]
+   g.mask=g.skyMasks[0];if(!g.skyMasks.some(Boolean))g.star=255;else if(g.star===255)g.star=0
   }
  }
  p.on('pageerror',e=>{errors.push(e.message);console.error(e.stack.slice(0,400))});
@@ -137,6 +145,7 @@ assert.ok(html.includes('function boxFrame('));
   const body=(body,contentType='application/octet-stream')=>route.fulfill({body,contentType});
   if(path==='/')return body(html,'text/html; charset=utf-8');
   if(path==='/notes')return route.fulfill({json:lib});
+  if(path==='/bundle')return packs.transfer(route,u);
   if(Object.hasOwn(reads,path))reads[path]++;
   if(path==='/world.wasm')return body(readFileSync(worldPath),'application/wasm');
   if(path==='/world'){
@@ -189,6 +198,7 @@ assert.ok(html.includes('function boxFrame('));
  const mode=async n=>{await click('#play');await click($('#modes button').nth(n));await p.waitForFunction(i=>S.game.mode===i,n)};
  await p.goto('http://box.invalid/');
  await p.waitForFunction(()=>online&&!!library);
+ if(packs){await packs.run(p,!!ipad);assert.deepEqual(errors,[]);return}
  if(high&&existsSync(worldPath)){
   // 老版状态不含 dynamic，以下只在支持此协议的“固件”中启用共享前景。
   s.dynamic=1;
@@ -202,6 +212,11 @@ assert.ok(html.includes('function boxFrame('));
   assert.ok(reads['/screen']>before);
   skipWorld=false;await p.waitForFunction(()=>stream.world&&stream.ready);
   delete s.dynamic;await mode(0);await p.waitForFunction(()=>stream?.live&&stream.ready);
+  // 互动专属图暂时交给实屏传输，结束后无需用户操作即可恢复鱼缸动作同步。
+  s.game.localActive=1;await p.evaluate(()=>refresh());
+  await p.waitForFunction(()=>!stream?.live&&stream?.ready);
+  s.game.localActive=0;await p.evaluate(()=>refresh());
+  await p.waitForFunction(()=>stream?.live&&stream.ready);
   console.log('五个场景共享前景、差分回退与恢复 OK')
  }
  await require('./preview-fold.cjs')(p,{touch:!!ipad});
@@ -232,7 +247,8 @@ assert.ok(html.includes('function boxFrame('));
  assert.equal(await $('#notes .foldBody #player').count(),1);
  assert.equal(await $('#rail > #player').count(),0);
  await click('#tab-global');
- const globalHeads=$('#global .panelFold');
+ const globalHeads=$('#global > :not(#bundleBox) .panelFold');
+ assert.equal(await $('#global #bundleBox + #autoBox').count(),1);
  assert.equal(await $('#screenModes .sel').textContent(),'正常');
  for(const i of [1,2,0]){
   s.quiet.enabled=s.quiet.active=+(i===0);
@@ -272,7 +288,7 @@ assert.ok(html.includes('function boxFrame('));
   assert.equal(s.sound.enabled,0);
  }
  await click('#tab-components');
- const heads=$('#components .foldHead'),expected=speaker?5:3,allPanels=expected+(speaker?4:3);
+ const heads=$('#components .foldHead'),expected=speaker?5:3,allPanels=expected+(speaker?4:3)+await $('#bundleBox .foldHead').count();
  assert.equal(await heads.count(),expected);
  assert.equal(await $('.foldHead').evaluateAll(a=>new Set(a.map(el=>getComputedStyle(el).backgroundColor)).size),1);
  assert.equal(await $('.foldHead .panelFold > svg[aria-hidden=true]').count(),allPanels);
@@ -457,13 +473,23 @@ assert.ok(html.includes('function boxFrame('));
   await p.evaluate(()=>speaker.paint(null));assert.ok(await $('#soundBox').isHidden());
   console.log('组件折叠、闹钟、电量、WAV、MP3 原生与兼容上传、播放轮播、删除与恢复 OK')
  }
- await click('#tab-pets');
+ await click('#tab-layout');
  if(ipad){
+  const touch=async q=>{await p.tap(q);await p.waitForFunction(()=>!busy&&online)};
+  assert.equal(await $('#nav button').count(),5);
+  await touch('#elementsNone');assert.equal(s.game.mask,0);
+  await touch('#elementsAll');assert.equal(s.game.mask,0xffffff);
+  await touch('#tank .elementCard:first-child label');assert.equal(s.game.mask,0xfffffe);
+  await touch('#tab-interact');await touch('#refGroup2 summary');
+  await touch('#refGroup2 input[value="29"]');assert.equal(s.game.refs[2],1<<29);
+  await touch('#feed');assert.equal(await $('#feed').getAttribute('aria-current'),'true');
   await ipad.check(p,posts);assert.deepEqual(errors,[]);await p.close();
   return await ipad.demo(b)
  }
- assert.deepEqual(await $('#nav button').allTextContents(),['宠物','布置','互动','组件','全局','设置']);
- assert.match(await $('#tank').innerText(),/斑斑/);assert.match(await $('#box').innerText(),/星星/);
+ assert.deepEqual(await $('#nav button').allTextContents(),['布置','互动','组件','全局','设置']);
+ assert.match(await $('#tank').innerText(),/斑斑/);assert.equal(await $('#pets,#box,#add,#bcount').count(),0);
+ assert.equal(await $('#tank .elementCard input').count(),24);
+ await click($('#tank .fishInfo:visible').first());assert.match(await $('#title').textContent(),/斑斑/);await click('#close');
  await click('#tab-global');
  assert.equal(await $('#reflect').count(),prism?1:0);
  if(prism){
@@ -554,7 +580,7 @@ assert.ok(html.includes('function boxFrame('));
  }
  for(const n of [1,2,3,4,5,6,7,8,0]){
   await mode(n);assert.equal(await $('#auto').getAttribute('aria-checked'),'false');
-  await click('#tab-pets');
+  await click('#tab-layout');
   if(n===5){
    assert.equal(await $('.skyPick').count(),12);
    await click($('#skyTools button').first());await click($('.skyPick').nth(5));assert.equal(s.game.star,5);
@@ -574,23 +600,37 @@ assert.ok(html.includes('function boxFrame('));
    await click($('.skyPick').last());assert.equal(s.game.star,87);
    await click(groups.first());await click('.skyLocate');
    assert.equal(await $('.skyPick.current').getAttribute('data-star'),'87');
-   await click('.skyAll');assert.equal(posts.at(-1),'box\n15\n6\n1');
+   await click('#elementsAll');assert.equal(posts.at(-1),'box\n15\n6\n1');
    assert.match(await $('#tcount').innerText(),/88 \/ 88/);
    for(let i=5;i>=0;i--){await click(groups.nth(i));await click('.groupLink')}
-   assert.deepEqual(s.game.skyMasks,[4095,0,0]);assert.equal(await $('.skyItem input:checked').count(),12);
-   await click('.skyAll')
+   assert.deepEqual(s.game.skyMasks,[0,0,0]);assert.equal(await $('.skyItem input:checked').count(),0);
+   await click('#elementsAll')
   }else if(n){
-   await click($('#tank button').nth(2));assert.equal(s.game.mask,7);
+   await click($('#tank .pet').nth(2));assert.equal(s.game.mask,7);
    if(n===1){
-    const names=await $('#tank button').allTextContents();
+    const names=await $('#tank .pet b').allTextContents();
     assert.deepEqual(names, ['金柳单发','牡丹三连','星环齐射','爱心','流星雨','彩蝶','火树银花','多级礼花','锦冠压轴','十字裂星','彩虹花球','螺旋星河','幻影双环','金色瀑布','萤火星瀑']);
     assert.deepEqual(await effects.allTextContents(),names);
-    for(let k=6;k<15;k++)await click($('#tank button').nth(k));
+    for(let k=6;k<15;k++)await click($('#tank .pet').nth(k));
     assert.equal(s.game.mask,0x7fc7);assert.equal(s.game.fxMask,0x4001)
    }
   }else assert.match(await $('#tank').innerText(),/斑斑/);
   await click('#tab-layout');
+  assert.deepEqual(await $('#layout h2').allTextContents(),['背景','画风','元素']);
   assert.equal(await $('#layout #friends,#layout #festBox').count(),0);
+  const total=[24,15,6,18,6,88,12,8,6][n];
+  await click('#elementsNone');
+  assert.equal(s.game.mask,0);
+  assert.equal(await $('#tank input:checked').count(),0);
+  assert.equal(await $('#elementsNone').isDisabled(),true);
+  if(n===5)assert.deepEqual(s.game.skyMasks,[0,0,0]);
+  await click('#elementsAll');
+  assert.equal(await $('#elementsAll').isDisabled(),true);
+  if(n===5)assert.deepEqual(s.game.skyMasks,[0xffffffff,0xffffffff,0xffffff]);
+  else{
+   assert.equal(s.game.mask,(1<<total)-1);
+   assert.equal(await $('#tank input:checked').count(),total)
+  }
   if(n===5)assert.equal(await $('#themes button').count(),1);
   else if(n){
    if(n===8){
@@ -614,9 +654,40 @@ assert.ok(html.includes('function boxFrame('));
   await click('#tab-interact');assert.equal(await $('.actions button').count(),8);
   for(let k=0;k<8;k++){
    await click($('.actions button').nth(k));
-   if(n)assert.equal(posts.at(-1),'box\n6\n'+k+'\n0')
+   if(n)assert.equal(posts.at(-1),'box\n6\n'+k+'\n0');
+   assert.equal(await $('.actions button[aria-current=true]').count(),1);
+   assert.equal(await $('.actions button').nth(k).getAttribute('aria-current'),'true')
   }
-  if(n===5){await click('#tab-pets');assert.equal(await $('.skyPick.current').count(),0)}
+  // 模拟设备自动播放，确认倒计时在当前按钮上持续缩短，结束后移除。
+  Object.assign(s.game,{show:3,duration:2500,remain:1200,pulse:s.game.pulse+1});
+  await p.evaluate(()=>refresh());
+  const start=await $('.actions button').nth(3).evaluate(b=>+b.style.getPropertyValue('--left'));
+  assert.ok(start>0&&start<=.48,'自动事件应从剩余时长开始，实测进度 '+start);
+  await p.waitForFunction(x=>{
+   const next=+document.querySelectorAll('.actions button')[3].style.getPropertyValue('--left');
+   return next>0&&next<x
+  },start);
+  s.game.remain=0;await p.evaluate(()=>refresh());assert.equal(await $('.actions button[aria-current=true]').count(),0);
+  const before=[s.notes.mask,s.sound?.mask,shared.props.length];
+  assert.equal(await $('#references').isVisible(),true);
+  // 自定义玩法可复用原生渲染器，引用应保存到安装槽而非渲染器编号。
+  if(n===4){s.game.bundle=13;await p.evaluate(()=>refresh())}
+  for(const kind of speaker?[0,1,2]:[0,2]){
+   const id='#refGroup'+kind;
+   await click(id+' summary');
+   const picks=$(id+' input[data-type="'+kind+'"]');
+   if(!kind)assert.equal(await picks.first().getAttribute('value'),String(n+6));
+   const idx=+(await picks.first().getAttribute('value'));
+   await click(picks.first());assert.equal(s.game.refs[kind],1<<idx);
+   await click(picks.last());assert.equal(await $(id+' input:checked').count(),2);
+   if(n===4&&kind){
+    await click(id+' input[data-type="'+(kind+2)+'"]');assert.equal(s.game.refs[kind+2],1)
+   }
+   await click(id+' summary')
+  }
+  assert.deepEqual([s.notes.mask,s.sound?.mask,shared.props.length],before);
+  if(n===4){delete s.game.bundle;await p.evaluate(()=>refresh())}
+  if(n===5){await click('#tab-layout');assert.equal(await $('.skyPick.current').count(),0)}
   await click('#tab-components');assert.equal(await $('.noteGroup.match span').innerText(),names[n+6]);
   assert.deepEqual(await checked(),[2,n+6,16]);assert.equal(s.notes.mask,66052);
   assert.equal(await $('#noteCount').innerText(),'已选 3 类 · 3 条');
@@ -652,8 +723,9 @@ assert.ok(html.includes('function boxFrame('));
   assert.match(await $('#psramLeft').innerText(),/7.00 MiB · 最低 6.50 MiB/);
   assert.ok(await $('#helpBox').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await click('#closeHelp');
-  for(const key of ['pets','layout','interact','components','global','settings']){
+  for(const key of ['layout','interact','components','global','settings']){
    await click('#tab-'+key);
+   if(key==='interact')await $('#refLists details').evaluateAll(a=>a.forEach(el=>el.open=true));
    const ok=await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&$('pane').scrollWidth<=$('pane').clientWidth+2);
    if(!ok)errors.push([key,width])
   }

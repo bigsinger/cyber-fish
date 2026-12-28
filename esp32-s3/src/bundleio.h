@@ -1,0 +1,153 @@
+#pragma once
+#include "bundleformat.h"
+
+namespace packages {
+// 目录只描述已提交页。写入中停电仍可读取前一份，旧版包在更新后可手动回滚。
+struct Store {
+    Directory disk,next;
+    Meta items[slots+1],incoming;
+    uint16_t map[pages],start[slots+1],part[limit/page];
+    int active=0,target=-1;
+    unsigned done=0;
+    bool ready=false;
+    uint8_t *upload=nullptr;
+    uint8_t scratch[page];
+    unsigned freeBytes() const{
+        unsigned n=0;
+        for(auto b:disk.owner)if(!b)n+=page;
+        return n;
+    }
+    void index(){
+        unsigned n=0;
+        for(unsigned s=0;s<=slots;++s){
+            start[s]=n;
+            for(unsigned p=0;p<pages;++p)if(disk.owner[p]==s+1)map[n++]=p+2;
+        }
+    }
+    bool read(unsigned s,File f,uint8_t *out) const{
+        if(!out||s>slots||!f.bytes||f.pos>disk.bytes[s]||f.bytes>disk.bytes[s]-f.pos)return false;
+        while(f.bytes){
+            unsigned k=start[s]+f.pos/page,within=f.pos%page;
+            unsigned n=page-within;
+            if(n>f.bytes)n=f.bytes;
+            if(k>=pages||!readDisk(map[k]*page+within,out,n))return false;
+            out+=n;f.bytes-=n;f.pos+=n;
+        }
+        return true;
+    }
+    uint8_t *load(unsigned s,File f) const{
+        if(!f.bytes||f.bytes>limit)return nullptr;
+        auto *buf=(uint8_t*)ps_malloc(f.bytes);
+        if(buf&&!read(s,f,buf)){free(buf);return nullptr;}
+        return buf;
+    }
+    bool catalog(int which){
+        if(!readDisk(which*page,&disk,sizeof(disk))||!valid(disk))return false;
+        index();
+        for(unsigned s=0;s<=slots;++s){
+            items[s]={};
+            if(!disk.bytes[s])continue;
+            auto *buf=load(s,{0,disk.bytes[s]});
+            bool ok=buf&&crc32(0,buf,disk.bytes[s])==disk.crc[s]&&parse(buf,disk.bytes[s],items[s],false);
+            free(buf);
+            if(!ok)return false;
+            if(s<9&&(items[s].mode!=s||strncmp(items[s].id,"cyber.",6)))return false;
+            if(s>=9&&s<slots&&!strncmp(items[s].id,"cyber.",6))return false;
+            for(unsigned k=0;k<s&&s<slots;k++)if(!strcmp(items[k].id,items[s].id))return false;
+        }
+        active=which;return true;
+    }
+    bool mount(){
+        ready=false;upload=nullptr;
+        if(!readDisk(0,&disk,sizeof(disk))||!readDisk(page,&next,sizeof(next)))return false;
+        int best=valid(next)&&(!valid(disk)||int32_t(next.serial-disk.serial)>0);
+        if(catalog(best)||catalog(1-best))return ready=true;
+        // 无法识别时不覆盖存量数据。仅全擦除区域允许通过控制台初始化。
+        for(unsigned p=0;p<pages+2;p++){
+            if(!readDisk(p*page,scratch,page))return false;
+            for(auto b:scratch)if(b!=255)return false;
+        }
+        disk={};disk.magic=signature;disk.api=2;active=1;
+        memset(items,0,sizeof(items));return ready=true;
+    }
+    int locate(const char *id) const{
+        for(int i=0;i<int(slots);i++)if(disk.bytes[i]&&!strcmp(items[i].id,id))return i;
+        return -1;
+    }
+    int rollbackSlot() const{
+        return disk.bytes[undo]?locate(items[undo].id):-1;
+    }
+    bool write(unsigned p,const void *data,unsigned bytes){
+        if(!writeDisk(p*page,data,bytes)||!readDisk(p*page,scratch,bytes))return false;
+        return !memcmp(scratch,data,bytes);
+    }
+    bool commit(){
+        next.serial=disk.serial+1;
+        next.check=crc32(0,&next,sizeof(next)-4);
+        if(!valid(next)||!write(1-active,&next,sizeof(next)))return false;
+        active=1-active;disk=next;index();return true;
+    }
+    void discard(unsigned s){
+        for(auto &v:next.owner)if(v==s+1)v=0;
+        next.bytes[s]=next.crc[s]=0;
+    }
+    bool remove(unsigned s){
+        if(!ready||upload||s>slots||!disk.bytes[s])return false;
+        next=disk;
+        bool both=int(s)==rollbackSlot();
+        if(both)discard(undo);
+        discard(s);
+        if(!commit())return false;
+        if(both)items[undo]={};
+        items[s]={};return true;
+    }
+    bool rollback(unsigned s){
+        if(!ready||upload||s>=slots||int(s)!=rollbackSlot())return false;
+        next=disk;
+        for(auto &v:next.owner)if(v==s+1||v==undo+1)v=v==s+1?undo+1:s+1;
+        next.bytes[s]=disk.bytes[undo];next.crc[s]=disk.crc[undo];
+        next.bytes[undo]=disk.bytes[s];next.crc[undo]=disk.crc[s];
+        if(!commit())return false;
+        incoming=items[s];items[s]=items[undo];items[undo]=incoming;
+        return true;
+    }
+    // expected 为 none 表示只添加。更新只能覆盖用户确认的同 ID、同渲染器槽位。
+    bool begin(uint8_t *body,unsigned bytes,unsigned expected,uint32_t revision){
+        if(!ready||upload||revision!=disk.serial||bytes>freeBytes()||!parse(body,bytes,incoming,true))return false;
+        int id=locate(incoming.id);
+        if(id<0){
+            if(expected!=none)return false;
+            if(!strncmp(incoming.id,"cyber.",6))id=incoming.mode;
+            else for(unsigned i=9;i<slots;++i)if(!disk.bytes[i]){id=i;break;}
+            if(id<0||disk.bytes[id])return false;
+        }else if(unsigned(id)!=expected||items[id].mode!=incoming.mode)return false;
+        if(!disk.serial){next=disk;if(!commit())return false;}
+        next=disk;
+        if(disk.bytes[id]){
+            discard(undo);
+            next.bytes[undo]=disk.bytes[id];next.crc[undo]=disk.crc[id];
+            for(auto &v:next.owner)if(v==id+1)v=undo+1;
+        }
+        next.bytes[id]=bytes;next.crc[id]=crc32(0,body,bytes);
+        unsigned count=0;
+        for(unsigned p=0;p<pages&&count*page<bytes;p++)if(!disk.owner[p]){
+            part[count++]=p+2;next.owner[p]=id+1;
+        }
+        if(count*page<bytes)return false;
+        target=id;done=0;upload=body;return true;
+    }
+    int step(){
+        if(!upload)return -1;
+        unsigned n=next.bytes[target]-done;
+        if(n){
+            if(n>page)n=page;
+            if(!write(part[done/page],upload+done,n))return -1;
+            done+=n;return 0;
+        }
+        const bool replace=disk.bytes[target]!=0;
+        if(!commit())return -1;
+        if(replace)items[undo]=items[target];
+        items[target]=incoming;return 1;
+    }
+};
+} // namespace packages

@@ -26,6 +26,27 @@ def enhance(html):
                  ('<section id="layout"', '<section id="components"'),
                  ('<section id="interact"', '<section id="settings"')):
         change(between(html, a, b), between(page, a, b))
+    # S3 将全部可选元素并入布置页。保留选中鱼种的名称、等级和单独互动。
+    change(between(html, '<button id="tab-pets"', '<button id="tab-layout"'), '')
+    change(between(html, '<section id="pets"', '<section id="layout"'), '')
+    change('<h2>鱼缸背景</h2>', '<h2>背景</h2>')
+    change('<h2>宠物画风</h2>', '<h2>画风</h2>')
+    change('</section>\n<section id="global" hidden>', """<div id="elementBox" class="panel">
+<div class="row"><h2>元素</h2><small id="tcount"></small>
+<button type="button" id="elementsAll">全选</button><button type="button" id="elementsNone">全不选</button></div>
+<p id="tip" class="note"></p><div id="tank" class="pets" role="group" aria-label="玩法元素"></div>
+<small id="progress"></small>
+</div></section>
+<section id="global" hidden>
+<div id="bundleBox" class="div"></div>""")
+    change('<small id="care"></small></div></section>', """<small id="care" aria-live="polite"></small></div>
+<div id="references" class="div" hidden><div class="row"><h2>互动资源</h2><small id="refScope"></small></div>
+<p class="note">按当前玩法保存。触发互动时，每类从勾选的资源中轮流取一项，不改变组件里的播放列表。</p>
+<div id="refLists"></div></div></section>""")
+    change(between(html, '<div id="speciesFields">', '<label for="name">'), '')
+    change(between(html, '<div id="replaceFields"', '<p id="error"'), """<div class="grid div">
+<button type="button" id="react">互动</button><button type="button" class="primary" id="save">保存名称</button>
+</div>""")
     decor = '<div id="noteBox">'
     change(decor, between(page, '<div id="decor">', decor) + decor)
     change('本地原型', '连接中')
@@ -45,7 +66,7 @@ def enhance(html):
 <div><span>片内可用堆</span><strong id="sramLeft"></strong></div>
 <div><span>可用 PSRAM</span><strong id="psramLeft"></strong></div>
 <small>最低值为本次启动以来的可用空间低点</small></section>
-<p>点顶部玩法名称切换。点画面互动，右下角可截图、放大或临时收起预览。设置自动保存，请等 3 秒再断电。</p>
+<p>点顶部玩法名称切换。在「全局 → 玩法主题」管理主题包。「布置」中可勾选元素，支持全选和全不选。「互动」中可引用提示语、声音和场景点缀。点画面互动，右下角可截图、放大或临时收起预览。设置自动保存，请等 3 秒再断电。</p>
 <p>在「全局」开启自动切换主题，依次体验各玩法。关闭后可分别设置换景和换画风。「组件 → 场景点缀」有七类点缀，所有玩法共用。「节日」里可换节日背景、挑选烟花，也能从「烟花」直接进入花型选择。点选烟花花型即可燃放，可多选。点「放一朵」立即试放，清空后停止。</p>
 <p>在「组件」勾选提示类型，点名称查看、试播或批量编辑。开启「跟随当前玩法」，玩法提示语会随玩法切换，已选通用类型一起参与轮播。要定时播放，请打开「温馨提示」右侧的独立开关。</p>""")
     speaker = (here.parent / '.cyber-fish-work').read_text().strip().endswith('-speaker-xiaozhi-154')
@@ -209,9 +230,8 @@ def enhance(html):
 """
     css = '\n'.join(row for row in css.splitlines() if not row.startswith((
         '#noteList', '#status:before', '#categories button', '#settings .address', '#helpBox #profileHint')))
-    change('</style>', css + '\n' + (here / 'box.css').read_text('utf8') + '\n</style>')
-
-    change("['pets','layout','components','interact','settings']", "['pets','layout','interact','components','global','settings']")
+    change('</style>', css + '\n' + (here/'box.css').read_text('utf8') + '\n' + (here/'bundle.css').read_text('utf8') + '\n</style>')
+    change("['pets','layout','components','interact','settings']", "['layout','interact','components','global','settings']")
     if (here.parent / '.cyber-fish-work').read_text().strip().endswith('-xiaozhi-154'):
         change('<h3>左右镜像</h3>', '<h3>仅翻转场景</h3>')
         change('aria-label="左右镜像"', 'aria-label="仅翻转场景"')
@@ -228,13 +248,33 @@ def enhance(html):
         change(" if(!dragging){const level=s.screenMode===2?0:",
                " all('#prism button').forEach((b,i)=>choose(b,i===s.prism));\n"
                " if(!dragging){const level=s.screenMode===2?0:")
-    change("if(changed)all('#avatar,#tank i,#box i')", "if(changed&&!s.game.mode)all('#avatar,#tank i,#box i')")
-    change("let S,tab='components'", "let S,tab='pets'")
+    change("S&&S.activity?760:1650", "S&&(S.activity||tab==='interact')?760:1650")
+    change("if(changed)all('#avatar,#tank i,#box i')", "if(changed&&!s.game.mode)all('#avatar,#tank i.icon')")
+    change("let S,tab='components'", "let S,tab='layout'")
     change('End:4,ArrowLeft:(i+4)%5,ArrowRight:(i+1)%5',
            'End:tabs.length-1,ArrowLeft:(i+tabs.length-1)%tabs.length,ArrowRight:(i+1)%tabs.length')
     change('if(modelChanged)catalog();', 'box.enter(s,modelChanged);')
-    change("$('care').textContent=s.oxygen", "if(!s.game.mode)$('care').textContent=s.oxygen")
-    change(" $('tcount').textContent='缸中宠物 ", " if(!s.game.mode){\n $('tcount').textContent='缸中宠物 ")
+    change(" $('care').textContent=s.oxygen<35?'溶氧偏低，建议开启打氧。':'';", "")
+    change("'等待投放'", "'未选元素'")
+    change(between(html, " $('tcount').textContent='缸中宠物 ", " if($('sheet').open&&editing)"), ' if(!s.game.mode){\n')
+    change(between(html, " $('save').disabled=!editing", " $('meet').disabled="), "")
+    change(between(html, "function list(id,arr)", "function petInfo(p)"), """function dialog(id){
+ const p=S.tank.find(a=>a[0]===id);
+ if(!p)return;
+ editing=id;
+ $('name').value=p[7];$('title').textContent=showName(p);$('name').placeholder=kinds[p[1]];
+ $('error').textContent='';icon($('avatar'),p[1]);petInfo(p);
+ $('sheet').showModal();locks()
+}
+""")
+    change("(storage?s.box:s.tank).find", "s.tank.find")
+    change("editing=0,storage=false,", "editing=0,")
+    change(between(html, " $('color').options[0].textContent=(s.style", "\n"), "")
+    change(between(html," $('species').replaceChildren();", "\n}"), "")
+    change(between(html,"colors.forEach((n,i)=>$('color')", "$('close').onclick"), "")
+    change(between(html," if(editing){done(", "$('react').onclick"), " done('名称已更新','name',editing,n);\n};\n")
+    change(between(html,"$('release').onclick=", "$('join').onsubmit="), "")
+    html=html.replace('先放入', '先勾选').replace('请先投放宠物','请先在「布置」中勾选元素')
     change(" all('#angles button')", " }\n all('#angles button')")
     change(' watchPreview(changed);', ' box.paint(s);\n watchPreview(changed);')
     change(' noteLocks();\n if(!S||busy||!online)return;', ' noteLocks();\n if(!S||busy||!online){box.locks();return}')
@@ -252,7 +292,7 @@ def enhance(html):
     change('hidden=fresh||f<6', 'hidden=fresh||!f||!!d.lib.defaults[f]?.length')
     change("!s.automatic?'自动事件已关':", '')
     change('library=data;showGroups();paintNotes(S);noteLocks();',
-           'library=data;showGroups();box.markNotes();paintNotes(S);noteLocks();')
+           'library=data;showGroups();box.markNotes();paintNotes(S);noteLocks();box.refreshRefs();')
 
     # 共享绘制器的玩法只同步动作，其余画面跟随实屏。全分辨率快照一直取自设备。
     change('  const p=v.rgba?v.rgba(now):v.draw(now);',
@@ -289,7 +329,23 @@ def enhance(html):
     charts = json.loads(between(space, 'const figures=', ';').split('=', 1)[1])
     if len(stars) != 88 or len(charts) != 88:
         raise ValueError('请核对 88 个星座的名称和连线')
-    script = (here / 'box.js').read_text('utf8').replace(
+    # 压入模式清单和共用小部件。S3 支持清空所有选择，使用设备时间驱动互动倒计时。
+    data=data[:data.index('function pickLimit(')]+data[data.index('function collectionHeading('):]
+    data=data[:data.index('const fireCue=')]
+    data=re.sub(r"noun:'[^']+',section:'[^']+',",'',data)
+    data=data.replace('最多 14 只。','').replace('种子袋只影响下一轮播种。','')
+    data=data.replace('选 1 到 3 个摊位，可任意投放或撤回游客。先取消一摊即可换商品。','可分别勾选摊位和游客。')
+    data=data.replace('摊位 · 任选 1 至 3 种','摊位').replace('游客 · 可多选或清空','游客')
+    data=data.replace('该站没有载具时会调入一辆。','在「布置」中勾选对应载具。')
+    data=data.replace("  buttons[(buttons.indexOf", "  if(!buttons.length)return;\n  buttons[(buttons.indexOf")
+    data=data.replace("panel.querySelectorAll('button')", "panel.querySelectorAll('button:not([hidden]):not(:disabled)')")
+    data=data.replace(between(data, '  if(!a&&total===counts[group])','  change(group,a)'), '')
+    data=data.replace(between(data, " const every=button(tools", " const locate=button(tools"), '')
+    data=data.replace(between(data, "  if(every.getAttribute(", "  rows.forEach(({check},j)=>check.checked"), '')
+    data=data.replace("'星座图鉴　'+total", "'已选 '+total")
+    data=data.replace("if(here<0)return notify(", "if(here===-2)return notify('请先勾选星座');if(here<0)return notify(")
+    data=data.replace("locate.textContent=id<0?", "locate.textContent=id===-2?'未选星座':id<0?")
+    script = (here / 'bundle.js').read_text('utf8') + '\n' + (here / 'box.js').read_text('utf8').replace(
         '/* PLAYLIST */', (here/'worldtiles.js').read_text('utf8') + 'const stars=' + json.dumps(stars, ensure_ascii=False)
         + ',charts=' + json.dumps(charts, separators=(',', ':')) + ';\n' + data)
     if speaker:

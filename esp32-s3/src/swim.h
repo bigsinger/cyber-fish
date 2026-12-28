@@ -198,6 +198,10 @@ void swim(int i,float dt) {
         const Body &o=group[j];
         float lx=.55f*(f.length+o.length)*gap;
         float ly=lx*.49f+3;
+#ifdef CARE_ELEMENTS
+        // 24 个元素仅为邻近个体做两次除法。
+        if(fabsf(f.x-o.x)>=lx||fabsf(f.y-o.y)>=ly)continue;
+#endif
         float rx=(f.x-o.x)/lx,ry=(f.y-o.y)/ly;
         float d2=rx*rx+ry*ry;
         if(d2<1){
@@ -266,7 +270,15 @@ void swim(int i,float dt) {
 void step(float dt){
     seconds+=dt; if(seconds>7200)seconds-=7200;
     care::step(dt);ascii::tick(dt);
-    if(autoPlay && (classic()||style==4) && (nextSurprise-=dt)<=0){
+    if(autoPlay && (classic()||style==4)
+#ifdef CARE_ELEMENTS
+       && care::data.count
+#endif
+       && (nextSurprise-=dt)<=0){
+#ifdef CARE_ELEMENTS
+        if(!(care::elementMask()&(1u<<17)))nap();
+        else
+#endif
         if(pick(3)||!nap())ascii::whale=0;
         nextSurprise=range(28,54);
     }
@@ -698,7 +710,15 @@ void frame(uint16_t *target,float elapsed) {
 #endif
     if(school.count && !school.near)visitors();
     tackle();
-    const int order[]={3,4,5,6,7,8,2,1,0};
+    const uint8_t order[]={
+#ifdef CARE_ELEMENTS
+        22,20,9,10,11,12,13,14,15,16,17,18,19,21,
+#endif
+        3,4,5,6,7,8,2,1,0
+#ifdef CARE_ELEMENTS
+        ,23
+#endif
+    };
     static_assert(sizeof(order)/sizeof(order[0])==care::tankLimit,"draw every resident");
     for(int i:order) {
         if(i>=care::data.count)continue;

@@ -270,7 +270,7 @@ static void petArrange(float now,int op,float age,unsigned mask,int tx,int ty,in
     // 书房木地板、庭院石路、阁楼地毯、草地、海滩和营地的地平线各不相同。
     static constexpr int horizon[]={162,155,154,128,151,139,133,133,133};
     const int back=horizon[bounded(bg,0,8)];
-    const int width=n==1?129:n==2?107:n<5?88:n<8?74:n<11?64:57;
+    const int width=n==1?129:n==2?107:n<5?88:n<8?74:n<11?64:n<=14?57:49;
     float react=op<0?0:ease(age*.94f)*ease((5.f-age)*.88f);
     int16_t trackX[18],trackY[18];
     petActors=0;

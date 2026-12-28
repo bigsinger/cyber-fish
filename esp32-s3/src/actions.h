@@ -33,23 +33,41 @@ static remote::Reply applyControl(const remote::Request &q) {
             break;
 #endif
 #ifdef CYBERBOX_S3
+        case remote::PACK_UPLOAD:return remote::INVALID;
+        case remote::PACK_OP:ok=packages::manage(q.a,q.b,q.c);break;
+        case remote::REF_CMD:
+            if(q.b==0&&(!notes::book||q.c>>notes::book->library.folders))return remote::INVALID;
+#ifdef CYBERBOX_SPEAKER
+            if(q.b==1&&(q.c&~boxSound::visible()))return remote::INVALID;
+#else
+            if(q.b==1||q.b==3)return remote::INVALID;
+#endif
+            ok=packages::assign(q.a,q.b,q.c);break;
         case remote::NOTE_FOLLOW:
 #endif
         case remote::NOTE_AUTO:case remote::NOTE_MASK:case remote::NOTE_DIR:case remote::NOTE_PLAY:
         case remote::NOTE_STOP:case remote::NOTE_REMOVE:case remote::NOTE_TEXT:case remote::NOTE_RUN:
         case remote::NOTE_SHUFFLE:case remote::NOTE_MINUTES:case remote::NOTE_STEP:
             reply=notes::handle(q);
+#ifdef CYBERBOX_S3
+            if(reply==remote::ACCEPT&&q.op==remote::NOTE_REMOVE)packages::unlink(0,q.a,true);
+#endif
             if(notes::dirty){
                 notes::persist(prefs,hasNvs);
                 if(!notes::settingsOK&&reply==remote::ACCEPT)reply=remote::NO_SAVE;
             }
             break;
         case remote::DEMO:pond::showcase=q.a?pond::demoDuration:0;break;
+#ifdef CYBERBOX_S3
+        case remote::ADMIT:case remote::ADD:case remote::TAKE:case remote::STORE:case remote::RELEASE:
+            return remote::INVALID;
+#else
         case remote::ADMIT:
             if(pond::action!=pond::CRUISE){reply=remote::BUSY;break;}
             if(d.stored>=care::boxLimit){reply=remote::FULL;break;}
             edit=ok=care::admit(q.c,q.a,q.b,q.name);
             break;
+#endif
         case remote::FEED:case remote::CAST:case remote::TAP:
             if(pond::action!=pond::CRUISE)reply=remote::BUSY;
             else if(!d.count)reply=remote::EMPTY;
@@ -135,7 +153,10 @@ static remote::Reply applyControl(const remote::Request &q) {
 #ifdef CYBERBOX_SPEAKER
         case remote::SOUND_UPLOAD:return remote::INVALID; // 上传由主循环分块处理
         case remote::ALARM_CMD:ok=boxSound::alarmCommand(q.a,q.b,q.c);break;
-        case remote::SOUND_CMD:ok=boxSound::command(q.a,q.b);break;
+        case remote::SOUND_CMD:
+            ok=boxSound::command(q.a,q.b);
+            if(ok&&q.a==9)packages::unlink(1,q.b,false);
+            break;
 #endif
         case remote::PRISM:panel::prism=q.a;changed();break;
 #endif
@@ -146,6 +167,7 @@ static remote::Reply applyControl(const remote::Request &q) {
             ok=care::react(q.a);
             if(ok){auto &f=pond::group[care::slot(q.a)];f.reaction=.96f;f.boost=.62f;changed();}
             break;
+#ifndef CYBERBOX_S3
         case remote::ADD:case remote::TAKE:case remote::STORE:case remote::RELEASE:
             if(pond::action!=pond::CRUISE){reply=remote::BUSY;break;}
             if(((q.op==remote::ADD||q.op==remote::TAKE)&&d.count>=care::tankLimit)||
@@ -153,6 +175,7 @@ static remote::Reply applyControl(const remote::Request &q) {
             ok=q.op==remote::ADD?care::add(q.a,q.b,q.name):q.op==remote::TAKE?care::retrieve(q.a):
                q.op==remote::STORE?care::store(q.a):care::release(q.a);
             edit=ok;break;
+#endif
     }
 #ifdef CYBERBOX_S3
     if(!boxgame::data.mode&&reply==remote::ACCEPT&&(q.op==remote::SCENE||q.op==remote::STYLE||
@@ -162,8 +185,15 @@ static remote::Reply applyControl(const remote::Request &q) {
        q.op==remote::CLASSIC||q.op==remote::DESIGN))c3modes::resetTour(millis());
 #endif
     if(!ok)reply=remote::INVALID;
+#ifdef CYBERBOX_S3
+    if(reply==remote::ACCEPT&&!boxgame::data.mode){
+        constexpr remote::Op mapped[]={remote::FEED,remote::CAST,remote::VISIT,remote::MEET,
+            remote::SCARE,remote::HEARTS,remote::WHALE,remote::TREASURE};
+        for(unsigned i=0;i<8;++i)if(q.op==mapped[i]||(q.op==remote::TAP&&!i))packages::trigger(i);
+    }
+#endif
 #ifdef CYBERBOX_SPEAKER
-    if(reply==remote::ACCEPT){
+    if(reply==remote::ACCEPT&&!packages::refs()[1]&&!packages::refs()[3]){
         if(q.op==remote::BOX_CMD)boxSound::game(q.a,boxgame::action[boxgame::data.mode]);
         else if(q.op==remote::TREASURE)boxSound::event(boxSound::Meteor);
         else if(q.op<=remote::MEET||q.op==remote::TAP||q.op==remote::HEARTS||q.op==remote::WHALE||

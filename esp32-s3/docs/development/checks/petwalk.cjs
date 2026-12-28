@@ -49,4 +49,26 @@ for(const v of [demo,live])for(let k=0;k<18;k++){
   draw(v,...args);assert(before.equals(snapshot(v)));
  }
 }
-console.log('通过 9 种背景的漫步、进出与点按，18 种伙伴定向互动和两套绘制器的跳时复现');
+// 分别验证每种元素独选与空选、全选与取消该元素两组结果确实不同。
+// 时刻覆盖进出画面。高铁和城际共用同一条轨道，另测进站时的车型。
+for(const v of [demo,live]){
+ const frame=(mode,bg,mask,t,extra=0,op=-1)=>{
+  v.draw(mode,bg,1,extra,mask,t,op,op<0?12:1.6,120,76,100,0,0,0,0);
+  return snapshot(v);
+ };
+ for(const [m,num,bgs] of [[3,18,9],[4,6,6],[6,12,6],[7,8,7],[8,6,13]]){
+  const full=(1<<num)-1;
+  for(let i=0;i<num;i++){
+   const bg=m===7?i>>1:i%bgs,op=m===7&&i===5?4:-1;
+   let alone=false,together=false;
+   for(const t of [0,1.5,3.5,8.5,12,18,22,29,41,57,64]){
+    if(!frame(m,bg,0,t,0,op).equals(frame(m,bg,1<<i,t,0,op)))alone=true;
+    if(!frame(m,bg,full,t,0,op).equals(frame(m,bg,full^(1<<i),t,0,op)))together=true;
+    if(alone&&together)break;
+   }
+   assert(alone&&together,JSON.stringify({m,bg,i,alone,together}));
+  }
+  for(let b=0;b<bgs;b++)for(let op=-1;op<8;op++)for(const mask of [0,full])frame(m,b,mask,30,1,op);
+ }
+}
+console.log('通过 9 种背景的漫步、进出与点按，18 种伙伴定向互动、两套绘制器的跳时复现及 5 种玩法的 50 项独选、全选与清空');

@@ -23,7 +23,7 @@ static void packageList(Json &j){
         j.append(",\"version\":");j.string(m.version);j.append(",\"custom\":%u}",custom);
         comma=true;
     }
-    j.append("],\"scope\":2,\"sceneApi\":3,\"hidden\":%llu,\"decor\":[",valid?(unsigned long long)packages::hiddenDecor(db->disk):0ull);
+    j.append("],\"scope\":2,\"sceneApi\":3,\"sceneLive\":1,\"hidden\":%llu,\"decor\":[",valid?(unsigned long long)packages::hiddenDecor(db->disk):0ull);
     for(unsigned i=0;i<packages::decorCount;i++){
         if(i)j.append(",");
         j.string(valid?db->disk.picture[i].name:"");
@@ -33,7 +33,7 @@ static void packageList(Json &j){
 static esp_err_t downloadPackage(httpd_req_t *r){
     if(catalogBusy())return fail(r,"503 Service Unavailable","busy");
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");
-    char query[48],id[5];
+    char query[64],id[5];
     if(httpd_req_get_url_query_str(r,query,sizeof(query))!=ESP_OK||
        httpd_query_key_value(query,"slot",id,sizeof(id))!=ESP_OK)return fail(r,"400 Bad Request","slot");
     char *e=nullptr;unsigned long slot=strtoul(id,&e,10);
@@ -44,6 +44,31 @@ static esp_err_t downloadPackage(httpd_req_t *r){
     }
     if(e==id||*e||!packages::has(slot))return fail(r,"404 Not Found","package");
     auto *db=packages::db;
+    // 旧版缩略图和整包导出仍可省略 rev。预览只提供已验证的场景表与图集，
+    // 拒绝在分次下载途中跨槽或跨目录版本拼装资源。绝不把 Lua 发给绘图模块。
+    char rev[11],kind[9];
+    const esp_err_t version=httpd_query_key_value(query,"rev",rev,sizeof(rev));
+    if(version!=ESP_ERR_NOT_FOUND){
+        char expected[11];snprintf(expected,sizeof(expected),"%u",unsigned(db->disk.serial));
+        if(version!=ESP_OK||strcmp(expected,rev))return fail(r,"409 Conflict","changed");
+    }
+    const esp_err_t asset=httpd_query_key_value(query,"live",kind,sizeof(kind));
+    if(asset!=ESP_ERR_NOT_FOUND){
+        const auto &m=db->items[slot];
+        if(asset!=ESP_OK||version!=ESP_OK||m.mode!=packages::sceneMode)
+            return fail(r,"400 Bad Request","scene");
+        const bool atlas=!strcmp(kind,"atlas");
+        if(!atlas&&strcmp(kind,"program"))return fail(r,"400 Bad Request","part");
+        const auto file=atlas?m.scene.atlas:m.scene.program;
+        if(!file.bytes||file.bytes>(atlas?524800u:8192u))return fail(r,"503 Service Unavailable","scene");
+        auto *data=db->load(slot,file);
+        if(!data)return fail(r,"503 Service Unavailable","memory");
+        httpd_resp_set_type(r,"application/octet-stream");
+        if(atlas)httpd_resp_set_hdr(r,"Content-Encoding","deflate");
+        httpd_resp_set_hdr(r,"Cache-Control","no-store");
+        auto rc=httpd_resp_send(r,(const char*)data,file.bytes);
+        free(data);return rc;
+    }
     if(httpd_query_key_value(query,"bg",id,sizeof(id))==ESP_OK){
         const auto bg=strtoul(id,&e,10);
         if(e==id||*e||bg>=packages::imageCount(db->items[slot]))return fail(r,"400 Bad Request","bg");

@@ -1,9 +1,9 @@
-r"""S3 九种玩法串口和局域网预览对照测量。
+r"""S3 原生玩法和当前通用场景串口和局域网预览对照测量。
 
 在本目录执行。安装 pyserial、Node.js 20+ 和 playwright-core，并配置 CHROME_PATH。
 python s3-benchmark.py --url http://<设备IPv4> --port <S3串口> --out E:\temp\s3-run
 可选 --modes 0,3,4,6,7,8，只测一轮时指定 --solo（独立运行）或 --preview（预览）。
-玩法编号按顶部菜单从 0 开始。启用访问码的设备可用环境变量 CYBERBOX_PIN。
+0 至 8 对应原生渲染器。单独使用 --modes 9 只测当前已打开的 SCN3 场景，不切换槽位。启用访问码的设备可用环境变量 CYBERBOX_PIN。
 使用该板的原生 USB 串口，关闭其他串口监视器及客户端。地址和串口须属于同一台 S3。
 只读串口，网页会临时切换玩法，结束尝试切回。切换会重新开始自动轮换的计时。
 本脚本不上传固件，不触发互动，不写音频，不修改屏幕、网络或时钟设置。
@@ -32,8 +32,8 @@ def main():
     phase.add_argument('--solo', action='store_true')
     phase.add_argument('--preview', action='store_true')
     args = parser.parse_args()
-    if not re.fullmatch(r'[0-8](,[0-8])*', args.modes):
-        parser.error('玩法编号应为 0 至 8')
+    if not re.fullmatch(r'9|[0-8](,[0-8])*', args.modes):
+        parser.error('玩法编号应为 0 至 8，或单独指定 9')
     if not re.fullmatch(r'http://(?:[0-9]{1,3}\.){3}[0-9]{1,3}/?', args.url):
         parser.error('请指定设备的 HTTP 局域网 IPv4 地址，省略端口和路径')
     import serial

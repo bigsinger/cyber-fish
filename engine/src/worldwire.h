@@ -1,6 +1,14 @@
 #pragma once
 // /world 头以后只带当前玩法需要的数据。状态中不含指针或结构体填充位。
 // 农场每块地同步作物、成熟度和浇水标志，星海同步星图编号、时间轴与流星队列。
+// SLV1 只同步当前状态。图集及精灵表按包版本另取，脚本仅在设备执行。
+struct SceneFrame {
+    uint32_t magic,revision,slot,ms;
+    uint16_t elapsed,duration;
+    uint8_t vars[12];
+};
+constexpr uint32_t sceneLiveTag=0x31564c53;
+static_assert(sizeof(SceneFrame)==32,"SLV1 layout");
 struct FarmFrame {
     uint32_t magic;
     float rain;

@@ -12,11 +12,13 @@
 
 把 [**赛博养花 ZIP**](https://raw.githubusercontent.com/bigsinger/cyber-fish/main/packages/v3/garden.zip) 存到手机。已升级 3.0 的小智 S3 在「全局 → 玩法主题 → ＋ 添加主题」选这个文件，再从顶部菜单进入花园。试着点一下向日葵授粉，再点一次把三朵花收入篮中。点花盆补水，试试给新芽施肥、唤雨，或者换一株玫瑰。
 
+**手机也能流畅看花开。** 盒子计算生长和互动结果，浏览器用同一套绘图代码连续播放动画。更新引擎后，已安装的养花包和以后制作的通用场景包都能直接使用。[预览实测](engine/docs/development/通用场景预览实测.md) · [十个 ZIP 的区别与引擎能力](engine/docs/development/引擎能力与演进.md)
+
 这个 58,681 字节的包带了四个场景、三款花盆、八种元素和八个动作。生长规则、画面和控制台选项都来自 ZIP，进度保存在盒子里。还可以用不带脚本的信号灯样例做第一个小项目。
 
 **[下载 3.0 引擎与初装固件](firmware/engine/)**　·　[养花玩法与源码](themes/garden/)　·　[十个 3.0 包](packages/v3/)　·　[自己做一个玩法](engine/docs/development/3.0玩法开发.md)　·　[小智 S3 实测](engine/docs/development/3.0实机验证.md)
 
-**[引擎、公共底座、可选音频和九个玩法 ZIP](packages/)**　想先体验夜市和农场？已有盒子在「全局 → 玩法主题」添加对应的 ZIP 即可。空白小智 S3 默认只装[无声版「赛博鱼缸」](firmware/engine/esp32-s3-bank-aquarium.zip)，分段共 3,070,628 B，仍需 16 MiB 分区。有兼容喇叭的设备可加 `--audio`，一次装好全部九个玩法、13 个预置声音、MP3 播放和闹钟。[先核对硬件与分区](engine/README.md)
+**[引擎、公共底座、可选音频和九个玩法 ZIP](packages/)**　想先体验夜市和农场？已有盒子在「全局 → 玩法主题」添加对应的 ZIP 即可。空白小智 S3 默认只装[无声版「赛博鱼缸」](firmware/engine/esp32-s3-bank-aquarium.zip)，分段共 3,075,684 B，仍需 16 MiB 分区。有兼容喇叭的设备可加 `--audio`，一次装好全部九个玩法、13 个预置声音、MP3 播放和闹钟。[先核对硬件与分区](engine/README.md)
 
 **[星海和鱼缸叠加优化实测](engine/docs/development/星海鱼缸叠加优化.md)**　在同一台小智 S3 上同时显示时间、留言、大号蛋糕和雷雨，打开网页实时预览后，星海实屏从 32.10 提升至 40.55 帧/秒，鱼缸从 29.79 提升至 38.87 帧/秒。测试保留了自动事件。[开发文档与复测入口](engine/docs/development/README.md) · [4 MiB 板的适配条件](engine/README.md)
 

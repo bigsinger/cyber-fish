@@ -1,4 +1,4 @@
-// node engine/tests/web_scene.cjs <S3 构建目录>。所有请求由 Playwright 拦截，不访问设备。
+// node engine/tests/web_scene.cjs <S3 构建目录> [--live]。所有请求由 Playwright 拦截，不访问设备。
 const assert=require('node:assert/strict'),{readFileSync}=require('node:fs');
 const {resolve}=require('node:path'),{execFileSync}=require('node:child_process'),{chromium}=require('playwright-core');
 const work=resolve(process.argv[2]),web=resolve(work,'web'),html=readFileSync(resolve(web,'index.html'),'utf8');
@@ -21,14 +21,35 @@ const names=Array.from({length:17},(_,i)=>'分类'+i),lists=names.map(n=>[n]);
 const sound=html.includes('id="soundBox"');
 if(sound)s.sound={names:['泡泡'],free:3000000,total:3000000,enabled:1,volume:30,minutes:5,mask:1,playing:-1,wait:0};
 // 使用标准打包器制作更新包，检查网页上传字节原样保留，不运行包内脚本。
-const zip=execFileSync(process.env.PYTHON||'python',['-B','-X','utf8','-c',[
- 'from scene_pack import build,Image,sys',
- 'import json',
- 'd=json.load(sys.stdin)',
- 'scene=dict(backgrounds=d["bg"],styles=d["style"],elements=d["elements"],actions=d["actions"],labels=d["labels"],sprites=[dict(sx=0,sy=0,x=0,y=0,w=1,h=1)])',
- 'meta=dict(renderer="scene",api=3,width=240,height=240,id="test.sea",name="海底探险",version="1.0.1",elements=1,durations=",".join(["1200"]*8))',
- 'sys.stdout.buffer.write(build(meta,scene,[Image.new("RGB",(240,240))],Image.new("RGBA",(512,512)),b"function on() end"))'
-].join('\n')],{cwd:resolve(__dirname,'../tools'),input:JSON.stringify(next)});
+const live=process.argv.includes('--live'),wasm=live&&readFileSync(resolve(web,'world.wasm'));
+function fixture(d,lua){
+ const data=execFileSync(process.env.PYTHON||'python',['-B','-X','utf8','-c',[
+  'from scene_pack import build,Image,sys',
+  'from io import BytesIO',
+  'from zipfile import ZipFile',
+  'import json,base64',
+  'd,lua=json.load(sys.stdin)',
+  'scene=dict(backgrounds=d["bg"],styles=d["style"],elements=d["elements"],actions=d["actions"],labels=d["labels"],sprites=[dict(sx=0,sy=0,x=12,y=12,w=6,h=6),dict(sx=0,sy=0,x=120,y=80,w=6,h=6,motion=1,dx=50)])',
+  'meta=dict(renderer="scene",api=3,width=240,height=240,id="test.sea",name="海底探险",version="1.0.1" if lua else "1.0.0",elements=1,durations=",".join(["1200"]*8))',
+  'z=build(meta,scene,[Image.new("RGB",(240,240))]*len(d["bg"]),Image.new("RGBA",(512,512),"blue" if lua else "lime"),b"function on() end" if lua else None)',
+  'f=ZipFile(BytesIO(z))',
+  'assert ("main.lua" in f.namelist())==lua',
+  'print(json.dumps([base64.b64encode(a).decode() for a in (z,f.read("scene.bin"),f.read("atlas.rgbz"))]))'
+ ].join('\n')],{cwd:resolve(__dirname,'../tools'),input:JSON.stringify([d,lua])});
+ const [zip,program,encoded]=JSON.parse(data).map(v=>Buffer.from(v,'base64'));
+ return {zip,program,atlas:require('node:zlib').inflateSync(encoded)}
+}
+const scripted=fixture(next,true),plain=live&&fixture(scene,false),zip=scripted.zip;
+const assetsRead=[];
+let badFrame=false,frames=0;
+function worldPacket(){
+ const g=s.game,b=Buffer.alloc(96),ms=++frames*95,op=g.remain?g.show:-1;
+ const p=new Int32Array(b.buffer,b.byteOffset,20);
+ p.set([9,g.bg,g.style,g.extra,g.mask,ms,op,0,120,120,100,0,0,0,0,g.bg,
+  0x31564c53,c.revision+(badFrame?1:0),g.bundle,ms]);
+ if(op>=0)b.writeUInt16LE(1200,82);
+ return b
+}
 const posts=[],errors=[],requests=[];
 function change(pack){
  c.revision++;c.undo=10;c.reserved=items[1].bytes;
@@ -67,10 +88,22 @@ function post(body){
    assert.equal(u.origin,'http://box.invalid');
    if(path==='/')return binary(html,'text/html; charset=utf-8');
    if(path==='/notes')return route.fulfill({json:{rev:1,names,lists,defaults:lists}});
+   if(live&&path==='/world.wasm')return binary(wasm,'application/wasm');
+   if(live&&path==='/world'&&!u.search)return binary(worldPacket());
    if(path==='/control')post(req.postData());
    if(path==='/bundle'){
     if(req.method()==='GET'){
-     const i=+u.searchParams.get('bg');assert.equal(+u.searchParams.get('slot'),10);
+     const i=+u.searchParams.get('bg'),slot=+u.searchParams.get('slot');
+     if(live&&u.searchParams.has('rev')){
+      const part=u.searchParams.get('live');
+      assert.equal(+u.searchParams.get('rev'),c.revision);
+      assert.equal(slot,s.game.bundle);
+      assetsRead.push([c.revision,slot,part||'bg='+i]);
+      if(part){
+       assert.ok(['program','atlas'].includes(part));
+       return binary((s.game===old?plain:scripted)[part])
+      }
+     }else assert.equal(slot,10);
      return binary(pixels(s.game===updated?9:i))
     }
     const bytes=req.postDataBuffer();assert.equal(bytes.readUInt32LE(0),10);assert.equal(bytes.readUInt32LE(4),c.revision);
@@ -107,6 +140,21 @@ function post(body){
   assert.deepEqual(await $('#styles button').allTextContents(),scene.style);
   assert.deepEqual(await $('#tank b').allTextContents(),scene.elements);
   await shot('layout');
+  const ready=async()=>{
+   if(!live)return;
+   // 旧包不含 Lua，左上角标记为绿色。切槽或更新后图集变蓝，回滚后再恢复绿色。
+   await page.waitForFunction(color=>stream?.ready&&stream.world?.p[0]===9&&stream.world.p[17]===S.bundles.revision&&
+    stream.world.p[18]===S.game.bundle&&assets.world.rgb[12*240+12]===color,s.game===old?0x07e0:0x001f);
+  };
+  const fallback=()=>page.waitForFunction(()=>stream?.ready&&!stream.world&&stream.baseId>0);
+  if(live){
+   assert.equal(frames,0,'旧版设备没有 sceneLive 时只请求实屏');
+   s.dynamic=0;c.sceneLive=1;await refresh();await fallback();assert.equal(frames,0);
+   s.dynamic=1;await refresh();await ready();
+   old.localActive=1;await refresh();await fallback();old.localActive=0;await refresh();await ready();
+   badFrame=true;await fallback();badFrame=false;await ready();
+   assert.deepEqual(assetsRead,[[1,10,'program'],[1,10,'atlas'],[1,10,'bg=0']]);
+  }
   await click('#themes button:last-child');await click('#styles button:last-child');
   assert.equal(await $('#caption').textContent(),'海山 · 暖色');
   await click('#elementsNone');await click('#tank .elementCard:last-child input');assert.equal(old.mask,32768);
@@ -120,11 +168,12 @@ function post(body){
   await click('#air');assert.equal(old.extra,0);
   await click('.actions button:last-child');assert.equal(posts.at(-1),'@10:'+c.revision+'\nbox\n6\n7\n0');assert.match(await $('#care').textContent(),/返航/);
   await click('#frame');assert.match(posts.at(-1),/^@10:\d+\nbox\n7\n(119|120)\n(119|120)$/);
+  await ready();
   const download=page.waitForEvent('download');await click('#capture');assert.match((await download).suggestedFilename(),/\.png$/);assert.equal(shots,1);
   await click('[aria-controls="refGroup0"]');await click('#refGroup0 input[value="0"]');
   if(sound){await click('[aria-controls="refGroup1"]');await click('#refGroup1 input[value="0"]')}
   assert.deepEqual(old.refs,[1,+sound,0,0,0]);
-  await go(14);
+  await go(14);await ready();
   for(const selector of ['#play b','#themes button','#styles button','#tank b','.actions button','#sceneMeters span']){
    assert.equal(await $(selector).first().textContent(),selector==='#play b'?items[2].name:inert);
    assert.equal(await $(selector+' > i:not([aria-hidden]),'+selector+' > b').count(),0)
@@ -145,28 +194,36 @@ function post(body){
   delete games[2].policy;games[2].remain=0;c.revision++;await refresh();
   assert.deepEqual(await $('.actions button').allTextContents(),original);assert.equal(await $('#air').getAttribute('aria-label'),'自动浇水');
   await go(10);assert.equal(await $('.triggerChoices input:checked').count(),1+Number(sound));
-  old.remain=0;scene.fault=1;await refresh();
+  await ready();old.remain=0;scene.fault=1;s.dynamic=0;await refresh();
   assert.match(await $('#sceneWarning').textContent(),/已暂停/);assert.ok(await $('#feed').isEnabled());
   await click('#feed');assert.equal(old.show,0);
   scene.fault=2;await refresh();assert.equal(await $('.actions button:disabled').count(),8);
   const count=posts.length;await click('#frame');assert.equal(posts.length,count);
   delete old.scene;await refresh();assert.equal(await $('#caption').textContent(),'场景加载失败');
-  old.scene=scene;scene.fault=0;old.remain=0;await refresh();
+  old.scene=scene;scene.fault=0;old.remain=0;s.dynamic=1;await refresh();await ready();
   await click('#tab-global');await click('#bundleBox summary.packHead');
   assert.match(await $('#packHelp').textContent(),/3\.0.*2\.0/);
   await click('[data-id="test.sea"] summary');
   const chooser=page.waitForEvent('filechooser');await click('[data-id="test.sea"] .packActions button:nth-child(2)');
   await (await chooser).setFiles({name:'海底探险.zip',mimeType:'application/zip',buffer:zip});
-  await page.waitForFunction(()=>!busy&&S.bundles.undo===10);
+  await page.waitForFunction(()=>!busy&&S.bundles.undo===10);await ready();
   assert.deepEqual(await $('#themes button').allTextContents(),next.bg);assert.deepEqual(await $('#sceneMeters span').allTextContents(),next.labels);
   assert.deepEqual(await $('.actions button').allTextContents(),next.actions);
-  await click('.packUndo button:first-of-type');assert.deepEqual(await $('#tank b').allTextContents(),scene.elements);
+  await click('.packUndo button:first-of-type');await ready();assert.deepEqual(await $('#tank b').allTextContents(),scene.elements);
   assert.deepEqual(await $('.actions button').allTextContents(),scene.actions);
   for(const width of [320,390]){
    await page.setViewportSize({width,height:800});await click('#tab-layout');await shot('layout'+width);
    await click('#tab-interact');await shot('interact'+width)
   }
   assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);
+  if(live){
+   for(const part of ['program','atlas']){
+    // 第 4 版读两次，第一次从农场切回，第二次从缺失场景信息的故障中恢复。
+    const reads=assetsRead.filter(([, ,k])=>k===part);
+    assert.deepEqual(reads.map(([rev,slot])=>[rev,slot]),[[1,10],[1,14],[4,10],[4,10],[5,10],[6,10]]);
+   }
+   console.log('SCN3 动作同步通过 · 无脚本、实屏回退与恢复、截图、缩略图、切换、同槽更新与回滚')
+  }
   console.log('3.0 控制台通过 · 布置、八动作、状态、引用、实屏差分、截图、同名升级、回滚和手机布局')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

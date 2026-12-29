@@ -1,11 +1,15 @@
-// S3 九玩法实测的浏览器端。配合 s3-benchmark.py 使用，串口采样由 Python 完成。
+// S3 原生玩法与独立场景实测的浏览器端。配合 s3-benchmark.py 使用，串口采样由 Python 完成。
 // 依赖 Node.js 20+、playwright-core、Chromium。可用 CHROME_PATH 指定 Chrome。
 // 预览为 390 × 844 手机视口，预热 3 秒后记录 9.2 秒。独立运行时切换后等 8.5 秒。
 // fps 为设备上报的最近一段实屏帧率，sram、psram 按字节计，min 是开机至今的低水位。
 // web 为相邻主画布内容抽样不同的帧数/秒，submitted 包括重复提交，不等于显示器刷新率。
 // gaps 为不同帧的间隔中位数、P95、最大值（毫秒）。rx 和 kb 分别是二进制响应数/秒和
 // 十进制 kB/s，requests 统计各路径发起的请求次数，responses 统计成功读取的数据包数。
-// 也可单独运行本文件，用 --preview --modes 1 --trace 对烟花逐像素统计 24 秒。
+// 也可单独运行本文件，用 --preview --modes 9 --trace 对当前独立场景逐像素统计 24 秒。
+// --webkit 测桌面 WebKit 的移动视口，--fallback 模拟不支持 WebAssembly 的浏览器。
+// openMs 是首次导航至第一次主画布提交的时间，包含网页初始化，后续玩法不再记录。
+// --modes 9 只读当前 SCN3 场景，不切换槽位。receiveMs 是预览请求至读完响应的中位数与 P95，
+// canvasMs 只计 putImageData。kb 不含 HTTP 头、/state 和 /bundle 的资源请求。
 // drawMax 是最长提交间隔。solidMax 和 activeMax 分别是纯色和非纯色画面最长停留时间，单位毫秒。
 // JSON 不记录网络地址、访问码、留言或宠物信息。只允许写入玩法切换，退出时尝试恢复。
 'use strict';
@@ -15,16 +19,17 @@ const {isIPv4}=require('node:net');
 const {setTimeout:wait}=require('node:timers/promises');
 const {values:args}=parseArgs({options:{
  url:{type:'string'},out:{type:'string'},modes:{type:'string',default:'0,1,2,3,4,5,6,7,8'},
- solo:{type:'boolean'},preview:{type:'boolean'},trace:{type:'boolean'},seconds:{type:'string'}
+ solo:{type:'boolean'},preview:{type:'boolean'},trace:{type:'boolean'},webkit:{type:'boolean'},fallback:{type:'boolean'},seconds:{type:'string'}
 }});
 const pin=process.env.CYBERBOX_PIN||'';
 const modes=args.modes.split(',').map(Number);
-let origin,host,interrupted=false;
+let origin,host,interrupted=false,sceneKey;
+const currentScene=args.modes==='9';
 function validate(){
  if(args.seconds!==undefined&&(!Number.isFinite(+args.seconds)||+args.seconds<6||+args.seconds>120||args.solo||args.trace))
-  throw Error('--seconds 允许指定 6 至 120 秒的预览采样时间，不能用于独立运行和烟花跟踪');
- if(!args.url||!args.out||!/^[0-8](,[0-8])*$/.test(args.modes)||args.solo&&args.preview)
-  throw Error('请指定 --url、--out，玩法编号为 0 至 8。--solo 和 --preview 互斥');
+  throw Error('--seconds 允许指定 6 至 120 秒的预览采样时间，不能用于独立运行和逐像素统计');
+ if(!args.url||!args.out||!currentScene&&!/^[0-8](,[0-8])*$/.test(args.modes)||args.solo&&args.preview)
+  throw Error('请指定 --url、--out，原生编号 0 至 8，单独指定 9 测当前独立场景。--solo 和 --preview 互斥');
  const u=new URL(args.url);
  if(u.protocol!=='http:'||u.username||u.password||u.port||u.pathname!=='/'||u.search||u.hash||!isIPv4(u.hostname))
   throw Error('请指定设备的 HTTP 局域网 IPv4 地址，省略端口和路径');
@@ -37,13 +42,20 @@ function validate(){
 function check(s,m){
  // game、quiet 和两种堆的统计仅由 S3 提供。避免以应用镜像大小推断板型。
  if(s.c3||s.esp8266||!s.game?.ready||!s.quiet||!(s.resources?.sram?.total>0)||
-    !(s.resources?.psram?.total>0)||!Number.isInteger(s.game.mode)||s.game.mode<0||s.game.mode>8||
-    (s.ip!==host&&host!=='192.168.4.1'))throw Error('目标并非已就绪的 S3 九玩法固件，已中止');
+    !(s.resources?.psram?.total>0)||!Number.isInteger(s.game.mode)||s.game.mode<0||s.game.mode>(currentScene?9:8)||
+    (s.ip!==host&&host!=='192.168.4.1'))throw Error('目标并非已就绪的 S3 固件，已中止');
+ if(currentScene){
+  const g=s.game,key=g.bundle+':'+s.bundles?.revision;
+  if(g.mode!==9||g.scene?.fault!==0||!s.bundles?.ready||sceneKey&&sceneKey!==key)
+   throw Error('请先切换到要测试的独立场景，测试时请勿切换或更新');
+  sceneKey=key;
+ }
  if(s.paused)throw Error('设备当前黑屏暂停，请先恢复显示');
  if(m!=null&&s.game.mode!==m)throw Error('玩法与目标不符，请勿同时操作控制台');
  return s
 }
 async function query(m=null){
+ if(currentScene)m=null;
  for(let j=0;;j++){
   let r;
   try{
@@ -64,12 +76,14 @@ function snapshot(s){
   quiet:s.quiet.active,fps:s.fps10/10,sram:s.resources.sram,psram:s.resources.psram}
 }
 // 注入到测试页，在浏览器内统计，不经 Playwright 路由逐包转发。
-function instrument({pin,trace}){
+function instrument({pin,trace,fallback}){
+ if(fallback)Object.defineProperty(window,'WebAssembly',{value:undefined});
  const send=window.fetch,read=Response.prototype.arrayBuffer,put=CanvasRenderingContext2D.prototype.putImageData;
  const path=u=>new URL(u,location.href).pathname;
+ const sent=new WeakMap();
  const reset=()=>{
   const counters=()=>({screen:0,motion:0,world:0});
-  window.bench={raf:0,pts:[],sizes:[],requests:counters(),responses:counters(),ts:performance.now()};
+  window.bench={latency:[],paint:[],raf:0,pts:[],sizes:[],requests:counters(),responses:counters(),ts:performance.now()};
   return Date.now()
  };
  window.resetBench=reset;reset();
@@ -87,16 +101,19 @@ function instrument({pin,trace}){
   const k=u.pathname.slice(1);
   if(Object.hasOwn(bench.requests,k))bench.requests[k]++;
   if(pin)options={...options,headers:{...options.headers,'X-Pin':pin}};
-  return send.call(this,input,options)
+  const start=performance.now();
+  return send.call(this,input,options).then(r=>{if(Object.hasOwn(bench.requests,k))sent.set(r,start);return r})
  };
  Response.prototype.arrayBuffer=async function(){
   const data=await read.call(this),k=path(this.url).slice(1);
-  if(this.ok&&Object.hasOwn(bench.responses,k)){bench.responses[k]++;bench.sizes.push(data.byteLength)}
+  if(this.ok&&Object.hasOwn(bench.responses,k)){bench.responses[k]++;bench.sizes.push(data.byteLength);const t=sent.get(this);if(t>=bench.ts)bench.latency.push(performance.now()-t)}
   return data
  };
  CanvasRenderingContext2D.prototype.putImageData=function(f,...args){
-  const r=put.call(this,f,...args);
+  const start=performance.now(),r=put.call(this,f,...args);
   if(this.canvas.id==='frame'){
+   window.benchFirst??=performance.now();
+   bench.paint.push(performance.now()-start);
    const a=new Uint32Array(f.data.buffer,f.data.byteOffset,f.data.byteLength/4);
    let h=0;
    for(let i=0;i<a.length;i+=trace?1:7)h=Math.imul(h^a[i],16777619);
@@ -114,7 +131,11 @@ function result(){
  const real=pts.filter((a,i)=>!i||a[1]!==pts[i-1][1]).map(a=>a[0]);
  const gaps=real.slice(1).map((t,i)=>t-real[i]).sort((a,b)=>a-b);
  const fps=a=>+(a.length*1000/dur).toFixed(2);
- const detail={};
+ const percentiles=a=>{
+  a.sort((x,y)=>x-y);
+  return [.5,.95].map(p=>+(a[Math.floor((a.length-1)*p)]||0).toFixed(2))
+ };
+ const detail={receiveMs:percentiles(bench.latency),canvasMs:percentiles(bench.paint)};
  if(pts.length&&pts[0].length===3){
   let at=0;
   detail.drawMax=detail.solidMax=detail.activeMax=0;
@@ -154,13 +175,13 @@ async function main(){
    save({start,end:Date.now(),phase:'solo',...snapshot(state)})
   }
   if(args.solo||interrupted)return;
-  const {chromium}=require('playwright-core');
-  browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,
+  const {chromium,webkit}=require('playwright-core');
+  browser=args.webkit?await webkit.launch({headless:true}):await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,
    args:['--no-proxy-server','--disable-background-networking','--disable-sync','--disable-background-timer-throttling']});
   const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2});
   let errors=0;
   page.on('pageerror',()=>errors++);
-  await page.addInitScript(instrument,{pin,trace:!!args.trace});
+  await page.addInitScript(instrument,{pin,trace:!!args.trace,fallback:!!args.fallback});
   await page.goto(origin+'/',{timeout:70000,waitUntil:'domcontentloaded'});
   for(const m of modes){
    if(interrupted)return;
@@ -170,7 +191,7 @@ async function main(){
     for(let attempt=0;attempt<3;attempt++){
      const ok=await page.evaluate(async m=>{
       if(busy)return false;
-      return S.game.mode===m||!!await command('box',0,m,0)
+      return S.game.mode===m||m!==9&&!!await command('box',0,m,0)
      },m);
      if(ok)break;
      await wait(350)
@@ -180,7 +201,8 @@ async function main(){
     const start=await page.evaluate(()=>window.resetBench());
     await wait(args.trace?24000:args.seconds===undefined?9200:1000*Number(args.seconds));
     const data=await page.evaluate(result),end=Date.now(),s=snapshot(check(await query(),m));
-    save({phase:'web',...s,start,end,...data})
+    const openMs=m===modes[0]&&m===init.game.mode?await page.evaluate(()=>Math.round(window.benchFirst)||null):undefined;
+    save({phase:'web',...s,start,end,...data,openMs,engine:args.webkit?'webkit':'chromium',fallback:!!args.fallback})
    }catch(e){
     process.exitCode=1;
     save({phase:'web',mode:m,error:e.name==='TimeoutError'?'预览超时':'测量失败'});
@@ -192,7 +214,7 @@ async function main(){
   try{if(browser)await browser.close()}
   finally{
    const restored=await query(init.game.mode);
-   console.log('已切回初始玩法',restored.game.mode)
+   console.log(currentScene?'已核对当前场景':'已切回初始玩法',restored.game.mode)
   }
  }
 }

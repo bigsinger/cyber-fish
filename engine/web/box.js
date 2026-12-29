@@ -295,7 +295,11 @@ const box=(()=>{
   if(!reset&&n===g.mode&&slot===token&&bundleTitle===gameName())return;
   slot=token;
   fireCue.stop();
-  if(custom||n===sceneMode)ctx.clearRect(0,0,frame.width,frame.height);
+  if(custom||n===sceneMode){
+   ctx.clearRect(0,0,frame.width,frame.height);
+   // 切走期间可能只用实屏或鱼缸高清预览，下次仍须按当前包重新取场景。
+   if(assets?.world)assets.world.pack=undefined
+  }
   n=g.mode;m=custom?sceneData(d):games[n];group=g.quiz?1:g.star>=0&&g.star<88?skyGroup(g.star):0;
   // 保留原生玩法对象及其身份判断（如信仰分组），文案只对当前槽位生效。
   actionNames=titles(policy?.actions,8,8)?policy.actions:m.act;

@@ -52,8 +52,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true', help='只检查生成脚本是否已同步')
     parser.add_argument('--live', action='store_true', help='生成实机预览 web/worldlive.js')
+    parser.add_argument('--out', type=Path, help='覆盖输出路径，可在临时目录验证构建')
     args = parser.parse_args()
-    output = ROOT / 'web/worldlive.js' if args.live else OUTPUT
+    output = args.out or (ROOT / 'web/worldlive.js' if args.live else OUTPUT)
     extra = []
     if args.live:
         source = (ROOT/'src/boxgame.h').read_text('utf8')

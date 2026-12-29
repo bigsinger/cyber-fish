@@ -21,7 +21,7 @@ namespace remote {
 struct State {
 #ifdef CYBERBOX_S3
     boxgame::Snapshot game;
-    union {boxgame::FirePacket fire; FarmFrame farm; SpaceFrame sky;};
+    union {boxgame::FirePacket fire; FarmFrame farm; SpaceFrame sky; SceneFrame sceneLive;};
     DecorFrame decor;
     boxgame::FirePacket global;
     bool paused;
@@ -146,12 +146,20 @@ static void live(State& s){
 #ifdef CYBERBOX_S3
     boxgame::capture(s.game);
     s.paused=panelPaused();
-    if(s.game.mode)s.game.dynamic=s.game.mode!=packages::sceneMode&&!s.game.localActive;
+    if(s.game.mode)s.game.dynamic=!s.game.localActive;
+    if(s.game.mode==boxgame::Scene&&(!packages::has(s.game.bundle)||scene3::player.fault))s.game.dynamic=false;
     for(int i=0;i<s.game.sel.num;i++)if(packages::isPicture(s.game.sel.props[i].k))s.game.dynamic=false;
     if(s.paused)s.game.dynamic=false;
     if(s.game.dynamic||!s.game.mode){
         const auto &g=s.game;
-        if(g.mode==boxgame::Fireworks)s.fire.pack(boxgame::feature);
+        if(g.mode==boxgame::Scene){
+            // 只从渲染任务复制数据。网络线程不访问当前 Lua、图集或精灵指针。
+            const auto &scene=scene3::player;
+            auto &q=s.sceneLive;
+            q.magic=sceneLiveTag;q.revision=packages::db->disk.serial;q.slot=g.bundle;q.ms=scene.ms;
+            q.duration=g.remain?g.duration:0;q.elapsed=q.duration-g.remain;
+            for(unsigned i=0;i<12;i++)q.vars[i]=uint8_t(scene.vars[i]);
+        }else if(g.mode==boxgame::Fireworks)s.fire.pack(boxgame::feature);
         else if(g.mode==boxgame::Farm){
             auto &f=s.farm;
             f={0x314d5246,boxgame::rainUntil,boxgame::focus[boxgame::Farm],0,0,{}};
@@ -173,6 +181,9 @@ static void live(State& s){
         }
         s.decor={0x31524344,g.fest,uint8_t(boxgame::lit),boxgame::data.game[boxgame::Fireworks].style,
                  uint8_t(g.burst),boxgame::flashAt,boxgame::globalTime};
+        // 场景的精灵时钟按整毫秒累加，点缀沿用浮点秒。换算点按时间，避免长时间运行后偏移。
+        if(g.mode==boxgame::Scene)
+            s.decor.flash=s.sceneLive.ms*.001f-(g.seconds-boxgame::flashAt);
         if(g.burst)s.global.pack(boxgame::overlay);
     }
 #elif defined(CYBERBOX_C3)
@@ -710,6 +721,7 @@ static bool route(const char *url,httpd_method_t method,esp_err_t (*handler)(htt
 #ifdef CYBERBOX_S3
 // 与本机共用 RGB565 底图及 worlddraw.h。完整状态包可丢帧重连，不依赖上次响应。
 static esp_err_t world(httpd_req_t *r){
+    if(catalogBusy())return fail(r,"503 Service Unavailable","busy");
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");
     ::live::binary(r);
     if(httpd_req_get_url_query_len(r)){
@@ -770,7 +782,9 @@ static esp_err_t world(httpd_req_t *r){
     const auto &g=s.game;
     if(s.paused||(g.mode&&!g.dynamic)||g.localActive)return httpd_resp_send(r,"",0);
     for(int i=0;i<g.sel.num;i++)if(packages::isPicture(g.sel.props[i].k))return httpd_resp_send(r,"",0);
-    const bool fire=g.mode==boxgame::Fireworks,farm=g.mode==boxgame::Farm;
+    const bool fire=g.mode==boxgame::Fireworks,farm=g.mode==boxgame::Farm,scene=g.mode==boxgame::Scene;
+    if(scene&&(!packages::has(g.bundle)||s.sceneLive.revision!=packages::db->disk.serial))
+        return httpd_resp_send(r,"",0);
     const bool deco=g.fest||g.burst||(g.sel.num&&s.decor.lit!=255);
     const auto &v=g.sel;
     int32_t p[16]={g.mode,v.bg,v.style,v.extra,int32_t(v.mask),int32_t(g.seconds*1000.f),
@@ -787,12 +801,16 @@ static esp_err_t world(httpd_req_t *r){
     // 低位是场景开关，高位保留实屏命中的伙伴编号。0 表示全体。
     if(g.mode==boxgame::Pets)p[3]|=(g.petTarget+1)<<1;
     p[11]|=(deco?2:0)|(g.burst?4:0)|(v.num>3?8:0);
-    p[15]=!g.mode?-4:(fire||farm)?(v.bg<3?26+3*(g.mode-1)+v.bg:2-v.bg):boxgame::worldId(g.mode,v.bg);
+    if(scene){
+        // 点击返回的动作号保存在 cue 中，它可以与最近一次按钮动作不同。
+        p[5]=int32_t(s.sceneLive.ms);p[6]=g.show;p[7]=s.sceneLive.elapsed;p[15]=v.bg;
+    }else p[15]=!g.mode?-4:(fire||farm)?(v.bg<3?26+3*(g.mode-1)+v.bg:2-v.bg):boxgame::worldId(g.mode,v.bg);
     uint16_t packet[(boxdelta::headroom+sizeof(p)+sizeof(s.sky)+sizeof(s.decor)+sizeof(s.global)+sizeof(tail))/2];
     auto *body=packet+boxdelta::headroom/2;
     unsigned n=0;
     auto append=[&](const void *src,unsigned size){memcpy(body+n/2,src,size);n+=size;};
     append(p,sizeof p);
+    if(scene)append(&s.sceneLive,sizeof s.sceneLive);
     if(fire)append(&s.fire,sizeof s.fire);
     if(farm)append(&s.farm,sizeof s.farm);
     if(g.mode==boxgame::Space)append(&s.sky,sizeof s.sky);

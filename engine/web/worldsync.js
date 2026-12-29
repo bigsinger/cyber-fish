@@ -1,6 +1,14 @@
-// 按实屏时钟重放九种玩法。同一帧的场景、点缀、组件只校时一次。
+// 按实屏时钟重放原生玩法和 SCN3 场景。同一帧的场景、点缀、组件只校时一次。
 const worldSync=(()=>{
  const unavailable=k=>k===30||k===31||k>43;
+ const sceneLive=()=>S.dynamic&&S.bundles?.sceneLive===1&&S.game.scene?.fault!==2;
+ // SLV1 的前四个字是标识、目录版本、槽位和场景时钟。最后 12 字节是设备已结算的变量。
+ function sceneFrame(p){
+  const elapsed=p[20]&65535,duration=p[20]>>>16;
+  return p[16]===0x31564c53&&(p[17]>>>0)===S.bundles.revision&&p[18]===S.game.bundle&&
+   p[19]===p[5]&&p[7]===elapsed&&p[1]===p[15]&&p[15]>=0&&p[15]<6&&
+   (p[6]===-1?!duration&&!elapsed:p[6]>=0&&p[6]<8&&duration>0&&elapsed<=duration);
+ }
  function stop(s){
   if(!s.world)return;
   cancelAnimationFrame(s.raf);s.raf=0;s.world=null;s.baseId=0;
@@ -8,16 +16,21 @@ const worldSync=(()=>{
  function draw(s,now){
   const {p,time,stamp}=s.world,dt=Math.max(0,now-stamp);
   if(p[0]!==S.game.mode||dt>(p[0]===1?960:480))return null;
+  if(p[0]===9&&(!sceneLive()||!sceneFrame(p)))return null;
   const {v,rgb}=assets.world;
   if(p[0]===0&&!fishLayer.base(s,now,assets.world))return null;
   if(typeof worldHud!=='undefined')worldHud.tick(v,dt);
-  const t=time+dt*.001;
-  v.draw(p[0],p[1],p[2],p[3],p[4],t,p[6],p[7]*.001+t-p[5]*.001,p[8],p[9],p[10],p[11]&1,p[12],p[13],p[14]);
+  const scene=p[0]===9,t=time+dt*.001,ms=scene?p[5]>>>0:p[5];
+  if(scene)s.world.last=t;
+  const age=p[7]*.001+t-ms*.001;
+  v.draw(p[0],p[1],p[2],p[3],p[4],t,p[6],scene?Math.max(0,age):age,p[8],p[9],p[10],p[11]&1,p[12],p[13],p[14]);
   return rgb;
  }
  function tick(s,now){
   if(s!==stream||!s.world)return;
-  const rgb=draw(s,now);
+  let rgb;
+  try{rgb=draw(s,now)}
+  catch{stop(s);s.worldRetry=performance.now()+6000;return}
   if(!rgb){pauseDraw(s,'等待场景同步');return}
   display(convert(rgb,240,s));box.report(s);s.ready=true;
   s.raf=requestAnimationFrame(n=>tick(s,n));
@@ -47,34 +60,60 @@ const worldSync=(()=>{
  }
  // 图片按需下载，不传输连续的画面。切景时校验最新快照后才替换浏览器画布。
  async function sync(s){
-  const mode=S.game.mode,a=await load(s),v=a.v;
+  const mode=S.game.mode,scene=mode===9,a=await load(s),v=a.v;
+  const slot=S.game.bundle,rev=S.bundles?.revision;
+  if(scene&&(!v.sceneProgram||!v.sceneAtlas||!v.defineScene||!Number.isInteger(slot)||slot<0||slot>=16||
+      rev!==(rev>>>0)))return false;
   if(!v.setExtras)return false;
   if(mode===0)await fishLayer.prepare(s);
   const key=()=>[S.bundles?.revision||0,S.game.bundle??S.game.mode].join(':');
   const pack=key();
-  if(a.pack!==pack){stop(s);a.pack=pack;a.tiles.clear();a.id=undefined;a.sprites=new Map();a.slots=[];a.farm=false}
-  const core=mode===1?176:mode===2?104:mode===5?312:64;
+  const current=()=>s===stream&&S.game.mode===mode&&pack===key()&&(!scene||sceneLive());
+  if(a.pack!==pack){
+   stop(s);a.pack=pack;a.tiles.clear();a.id=undefined;a.sprites=new Map();a.slots=[];a.farm=false;a.scene=null
+  }
+  const core=scene?96:mode===1?176:mode===2?104:mode===5?312:64;
   for(let pass=0;pass<3;pass++){
    const packet=await binary(s,'/world',1100);
-   if(packet.byteLength<core||S.game.mode!==mode||pack!==key())return false;
+   if(packet.byteLength<core||!current())return false;
    const head=new Int32Array(packet.buffer,packet.byteOffset,16),flags=head[11];
    const tail=core+((flags&2)?16:0)+((flags&4)?112:0);
    const length=tail+((flags&8)?24:0);
    if(head[0]!==mode||flags&~15||(flags&4)&&!(flags&2)||head[2]<0||head[2]>2||
       packet.byteLength<length||packet.byteLength>length+3328)return false;
    const p=new Int32Array(packet.buffer,packet.byteOffset,length/4),id=p[15];
-   if((mode===0)!==(id===-4)||id< -4||id>31)return false;
+   if((mode===0)!==(id===-4)||id< -4||id>31||scene&&!sceneFrame(p))return false;
    if(a.id!==id||s.world&&s.world.p[0]!==mode)stop(s);
    let fresh=false;
    async function tile(i){
     fresh=true;
     return await binary(s,'/world?art='+i,6200);
    }
+   // 只下载有版本约束的场景表、图集和底图。Lua 在盒子上运行，浏览器不接收脚本。
+   async function resource(part){
+    fresh=true;
+    const bytes=await binary(s,'/bundle?slot='+slot+'&'+part+'&rev='+rev,12000);
+    if(!current())throw Error('场景已切换');
+    return bytes
+   }
+   if(scene){
+    if(!a.scene){
+     const program=await resource('live=program');
+     if(program.length<24||program.length>8192)throw Error('场景表尺寸不符');
+     copy(a,v.sceneProgram(),program);
+     if(v.defineScene(program.length)!==1)throw Error('场景表不兼容');
+     const atlas=await resource('live=atlas');
+     if(atlas.length!==524288)throw Error('场景图集尺寸不符');
+     copy(a,v.sceneAtlas(),atlas);
+     a.scene={backgrounds:program[4],styles:program[5]};
+    }
+    if(id>=a.scene.backgrounds||p[2]>=a.scene.styles)return false;
+   }
    if(a.id!==id){
     if(id<0)a.base.fill(id===-1?0x0906:id===-2?65535:0);
     else{
      if(!a.tiles.has(id)){
-      const bytes=await tile(id);
+      const bytes=scene?await resource('bg='+id):await tile(id);
       if(bytes.byteLength!==115200)throw Error('底图尺寸不符');
       if(a.tiles.size>=3)a.tiles.delete(a.tiles.keys().next().value);
       a.tiles.set(id,new Uint16Array(bytes.buffer,bytes.byteOffset,57600));
@@ -131,13 +170,18 @@ const worldSync=(()=>{
     if(!worldHud.apply(a,packet,length))return false;
    }else if(packet.length!==length)return false;
    const stamp=performance.now(),prev=s.world;
-   let time=p[5]*.001;
+   let time=(scene?p[5]>>>0:p[5])*.001;
    if(prev){
     const predicted=prev.time+(stamp-prev.stamp)*.001;
-    if(Math.abs(time-predicted)<.21)time=predicted+(time-predicted)*.12;
+    if(Math.abs(time-predicted)<.21){
+     const corrected=predicted+(time-predicted)*.12;
+     // 小幅校时时不倒退，也不早于新动作的开始。毫秒计数翻转时直接采用新时钟。
+     time=scene?Math.max(prev.last??prev.time,corrected,time-p[7]*.001):corrected;
+    }
    }
    s.world={p,stamp,time};
    if(!s.raf)tick(s,stamp);
+   if(!s.world)return false;
    $('shot').textContent='动作同步 · '+frame.title;
    return true;
   }
@@ -145,7 +189,7 @@ const worldSync=(()=>{
  }
  async function paint(s){
   const mode=S.game.mode;
-  const enabled=mode===0?!s.live&&S.live===1&&typeof fishLayer!=='undefined':S.dynamic&&mode>=1&&mode<=8;
+  const enabled=mode===0?!s.live&&S.live===1&&typeof fishLayer!=='undefined':mode===9?sceneLive():S.dynamic&&mode>=1&&mode<=8;
   // 当前引擎无法在浏览器重绘的私有点缀直接走实屏，避免每帧额外请求两次。
   if(enabled&&!S.game.localActive&&!S.game.props?.some(p=>unavailable(p[0]))&&(typeof worldHud!=='undefined'||!S.widgetMask&&!(S.notes?.playing>=0)&&!S.sound?.power?.enabled)&&
       typeof WebAssembly==='object'&&!(performance.now()<s.worldRetry)){

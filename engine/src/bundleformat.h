@@ -32,9 +32,7 @@ constexpr uint32_t signature=0x32504243;
 constexpr const char *ids[]={"aquarium","fireworks","farm","pets","grassland","space","market","city","faith"};
 constexpr uint8_t count[]={0,0,0,6,3,0,3,4,10};
 constexpr uint8_t bits[]={24,15,6,18,6,0,12,8,6};
-struct File {uint32_t pos,bytes;};
-inline uint16_t u16(const uint8_t *p){return p[0]|(p[1]<<8);}
-inline uint32_t u32(const uint8_t *p){return u16(p)|(uint32_t(u16(p+2))<<16);}
+#include "scenereader.h"
 inline uint64_t hiddenDecor(const Directory &d){
     return u32(d.removed)|(uint64_t(d.hiddenFlocks)<<flockFirst)|
            (uint64_t(d.hiddenClouds&15u)<<cloudFirst);
@@ -52,35 +50,6 @@ inline bool valid(const Directory &d){
         if(n[slots+1+i]!=(d.picture[i].name[0]?decorSize/page:0))return false;
     return !(u32(d.removed)>>decorFirst);
 }
-// 仅接受短、扁平的 UTF-8 清单。无递归、转义、可执行代码或外部路径。
-struct Reader {
-    const uint8_t *p,*end;
-    void ws(){while(p<end&&(*p==' '||*p=='\n'||*p=='\r'||*p=='\t'))++p;}
-    bool take(char c){ws();if(p==end||*p!=c)return false;++p;return true;}
-    bool str(char *out,unsigned size){
-        if(!take('"'))return false;
-        const auto *begin=p;
-        while(p<end&&*p!='"'){
-            if(*p<32||*p=='\\'||*p=='<'||*p=='>'||*p==127)return false;
-            if(*p<128){++p;continue;}
-            unsigned lead=*p++,n=lead<224?1:lead<240?2:3;
-            if(lead<194||lead>244||unsigned(end-p)<n||(lead==224&&*p<160)||
-               (lead==237&&*p>=160)||(lead==240&&*p<144)||(lead==244&&*p>=144))return false;
-            while(n--)if((*p++&192)!=128)return false;
-        }
-        const unsigned len=p-begin;
-        if(p==end||!len||len>=size)return false;
-        memcpy(out,begin,len);out[len]=0;++p;return true;
-    }
-    bool number(uint32_t &v){
-        ws();v=0;auto *start=p;
-        while(p<end&&*p>='0'&&*p<='9'){
-            if(p-start>=8)return false;
-            v=v*10+*p++-'0';
-        }
-        return p!=start&&(p-start==1||*start!='0');
-    }
-};
 #include "sceneformat.h"
 struct Meta {
     char id[32],name[46],version[16];

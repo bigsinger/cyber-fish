@@ -54,7 +54,7 @@ static void line(int x,int y,int X,int Y,uint16_t c,int a=255){
         if((v+=dy)>=n){v-=n;y+=sy;}
     }
 }
-enum {Fish=0,Fireworks=1,Farm=2,Pets=3,Grass=4,Space=5,Market=6,City=7,Faith=8};
+enum {Fish=0,Fireworks=1,Farm=2,Pets=3,Grass=4,Space=5,Market=6,City=7,Faith=8,Scene=9};
 struct {
     int mode;
 #ifdef WORLDLIVE
@@ -100,8 +100,11 @@ OUT(draw) void draw(int mode,int bg,int style,int extra,unsigned mask,float now,
                     uint32_t prop0,uint32_t prop1,uint32_t prop2){
     canvas=frame;
     memcpy(frame,base,sizeof(frame));
-    if(unsigned(mode)>8||unsigned(style)>2)return;
-    if(mode==Fireworks||mode==Farm||mode==Space||mode==Fish){
+    if(unsigned(mode)>Scene||unsigned(style)>2)return;
+    if(mode==Scene){
+        data.mode=mode;options={mask,bg,style,extra};clockTime=now;
+        scene3::draw(bg,style,mask,op,age);
+    }else if(mode==Fireworks||mode==Farm||mode==Space||mode==Fish){
         data.mode=mode;options={mask,bg,style,extra};
         clockTime=now;effectAt[mode]=now-age;action[mode]=op;
         if(mode==Fireworks)drawStage(stage,now,bg==4,bg<3,extra&&bg<3,style);

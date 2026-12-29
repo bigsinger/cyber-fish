@@ -1,6 +1,7 @@
 #pragma once
 // /world 的浏览器端适配层。用实机快照替代数据库和事件调度，绘制仍调用实机函数。
 #include "worldwire.h"
+#include "worldscene.h"
 struct Tile {int w,h;uint16_t *pixels;};
 static struct {Tile images[147];} directory;
 static auto *art=&directory;
@@ -88,6 +89,10 @@ alignas(4) static uint8_t payload[sizeof(SpaceFrame)+sizeof(DecorFrame)+sizeof(F
 OUT(extrasAddress) void *extrasAddress(){return payload;}
 OUT(setExtras) int setExtras(int mode,unsigned flags,int ms){
     const uint8_t *p=payload;
+    if(mode==Scene){
+        if(!scene3::setFrame(p,uint32_t(ms)))return 0;
+        p+=sizeof(SceneFrame);
+    }
     if(mode==Fireworks)p+=sizeof(FirePacket);
     if(mode==Farm){
         FarmFrame f;memcpy(&f,p,sizeof f);p+=sizeof f;
@@ -111,7 +116,8 @@ OUT(setExtras) int setExtras(int mode,unsigned flags,int ms){
         auto &d=decorState;
         memcpy(&d,p,sizeof d);p+=sizeof d;
         if(d.magic!=0x31524344||d.fest>5||d.style>2||d.burst!=((flags>>2)&1))return 0;
-        data.fest=d.fest;lit=d.lit==255?-1:d.lit;flashAt=d.flash;sampled=ms*.001f;
+        data.fest=d.fest;lit=d.lit==255?-1:d.lit;flashAt=d.flash;
+        sampled=(mode==Scene?float(uint32_t(ms)):float(ms))*.001f;
         if(d.burst){
             FirePacket state;memcpy(&state,p,sizeof state);
             p+=sizeof state;

@@ -57,7 +57,7 @@ python -B engine/pack.py --flash 16 --include aquarium space --audio --out E:\te
 
 第一条只选无声鱼缸，第二条选有声九玩法。第三、四条用 `--include` 指定鱼缸与星海，分别核算无声版、输出有声版分段。要只装无声鱼缸并生成镜像，可给第一条命令加 `--out` 和一个空目录。
 
-[直接下载无声单鱼缸初装 ZIP](../firmware/engine/esp32-s3-bank-aquarium.zip)。只预装鱼缸时，无声版总写入 3,070,628 B，扬声器版总写入 4,594,164 B。**两种配置都需要 16 MiB 分区布局和 8 MiB PSRAM。** 即使分段之和小于 4 MiB，固定映射和图集地址也超出 4 MiB 闪存范围。[查看分区和内存分析](../engine/README.md)
+[直接下载无声单鱼缸初装 ZIP](../firmware/engine/esp32-s3-bank-aquarium.zip)。只预装鱼缸时，无声版总写入 3,075,684 B，扬声器版总写入 4,599,124 B。**两种配置都需要 16 MiB 分区布局和 8 MiB PSRAM。** 即使分段之和小于 4 MiB，固定映射和图集地址也超出 4 MiB 闪存范围。[查看分区和内存分析](../engine/README.md)
 
 空板按文件名中的十六进制偏移逐段写入，只写输出中实际存在的 BIN。请勿填充段间空洞或用出厂目录覆盖已有玩法和个人资源。已有设备先看[迁移限制](../engine/README.md)。
 

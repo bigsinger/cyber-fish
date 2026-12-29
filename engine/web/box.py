@@ -381,7 +381,7 @@ def enhance(html):
            "$('frame').onclick=e=>{\n if(box.tap(e))return;")
     change("a.download='cyber-fish-'", "a.download='赛博盒子-'")
     change(between(html, " const data=await binary(s,'/screen'", " if(save){"),
-           """ if(!save&&S.game.mode!==sceneMode&&await worldSync.paint(s))return;
+           """ if(!save&&await worldSync.paint(s))return;
  const data=!save&&box.direct()&&typeof boxFrame==='function'?await boxFrame(s):
    new Uint16Array((await binary(s,'/screen',5500)).buffer);
  const image=convert(data,240,s);

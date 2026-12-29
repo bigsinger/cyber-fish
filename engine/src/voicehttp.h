@@ -87,6 +87,7 @@ static esp_err_t voiceHttp(httpd_req_t *r){
         j.append(",\"follow\":%u,\"remaining\":%u,\"turns\":%u,\"reused\":%u",
             unsigned(s.follow),v::remaining(),v::turns.load(),v::reused.load());
         j.append(",\"recognized\":%u,\"switched\":%u",v::recognized.load(),v::switched.load());
+        j.append(",\"localReplies\":%u",v::localReplies.load());
         j.append(",\"underruns\":%u",voicewire::wire::underruns.load());
         j.append(",\"wireStack\":%u}",voicewire::wire::stackFree.load());
     }

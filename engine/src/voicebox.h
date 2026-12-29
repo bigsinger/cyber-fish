@@ -57,11 +57,26 @@ static void meter(const int16_t *samples){
     unsigned bar=hi<2?0:unsigned(100.f*log2f(float(hi))/15);
     level.store(bar);if(bar>peak.load())peak.store(bar);
 }
+// 音频任务只提交转写，渲染任务独占玩法切换。收到执行结果前先缓住云端回放。
+enum Route : unsigned {Chat,Pending,Applying,Changed,Rejected};
+static std::atomic<unsigned> route{Chat},localReplies{0};
+static bool localResult(){return route.load()>=Changed;}
 static void transcript(const char *text){
-    if(cancel.load()||!text||!*text)return;
-    Lock lock;
-    recognized.fetch_add(1);
-    if(cfg.control&&cfg.enabled&&!cancel.load()&&strlen(text)<sizeof heard)strcpy(heard,text);
+    if(cancel.load()||!text||!*text||localResult())return;
+    {
+        Lock lock;
+        recognized.fetch_add(1);
+        if(!cfg.control||!cfg.enabled||cancel.load()||strlen(text)>=sizeof heard)return;
+        strcpy(heard,text);
+        route.store(Pending);
+    }
+    // 正常只需要等待一个渲染帧。不持有配置锁，超时则撤销尚未领取的请求。
+    for(unsigned i=0;i<150&&route.load()==Pending;++i)delay(4);
+    unsigned expected=Pending;
+    if(route.compare_exchange_strong(expected,Chat)){
+        Lock lock;memset(heard,0,sizeof heard);
+    }
+    while(route.load()==Applying)delay(4);
 }
 static void interrupt(){
     cancel.store(true);
@@ -72,6 +87,7 @@ static const char *fail(const char *reason){issue.store(reason);return reason;}
 static int pull(int16_t *out,unsigned count){
     if(interrupted()||*voicewire::error()||voicewire::done())return -1;
     int n=voicewire::receive(out,count);
+    if(localResult())return -1;
     if(n>0)rx.fetch_add(n);
     return n;
 }
@@ -139,6 +155,26 @@ static void readPhrase(){
 #endif
 static void session(Command op,const Config &c,bool follow=false){
     answered=false;
+    route.store(Chat);
+    // 只有本机已经执行了确定的指令才替换云端回答。普通问题沿用原对话连接。
+    bool followedConnection=false;
+    auto confirm=[&](){
+        voiceMic::end();level.store(0);
+        voicewire::abort();
+        rx.store(0);
+        if(interrupted())return;
+#ifdef CYBERBOX_LOCAL_TTS
+        localReading.store(true);
+        readPhrase();
+        localReading.store(false);
+#endif
+        memset(speech,0,sizeof speech);
+        if(!interrupted()&&!*issue.load()){
+            answered=true;turns.fetch_add(1);
+            localReplies.fetch_add(1);
+            if(followedConnection)reused.fetch_add(1);
+        }
+    };
     if(op==Say&&c.official){
 #ifdef CYBERBOX_LOCAL_TTS
         localReading.store(true);readPhrase();localReading.store(false);
@@ -179,13 +215,16 @@ static void session(Command op,const Config &c,bool follow=false){
         for(int16_t x:block){unsigned a=abs(int(x));sum+=a;top=max(top,a);}
         unsigned mean=sum/frame;
         energyFloor=min(energyFloor,mean);
-        if(reads<(follow?7u:21u))return;
-        const auto threshold=max(215u,max(energyFloor*2+35,voicePeak/6));
-        const bool loud=mean>threshold&&top>950;
+        // I²S 重新上电的最初几百毫秒有尖峰。接话起点须持续超过环境声，
+        // 开始说话后恢复较低的保持门限，避免轻声的后半句被截断。
+        if(reads<(follow?18u:21u))return;
+        const bool opening=follow&&!voiced;
+        const auto threshold=max(opening?550u:follow?340u:215u,max(energyFloor*2+35,voicePeak/6));
+        const bool loud=mean>threshold&&top>(opening?2400u:950u);
         ++quietFrames;
         if(loud){
-            hot=min(4u,hot+1);
-            if(hot>=3){
+            hot=min(6u,hot+1);
+            if(hot>=(opening?5u:3u)){
                 voiced=true;
                 voicePeak=max(voicePeak,min(9000u,mean));
                 quietFrames=0;
@@ -220,6 +259,7 @@ static void session(Command op,const Config &c,bool follow=false){
     }
     // 上次回复结束后已重置音频队列。服务主动断开时，按本机的正常身份重连。
     const bool resume=follow&&voicewire::ready();
+    followedConnection=resume;
     if(follow&&!resume){
         voicewire::close();
         for(int i=0;i<50&&voicewire::wire::busy.load()&&!interrupted();i++)delay(5);
@@ -269,7 +309,13 @@ static void session(Command op,const Config &c,bool follow=false){
     if(!resume&&!voicewire::start(url,token,readOnly?nullptr:transcript,uuid)){fail(voicewire::error());return;}
     while(!interrupted()){
         if(*voicewire::error()){paired.store(false);fail(voicewire::error());return;}
-        if(voicewire::done()){if(!check&&!rx.load())fail("服务未返回语音，请检查绑定状态");break;}
+        if(ready)voicewire::receive(nullptr,0);
+        if(localResult()){confirm();return;}
+        if(voicewire::done()){
+            if(localResult()){confirm();return;}
+            if(!check&&!rx.load())fail("服务未返回语音，请检查绑定状态");
+            break;
+        }
         if(!ready&&voicewire::ready()&&(!endpointHere||voiced||stop.load()||millis()-start>=4000)){
             if(c.official)paired.store(true);
             if(check)break;
@@ -282,12 +328,12 @@ static void session(Command op,const Config &c,bool follow=false){
             ready=true;
             state.store(Listening);
         }
-        if(ready)voicewire::receive(nullptr,0);
         if(!check&&voicewire::speaking()){
             voiceMic::end();
             level.store(0);
             state.store(Speaking);
             if(!speakerDriver::liveOutput(pull,&gain))fail("扬声器忙或回放失败");
+            if(localResult()){confirm();return;}
             if(*voicewire::error())fail(voicewire::error());
             if(!readOnly&&!interrupted()&&!*issue.load()&&rx.load()){
                 answered=true;
@@ -427,13 +473,13 @@ static bool enqueueText(const char *p,size_t n,bool manual){
        speakerDriver::playing()||xSemaphoreTake(guard,0)!=pdTRUE)return false;
     static uint32_t last;
     auto now=millis();
-    bool route=online.load();
+    bool canRead=online.load();
 #ifdef CYBERBOX_LOCAL_TTS
-    if(cfg.official&&!manual)route=true;
+    if(cfg.official&&!manual)canRead=true;
 #else
-    if(cfg.official&&!manual)route=false;
+    if(cfg.official&&!manual)canRead=false;
 #endif
-    bool ok=route&&cfg.enabled&&(manual||cfg.say)&&(cfg.official||*cfg.url)&&(!last||now-last>=5000)
+    bool ok=canRead&&cfg.enabled&&(manual||cfg.say)&&(cfg.official||*cfg.url)&&(!last||now-last>=5000)
         &&!active()&&!gated()&&launch();
     if(ok){
         memcpy(speech,p,n);speech[n]=0;
@@ -542,14 +588,19 @@ static void tick(uint32_t now,bool sleep,bool wifi){
         Lock lock;
         if(cfg.wake&&cfg.enabled&&!gated()&&!running)launch();
         if(heard[0]){
-            if(cfg.enabled&&cfg.control&&!gated()&&!cancel.load())strcpy(phrase,heard);
+            unsigned expected=Pending;
+            if(route.compare_exchange_strong(expected,Applying)){
+                if(cfg.enabled&&cfg.control&&!gated()&&!cancel.load()&&!(packages::db&&packages::db->upload))
+                    strcpy(phrase,heard);
+                else route.store(Chat);
+            }
             memset(heard,0,sizeof heard);
         }
         strcpy(theme,cfg.theme);idle=uint32_t(cfg.idle)*1000;
         if(dirty){lastAction=now;dirty=false;}
     }
     if(!lastAction)lastAction=now;
-    if(packages::db&&packages::db->upload)return;
+    if(packages::db&&packages::db->upload){if(*phrase)route.store(Chat);return;}
     static uint32_t previous=0;
     uint32_t action=stamp.load();
     if(action!=previous||active()||*phrase){
@@ -559,11 +610,20 @@ static void tick(uint32_t now,bool sleep,bool wifi){
     }
     if(*phrase){
         unsigned i=findTheme(phrase,true);
-        if(packages::has(i)){
-            if(!boxgame::activate(i))fail("语音指定的玩法暂时不可用");
-            else {switched.fetch_add(1);changedAt=now;}
-        }else if(strstr(phrase,"打开")||strstr(phrase,"切换")||strstr(phrase,"换到")){
-            missedAt=now;
+        if(packages::has(i)&&!interrupted()){
+            if(boxgame::activate(i)){
+                switched.fetch_add(1);changedAt=millis();
+                const char *name=packages::db->items[i].name;
+                if(*name&&strlen(name)<=36)snprintf(speech,sizeof speech,"已切换到%s。",name);
+                else strcpy(speech,"已切换。");
+                route.store(Changed);
+            }else{
+                strcpy(speech,"切换失败，请再试一次。");missedAt=millis();
+                route.store(Rejected);
+            }
+        }else{
+            if(strstr(phrase,"打开")||strstr(phrase,"切换")||strstr(phrase,"换到"))missedAt=now;
+            route.store(Chat);
         }
     }
     if(standby.load()&&!theme[0])touched();

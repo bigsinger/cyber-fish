@@ -258,6 +258,11 @@ static void voiceCommands() {
         ++calls;
         return accept;
     };
+    // 官方模式没有自定义文本合成能力，即使有网络问答也不宣告朗读可用。
+    scene3::voiceReady = [](){return false;};
+    assert(load(s, "function on_tick() if voice.available() then missing() end end"));
+    assert(s.run(8,0,0,0,v));
+    scene3::voiceReady = [](){return true;};
     accept = true;
     const std::string script = R"(
         if voice.say("仅检查上传") ~= false or voice.url or voice.token or voice.set or voice.net then missing() end
@@ -293,6 +298,7 @@ static void voiceCommands() {
     assert(s.run(10,0,0,0,v) && calls==2 && v[0]==0);
     accept = true;
     assert(s.run(0,0,0,0,v) && calls==3 && last=="你好，月亮！\xf0\x9f\x8c\x99");
+    scene3::voiceReady = nullptr;
     scene3::voiceSay = nullptr;
     assert(load(s,"function on_enter() if voice.say('未注册') then missing() end end"));
     assert(s.run(9,0,0,0,v) && calls==3);

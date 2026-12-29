@@ -114,6 +114,9 @@ def configure(work,variant,themes,art):
     if variant=="speaker":
         flags.extend(["CYBERBOX_SPEAKER","CYBERBOX_VOICE"])
     text=ini.read_text("utf8")
+    if (work/"src/voice_zh.S").exists():
+        # 旧工作区会留下自动生成的音库汇编。只排除构建输入，不删除用户文件。
+        text=text.replace("[env:aquarium]", "[env:aquarium]\nbuild_src_filter = +<*> -<voice_zh.S>", 1)
     ini.write_bytes(text.replace("-DCYBERBOX_S3=1","-DCYBERBOX_S3=1"+"".join(
         "\n    -D"+k+"=1" for k in flags if "-D"+k+"=1" not in text)).encode())
     # 沿用原版图号和像素。删除经审计的闲置槽，保留存档、9 玩法和所有兜底图。
@@ -159,10 +162,9 @@ def prepare(work,variant,local):
     themes=build.prepare(work,local,variant=="speaker")
     configure(work,variant,themes,archive(themes))
     if variant=="speaker":
-        import voicewire, voicewake, voicetts
+        import voicewire, voicewake
         voicewire.prepare(work)
         voicewake.prepare(work)
-        voicetts.prepare(work)
     return work
 
 

@@ -23,7 +23,7 @@ enum Phase : uint32_t { Idle, Connecting, Ready, Listening, Waiting, Speaking, D
 static std::atomic<uint32_t> phase{Idle};
 static std::atomic<const char *> fault{""};
 static std::atomic<bool> busy{false};
-static std::atomic<unsigned> stackFree{0},underruns{0};
+static std::atomic<unsigned> stackFree{0},underruns{0},maxDecodeUs{0};
 static bool fail(const char *why) {
     fault.store(why);
     phase.store(Failed);
@@ -124,7 +124,7 @@ struct Session {
     // 会话控制放在内部 RAM，大块音频和网络缓冲区按需在 PSRAM 分配。
     std::atomic<unsigned> refs{2};
     std::atomic<bool> again{false},goodbye{false};
-    std::atomic<bool> cancel{false}, notifyAbort{false}, finish{false}, eof{false}, transcript{false};
+    std::atomic<bool> cancel{false}, notifyAbort{false}, wakeAbort{false}, finish{false}, eof{false}, transcript{false};
     Buffers *b=nullptr;
     Transcript handler=nullptr;
     bool automatic=false, startedPlayback=false, officialSpeech=false;
@@ -215,8 +215,11 @@ struct Session {
         esp_audio_dec_info_t info={};
         in.buffer=(uint8_t*)b->packet; in.len=n;
         out.buffer=(uint8_t*)b->pcm; out.len=sizeof(b->pcm);
+        const uint32_t start=micros();
         if (esp_opus_dec_decode(dec,&in,&out,&info)!=ESP_AUDIO_ERR_OK || !out.decoded_size ||
             out.decoded_size>sizeof(b->pcm) || (out.decoded_size&1)) return fail("语音回包无法解码");
+        const unsigned cost=micros()-start;
+        if(cost>maxDecodeUs.load())maxDecodeUs.store(cost);
         return b->speaker.push(b->pcm,out.decoded_size/2)||fail("语音回放缓冲区已满");
     }
     static const char *stringField(cJSON *root,const char *name) {
@@ -371,7 +374,7 @@ struct Session {
         stackFree.store(uxTaskGetStackHighWaterMark(nullptr));
         if (s->ws) {
             if (s->sentStart && s->notifyAbort.load())
-                s->control("\"type\":\"abort\"");
+                s->control(s->wakeAbort.load()?"\"type\":\"abort\",\"reason\":\"wake_word_detected\"":"\"type\":\"abort\"");
             if (s->connected) s->writeFrame(WS_TRANSPORT_OPCODES_CLOSE,nullptr,0);
             esp_transport_destroy(s->ws);
         }
@@ -393,11 +396,16 @@ static const char *error() {return wire::fault.load();}
 static bool validUrl(const char *url) {wire::Endpoint ep;return ep.parse(url);}
 static bool ready() {return wire::phase.load()==wire::Ready;}
 static bool speaking() {return wire::phase.load()==wire::Speaking;}
+// tts.start 只表示服务准备合成。在真正收到音频前不启动功放和双工检测。
+static bool buffered(){
+    const auto *s=wire::session;
+    return s&&(s->eof.load()||s->b->speaker.count()>=wire::frame*12);
+}
 static bool start(const char *url,const char *token,Transcript onText,const char *clientId=nullptr) {
     using namespace wire;
     if (session) return false;
     if (busy.load()) return fail("上次语音连接正在退出");
-    phase.store(Connecting); fault.store("");underruns.store(0);
+    phase.store(Connecting); fault.store("");underruns.store(0);maxDecodeUs.store(0);
     Endpoint ep;
     if (!ep.parse(url)) return fail("请设置 WSS 或局域网 IPv4 的 ws 地址");
     if (!token) token="";
@@ -516,8 +524,11 @@ static bool continueTalk(){
     }
     return false;
 }
-static void abort() {
-    if (wire::session) wire::session->notifyAbort.store(true);
+static void abort(bool wake=false) {
+    if (wire::session) {
+        wire::session->wakeAbort.store(wake);
+        wire::session->notifyAbort.store(true);
+    }
     close();
 }
 } // namespace voicewire

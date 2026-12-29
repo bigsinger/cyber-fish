@@ -42,20 +42,16 @@ class Distribution(unittest.TestCase):
 
     def test_voice_license(self):
         core = {name: name.encode() for name in pack.CORE}
-        base = set(pack.release.VOICE_LICENSES)
-        licenses = base | {"LICENSE-ESP-TTS.txt"}
-        self.assertEqual(len(licenses), 4)
-        for app in (b"silent", b"speaker-v1", b"speaker-v1\0/voice\0", b"speaker-v1\0/voice\0xiaole_20220719"):
+        licenses = {"LICENSE-ESP-SR.txt", "LICENSE-ESP-Audio-Codec.txt", "LICENSE-Apache-2.0.txt"}
+        self.assertEqual(set(pack.release.VOICE_LICENSES), licenses)
+        with self.assertRaisesRegex(ValueError, "本地合成音库"):
+            pack.release.include_licenses({**core, pack.CORE[2]: b"speaker-v1\0/voice\0xiaole_20220719"})
+        for app in (b"silent", b"speaker-v1", b"speaker-v1\0/voice\0"):
             core[pack.CORE[2]] = app
             files = dict(core)
             pack.release.include_licenses(files)
-            expected = base if b"/voice" in app else set()
-            if b"xiaole_20220719" in app:
-                expected = licenses
-                with ZipFile(ROOT/"engine/third_party/esp-tts/xiaole-s3.zip") as z:
-                    self.assertEqual(files["LICENSE-ESP-TTS.txt"], z.read("LICENSE"))
-                    self.assertEqual(files["LICENSE-Apache-2.0.txt"], z.read("APACHE-2.0.txt"))
-            self.assertEqual(licenses & files.keys(), expected)
+            expected = licenses if b"/voice" in app else set()
+            self.assertEqual(set(files), set(pack.ENGINE) | expected)
             self.assertEqual(pack.unpack(pack.compress(files), engine=True), core)
         for name in licenses:
             for wrong in ({k:v for k,v in files.items() if k!=name}, {**files, name:b"bad"}):
@@ -127,8 +123,7 @@ class Distribution(unittest.TestCase):
             archive = FACTORY if stat["hardware"] == "s3-speaker" else SILENT
             has_lua = b"scene-lua\0" in bins[pack.CORE[2]]
             notices = set(pack.release.VOICE_LICENSES) if b"/voice" in bins[pack.CORE[2]] else set()
-            if b"xiaole_20220719" in bins[pack.CORE[2]]:
-                notices.add("LICENSE-ESP-TTS.txt")
+            self.assertNotIn(b"xiaole_20220719", bins[pack.CORE[2]])
             if has_lua:
                 with ZipFile(SOURCE/("engine-speaker.zip" if audio else "engine.zip")) as z:
                     self.assertEqual(z.read("LICENSE-Lua.txt"), NOTICE)

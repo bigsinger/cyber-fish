@@ -22,8 +22,10 @@
 <button type="button" id="voiceAbort" disabled>停止</button>
 </div>
 <small id="voiceHint"></small>
+<div class="row"><h3>唤醒词打断</h3><button type="button" class="wSwitch" id="voiceBarge" role="switch" aria-label="唤醒词打断" aria-describedby="voiceBargeHint" aria-checked="true"></button></div>
+<small id="voiceBargeHint">小智回答时说“你好小智”，等屏幕出现“请说话”再说新指令。打断时只在本机识别唤醒词。回答结束后可在倒计时内直接接话。此开关独立于待机唤醒。试听、玩法播报和普通音效不触发打断。</small>
 <div class="row"><label for="voiceFollow">回答后等我接话</label><select id="voiceFollow" style="width:auto" aria-describedby="voiceFollowHint"><option value="0">关闭</option><option value="3">3 秒</option><option value="6" selected>6 秒</option><option value="10">10 秒</option><option value="15">15 秒</option></select></div>
-<small id="voiceFollowHint">按键或唤醒对话结束后，看到“请说话”即可直接追问。超时无人说话时盒子自动退出，短按机身键或点“停止”也可退出。试听和播报后不等待接话。</small>
+<small id="voiceFollowHint">回答结束后，看到“请说话”即可直接追问。超时无人说话时盒子自动退出，短按机身键或点“停止”也可退出。试听和播报后不等待接话。</small>
 <small id="voiceCounts"></small>
 <div class="row"><span>网络语音回放</span><button type="button" id="voiceSample" disabled>试听播报</button></div>
 <small>小智官方发送“你好小智”唤醒请求，自定义服务试听一句问候。试听不上传麦克风声音。</small>
@@ -35,10 +37,12 @@
 <div class="row div"><h3>离线唤醒</h3><button type="button" class="wSwitch" id="voiceWake" role="switch" aria-label="离线唤醒" aria-checked="false"></button></div>
 <small id="voiceWakeHint"></small>
 <div class="row"><h3>语音切换玩法</h3><button type="button" class="wSwitch" id="voiceControl" role="switch" aria-label="语音切换玩法" aria-checked="false"></button></div>
-<small>说「切换到赛博鱼缸」等已安装的玩法名称。需服务端返回识别文字。</small>
+<small>试说「切换到赛博鱼缸」。服务返回识别文字后，盒子切换到对应玩法。切换成功只看画面，不播报。</small>
+<div id="voiceSayGroup" hidden>
 <div class="row"><h3>允许玩法播报</h3><button type="button" class="wSwitch" id="voiceSay" role="switch" aria-label="允许玩法播报" aria-describedby="voiceSayHint" aria-checked="false"></button></div>
-<small id="voiceSayHint">开启后，玩法可用 voice.say(text) 播报。官方模式在本机合成中文。自定义模式将文字发送给所选服务，需支持 TTS 扩展。</small>
+<small id="voiceSayHint">开启后，玩法可用 voice.say(text) 将文字发给自定义服务朗读。服务需支持 TTS 扩展。</small>
 <div class="row" id="voiceReadRow" hidden><span>玩法示例 · 你好，这里是赛博盒子。</span><button type="button" id="voiceRead" disabled>试听朗读</button></div>
+</div>
 <div class="row div"><label for="voiceTheme">自动待机</label><select id="voiceTheme"><option value="">保持原玩法</option></select></div>
 <div class="row" id="voiceDelay" hidden><label for="voiceIdle">空闲时长</label><div><input type="number" inputmode="numeric" id="voiceIdle" min="10" max="3600" step="1" required value="60"> 秒</div></div>
 <small>选择待机玩法后，即使关闭语音也可自动切换。</small>

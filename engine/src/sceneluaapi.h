@@ -249,7 +249,7 @@ static int budget(lua_State *L) {
 
 // 只暴露文本入队。无网络配置、URL、凭据或设备指针。顶层/上传校验一律不可入队。
 static int voiceAvailable(lua_State *L) {
-    lua_pushboolean(L, voiceSay != nullptr);
+    lua_pushboolean(L, voiceSay && (!voiceReady||voiceReady()));
     return 1;
 }
 

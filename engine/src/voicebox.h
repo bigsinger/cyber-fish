@@ -6,9 +6,7 @@
 #include "voicebadge.h"
 #include "voicediscovery.h"
 #include <mbedtls/platform.h>
-#ifdef CYBERBOX_LOCAL_TTS
-#include "voicetts.h"
-#endif
+#include "voicebarge.h"
 
 // 网络线程只保留有界的音频队列。语音工作线程独占收音、唤醒和会话，
 // 只有原来的渲染线程能切换玩法。配置和识别文本跨核交接，不保存录音。
@@ -20,7 +18,7 @@ struct Config {
     uint16_t idle=60;
     uint8_t enabled=0,wake=0,control=1,official=1;
     char theme[32]={},url[241]={},token[257]={};
-    uint8_t say=0,follow=6,version=0x36,reserved=0;
+    uint8_t say=0,follow=6,version=0x37,noBarge=0;
 };
 static constexpr char key[]="voice-v1";
 static Config cfg;
@@ -31,7 +29,7 @@ struct Lock {
     ~Lock(){xSemaphoreGive(guard);}
 };
 static std::atomic<unsigned> state{Idle},pending{None},wakes{0},level{0},peak{0};
-static std::atomic<bool> localReading{false};
+static std::atomic<unsigned> interruptions{0};
 static uint32_t changedAt,missedAt;
 static std::atomic<unsigned> listenUntil{0},turns{0},reused{0};
 static unsigned remaining(){
@@ -59,7 +57,7 @@ static void meter(const int16_t *samples){
 }
 // 音频任务只提交转写，渲染任务独占玩法切换。收到执行结果前先缓住云端回放。
 enum Route : unsigned {Chat,Pending,Applying,Changed,Rejected};
-static std::atomic<unsigned> route{Chat},localReplies{0};
+static std::atomic<unsigned> route{Chat};
 static bool localResult(){return route.load()>=Changed;}
 static void transcript(const char *text){
     if(cancel.load()||!text||!*text||localResult())return;
@@ -85,7 +83,7 @@ static void interrupt(){
 static bool interrupted(){return cancel.load()||gated();}
 static const char *fail(const char *reason){issue.store(reason);return reason;}
 static int pull(int16_t *out,unsigned count){
-    if(interrupted()||*voicewire::error()||voicewire::done())return -1;
+    if(interrupted()||voiceBarge::listening()||*voicewire::error()||voicewire::done())return -1;
     int n=voicewire::receive(out,count);
     if(localResult())return -1;
     if(n>0)rx.fetch_add(n);
@@ -103,86 +101,20 @@ static void levelTest(){
 }
 static voicediscovery::Result endpoint;
 static uint32_t fetched;
-#ifdef CYBERBOX_LOCAL_TTS
-// 按音节解码的耗时不均匀。短句合成结束再给 DMA，避免相邻音节间插入静音。
-static int16_t *linePCM;
-static unsigned lineCount,linePos;
-static int readLocal(int16_t *pcm,unsigned n){
-    if(interrupted()||linePos>=lineCount)return -1;
-    n=min(n,lineCount-linePos);
-    memcpy(pcm,linePCM+linePos,n*2);linePos+=n;
-    rx.fetch_add(n);
-    return n;
-}
-static void preparePhrase(){
-    if(!voicetts::begin(speech)){fail("无法合成这条文本");return;}
-    linePos=lineCount=0;
-    constexpr unsigned chunk=1024,cap=768*chunk;
-    unsigned size=0;
-    while(!interrupted()){
-        if(lineCount+chunk>size){
-            unsigned next=min(cap,size+65536u);
-            auto *p=next>size?(int16_t*)heap_caps_realloc(linePCM,next*2,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT):nullptr;
-            if(!p){fail("可用内存不足，请缩短播报内容");break;}
-            linePCM=p;size=next;
-        }
-        unsigned n=voicetts::read(linePCM+lineCount,chunk);
-        lineCount+=n;
-        if(n<chunk)break;
-        vTaskDelay(1);
-    }
-    voicetts::end();
-}
-static void readPhrase(){
-    state.store(Thinking);
-    // 解码独立于语音传输。按块让出一个时间片，长句也不丢失操作。
-    std::atomic<bool> done{false};
-    auto synth=[](void *p){
-        preparePhrase();
-        static_cast<std::atomic<bool>*>(p)->store(true);
-        vTaskDelete(nullptr);
-    };
-    if(xTaskCreatePinnedToCore(synth,"voice-zh",12288,&done,tskIDLE_PRIORITY+1,nullptr,1)!=pdPASS){
-        fail("本地朗读内存不足");return;
-    }
-    while(!done.load())delay(10);
-    if(!interrupted()&&!*issue.load()){
-        state.store(Speaking);
-        if(!lineCount||!speakerDriver::liveOutput(readLocal,&gain))fail("本地朗读失败");
-    }
-    free(linePCM);linePCM=nullptr;
-}
-#endif
+// 回放期只做本地唤醒判断，唤醒后使用新的采音缓冲，不移交任何播放期的录音。
+static bool wakeAgain=false;
 static void session(Command op,const Config &c,bool follow=false){
     answered=false;
     route.store(Chat);
-    // 只有本机已经执行了确定的指令才替换云端回答。普通问题沿用原对话连接。
-    bool followedConnection=false;
+    const bool replacing=wakeAgain;
+    wakeAgain=false;
     auto confirm=[&](){
         voiceMic::end();level.store(0);
+        // 控制结果由画面反馈。取消该轮云端回答，避免助手误报自己不能切换。
         voicewire::abort();
         rx.store(0);
-        if(interrupted())return;
-#ifdef CYBERBOX_LOCAL_TTS
-        localReading.store(true);
-        readPhrase();
-        localReading.store(false);
-#endif
-        memset(speech,0,sizeof speech);
-        if(!interrupted()&&!*issue.load()){
-            answered=true;turns.fetch_add(1);
-            localReplies.fetch_add(1);
-            if(followedConnection)reused.fetch_add(1);
-        }
+        if(!interrupted()&&!*issue.load())answered=true;
     };
-    if(op==Say&&c.official){
-#ifdef CYBERBOX_LOCAL_TTS
-        localReading.store(true);readPhrase();localReading.store(false);
-#else
-        fail("本机未安装本地语音库");
-#endif
-        return;
-    }
     const bool check=op==Pair,readOnly=op==Say||op==Sample;
     const bool automatic=op==Auto;
     const bool endpointHere=automatic&&(c.official||follow);
@@ -236,7 +168,7 @@ static void session(Command op,const Config &c,bool follow=false){
     // 等待时间不占用这一句的说话时长，取消、静音、黑屏和闹钟可以中断等待。
     if(follow){
         state.store(Listening);
-        const unsigned window=1000u*c.follow;
+        const unsigned window=1000u*(replacing?max(6u,unsigned(c.follow)):unsigned(c.follow));
         listenUntil.store(start+window);
         while(!interrupted()&&!stop.load()&&!voiced&&millis()-start<window){
             if(!voiceMic::read(block)){fail("麦克风采集失败");return;}
@@ -258,8 +190,7 @@ static void session(Command op,const Config &c,bool follow=false){
         }
     }
     // 上次回复结束后已重置音频队列。服务主动断开时，按本机的正常身份重连。
-    const bool resume=follow&&voicewire::ready();
-    followedConnection=resume;
+    const bool resume=follow&&!replacing&&voicewire::ready();
     if(follow&&!resume){
         voicewire::close();
         for(int i=0;i<50&&voicewire::wire::busy.load()&&!interrupted();i++)delay(5);
@@ -331,8 +262,21 @@ static void session(Command op,const Config &c,bool follow=false){
         if(!check&&voicewire::speaking()){
             voiceMic::end();
             level.store(0);
+            if(!voicewire::buffered()){state.store(Thinking);delay(6);continue;}
             state.store(Speaking);
-            if(!speakerDriver::liveOutput(pull,&gain))fail("扬声器忙或回放失败");
+            // 网络试听可验证双工硬件，仅统计回声处理帧，绝不会触发上传。
+            if(!c.noBarge&&op!=Say)voiceBarge::begin(readOnly);
+            bool ok=speakerDriver::liveOutput(pull,&gain,voiceBarge::reference);
+            const bool wake=voiceBarge::finish();
+            voiceMic::end();
+            if(!ok)fail("扬声器忙或回放失败");
+            if(wake&&ok&&!readOnly&&!interrupted()&&!localResult()){
+                // 官方的唤醒词中止消息。关闭旧流，清除已经预取的回答。
+                voicewire::abort(true);
+                interruptions.fetch_add(1);
+                wakeAgain=true;
+                return;
+            }
             if(localResult()){confirm();return;}
             if(*voicewire::error())fail(voicewire::error());
             if(!readOnly&&!interrupted()&&!*issue.load()&&rx.load()){
@@ -401,9 +345,13 @@ static void worker(void*){
                 for(;;){
                     session(follow?Auto:Command(op),c,follow);
                     listenUntil.store(0);
+                    if(wakeAgain&&!interrupted()&&!*issue.load()){
+                        stop.store(false);follow=true;continue;
+                    }
+                    wakeAgain=false;
                     voiceMic::end();level.store(0);
                     if(!answered||!c.follow||interrupted()||*issue.load())break;
-                    // 没有脚本、试听、闹钟或普通音效进入此分支。每轮必有一次真实回答。
+                    // 仅实际对话或已处理的控制指令提供接话窗口。
                     if(!voicewire::continueTalk())voicewire::close();
                     stop.store(false);
                     for(unsigned i=0;i<15&&!interrupted();++i)delay(15);
@@ -473,12 +421,7 @@ static bool enqueueText(const char *p,size_t n,bool manual){
        speakerDriver::playing()||xSemaphoreTake(guard,0)!=pdTRUE)return false;
     static uint32_t last;
     auto now=millis();
-    bool canRead=online.load();
-#ifdef CYBERBOX_LOCAL_TTS
-    if(cfg.official&&!manual)canRead=true;
-#else
-    if(cfg.official&&!manual)canRead=false;
-#endif
+    bool canRead=online.load()&&(manual||!cfg.official);
     bool ok=canRead&&cfg.enabled&&(manual||cfg.say)&&(cfg.official||*cfg.url)&&(!last||now-last>=5000)
         &&!active()&&!gated()&&launch();
     if(ok){
@@ -488,6 +431,11 @@ static bool enqueueText(const char *p,size_t n,bool manual){
     }
     xSemaphoreGive(guard);
     return ok;
+}
+static bool canSay(){
+    if(!guard||xSemaphoreTake(guard,0)!=pdTRUE)return false;
+    bool ok=cfg.enabled&&!cfg.official&&cfg.say&&cfg.url[0]&&online.load();
+    xSemaphoreGive(guard);return ok;
 }
 static bool say(const char *p,size_t n){return enqueueText(p,n,false);}
 static bool sample(bool scripted=false){
@@ -530,9 +478,11 @@ static void init(Preferences &store,bool valid){
     // NVS 读字符串返回值包含结尾的 NUL，putString 的返回值不含。
     if(store.getString("voice-uuid",uuid,sizeof uuid)!=sizeof uuid||strlen(uuid)!=36)uuid[0]=0;
     // v1 记录末尾三字节原为对齐填充，老记录默认给 6 秒接话时间。
-    if(cfg.version!=0x36||!(cfg.follow==0||cfg.follow==3||cfg.follow==6||cfg.follow==10||cfg.follow==15)){
-        cfg.follow=6;cfg.version=0x36;cfg.reserved=0;
+    if((cfg.version!=0x36&&cfg.version!=0x37)||!(cfg.follow==0||cfg.follow==3||cfg.follow==6||cfg.follow==10||cfg.follow==15)){
+        cfg.follow=6;
     }
+    if(cfg.version!=0x37||cfg.noBarge>1)cfg.noBarge=0;
+    cfg.version=0x37;
     configured.store(cfg.enabled);
     stamp.store(millis());
 }
@@ -613,12 +563,9 @@ static void tick(uint32_t now,bool sleep,bool wifi){
         if(packages::has(i)&&!interrupted()){
             if(boxgame::activate(i)){
                 switched.fetch_add(1);changedAt=millis();
-                const char *name=packages::db->items[i].name;
-                if(*name&&strlen(name)<=36)snprintf(speech,sizeof speech,"已切换到%s。",name);
-                else strcpy(speech,"已切换。");
                 route.store(Changed);
             }else{
-                strcpy(speech,"切换失败，请再试一次。");missedAt=millis();
+                missedAt=millis();
                 route.store(Rejected);
             }
         }else{
@@ -642,22 +589,21 @@ static void tick(uint32_t now,bool sleep,bool wifi){
 }
 static void overlay(uint16_t *pixels){
     const unsigned s=state.load(),now=millis();
-    const bool local=localReading.load();
     unsigned label=0;
     const unsigned seconds=remaining();
-    if(seconds)label=0;
-    else if(changedAt&&now-changedAt<1700)label=6;
-    else if(missedAt&&now-missedAt<2000)label=9;
+    if(changedAt&&now-changedAt<1050)label=6;
+    else if(seconds)label=0;
+    else if(missedAt&&now-missedAt<2000)label=route.load()==Rejected?8:9;
     else if(s==Listening)label=0;
     else if(s==Test)label=7;
-    else if(s==Thinking)label=local?8:1;
-    else if(s==Speaking)label=local?3:2;
+    else if(s==Thinking)label=1;
+    else if(s==Speaking)label=2;
     else if(s==Connecting)label=4;
     else if(*issue.load()&&now-stamp.load()<2400)label=5;
     else return;
     // 观察窗上缘容易被壳体遮挡。将带底的中文提示移到上方三分之一处。
     const auto *word=voicebadge::words[label];
-    const uint16_t ink=label==0||label==6?0x37fa:label==5||label==9?0xfc8b:label==2||label==3?0xfec3:0x7dff;
+    const uint16_t ink=label==0||label==6?0x37fa:label==5||label==8||label==9?0xfc8b:label==2||label==3?0xfec3:0x7dff;
     const int r=word[0]*12+30,cx=120,cy=70;
     for(int dy=-22;dy<=22;dy++){
         int d=22-abs(dy),w=r-(d<2?7-d*3:d<5?5-d:0);

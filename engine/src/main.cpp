@@ -623,6 +623,7 @@ void setup() {
     // 脚本只查询最新完整统计窗口。渲染任务在 Lua 事件执行期间等待，不跨事件保留指针。
 #ifdef CYBERBOX_VOICE
     scene3::voiceSay=boxVoice::say;
+    scene3::voiceReady=boxVoice::canSay;
 #endif
     scene3::systemSampler=[](scene3::SystemInfo &o){
         o.fps=o.presentFps=panelFps10*.1f;

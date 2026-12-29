@@ -1,6 +1,6 @@
 # 赛博盒子 · 选装与初装
 
-有声引擎 3.6.0 支持[智能语音和 Lua 播报](../docs/development/3.6智能语音.md)。无声引擎沿用 3.4.1。原有数据区和主题格式不变。
+有声引擎 3.6.0 支持[离线唤醒、联网对话和唤醒词打断](../docs/development/3.6智能语音.md)，语音切换玩法时只在屏幕上确认。[Lua 文字播报](../docs/development/3.4Lua接口.md#玩法文字播报)需配置支持文字转语音的自定义服务。无声引擎沿用 3.4.1。原有数据区和主题格式不变。
 
 [返回首页](../README.md) · [十四个玩法 ZIP](themes/) · [在线使用说明](https://bigsinger.github.io/cyber-fish/guide/#bundles) · [小智 S3 出厂镜像](firmware/)
 

@@ -20,6 +20,11 @@ static int voiceConfig(const char *data){
     Config v;
     v.idle=seconds->valueint;
     v.follow=cfg.follow;
+    v.noBarge=cfg.noBarge;
+    if(auto b=get("barge")){
+        if(!cJSON_IsBool(b))return 400;
+        v.noBarge=cJSON_IsFalse(b);
+    }
     if(auto f=get("follow")){
         if(!cJSON_IsNumber(f)||f->valueint!=f->valuedouble)return 400;
         int n=f->valueint;
@@ -27,7 +32,7 @@ static int voiceConfig(const char *data){
         v.follow=uint8_t(n);
     }
     if(get("say")&&!cJSON_IsBool(get("say")))return 400;
-    v.say=cJSON_IsTrue(get("say"));
+    v.say=get("say")?cJSON_IsTrue(get("say")):cfg.say;
     v.official=cJSON_IsTrue(get("official"));v.control=cJSON_IsTrue(get("control"));
     v.enabled=cJSON_IsTrue(get("enabled"));v.wake=cJSON_IsTrue(get("wake"));
     if(v.wake&&!voicewake::available())return 400;
@@ -87,8 +92,11 @@ static esp_err_t voiceHttp(httpd_req_t *r){
         j.append(",\"follow\":%u,\"remaining\":%u,\"turns\":%u,\"reused\":%u",
             unsigned(s.follow),v::remaining(),v::turns.load(),v::reused.load());
         j.append(",\"recognized\":%u,\"switched\":%u",v::recognized.load(),v::switched.load());
-        j.append(",\"localReplies\":%u",v::localReplies.load());
-        j.append(",\"underruns\":%u",voicewire::wire::underruns.load());
+        j.append(",\"barge\":%s,\"interruptions\":%u,\"bargeActive\":%s,\"bargeFrames\":%u,\"bargeHits\":%u,\"bargeErrors\":%u,\"bargeStack\":%u",
+            yes(!s.noBarge),v::interruptions.load(),yes(voiceBarge::active.load()),voiceBarge::blocks.load(),
+            voiceBarge::hits.load(),voiceBarge::failures.load(),voiceBarge::stack.load());
+        j.append(",\"bargeMs\":%u,\"decodeMaxUs\":%u,\"underruns\":%u",
+            voiceBarge::elapsed.load(),voicewire::wire::maxDecodeUs.load(),voicewire::wire::underruns.load());
         j.append(",\"wireStack\":%u}",voicewire::wire::stackFree.load());
     }
     httpd_resp_set_type(r,"application/json");

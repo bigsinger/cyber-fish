@@ -189,7 +189,9 @@ static bool streamNative(const Request &clip){
 // 闹钟改变版本号即可中止流播放，驱动释放后先让闹钟拿到通道。
 using Pull=int (*)(int16_t *,unsigned);
 static SemaphoreHandle_t line;
-static bool live(const Request &clip,Pull pull,const volatile uint8_t *volume){
+// 回声消除取实际送入 DMA 的波形，包含音量过渡与插值滤波。
+using Reference=void (*)(const int32_t *,unsigned,unsigned);
+static bool live(const Request &clip,Pull pull,const volatile uint8_t *volume,Reference reference,unsigned depth){
     Interpolator filter;
     int16_t pcm[frames];
     int gain=0;
@@ -209,6 +211,7 @@ static bool live(const Request &clip,Pull pull,const volatile uint8_t *volume){
             filter.push(rounded(last*g,7),samples+4*i);
         }
         if(!writeBlock(samples))return false;
+        if(reference)reference(samples,frames,depth);
         if(n)primed=true;
         gain=target;
     }
@@ -224,7 +227,7 @@ static bool live(const Request &clip,Pull pull,const volatile uint8_t *volume){
 #endif
 static bool output(const Request &clip
 #ifdef CYBERBOX_VOICE
-                   ,Pull pull=nullptr,const volatile uint8_t *volume=nullptr
+                   ,Pull pull=nullptr,const volatile uint8_t *volume=nullptr,Reference reference=nullptr
 #endif
                    ){
     i2s_config_t cfg={};
@@ -264,7 +267,7 @@ static bool output(const Request &clip
     for(unsigned i=0;ok&&i<blocks&&currentClip();++i)ok=writeBlock(samples);
     if(ok&&currentClip()){
 #ifdef CYBERBOX_VOICE
-        if(pull)ok=live(clip,pull,volume);
+        if(pull)ok=live(clip,pull,volume,reference,cfg.dma_buf_count);
         else
 #endif
         ok=clip.nativeRate?streamNative(clip):stream(clip);
@@ -288,7 +291,9 @@ static void worker(void *){
         if(job){
             network=nullptr;argument=nullptr;
             portEXIT_CRITICAL(&mux);
-            vTaskPrioritySet(nullptr,2);
+            // 网络接收与 Opus 解码须优先于回声消除和唤醒推理。两者都可能与
+            // 屏幕 DMA 共用 CPU0，原优先级 2 会使 60 ms 的音频包等数百毫秒。
+            vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+5);
             job(arg);
             vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+8);
             // 即使通知被合并，网络结束后也必须检查有无待响的闹钟。
@@ -405,14 +410,14 @@ inline bool failed(){
     return value;
 }
 #ifdef CYBERBOX_VOICE
-inline bool liveOutput(detail::Pull pull,const volatile uint8_t *volume){
+inline bool liveOutput(detail::Pull pull,const volatile uint8_t *volume,detail::Reference reference=nullptr){
     using namespace detail;
     if(!line||xSemaphoreTake(line,pdMS_TO_TICKS(350))!=pdTRUE)return false;
     Request s={};s.version=snapshot().version;
     // 与预置音效任务相同。仅在取样和送入 DMA 时短暂高于屏幕和 HTTP。
     const auto priority=uxTaskPriorityGet(nullptr);
     vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+8);
-    bool ok=!playing()&&output(s,pull,volume);
+    bool ok=!playing()&&output(s,pull,volume,reference);
     vTaskPrioritySet(nullptr,priority);
     xSemaphoreGive(line);
     return ok;

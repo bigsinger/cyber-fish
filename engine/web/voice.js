@@ -5,7 +5,7 @@ const voiceUI=(()=>{
  const official=$('voiceOfficial'),custom=$('voiceCustom'),pair=$('voicePair'),code=$('voiceCode');
  const isOfficial=()=>official.getAttribute('aria-pressed')==='true';
  const url=$('voiceUrl'),token=$('voiceToken'),clear=$('voiceClear'),save=$('voiceSave'),notice=$('voiceNotice');
- const idle=$('voiceIdle'),theme=$('voiceTheme'),flags={enabled:$('voiceEnabled'),wake:$('voiceWake'),control:$('voiceControl'),say:$('voiceSay')};
+ const idle=$('voiceIdle'),theme=$('voiceTheme'),flags={enabled:$('voiceEnabled'),wake:$('voiceWake'),control:$('voiceControl'),barge:$('voiceBarge'),say:$('voiceSay')};
  const labels={off:'已关闭',idle:'空闲',test:'麦克风自检',connecting:'连接中',listening:'正在听',thinking:'思考中',speaking:'正在回答',standby:'待机中'};
  let v,dirty=false,remove=false,revision=-1,press=null,task='',after='',timer=0,reading=false,serial=0;
  const visible=()=>online&&!document.hidden&&!$('global').hidden&&!body.hidden&&!awaiting;
@@ -32,8 +32,9 @@ const voiceUI=(()=>{
   const blocked=!v||busy||!!task||active()||press!==null;
   for(const el of [test,url,token,clear,idle,theme,follow,official,custom,...Object.values(flags)])el.disabled=!!blocked;
   flags.wake.disabled=blocked||!v.wakeAvailable;
-  $('voiceReadRow').hidden=flags.say.getAttribute('aria-checked')!=='true';
-  $('voiceRead').disabled=blocked||dirty||!v.enabled||!v.say||!isOfficial()&&(!v.online||!v.url)||S?.sound?.volume===0;
+  flags.say.disabled=blocked||isOfficial();
+  $('voiceReadRow').hidden=isOfficial()||flags.say.getAttribute('aria-checked')!=='true';
+  $('voiceRead').disabled=blocked||dirty||isOfficial()||!v.enabled||!v.say||!v.online||!v.url||S?.sound?.volume===0;
   sample.disabled=blocked||dirty||!v.enabled||!v.online||!isOfficial()&&!v.url||S?.sound?.volume===0;
   pair.disabled=blocked||dirty||!v.enabled||!isOfficial();
   $('voiceFooter').classList.toggle('pending',dirty);
@@ -57,7 +58,7 @@ const voiceUI=(()=>{
    const selected=(b===official)===on;
    b.setAttribute('aria-pressed',String(selected));b.classList.toggle('sel',selected)
   }
-  $('voiceService').hidden=on;$('voicePairing').hidden=!on
+  $('voiceService').hidden=on;$('voiceSayGroup').hidden=on;$('voicePairing').hidden=!on
  }
  for(const b of [official,custom])b.onclick=()=>{
   if(isOfficial()!==(b===official)){provider(b===official);edit()}
@@ -72,7 +73,7 @@ const voiceUI=(()=>{
   v=data;
   const prompt=v.remaining>0?'请说话 · '+v.remaining+' 秒':'';
   $('voiceState').textContent=prompt||(v.pairing?'检查配对中':labels[v.state]||'等待设备');
-  $('voiceCounts').textContent='已回答 '+(v.turns||0)+' 次 · 识别 '+(v.recognized||0)+' 次 · 切换玩法 '+(v.switched||0)+' 次';
+  $('voiceCounts').textContent='已回答 '+(v.turns||0)+' 次 · 识别 '+(v.recognized||0)+' 次 · 切换玩法 '+(v.switched||0)+' 次 · 唤醒词打断 '+(v.interruptions||0)+' 次';
   $('voiceError').textContent=v.error||'';
   $('voiceMeter').value=v.level;
   $('voiceLevel').textContent=v.level+'% · 峰值 '+v.peak+'%';
@@ -84,7 +85,7 @@ const voiceUI=(()=>{
   code.hidden=!visible()||!v.official||!v.code;code.textContent=code.hidden?'':'激活码 '+v.code;
   if(!dirty){
    provider(!!(v.official??true));
-   for(const [k,el] of Object.entries(flags))el.setAttribute('aria-checked',String(!!v[k]));
+   for(const [k,el] of Object.entries(flags))el.setAttribute('aria-checked',String(k==='barge'?v[k]!==false:!!v[k]));
    url.value=v.url||'';idle.value=v.idle||60;follow.value=v.follow??6;
    options();theme.value=v.theme||'';if(!theme.value)theme.value='';
    service()
@@ -152,6 +153,7 @@ const voiceUI=(()=>{
   if(key&&(!addr||!/^(Bearer )?[\x21-\x7e]+$/.test(key)||key.length>256)){token.focus();return say('填写令牌前请先设置地址，令牌最多 256 字节。',true)}
   const data={official:selected,url:addr,token:key,clearToken:!selected&&!key&&(remove||!!v.hasToken&&addr!==v.url),theme:theme.value,idle:idle.checkValidity()?+idle.value:v.idle,follow:+follow.value};
   for(const [k,el] of Object.entries(flags))data[k]=el.getAttribute('aria-checked')==='true';
+  if(selected)data.say=!!v.say;
   send(data)
  };
  pair.onclick=()=>send('pair');

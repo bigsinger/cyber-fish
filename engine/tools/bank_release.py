@@ -14,25 +14,19 @@ VOICE_LICENSES = {
     "LICENSE-ESP-Audio-Codec.txt": "esp_audio_codec-LICENSE.txt",
     "LICENSE-Apache-2.0.txt": "wakenet9/APACHE-2.0.txt",
 }
-TTS_LICENSE = "LICENSE-ESP-TTS.txt"
 
 
 def voice_notices(app):
     """旧扬声器包只有本地音效，需同时确认扬声器和语音路由。"""
     if b"speaker-v1" not in app or b"/voice" not in app:
         return ()
-    # 小乐语音数据通过 .incbin 嵌入，使用与 voicetts.py 相同的数据头识别。
-    return tuple(VOICE_LICENSES) + ((TTS_LICENSE,) if b"xiaole_20220719" in app else ())
+    if b"xiaole_20220719" in app:
+        raise ValueError("旧应用仍含本地合成音库，请重新构建后打包")
+    return tuple(VOICE_LICENSES)
 
 
 def voice_notice_bytes(name):
     root = s3.ROOT / "third_party"
-    if name == TTS_LICENSE:
-        # 小乐与 WakeNet 同属 ESP-SR 1.9.5。逐字节确认 Apache 全文可共用。
-        with ZipFile(root / "esp-tts/xiaole-s3.zip") as z:
-            if z.read("APACHE-2.0.txt") != (root / VOICE_LICENSES["LICENSE-Apache-2.0.txt"]).read_bytes():
-                raise ValueError("小乐与唤醒库的 Apache 许可不同，请分别分发")
-            return z.read("LICENSE")
     return (root / VOICE_LICENSES[name]).read_bytes()
 
 
@@ -47,7 +41,7 @@ def include_licenses(files):
     """只给实际使用相应组件的固件附许可，许可文件不写入闪存。"""
     include_lua_license(files)
     notices = voice_notices(files["app-0x010000.bin"])
-    unexpected = (set(VOICE_LICENSES) | {TTS_LICENSE}) - set(notices)
+    unexpected = set(VOICE_LICENSES) - set(notices)
     if unexpected.intersection(files):
         raise ValueError("引擎与语音组件许可不匹配")
     for name in notices:

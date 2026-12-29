@@ -36,17 +36,22 @@ inline bool begin(){
     dc=0;
     return true;
 }
-inline bool read(int16_t *pcm){
+inline bool read(int16_t *pcm,unsigned count=samples,bool echo=false){
     if(!started||!pcm)return false;
-    // 两半块，合计 20 ms。抑制直流偏移，保留语音动态范围。
+    // 通常收音 20 ms，双工回声消除按 16 ms 取样。
     int32_t raw[160];
-    for(int j=0;j<2;j++){
+    while(count){
+        const unsigned take=count>160?160:count;
+        const size_t bytes=take*sizeof(raw[0]);
         size_t n=0;
-        if(i2s_read(port,raw,sizeof raw,&n,pdMS_TO_TICKS(70))!=ESP_OK || n!=sizeof raw)return false;
-        for(auto x:raw){
+        if(i2s_read(port,raw,bytes,&n,pdMS_TO_TICKS(70))!=ESP_OK || n!=bytes)return false;
+        count-=take;
+        for(unsigned i=0;i<take;++i){
+            const int32_t x=raw[i];
             int v=x>>12;
             dc+=(v-dc)>>7;
-            v=(v-dc)>>1;
+            // 回放有大幅度近场喇叭声，先保留 18 dB 余量，避免 AEC 之前发生数字削顶。
+            v=(v-dc)>>(echo?4:1);
             *pcm++=v>32767?32767:v< -32768?-32768:v;
         }
     }

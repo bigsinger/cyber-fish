@@ -51,7 +51,7 @@ function worldPacket(){
  return b
 }
 const posts=[],errors=[],requests=[];
-const voice={official:true,paired:false,pairing:false,code:'',enabled:false,wake:false,control:false,say:false,idle:60,theme:'',url:'',hasToken:false,
+const voice={official:true,paired:false,pairing:false,code:'',enabled:false,wake:false,control:false,say:false,barge:true,interruptions:0,idle:60,theme:'',url:'',hasToken:false,
  wakeAvailable:true,state:'off',level:0,peak:0,error:'',online:true,wakes:0,follow:6,remaining:0,turns:0,recognized:0,switched:0};
 let voiceReads=0;
 const voicePosts=[];
@@ -61,6 +61,10 @@ async function talk(route,req){
   assert.equal(req.headers()['x-lagoon'],'1');
   const op=req.postData();voicePosts.push(op);
   if(op==='pair')voice.code='014521';
+  else if(op==='sample'||op==='read'){
+   if(op==='read')assert.ok(!voice.official&&voice.say);
+   voice.state='speaking'
+  }
   else if(op==='test')Object.assign(voice,{state:'test',level:43,peak:72});
   else if(op==='start'){
    voice.state='listening';
@@ -262,6 +266,10 @@ function post(body){
    await click('#tab-global');await click('#voiceBox .panelFold');
    const ready=()=>page.waitForFunction(()=>!document.querySelector('#voiceTest').disabled);
    await ready();await shot('voice390');
+   assert.equal(await $('#voiceBarge').getAttribute('aria-checked'),'true');
+   assert.equal(await $('#voiceBarge').getAttribute('aria-label'),'唤醒词打断');
+   assert.match(await $('#voiceBargeHint').textContent(),/你好小智.*请说话/);
+   await click('#voiceBarge');
    assert.equal(await $('#voiceFollow').inputValue(),'6');
    assert.deepEqual(await $('#voiceFollow option').evaluateAll(a=>a.map(e=>+e.value)),[0,3,6,10,15]);
    assert.equal(await $('#voiceTheme option').count(),c.items.length+1);
@@ -271,23 +279,35 @@ function post(body){
    await $('#voiceTheme').selectOption('test.sea');await $('#voiceIdle').fill('42');await $('#voiceFollow').selectOption('10');
    await click('#voiceSave');await ready();
    assert.equal(voice.theme,'test.sea');assert.equal(voice.idle,42);assert.equal(voice.enabled,false);
-   assert.equal(voice.follow,10);
+   assert.equal(voice.follow,10);assert.equal(voice.barge,false);
+   assert.equal(await $('#voiceBarge').getAttribute('aria-checked'),'false');
+   await click('#voiceBarge');
    await click('#voiceEnabled');await click('#voiceWake');await click('#voiceControl');
    await click('#voiceSave');await ready();await click('#voicePair');await ready();
    assert.equal(voice.official,true);assert.ok(await $('#voiceUrl').isHidden());
-   assert.equal(await $('#voiceSay').getAttribute('aria-checked'),'false');
-   assert.equal(JSON.parse(voicePosts.at(-2)).say,false);
-   await click('#voiceSay');await click('#voiceSave');await ready();
-   assert.equal(voice.say,true);assert.equal(await $('#voiceSay').getAttribute('aria-checked'),'true');
+   assert.ok(await $('#voiceSay').isHidden()&&await $('#voiceRead').isHidden());
+   assert.ok(await $('#voiceRead').isDisabled());
+   assert.equal(JSON.parse(voicePosts.at(-2)).say,false);assert.equal(voice.barge,true);
+   await click('#voiceSample');await page.waitForFunction(()=>document.querySelector('#voiceState').textContent==='正在回答');
+   assert.equal(voicePosts.at(-1),'sample');await click('#voiceAbort');await ready();
    assert.equal(await $('#voiceCode').textContent(),'激活码 014521');
    assert.ok(await $('#voiceTalk').isEnabled());
    await click('#voiceCustom');
+   assert.ok(await $('#voiceSay').isVisible()&&await $('#voiceRead').isHidden());
+   await click('#voiceSay');assert.ok(await $('#voiceRead').isVisible()&&await $('#voiceRead').isDisabled());
    await $('#voiceUrl').fill('ws://192.168.1.2:8000/v1/');await $('#voiceToken').fill('test-only');
    await click('#voiceSave');
    assert.match(await $('#voiceNotice').textContent(),/wss/);
    await $('#voiceUrl').fill('wss://voice.invalid/v1/');await $('#voiceToken').fill('test-only');
    await click('#voiceSave');await ready();
    assert.ok(voice.enabled&&voice.wake&&voice.control&&voice.say&&voice.hasToken);
+   await click('#voiceRead');await page.waitForFunction(()=>document.querySelector('#voiceState').textContent==='正在回答');
+   assert.equal(voicePosts.at(-1),'read');await click('#voiceAbort');await ready();
+   await click('#voiceSay');await click('#voiceOfficial');
+   assert.ok(await $('#voiceSay').isHidden()&&await $('#voiceRead').isHidden());
+   await click('#voiceSave');await ready();
+   assert.ok(voice.official&&voice.say&&voice.hasToken);
+   await click('#voiceCustom');assert.equal(await $('#voiceSay').getAttribute('aria-checked'),'true');
    await click('#voiceSay');await click('#voiceSave');await ready();
    assert.equal(voice.say,false);assert.ok(voice.enabled&&voice.wake&&voice.control);
    assert.equal(await $('#voiceToken').inputValue(),'');
@@ -295,9 +315,10 @@ function post(body){
    await click('#voiceTalk');
    await page.waitForFunction(()=>document.querySelector('#voiceState').textContent==='正在回答');
    assert.deepEqual(voicePosts.slice(-2),['start','stop']);
-   Object.assign(voice,{state:'listening',remaining:9,turns:2,recognized:3,switched:1});
+   Object.assign(voice,{state:'listening',remaining:9,turns:2,recognized:3,switched:1,interruptions:1});
    await page.waitForFunction(()=>document.querySelector('#voiceState').textContent==='请说话 · 9 秒');
-   assert.match(await $('#voiceCounts').textContent(),/回答 2 次.*识别 3 次.*切换玩法 1 次/);
+   assert.match(await $('#voiceCounts').textContent(),/回答 2 次.*识别 3 次.*切换玩法 1 次.*唤醒词打断 1 次/);
+   assert.ok(await $('#voiceBarge').isDisabled());
    assert.ok(await $('#voiceAbort').isEnabled());assert.ok(await $('#voiceFollow').isDisabled());
    await click('#voiceAbort');await ready();
    assert.equal(voice.remaining,0);
@@ -306,7 +327,7 @@ function post(body){
    await $('#voiceUrl').fill('wss://second.invalid/v1/');await click('#voiceSave');await ready();
    assert.equal(voice.hasToken,false);
    await click('#voiceBox .panelFold');
-   console.log('智能语音控制台通过 · 本地自检、独立待机、按住与松手、打断、换址清除令牌')
+   console.log('智能语音控制台通过 · 本地自检、独立待机、按住与松手、唤醒词打断、自定义朗读、换址清除令牌')
   }
   assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);
   if(live){

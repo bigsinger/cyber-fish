@@ -1,11 +1,11 @@
-"""在带麦克风的 ESP32-S3 构建副本中放入离线 WakeNet9，原始依赖见 third_party/wakenet9。"""
+"""在带麦克风的 ESP32-S3 构建副本中放入离线 WakeNet9 和 AEC，原始依赖见 third_party/wakenet9。"""
 from pathlib import Path
 import zipfile
 
 SOURCE = Path(__file__).resolve().parents[1] / "third_party/wakenet9/esp-sr-1.9.5-s3.zip"
-LIBS = ("wakenet", "dl_lib", "c_speech_features", "hufzip")
+LIBS = ("wakenet", "esp_audio_processor", "dl_lib", "c_speech_features", "hufzip")
 HEADERS = ("dl_lib.h", "dl_lib_matrix.h", "dl_lib_matrixq.h", "dl_lib_matrixq8.h",
-           "dl_lib_coefgetter_if.h", "esp_wn_iface.h", "model_path.h")
+           "dl_lib_coefgetter_if.h", "esp_wn_iface.h", "model_path.h", "esp_aec.h")
 
 # 模型描述符等同于 ESP-SR srmodel_load 的单模型结果。按官方接口暴露只读常量。
 # 指针来自固件映射区，无需挂载 SPIFFS 或覆盖原有资源和留言分区。
@@ -64,3 +64,8 @@ def prepare(work):
             raise ValueError("只允许在带扬声器的小智 S3 构建中引入 WakeNet")
         flags = ["-DCYBERBOX_WAKENET=1", "-Ivoicewake", "-Lvoicewake"] + ["-l" + k for k in LIBS]
         ini.write_bytes(settings.replace(marker, marker + "\n    " + "\n    ".join(flags)).encode("utf8"))
+    elif "-lesp_audio_processor" not in settings:
+        # 允许复用曾经仅装过 WakeNet 的本地构建目录。
+        if settings.count("-ldl_lib") != 1:
+            raise ValueError("旧唤醒构建缺少唯一的 dl_lib 依赖，请重新生成构建目录")
+        ini.write_bytes(settings.replace("-ldl_lib", "-lesp_audio_processor\n    -ldl_lib", 1).encode("utf8"))

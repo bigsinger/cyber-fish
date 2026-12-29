@@ -467,7 +467,7 @@ static void init(Preferences &store,bool valid){
     // 全局一次性设置，优先把 TLS 记录缓存放到 PSRAM，给 Wi-Fi 和 I²S 的 DMA 留空间。
     mbedtls_platform_set_calloc_free([](size_t count,size_t size)->void*{
         if(size&&count>SIZE_MAX/size)return nullptr;
-        if(count*size>=1024){
+        if(count*size>=64){
             auto *p=heap_caps_calloc(count,size,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
             if(p)return p;
         }

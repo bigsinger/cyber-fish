@@ -63,7 +63,11 @@ static volatile unsigned decodedFrames,decodedRate;
 inline bool prepare(){
     if(!work){
 #ifdef ESP_PLATFORM
+        #ifdef CYBERBOX_VOICE
+        work=static_cast<Decoder*>(heap_caps_calloc(1,sizeof(Decoder),MALLOC_CAP_8BIT|MALLOC_CAP_SPIRAM));
+#else
         work=static_cast<Decoder*>(heap_caps_calloc(1,sizeof(Decoder),MALLOC_CAP_8BIT|MALLOC_CAP_INTERNAL));
+#endif
 #else
         work=static_cast<Decoder*>(calloc(1,sizeof(Decoder)));
 #endif

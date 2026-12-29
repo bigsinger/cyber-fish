@@ -554,6 +554,11 @@ void setup() {
 #ifdef CYBERBOX_S3
     boxgame::begin(prefs,hasNvs);
 #ifdef CYBERBOX_SPEAKER
+#ifdef CYBERBOX_VOICE
+    // 让频繁变化的网络缓冲优先使用外部 RAM，保留连续的片内栈和 DMA 空间。
+    if(psramFound())heap_caps_malloc_extmem_enable(512);
+    speakerDriver::reserveWorker();
+#endif
     boxSound::restore(prefs,hasNvs);
     pinMode(39,INPUT_PULLUP);pinMode(40,INPUT_PULLUP);
 #endif

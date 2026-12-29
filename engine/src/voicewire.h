@@ -367,7 +367,7 @@ struct Session {
     }
     static void task(void *arg) {
         Session *s=(Session*)arg;
-        s->run();
+        if(!s->cancel.load())s->run();
         stackFree.store(uxTaskGetStackHighWaterMark(nullptr));
         if (s->ws) {
             if (s->sentStart && s->notifyAbort.load())
@@ -380,7 +380,6 @@ struct Session {
         if (s->dec) esp_opus_dec_close(s->dec);
         if (s->cancel.load()) {phase.store(Idle);fault.store("");}
         s->release();
-        vTaskDelete(nullptr);
     }
 };
 static Session *session=nullptr; // 仅供音频任务持有和操作。
@@ -425,7 +424,7 @@ static bool start(const char *url,const char *token,Transcript onText,const char
         device,(clientId&&*clientId)?clientId:defId,*token?"Authorization: Bearer ":"",token,*token?"\r\n":"");
     busy.store(true);
     if (n<0 || n>=int(sizeof(s->b->headers)) ||
-        xTaskCreatePinnedToCore(Session::task,"voice-wire",30720,s,2,nullptr,0)!=pdPASS) {
+        !speakerDriver::queueNetwork(Session::task,s)) {
         s->refs.store(1);s->release();
         return fail("无法启动语音任务");
     }

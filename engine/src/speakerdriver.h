@@ -66,6 +66,12 @@ static Request current={};
 static const uint8_t *reading=nullptr;
 static bool error=false,enabled=false;
 static TaskHandle_t task=nullptr;
+#ifdef CYBERBOX_VOICE
+// 网络编解码与普通音效互斥，二者共用一份大栈。语音本身由独立的采音任务送至功放。
+using NetworkJob=void (*)(void*);
+static NetworkJob network=nullptr;
+static void *argument=nullptr;
+#endif
 
 inline Request snapshot(){
     portENTER_CRITICAL(&mux);
@@ -189,9 +195,13 @@ static bool live(const Request &clip,Pull pull,const volatile uint8_t *volume){
     int gain=0;
     int32_t last=0;
     bool primed=false;
-    while(snapshot().version==clip.version){
+    uint32_t lastData=millis();
+    // 对话的中断由 pull 处理。切换主题时静音素材开关可能变化，不应截断回答。
+    for(;;){
         int n=pull(pcm,frames);
         if(n<0)break;
+        if(n)lastData=millis();
+        else if(millis()-lastData>5500)return false;
         const int target=n?int(*volume)*32768/100:0;
         for(unsigned i=0;i<frames;++i){
             int g=gain+rounded((target-gain)*int(i+1),7);
@@ -202,12 +212,12 @@ static bool live(const Request &clip,Pull pull,const volatile uint8_t *volume){
         if(n)primed=true;
         gain=target;
     }
-    if(primed&&snapshot().version==clip.version){
+    if(primed){
         for(unsigned i=0;i<frames;i++)filter.push(rounded(last*rounded(gain*int(frames-1-i),7),7),samples+4*i);
         if(!writeBlock(samples))return false;
     }
     for(auto &s:samples)s=0;
-    for(unsigned i=0;i<8&&snapshot().version==clip.version;++i)
+    for(unsigned i=0;i<8;++i)
         if(!writeBlock(samples))return false;
     return true;
 }
@@ -245,8 +255,14 @@ static bool output(const Request &clip
     // 等待期间也响应停止和换曲，静音预热不占歌曲采样或闹钟循环的一部分。
     for(auto &v:samples)v=0;
     const unsigned blocks=clip.nativeRate?(clip.nativeRate*120/1000+outFrames-1)/outFrames:warmup;
-    for(unsigned i=0;ok&&i<blocks&&snapshot().version==clip.version;++i)ok=writeBlock(samples);
-    if(ok&&snapshot().version==clip.version){
+    auto currentClip=[&](){
+#ifdef CYBERBOX_VOICE
+        if(pull)return true;
+#endif
+        return snapshot().version==clip.version;
+    };
+    for(unsigned i=0;ok&&i<blocks&&currentClip();++i)ok=writeBlock(samples);
+    if(ok&&currentClip()){
 #ifdef CYBERBOX_VOICE
         if(pull)ok=live(clip,pull,volume);
         else
@@ -266,6 +282,19 @@ static void worker(void *){
     for(;;){
         ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
         portENTER_CRITICAL(&mux);
+#ifdef CYBERBOX_VOICE
+        NetworkJob job=network;
+        void *arg=argument;
+        if(job){
+            network=nullptr;argument=nullptr;
+            portEXIT_CRITICAL(&mux);
+            vTaskPrioritySet(nullptr,2);
+            job(arg);
+            vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+8);
+            // 即使通知被合并，网络结束后也必须检查有无待响的闹钟。
+            portENTER_CRITICAL(&mux);
+        }
+#endif
         Request clip=current;
         reading=clip.data;
         portEXIT_CRITICAL(&mux);
@@ -288,17 +317,39 @@ static void worker(void *){
 }
 } // namespace detail
 
-// 下列入口由渲染线程调用。任务只在首次启用时分配，I²S 仅实际播放期间占用。
-inline bool enable(){
+// 在启动时优先留出连续内存，避免载入鱼缸模块后找不到大块任务栈。
+inline bool reserveWorker(){
     using namespace detail;
-    if(enabled)return true;
+#ifdef CYBERBOX_VOICE
+    constexpr unsigned stackBytes=30720;
+#else
+    constexpr unsigned stackBytes=28672;
+#endif
     // 同核网页预览与面板 DMA 的优先级分别为 5、6。音频每送完一块就阻塞等待 DMA，
     // 短暂优先补足音频，避免预览编码连续占用 CPU 超过 48 ms 时扬声器断流。
-    if(!task && xTaskCreatePinnedToCore(worker,"speaker",28672,nullptr,tskIDLE_PRIORITY+8,&task,0)!=pdPASS){
+    if(!task && xTaskCreatePinnedToCore(worker,"speaker",stackBytes,nullptr,tskIDLE_PRIORITY+8,&task,0)!=pdPASS){
         task=nullptr;
         error=true;
         return false;
     }
+    return true;
+}
+#ifdef CYBERBOX_VOICE
+inline bool queueNetwork(detail::NetworkJob job,void *arg){
+    using namespace detail;
+    if(!task||!job)return false;
+    portENTER_CRITICAL(&mux);
+    const bool accepted=!network;
+    if(accepted){network=job;argument=arg;}
+    portEXIT_CRITICAL(&mux);
+    if(accepted)xTaskNotifyGive(task);
+    return accepted;
+}
+#endif
+inline bool enable(){
+    using namespace detail;
+    if(enabled)return true;
+    if(!reserveWorker())return false;
     error=false;
     enabled=true;
     return true;

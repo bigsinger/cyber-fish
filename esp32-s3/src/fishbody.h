@@ -5,7 +5,16 @@
 // 绕竖轴转向时两侧面各有可见部分，按尾到头绘制，近处自然挡住远处。
 namespace fishbody {
 inline float clamp(float v,float a,float b){return v<a?a:v>b?b:v;}
-inline int nearest(float v){return int(floorf(v+.5f));}
+inline int nearest(float v){
+#if defined(CYBERBOX_S3)
+    // 屏幕坐标范围有限。向零取整后补负小数的一格，避免每个截面两次调用 floorf。
+    float x=v+.5f;
+    int i=int(x);
+    return i-int(x<float(i));
+#else
+    return int(floorf(v+.5f));
+#endif
+}
 inline bool swimmer(int k){return unsigned(k)<5||k==15||k==16||k==17||k==18||k==21||k==23;}
 struct Ring {float u,center,invScale,slope,depth;};
 struct Workspace {

@@ -14,6 +14,30 @@ inline uint32_t spread(unsigned c){
     return ((c&0xf800)<<10)|((c&0x07e0)<<5)|(c&31);
 }
 struct Strip {int16_t x,gain;int32_t bias;};
+#if defined(CYBERBOX_S3) && defined(CONFIG_IDF_TARGET_ESP32S3)
+// 海底小镇没有游姿变形。只缓存它自身的色值与透明度，仍逐帧合成水面与游鱼。
+// 不透明点直接写 RGB565，边缘保留插值的全部中间位，避免换背景时产生色边。
+struct Town {
+    static constexpr int capacity=120*96;
+    uint32_t ink[capacity];
+    uint8_t weight[capacity];
+    float x,y,len;
+    int color,look,alpha;
+    void draw(int left,int top,int w,int h)const{
+        for(int j=0,n=0;j<h;++j){
+            auto *row=canvas+(top+j)*W+left;
+            for(int i=0;i<w;++i,++n){
+                const uint32_t v=ink[n];
+                if(v&0x80000000u)row[i]=uint16_t(v);
+                else if(v){
+                    uint32_t sum=v+spread(row[i])*weight[n];
+                    row[i]=((sum>>15)&0xf800)|((sum>>10)&0x07e0)|((sum>>5)&31);
+                }
+            }
+        }
+    }
+};
+#endif
 inline void animal(int k,int color,float x,float y,float len,float facing,float pitch,float phase,
                    int alpha,float bite,int look=0){
     if((k!=11&&(k<14||k>23))||len<1||alpha<=0)return;
@@ -38,6 +62,22 @@ inline void animal(int k,int color,float x,float y,float len,float facing,float 
     if(x1>=width)x1=width-1;
     if(y1>=width)y1=width-1;
     if(x1<x0||y1<y0)return;
+#if defined(CYBERBOX_S3) && defined(CONFIG_IDF_TARGET_ESP32S3)
+    Town *capture=nullptr;
+    const int columns=x1-x0+1,lines=y1-y0+1;
+    if(k==22&&columns*lines<=Town::capacity&&width==W){
+        static Town *town=static_cast<Town*>(ps_calloc(1,sizeof(Town)));
+        if(town){
+            if(town->x==x&&town->y==y&&town->len==len&&town->color==color&&town->look==look&&town->alpha==alpha){
+                town->draw(x0,y0,columns,lines);
+                return;
+            }
+            capture=town;
+            memset(town->ink,0,columns*lines*sizeof(uint32_t));
+            town->x=x;town->y=y;town->len=len;town->color=color;town->look=look;town->alpha=alpha;
+        }
+    }
+#endif
     Strip strips[128];
     const bool gold=k==23 && look==0;
     uint8_t sheen[128];
@@ -136,9 +176,19 @@ inline void animal(int k,int color,float x,float y,float len,float facing,float 
                 if(!cover)continue;
                 sum=dyed[a]*wa+dyed[b]*wb+dyed[c]*wc+dyed[d]*wd;
             }
-            if(cover<32)sum+=spread(row[i])*(32-cover);
             sum+=(16u<<21)|(16u<<10)|16u;
+#if defined(CYBERBOX_S3) && defined(CONFIG_IDF_TARGET_ESP32S3)
+            if(capture&&cover<32){
+                const int index=(j-y0)*columns+i-x0;
+                capture->ink[index]=sum;
+                capture->weight[index]=32-cover;
+            }
+#endif
+            if(cover<32)sum+=spread(row[i])*(32-cover);
             row[i]=((sum>>15)&0xf800)|((sum>>10)&0x07e0)|((sum>>5)&31);
+#if defined(CYBERBOX_S3) && defined(CONFIG_IDF_TARGET_ESP32S3)
+            if(capture&&cover==32)capture->ink[(j-y0)*columns+i-x0]=0x80000000u|row[i];
+#endif
             if(gold&&cover==32&&sheen[u>>12]){
                 int height=9-abs((ty>>8)-39);
                 if(height>0)row[i]=mix565(row[i],0xfff2,(sheen[u>>12]*height)>>3);

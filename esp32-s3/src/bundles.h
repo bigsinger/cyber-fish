@@ -36,6 +36,8 @@ static bool validImage(const uint8_t *p,unsigned n,unsigned bytes){
 
 namespace packages {
 static Store *db;
+static void unlinkDecoration(uint8_t id);
+#include "decorops.h"
 static unsigned selected=none;
 static bool mount(){
     areas[0]=esp_partition_find_first(ESP_PARTITION_TYPE_DATA,esp_partition_subtype_t(0x41),"themes");
@@ -71,8 +73,39 @@ struct Profile {
     uint32_t harvest;
     uint8_t fields[24];
 };
-struct Settings {uint32_t magic,selected;Profile row[slots];};
+// 2.0 的 Profile 数组必须留在原位，避免更新时丢失已有农田、布局和动作引用。
+// 仅保存资源编号和播放策略。留言、音频、音量、闹钟和设备开关仍由各自的库管理。
+struct Interaction {
+    uint32_t notes,sounds;
+    uint16_t minutes,fire;
+    uint8_t interval,direction,autoText,mixText;
+    uint8_t speaker,timer,mixSound,linked;
+    uint8_t fest,num,props[3][3],reserved;
+};
+struct Settings {
+    uint32_t magic,selected;
+    Profile row[slots];
+    Interaction play[slots];
+    // 目录提交和配置提交之间若断电，用分类名、音频目录校验值识别错位和槽位复用。
+    uint32_t folders[6],uploads[20],pictures[decorCount];
+};
+constexpr unsigned legacyBytes=offsetof(Settings,play);
+static_assert(legacyBytes==1096&&sizeof(Settings)<=2048,"cbp2 legacy layout and NVS budget");
+// 切换时暂停计时，切回再继续。定时进度不随每帧更新 NVS。
+struct Progress {
+    uint32_t textLeft,seed,round,epoch,soundElapsed;
+    uint8_t cursor;
+    int8_t lastSound;
+    bool saved;
+};
+struct Session {Settings stored;Progress queue[slots];};
 static Settings *settings;
+static Progress *queue;
+#ifdef CYBERBOX_SPEAKER
+static void rememberAudio(Interaction &p,Progress *q);
+static void useAudio(const Interaction &p,const Progress *q);
+static void checkAudio(bool restore);
+#endif
 static uint32_t saveAt;
 static uint8_t rotation[3],messageIndex[22];
 static uint32_t zeroRefs[5];
@@ -89,6 +122,9 @@ static void bind(unsigned s){
     unsigned hash=crc32(item.mode,item.id,strlen(item.id))|1u;
     if(profile.key!=hash){
         profile={};profile.key=hash;profile.mask=item.elements;profile.extra=1;
+        settings->play[s]={};queue[s]={};
+        settings->play[s].minutes=settings->play[s].interval=5;
+        settings->play[s].direction=4;
         if(item.mode==1)profile.style=1;
         if(item.mode==5){profile.mask=0xffffffff;profile.high[0]=0xffffffff;profile.high[1]=0xffffff;}
         if(item.mode==2)for(unsigned i=0;i<12;++i){
@@ -99,18 +135,39 @@ static void bind(unsigned s){
     if(!item.prop.bytes)profile.refs[4]=0;
 }
 static bool assign(unsigned slot,unsigned type,uint32_t mask){
-    constexpr unsigned widths[]={22,31,30,1,1};
-    if(!settings||!has(slot)||slot!=selected||type>=5||mask>>widths[type])return false;
+    constexpr uint32_t allowed[]={(1u<<22)-1,0x7fffffffu,0xffffffffu,1,1};
+    if(!settings||!has(slot)||slot!=selected||type>=5||(mask&~allowed[type]))return false;
+    if(type==2)for(unsigned pending=mask;pending;pending&=pending-1)
+        if(!hasDecoration(__builtin_ctz(pending)))return false;
     auto &p=db->items[slot];
     if((type==3&&!p.sound.bytes)||(type==4&&!p.prop.bytes))return false;
     refs()[type]=mask;dirty();return true;
 }
 static void unlink(unsigned type,unsigned bit,bool shift){
-    if(!settings||bit>=31)return;
-    for(auto &row:settings->row){
-        auto &v=row.refs[type];uint32_t a=1u<<bit;
+    if(!settings||bit>=32||type>=3)return;
+    auto remove=[&](uint32_t &v){
+        uint32_t a=1u<<bit;
         auto next=shift?((v&(a-1))|((v>>1)&~(a-1))):(v&~a);
         if(next!=v){v=next;dirty();}
+    };
+    for(unsigned i=0;i<slots;++i){
+        remove(settings->row[i].refs[type]);
+        auto &p=settings->play[i];
+        if(!type){
+            uint32_t mask=p.notes&~notes::followBit;
+            remove(mask);p.notes=mask|(p.notes&notes::followBit);
+        }else if(type==1){
+            remove(p.sounds);
+            if(!p.sounds)p.timer=0;
+            if(queue[i].lastSound==int(bit))queue[i].lastSound=-1;
+        }else if(type==2){
+            for(unsigned j=0;j<p.num&&j<3;++j)if(p.props[j][0]==bit){
+                if(p.num>3)p.num=3;
+                --p.num;memmove(p.props+j,p.props+j+1,(p.num-j)*sizeof(p.props[0]));
+                memset(p.props[p.num],0,sizeof(p.props[0]));
+                dirty();break;
+            }
+        }
     }
 }
 static int rotate(unsigned category,uint32_t mask){

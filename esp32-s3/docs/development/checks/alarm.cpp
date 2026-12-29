@@ -335,7 +335,7 @@ static void nativeAudio(const char *file){
     int result;
     do{result=snd::uploadStep();}while(!result);
     boxFiles::upload=nullptr;
-    assert(result==1&&snd::plan.mask&(1u<<snd::Custom));
+    assert(result==1&&!(snd::plan.mask&(1u<<snd::Custom)));
     assert(snd::persist(prefs));
     reboot(prefs);
     snd::Status status={};snd::capture(status);
@@ -446,7 +446,8 @@ int main(int argc,char **argv){
         result=snd::uploadStep();
     }
     boxFiles::upload=nullptr;
-    assert(result==1&&snd::plan.mask==(prior|(1u<<11))&&available==boxFiles::available()+65536);
+    assert(result==1&&snd::plan.mask==prior&&available==boxFiles::available()+65536);
+    assert(snd::command(4,prior|(1u<<11))); // 在当前玩法手动选入歌单。
     assert(snd::command(15,11)&&!snd::command(9,11));
     setAlarm(6,755,ap::Workday,90,11,false);
     assert(snd::persist(prefs));reboot(prefs);

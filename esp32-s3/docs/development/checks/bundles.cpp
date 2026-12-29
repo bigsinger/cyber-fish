@@ -160,6 +160,27 @@ int main(){
     reboot(s);
     const unsigned initial=s.freeBytes();
     assert(writes==0&&s.disk.serial==1&&s.rollbackSlot()<0);
+    // 目录保留位兼容旧镜像，上传不会把未提交的资源暴露给玩法。
+    Bytes picture(46+decorSize);
+    memcpy(picture.data(),"star",4);
+    for(unsigned i=46;i<picture.size();++i)picture[i]=uint8_t(i);
+    assert(!s.importPicture(picture.data(),picture.size(),2));
+    assert(!s.importPicture(picture.data(),45+decorSize,1));
+    picture[0]='<';assert(!s.importPicture(picture.data(),picture.size(),1));picture[0]='s';
+    tear=true;assert(!s.importPicture(picture.data(),picture.size(),1));tear=false;
+    reboot(s);assert(s.freeBytes()==initial&&!s.disk.picture[0].name[0]);
+    assert(s.importPicture(picture.data(),picture.size(),1));reboot(s);
+    assert(!strcmp(s.disk.picture[0].name,"star")&&!memcmp(s.pixels[0],picture.data()+46,decorSize));
+    assert(s.modifyPicture(4,29,2)&&!s.modifyPicture(4,31,3));
+    assert(s.importPicture(picture.data(),picture.size(),3));
+    assert(!s.importPicture(picture.data(),picture.size(),4));reboot(s);
+    assert(s.freeBytes()+2*decorSize==initial&&u32(s.disk.removed)==1u<<29);
+    assert(!s.modifyPicture(3,30,3)&&s.modifyPicture(3,30,4));reboot(s);
+    assert(!s.disk.picture[0].name[0]&&s.disk.picture[1].name[0]);
+    assert(s.modifyPicture(3,31,5)&&s.modifyPicture(5,29,6));reboot(s);
+    assert(s.freeBytes()==initial&&!u32(s.disk.removed));
+    flash=seed;reboot(s);
+    puts("PASS picture slots, torn writes, stale edit, hide, restore and page reuse");
     Bytes zips[9];
     unsigned used=0,total=0;
     for(unsigned i=0;i<9;++i){

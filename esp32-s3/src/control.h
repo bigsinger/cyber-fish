@@ -25,9 +25,23 @@ BOX_CMD,QUIET_CMD,SCREEN_MODE,
 #endif
 NOTE_TEXT};
 enum Reply {ACCEPT,BUSY,VISITING,NEED_FISH,INVALID,FULL,EMPTY,NEED_PAIR,NO_SAVE,NOTE_STALE,NOTE_EMPTY,NOTE_READONLY};
-struct Request {uint32_t id;Op op;uint32_t a,b,c;char name[33];uint8_t *body;};
+struct Request {uint32_t id;Op op;uint32_t a,b,c;char name[33];
+#ifdef CYBERBOX_S3
+    uint8_t scope; // 0 兼容旧控制台，其他值为调用时的主题槽位 + 1。
+#endif
+    uint8_t *body;};
 
 static bool parse(char *body,Request &q){
+#ifdef CYBERBOX_S3
+    q.scope=0;
+    if(*body=='@'){
+        if(!isdigit((unsigned char)body[1]))return false;
+        char *end=nullptr;
+        unsigned long slot=strtoul(body+1,&end,10);
+        if(*end!='\n'||slot>15)return false;
+        q.scope=uint8_t(slot+1);body=end+1;
+    }
+#endif
     const char *names[]={"feed","cast","visit","meet","scene","style","auto","air","rotate","mirror","bright","lock","add","name","react","store","take","release","classic","whale","scare","nap","hearts","treasure","tap","design","clock","cycle","styleCycle","sceneMinutes","styleMinutes","demo","admit","widget","place","forgetPlace","settime","noteauto","notemask","notedir","noteplay","notestop","noteremove","noteshuffle","noteminutes","notestep","noterun","sync"};
 #ifdef CYBERBOX_S3
 #ifdef CYBERBOX_XIAOZHI_154

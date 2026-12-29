@@ -594,7 +594,16 @@ inline void paintWater(uint16_t *target,float t){
         ascii::pal=&ascii::palettes[scene-19];
         const uint16_t c=ascii::pal->back;
         if(!c)memset(target,0,W*frameRows*2);
+#if defined(CYBERBOX_S3) && defined(CONFIG_IDF_TARGET_ESP32S3)
+        else{
+            // 外部帧按缓存行对齐。一次填两格，避免每个像素都做一次半字写入。
+            uint16_t *dst=(uint16_t*)__builtin_assume_aligned(target,4);
+            const uint32_t pair=uint32_t(c)*0x10001u;
+            for(int i=0;i<W*frameRows;i+=2)memcpy(dst+i,&pair,sizeof(pair));
+        }
+#else
         else for(int i=0;i<W*frameRows;i++)target[i]=c;
+#endif
         ascii::seabed(scene-19,t);
         previous=scene;
     }else{

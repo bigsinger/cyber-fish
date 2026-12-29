@@ -293,12 +293,8 @@ inline bool command(unsigned op,unsigned value){
     }
     return true;
 }
-// 目录写入并校验成功后才把新条目加入歌单，保留已有勾选、开关和定时进度。
-inline int uploadStep(){
-    const int state=boxFiles::step();
-    if(state>0)command(Mask,plan.mask|(1u<<(Custom+boxFiles::slot)));
-    return state;
-}
+// 上传只修改全局音库。各玩法独立引用，不改变任何播放列表。
+inline int uploadStep(){return boxFiles::step();}
 inline void tick(uint32_t now){
     prepareScores();
     if(calendar.update(localMinute())){

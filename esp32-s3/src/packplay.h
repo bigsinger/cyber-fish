@@ -1,8 +1,103 @@
 #pragma once
 // 在 boxgame 命名空间内包含。玩法槽位和原生渲染器分离，原版 box5 的编号保持不变。
-static void rememberPackage(){
+static void rememberInteraction(unsigned slot,bool migrating=false){
+    using namespace packages;
+    auto &p=settings->play[slot];
+    auto before=p;
+    const auto &c=notes::config;
+    p.notes=c.mask;p.interval=c.minutes;p.direction=c.direction;
+    p.autoText=c.enabled;p.mixText=c.shuffle;
+    const auto &d=decor();
+    p.fire=d.mask;p.fest=data.fest;p.num=d.num;
+    static_assert(sizeof(Prop)==3,"portable decoration coordinates");
+    memset(p.props,0,sizeof(p.props));
+    memcpy(p.props,d.props,p.num*sizeof(Prop));
+    Progress *progress=migrating?nullptr:&packages::queue[slot];
+    if(progress){
+        progress->saved=true;progress->textLeft=notes::remaining;
+        progress->seed=c.seed;progress->round=c.round;
+        progress->cursor=c.cursor;progress->epoch=c.epoch;
+    }
+#ifdef CYBERBOX_SPEAKER
+    rememberAudio(p,progress);
+#endif
+    if(memcmp(&before,&p,sizeof(p)))packages::dirty();
+}
+static void useInteraction(unsigned slot,bool boot=false){
+    using namespace packages;
+    const bool active=has(slot);
+    const Interaction off={};
+    const auto &p=active?settings->play[slot]:off;
+    const Progress *progress=active&&packages::queue[slot].saved?&packages::queue[slot]:nullptr;
+    auto &d=decor();
+    d={};d.mask=p.fire&choices(Fireworks);d.extra=d.mask!=0;
+    data.fest=p.fest<=5?p.fest:0;
+    unsigned seen=0;
+    for(unsigned i=0;i<p.num&&i<3;++i){
+        const auto *a=p.props[i];
+        if(a[0]>=propCount||!hasDecoration(a[0])||(seen&(1u<<a[0])))continue;
+        seen|=1u<<a[0];
+        d.props[d.num++]=placed(a[0],a[1],a[2]);
+    }
+    // 只继承资源库的版本号。切换主题时停止点播，分别记住各自的定时进度。
+    notes::stop();
+    auto &c=notes::config;
+    const bool keep=boot&&c.mask==p.notes&&c.shuffle==p.mixText&&
+                    (!(p.notes&notes::followBit)||notes::theme==notes::baseGroups+data.mode);
+    notes::theme=notes::baseGroups+data.mode;
+    c.mask=p.notes;c.minutes=notes::interval(p.interval)?p.interval:5;
+    c.enabled=!!p.autoText;c.shuffle=!!p.mixText;c.direction=p.direction<=4?p.direction:4;
+    if(progress&&progress->epoch==c.epoch){
+        c.cursor=progress->cursor;c.seed=progress->seed;c.round=progress->round;
+    }else if(!keep){
+        c.cursor=c.round=0;c.seed=notes::rand32(notes::randomState);
+    }
+    notes::last=millis();
+    notes::remaining=progress?progress->textLeft:notes::duration();
+    notes::rebuild();
+#ifdef CYBERBOX_SPEAKER
+    useAudio(p,progress);
+#endif
+}
+// 分类删除后会前移编号。若目录已更新、配置尚未来得及写入，开机按原分类名重建手选位。
+static void catalogLinks(bool restore){
+    using namespace packages;
+    if(notes::book){
+        static_assert(notes::groups-notes::presetGroups==6,"folder identities");
+        auto &lib=notes::book->library;
+        uint32_t tags[6]={};
+        for(unsigned i=notes::presetGroups;i<lib.folders;++i)
+            tags[i-notes::presetGroups]=crc32(0,lib.names[i],strlen(lib.names[i]))|1u;
+        if(restore){
+            auto relink=[&](uint32_t &mask){
+                uint32_t next=mask&(((1u<<notes::presetGroups)-1u)|notes::followBit);
+                for(unsigned k=0;k<6;k++)if(mask&(1u<<(notes::presetGroups+k))){
+                    for(unsigned j=0;j<6;j++)if(tags[j]&&tags[j]==settings->folders[k]){
+                        next|=1u<<(notes::presetGroups+j);break;
+                    }
+                }
+                if(next!=mask){mask=next;packages::dirty();}
+            };
+            for(unsigned i=0;i<slots;++i){
+                relink(settings->play[i].notes);relink(settings->row[i].refs[0]);
+            }
+        }
+        memcpy(settings->folders,tags,sizeof(tags));
+    }
+    for(unsigned k=0;k<decorCount;k++){
+        const auto &picture=db->disk.picture[k];
+        uint32_t tag=picture.name[0]?u32(picture.checksum):0;
+        if(restore&&tag!=settings->pictures[k])unlinkDecoration(decorFirst+k);
+        settings->pictures[k]=tag;
+    }
+#ifdef CYBERBOX_SPEAKER
+    checkAudio(restore);
+#endif
+}
+static void rememberPackage(bool migrating=false){
     using namespace packages;
     if(!settings||!has(selected))return;
+    if(!migrating)rememberInteraction(selected);
     auto &s=settings->row[selected];
     Profile before=s;
     const auto &g=view();
@@ -56,12 +151,13 @@ static bool activate(unsigned slot,bool reset=false){
     if(settings){
         settings->selected=slot;
         if(has(slot))useProfile(slot);
+        useInteraction(slot);
         packages::dirty();
     }
     if(data.mode==Space)starAt=t()+12;
     if(data.mode==old||slot>=9){action[data.mode]=-1;effectAt[data.mode]=-100;}
     nextAuto[data.mode]=t()+3;
-    notes::setMode(data.mode);beginEffects();
+    beginEffects();
     resetTour(millis());change();pond::showcase=0;
     return true;
 }
@@ -71,10 +167,13 @@ static void mountPackages(Preferences &store,bool nv){
         Serial.println("CBP2-S3: resource area unavailable");data.mode=Fish;data.tour=0;
         notes::setMode(0);return;
     }
-    settings=(Settings*)ps_calloc(1,sizeof(Settings));
-    if(!settings){data.mode=Fish;data.tour=0;db->ready=false;notes::setMode(0);return;}
-    const bool validSettings=nv&&store.getBytesLength("cbp2")==sizeof(Settings)&&
-        store.getBytes("cbp2",settings,sizeof(Settings))==sizeof(Settings)&&settings->magic==signature;
+    auto *session=(Session*)ps_calloc(1,sizeof(Session));
+    if(!session){data.mode=Fish;data.tour=0;db->ready=false;notes::setMode(0);return;}
+    settings=&session->stored;packages::queue=session->queue;
+    const size_t bytes=nv?store.getBytesLength("cbp2"):0;
+    const bool validSettings=(bytes==sizeof(Settings)||bytes==legacyBytes)&&
+        store.getBytes("cbp2",settings,bytes)==bytes&&settings->magic==signature;
+    const bool migrate=!validSettings||bytes==legacyBytes;
     if(!validSettings){
         *settings={};settings->magic=signature;settings->selected=data.mode;
     }
@@ -85,9 +184,13 @@ static void mountPackages(Preferences &store,bool nv){
         packages::bind(i);
         // box5 的对应槽位有可能属于同一引擎的自定义包，只导入尚未迁移的原生行。
         if(i<9&&!prior){
-            data.mode=selected=i;rememberPackage();
+            data.mode=selected=i;rememberPackage(true);
         }
+        // 2.0 各玩法共用一套定时和点缀。仅在首次升级给已安装玩法各复制一份。
+        if(migrate)rememberInteraction(i,true);
     }
+    catalogLinks(!migrate);
+    for(uint8_t i=0;i<propCount;++i)if(!hasDecoration(i))unlinkDecoration(i);
     data.mode=old;
     selected=has(settings->selected)?settings->selected:nextSlot(none);
     if(has(selected)){
@@ -97,8 +200,8 @@ static void mountPackages(Preferences &store,bool nv){
         if(validSettings||old!=data.mode)useProfile(selected);
     }else{data.mode=Fish;data.tour=0;}
     settings->selected=selected;
-    notes::setMode(data.mode);
-    if(!validSettings)packages::dirty();
+    useInteraction(selected,true);
+    if(migrate)packages::dirty();
 }
 static bool savePackages(Preferences &store,uint32_t now,bool checkpoint=false){
     using namespace packages;
@@ -108,6 +211,7 @@ static bool savePackages(Preferences &store,uint32_t now,bool checkpoint=false){
     if(!checkpoint&&(!saveAt||int32_t(now-saveAt)<0))return true;
     rememberPackage();
     if(!saveAt)return true;
+    catalogLinks(false);
     saveAt=0;
     if(store.putBytes("cbp2",settings,sizeof(Settings))==sizeof(Settings))return true;
     saveAt=(now+60000u)|1u;return false;

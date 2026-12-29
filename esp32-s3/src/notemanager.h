@@ -390,7 +390,10 @@ struct Edit {
         if(f>=groups||f>next.folders||(remove&&(f<presetGroups||f==next.folders)))return INVALID;
         if(f==next.folders){
             next.offset[f+1]=next.offset[f];
-            next.folders++;next.initial.mask|=1u<<f;
+            next.folders++;
+#ifndef CYBERBOX_S3
+            next.initial.mask|=1u<<f;
+#endif
         }
         unsigned start=next.offset[f],end=next.offset[f+1],total=next.offset[next.folders],n=0;
         for(unsigned i=0;i<total;i++)if(i<start||i>=end)reserve(next.id[i]);

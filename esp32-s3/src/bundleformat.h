@@ -8,9 +8,14 @@
 namespace packages {
 constexpr unsigned page=4096,limit=1024*1024,slots=16,undo=slots,none=255;
 constexpr unsigned first=0x1a0000/page, pages=first+0x160000/page-2;
+// 2.0 的目录预留区全部为零。使用其中的 104 字节，不移动任何已安装的主题页。
+constexpr unsigned decorFirst=30,decorCount=2,decorSize=64*64*2;
+struct Picture {char name[46];uint8_t checksum[4];};
 struct Directory {
     uint32_t magic,api,serial,bytes[slots+1],crc[slots+1];
-    uint8_t owner[pages],pad[106];
+    uint8_t owner[pages];
+    Picture picture[decorCount];
+    uint8_t removed[4],pad[2];
     uint32_t check;
 };
 static_assert(sizeof(Directory)==1024,"CBP2 catalog");
@@ -30,14 +35,16 @@ inline uint16_t u16(const uint8_t *p){return p[0]|(p[1]<<8);}
 inline uint32_t u32(const uint8_t *p){return u16(p)|(uint32_t(u16(p+2))<<16);}
 inline bool valid(const Directory &d){
     if(d.magic!=signature||d.api!=2||crc32(0,&d,sizeof(d)-4)!=d.check)return false;
-    unsigned n[slots+1]={};
+    unsigned n[slots+1+decorCount]={};
     for(uint8_t v:d.owner){
-        if(v>slots+1)return false;
+        if(v>slots+1+decorCount)return false;
         if(v)++n[v-1];
     }
     for(unsigned i=0;i<=slots;++i)
         if(d.bytes[i]>limit||n[i]!=(d.bytes[i]+page-1)/page)return false;
-    return true;
+    for(unsigned i=0;i<decorCount;i++)
+        if(n[slots+1+i]!=(d.picture[i].name[0]?decorSize/page:0))return false;
+    return !(u32(d.removed)>>decorFirst);
 }
 // 仅接受短、扁平的 UTF-8 清单。无递归、转义、可执行代码或外部路径。
 struct Reader {
@@ -68,6 +75,15 @@ struct Reader {
         return p!=start&&(p-start==1||*start!='0');
     }
 };
+inline bool pictureName(const char *name){
+    auto len=strnlen(name,46);
+    if(!len||len>=46)return false;
+    uint8_t quote[47]={'"'};
+    memcpy(quote+1,name,len);quote[len+1]='"';
+    Reader r{quote,quote+len+2};
+    char dst[46];
+    return r.str(dst,sizeof(dst))&&r.p==r.end;
+}
 inline bool manifest(const uint8_t *p,unsigned size,Meta &m){
     if(size>1024)return false;
     Reader r{p,p+size};

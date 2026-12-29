@@ -1,4 +1,4 @@
-"""只在 S3 的独立打包副本内组合实机控制台。沿用原有认证、鱼缸、组件和联网逻辑。"""
+"""只在 S3 的独立打包副本内组合实机控制台。沿用原有认证、鱼缸和联网逻辑。"""
 from pathlib import Path
 import hashlib
 import json
@@ -29,20 +29,24 @@ def enhance(html):
     # S3 将全部可选元素并入布置页。保留选中鱼种的名称、等级和单独互动。
     change(between(html, '<button id="tab-pets"', '<button id="tab-layout"'), '')
     change(between(html, '<section id="pets"', '<section id="layout"'), '')
+    change('<section id="layout" hidden><div class="panel">', '<section id="layout" hidden><div id="backdropBox" class="panel">')
     change('<h2>鱼缸背景</h2>', '<h2>背景</h2>')
-    change('<h2>宠物画风</h2>', '<h2>画风</h2>')
+    change('<h2>宠物画风</h2>', '<div class="row"><h2>画风</h2><small id="currentStyle"></small></div>')
     change('</section>\n<section id="global" hidden>', """<div id="elementBox" class="panel">
-<div class="row"><h2>元素</h2><small id="tcount"></small>
+<div class="row"><h2>元素</h2><small id="tcount"></small></div><div class="row elementTools">
+<p id="tip" class="note"></p>
 <button type="button" id="elementsAll">全选</button><button type="button" id="elementsNone">全不选</button></div>
-<p id="tip" class="note"></p><div id="tank" class="pets" role="group" aria-label="玩法元素"></div>
+<div id="tank" class="pets" role="group" aria-label="玩法元素"></div>
 <small id="progress"></small>
 </div></section>
 <section id="global" hidden>
 <div id="bundleBox" class="div"></div>""")
-    change('<small id="care"></small></div></section>', """<small id="care" aria-live="polite"></small></div>
-<div id="references" class="div" hidden><div class="row"><h2>互动资源</h2><small id="refScope"></small></div>
-<p class="note">按当前玩法保存。触发互动时，每类从勾选的资源中轮流取一项，不改变组件里的播放列表。</p>
-<div id="refLists"></div></div></section>""")
+    change('</svg>组件</button>', '</svg>资源</button>')
+    change('<section id="interact" hidden>', """<section id="interact" hidden>
+<div class="shared" id="references">仅应用于<b id="refScope"></b>，切换玩法后自动恢复各自设置</div>
+<div id="actionsBox"><div class="row"><h2>互动动作</h2><small id="actStatus"></small></div>""")
+    change('<small id="care"></small></div></section>',
+           '<small id="care" aria-live="polite"></small></div></div></section>')
     change(between(html, '<div id="speciesFields">', '<label for="name">'), '')
     change(between(html, '<div id="replaceFields"', '<p id="error"'), """<div class="grid div">
 <button type="button" id="react">互动</button><button type="button" class="primary" id="save">保存名称</button>
@@ -51,12 +55,13 @@ def enhance(html):
     change(decor, between(page, '<div id="decor">', decor) + decor)
     change('本地原型', '连接中')
     change('玩法帮助与机型预览', '玩法帮助、帧率与资源')
-    change('<section id="components" hidden>', '<section id="components" hidden><div class="shared">组件和留言在所有玩法中同步显示</div>')
     change('<section id="settings" hidden>', '<section id="settings" hidden><div class="shared">网络与访问码由所有玩法共用</div>')
     change('<title>浅湾 · 赛博鱼缸</title>', '<title>赛博盒子 · 控制台</title>')
+    html = html.replace('可在「组件」添加点缀', '可在「互动」添加点缀').replace('所有玩法共用</small></div><div id="fests"', '只替换当前背景</small></div><div id="fests"')
     html = html.replace('浅湾', '赛博盒子').replace('直连鱼缸', '直连设备').replace('鱼缸屏幕', '设备屏幕')
     for word in ['输入鱼缸访问码', '进入鱼缸', '鱼缸联网后', '控制鱼缸', '鱼缸正在连接', '都能访问鱼缸', '鱼缸热点', '鱼缸保存的家庭网络', '等待鱼缸连接', '等待鱼缸数据']:
         html = html.replace(word, word.replace('鱼缸', '盒子'))
+    html = html.replace('在组件中开启时间', '在全局中开启时间')
     change('放大鱼缸，点画面喂食', '放大预览')
     change(between(html, '<button id="expand"', '</div>'),
            between(page, '<button id="expand"', '</div>'))
@@ -67,8 +72,8 @@ def enhance(html):
 <div><span>可用 PSRAM</span><strong id="psramLeft"></strong></div>
 <small>最低值为本次启动以来的可用空间低点</small></section>
 <p>点顶部玩法名称切换。在「全局 → 玩法主题」管理主题包。「布置」中可勾选元素，支持全选和全不选。「互动」中可引用提示语、声音和场景点缀。点画面互动，右下角可截图、放大或临时收起预览。设置自动保存，请等 3 秒再断电。</p>
-<p>在「全局」开启自动切换主题，依次体验各玩法。关闭后可分别设置换景和换画风。「组件 → 场景点缀」有七类点缀，所有玩法共用。「节日」里可换节日背景、挑选烟花，也能从「烟花」直接进入花型选择。点选烟花花型即可燃放，可多选。点「放一朵」立即试放，清空后停止。</p>
-<p>在「组件」勾选提示类型，点名称查看、试播或批量编辑。开启「跟随当前玩法」，玩法提示语会随玩法切换，已选通用类型一起参与轮播。要定时播放，请打开「温馨提示」右侧的独立开关。</p>""")
+<p>在「全局」开启自动切换主题，依次体验各玩法。关闭后可分别设置换景和换画风。「互动 → 场景点缀」可设常驻点缀。「节日」里可换节日背景、挑选烟花，也能从「烟花」直接进入花型选择。点选烟花花型即可燃放，可多选。点「放一朵」立即试放，清空后停止。</p>
+<p>「资源」管理所有玩法共用的素材。点提示类型可查看、编辑或批量导入。请在「互动」中选择常驻点缀、调整提示语和声效的播放方式，也可单独为互动触发时选择素材。闹钟和屏幕信息在「全局」。</p>""")
     speaker = (here.parent / '.cyber-fish-work').read_text().strip().endswith('-speaker-xiaozhi-154')
     css = (proto / 'prototype.css').read_text('utf8')
     # 在各自面板内共用播放器结构和图标，复用基础版的文字播放逻辑。
@@ -96,13 +101,13 @@ def enhance(html):
     change(start, '<div id="displayBox"><div class="row"><h3>屏幕信息</h3><small>时间、日期与天气</small></div>'+start)
     change('<div id="decor">', '</div><div id="decor">')
     css += """
-#components .componentPlayer{margin:6px 0 3px;padding:0 9px;height:56px;background:#0a202f;border:1px solid var(--rim);border-radius:12px}
-#components .componentPlayer .playerMain{background:var(--accent);width:40px;height:40px}
-#components .componentPlayer label{color:var(--accent)}
+#interact .componentPlayer{margin:6px 0 3px;padding:0 9px;height:56px;background:#0a202f;border:1px solid var(--rim);border-radius:12px}
+#interact .componentPlayer .playerMain{background:var(--accent);width:40px;height:40px}
+#interact .componentPlayer label{color:var(--accent)}
 @media(max-width:365px){
- #components .componentPlayer{padding-inline:5px}
- #components .componentPlayer select{padding-inline:24px 18px;font-size:14px}
- #components .componentPlayer button{width:34px}
+ #interact .componentPlayer{padding-inline:5px}
+ #interact .componentPlayer select{padding-inline:24px 18px;font-size:14px}
+ #interact .componentPlayer button{width:34px}
 }
 """
     if speaker:
@@ -155,7 +160,7 @@ def enhance(html):
 <div class="row" id="soundStorage"><div><h3>我的音频</h3><small id="soundFree"></small></div>
 <button type="button" id="soundUpload">＋ 上传</button><input hidden id="soundFile" type="file" accept=".wav,.mp3,audio/wav,audio/mpeg"></div>
 <div class="row" id="mp3Row"><label for="mp3Mode">MP3 上传方式</label><select id="mp3Mode" aria-describedby="uploadHint"><option value="native">原生播放</option><option value="convert">兼容转码</option></select></div>
-<small id="uploadHint">MP3 原生播放会去掉封面和标签，音频限 256～1,920,000 字节。WAV 和兼容转码的源文件限 12 MiB。每条 0.1～120 秒，最多 20 条。上传后自动勾选，取消勾选会保留文件，删除才会释放空间。</small>
+<small id="uploadHint">MP3 原生播放会去掉封面和标签，音频限 256～1,920,000 字节。WAV 和兼容转码的源文件限 12 MiB。每条 0.1～120 秒，最多 20 条。保存后可在「互动」中选择，删除自定义音频会释放空间。</small>
 <small id="uploadState" role="status"></small>
 <div id="soundPlayer" class="componentPlayer" role="group" aria-label="声效播放器"></div>
 <small id="soundHint"></small>
@@ -228,6 +233,33 @@ def enhance(html):
 #soundList .remove{padding:4px;background:transparent;border:0;color:var(--quiet)}
 #soundList .playing{color:#062433;background:var(--glow)}
 """
+    # 从共用模板中抽出唯一一份控件。切换玩法只重绘选择，不重绑事件或复制编辑器。
+    def take(start, end):
+        value = between(html, start, end)
+        change(value, '')
+        return value
+
+    display = take('<div id="displayBox">', '<div id="alarmBox"' if speaker else '<div id="decor">')
+    change('<div id="screenBox">', display + '<div id="screenBox">')
+    upload = ''
+    if speaker:
+        alarm = take('<div id="alarmBox"', '<div id="decor">')
+        change('<div id="quietBox" hidden>', alarm + '<div id="quietBox" hidden>')
+        upload = take('<div class="row" id="soundStorage">', '<div id="soundPlayer"')
+        upload += '<div id="clipInventory"></div>' + take('<details id="soundRestore"', '</div></div></section>')
+    add_note = take('<button id="noteAdd">', '</div>')
+    use = take('<div id="decor">', '</section>')
+    end = '</section>\n<section id="settings" hidden>'
+    change(end, use + end)
+    sound = ("""<div id="clipLibrary" hidden><div class="row"><h2>语音声效</h2>
+<small id="clipTotal"></small></div>""" + upload + '</div>') if speaker else ''
+    change('<section id="components" hidden>', """<section id="components" hidden>
+<div class="shared">所有玩法共用，选择素材和播放方式请到「互动」</div>
+<div id="propLibrary"><div class="row"><h2>场景点缀</h2><small id="propTotal"></small></div>
+<div id="propInventory"></div></div>
+<div id="noteLibrary"><div class="row"><h2>温馨提示</h2><small id="noteTotal"></small></div>
+<div class="row libraryTools"><small>点类型编辑内容或批量导入</small>""" + add_note + """</div>
+<div id="noteInventory"></div></div>""" + sound)
     css = '\n'.join(row for row in css.splitlines() if not row.startswith((
         '#noteList', '#status:before', '#categories button', '#settings .address', '#helpBox #profileHint')))
     change('</style>', css + '\n' + (here/'box.css').read_text('utf8') + '\n' + (here/'bundle.css').read_text('utf8') + '\n</style>')
@@ -248,7 +280,21 @@ def enhance(html):
         change(" if(!dragging){const level=s.screenMode===2?0:",
                " all('#prism button').forEach((b,i)=>choose(b,i===s.prism));\n"
                " if(!dragging){const level=s.screenMode===2?0:")
-    change("S&&S.activity?760:1650", "S&&(S.activity||tab==='interact')?760:1650")
+    change("S&&S.activity?760:1650", "S&&!S.paused&&(S.activity||tab==='interact')?760:1650")
+    change("const command=(...parts)=>refresh(parts.join('\\n'));", """const command=(...parts)=>{
+ const [op,code]=parts;
+ const scoped=['feed','cast','visit','meet','scare','hearts','whale','treasure','tap','name','react','style','scene','classic','design','air'].includes(op)
+  ||op==='box'&&code!==0&&code!==11||op.startsWith('note')||op==='sound'&&![3,9,10,11].includes(code);
+ if(scoped&&S?.bundles?.scope&&S.game.bundle<16)parts.unshift('@'+S.game.bundle);
+ return refresh(parts.join('\\n'))
+};""")
+    change("function watchPreview(kick=false){", """function watchPreview(kick=false){
+ if(S?.paused&&online&&!awaiting){
+  stopPreview();ctx.clearRect(0,0,frame.width,frame.height);
+  $('rates').textContent='';$('shot').textContent='黑屏休眠 · 可在「全局」恢复';
+  $('capture').disabled=true;return
+ }""")
+
     change("if(changed)all('#avatar,#tank i,#box i')", "if(changed&&!s.game.mode)all('#avatar,#tank i.icon')")
     change("let S,tab='components'", "let S,tab='layout'")
     change('End:4,ArrowLeft:(i+4)%5,ArrowRight:(i+1)%5',
@@ -283,9 +329,26 @@ def enhance(html):
     change("s.setup?'已连接 · 热点':'已连接 · 局域网'", "s.setup?'直连热点':'局域网'")
     # 仅 S3 支持随玩法选取提示语，手动勾选与实际播放列表由设备分别返回。
     heading = '<div class="row"><h3>播放内容</h3>'
-    change(heading, between(page, '<div class="row" id="noteFollowRow">', heading) + heading)
+    change(heading + '</div>', between(page, '<div class="row" id="noteFollowRow">', heading))
     change("['noteAuto','noteDir'", "['noteFollow','noteAuto','noteDir'")
     change("check.onchange=()=>selectNotes(S.notes.mask^(1<<f));", "check.onchange=()=>box.chooseNote(f);")
+    change("button.title='查看或编辑「'+name+'」';","button.title='查看或试播「'+name+'」';")
+    change("button.onclick=()=>openGroup(f);", "button.onclick=()=>openGroup(f,false);")
+    change("function openGroup(f){", "function openGroup(f,manage=true){")
+    change("noteDraft={f,rev:lib.rev,lib,lines,name,fresh};","noteDraft={f,rev:lib.rev,lib,lines,name,fresh,manage};")
+    change(" $('noteTitle').textContent=d.name;", " $('noteSecondary').parentNode.hidden=!d.manage;\n $('noteTitle').textContent=d.name;")
+    change(" d.form=true;noteFeedback('');", " d.form=true;$('noteSecondary').parentNode.hidden=false;noteFeedback('');")
+    change("  button(row,'试播',async()=>{if(await command('noteplay',f,i,d.rev))noteClose()}).dataset.preview='1';", """  if(!d.manage){
+   const play=button(row,'试播',async()=>{if(await command('noteplay',f,i,d.rev))noteClose()});
+   play.dataset.preview='1';item.append(row);list.append(item);return
+  }""")
+    change("存储区不可写，仍可查看和试播。","存储区不可写，仍可查看内容。")
+    change(" all('#noteGroups button,#noteGroups input')", " all('#noteInventory button,#noteGroups button,#noteGroups input')")
+    change(" $('noteGroups').replaceChildren();", " $('noteInventory').replaceChildren();$('noteGroups').replaceChildren();")
+    change(" const parent=$('noteGroups');parent.replaceChildren();"," const parent=$('noteGroups');parent.replaceChildren();resourceUI.notes(library);")
+    change("  const row=document.createElement('div'),label=document.createElement('label'),check=document.createElement('input');",
+           "  resourceUI.noteHeading(parent,f);\n  const row=document.createElement('div'),label=document.createElement('label'),check=document.createElement('input');")
+
     change(" $('noteAuto').setAttribute", " box.followNotes(n);\n $('noteAuto').setAttribute")
     change("el.checked=!!(n.mask&", "el.checked=!!(n.effective&")
     change('library.names.length>=12', 'library.names.length>=22')
@@ -295,6 +358,9 @@ def enhance(html):
            'library=data;showGroups();box.markNotes();paintNotes(S);noteLocks();box.refreshRefs();')
 
     # 共享绘制器的玩法只同步动作，其余画面跟随实屏。全分辨率快照一直取自设备。
+    change("  const r=await get(net", "  const r=await get(net==='bundle'?'/bundle':net")
+    change("  if(t!==tick)return;\n  if(e===401){authFail();return}",
+           "  if(t!==tick)return;\n  if(e===401){authFail();return}\n  if(net==='bundle')return;")
     change('  const p=v.rgba?v.rgba(now):v.draw(now);',
            '  if(v.decor)worldSync.fish(v,now);\n  const p=v.rgba?v.rgba(now):v.draw(now);')
     change(' s.timer=setTimeout(()=>pull(s),s.save?0:',
@@ -345,7 +411,7 @@ def enhance(html):
     data=data.replace("'星座图鉴　'+total", "'已选 '+total")
     data=data.replace("if(here<0)return notify(", "if(here===-2)return notify('请先勾选星座');if(here<0)return notify(")
     data=data.replace("locate.textContent=id<0?", "locate.textContent=id===-2?'未选星座':id<0?")
-    script = (here / 'bundle.js').read_text('utf8') + '\n' + (here / 'box.js').read_text('utf8').replace(
+    script = (here / 'resources.js').read_text('utf8') + '\n' + (here / 'bundle.js').read_text('utf8') + '\n' + (here / 'box.js').read_text('utf8').replace(
         '/* PLAYLIST */', (here/'worldtiles.js').read_text('utf8') + 'const stars=' + json.dumps(stars, ensure_ascii=False)
         + ',charts=' + json.dumps(charts, separators=(',', ':')) + ';\n' + data)
     if speaker:
@@ -354,11 +420,25 @@ def enhance(html):
         script += '\n' + (here / 'speaker.js').read_text('utf8')
     version = hashlib.sha256((here/'worldlive.js').read_bytes()).hexdigest()[:16]
     script += '\n' + (here/'worldsync.js').read_text('utf8').replace('WORLDHASH',version)
-    script += '\nwindow.setupFolds();\n'
+    script += '\nwindow.setupFolds();resourceUI.bind();\n'
     script += (proto / 'quiet.js').read_text('utf8').split('// 仅试玩。',1)[0]
     script += "\nconst paintQuiet=window.createQuietPanel((...a)=>command('quiet',...a),message,mode=>command('screenMode',mode));\n"
     change(' box.paint(s);', " box.paint(s);paintQuiet(s.quiet,!!s.sound,'prism' in s,s.screenMode??0);")
     change("||r.scene===25||(r.cycle", "||r.quiet?.enabled||r.scene===25||(r.cycle")
     icons = (proto / 'icons.js').read_text('utf8')
+    # 包装布局专属分组，保留共用的标题点击区域、图标及收起偏好。
+    icons = icons.replace(between(icons, ' let bar,active=0;', 'const foldPaths='), """ return {names,bounds,icon,groups,starts}
+})();
+""").replace(' window.sceneAccents.bind();', """
+ Object.assign(foldPaths,{
+  backdropBox:'M4 5h16v14H4ZM4 16l4-4 3 3 4-5 5 6M10 9a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
+  stylesBox:'M3 10V7q0-3 3-3h12v6H3ZM18 7h3v7h-9v3M10 17h4v5h-4Z',
+  elementBox:'M12 3l9 5-9 5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5',
+  actionsBox:'M8 11V5a2 2 0 1 1 4 0v5l5 1q4 1 3 5l-2 5H9L3 14q-1-3 2-2l3 2z',
+  propLibrary:'M4 7h16v14H4ZM7 7V4h10v3M4 17l5-5 4 4 3-3 4 4',
+  noteLibrary:'M7 4h13v15H7zM4 7v15h13M10 9h7m-7 4h5',
+  clipLibrary:'M8 17V6l12-3v14M8 10l12-3M8 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0M20 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0'
+ });
+""")
     change('\nrefresh();\n</script>', '\n' + icons + '\n' + script + '\nrefresh();\n</script>')
     return html

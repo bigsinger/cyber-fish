@@ -17,6 +17,7 @@ namespace remote {
 struct State {
 #ifdef CYBERBOX_S3
     boxgame::Snapshot game;
+    bool paused;
 #elif defined(CYBERBOX_C3)
     c3modes::Snapshot game;
 #endif
@@ -79,6 +80,15 @@ static const uint16_t *borrowed;
 static SemaphoreHandle_t needFrame;
 static uint16_t *photo;
 #endif
+#ifdef CYBERBOX_S3
+// 已预约的截图也要及时答复，防止 HTTP 线程等待一张不会再绘制的帧。
+static void pausedCapture(){
+    if(online&&xSemaphoreTake(needFrame,0)){
+        memset(photo,0,W*H*sizeof(uint16_t));
+        xSemaphoreGive(ready);
+    }
+}
+#endif
 static void capture(const uint16_t* p
 #if defined(FISH_C3)
                     ,int top
@@ -113,7 +123,7 @@ static void capture(const uint16_t* p
     if(online&&!boxgame::data.mode&&!boxgame::data.fest&&!boxgame::decor().extra&&!boxgame::burstActive){
         const auto &d=boxgame::decor();
         bool supported=true;
-        for(int i=0;i<d.num;i++)if(d.props[i].k<9)supported=false;
+        for(int i=0;i<d.num;i++)if(d.props[i].k<9||d.props[i].k>=30)supported=false;
         if(supported)live::publish();
     }
 #else
@@ -134,6 +144,9 @@ static void capture(const uint16_t* p
 static void live(State& s){
 #ifdef CYBERBOX_S3
     boxgame::capture(s.game);
+    s.paused=panelPaused();
+    for(int i=0;i<s.game.sel.num;i++)if(s.game.sel.props[i].k>=30)s.game.dynamic=false;
+    if(s.paused)s.game.dynamic=false;
 #elif defined(CYBERBOX_C3)
     c3modes::capture(s.game);
 #endif
@@ -169,8 +182,8 @@ void publish(bool force=true){
     // 避免每帧复制网络、闹钟等整份控制台状态。写操作、锁定变化立即同步。
     static uint32_t next=0;
     const uint32_t now=millis();
-    if(!force&&s.locked==lan::locked&&int32_t(now-next)<0)return;
-    next=now+60;
+    if(!force&&s.locked==lan::locked&&s.paused==panelPaused()&&int32_t(now-next)<0)return;
+    next=now+(panelPaused()?200u:60u);
 #else
     (void)force;
 #endif
@@ -268,7 +281,13 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
     motionAvailable=motionAvailable&&s.game.mode==c3modes::Fish;
     c3modes::json(j,s.game);
 #endif
-    j.append("\"build\":\"%s\",\"live\":%d,\"dma\":%d,\"fps10\":%u,",::live::build,int(motionAvailable),int(panelDma),unsigned(panelFps10));
+    unsigned fps=panelFps10;
+#ifdef CYBERBOX_S3
+    if(s.paused){motionAvailable=false;fps=0;}
+    j.append("\"paused\":%d,\"frames\":%u,\"renderUs\":%u,\"spiUs\":%u,\"gapUs\":%u,",
+        int(s.paused),unsigned(sent),s.paused?0u:unsigned(renderUs),s.paused?0u:unsigned(spiUs),s.paused?0u:unsigned(gapUs));
+#endif
+    j.append("\"build\":\"%s\",\"live\":%d,\"dma\":%d,\"fps10\":%u,",::live::build,int(motionAvailable),int(panelDma),fps);
 #ifdef CYBERBOX_S3
     boxgame::json(j,s.game);
     packageList(j);
@@ -399,7 +418,7 @@ static esp_err_t screen(httpd_req_t *r){
         if(!xSemaphoreTake(ready,wait))return fail(r,"503 Service Unavailable","busy");
 #ifdef CYBERBOX_S3
         // 已完成的预采集只给短时间内的连续预览，控制、截图或长暂停后重新采集。
-        fresh=armed&&ahead&&updates==revision&&millis()-requested<=55;
+        fresh=!work->http.state.paused&&armed&&ahead&&updates==revision&&millis()-requested<=55;
         armed=false;
 #endif
     }else{
@@ -433,7 +452,7 @@ static esp_err_t screen(httpd_req_t *r){
 #ifdef CYBERBOX_S3
     // 复用刚释放的基准帧，在客户端解码和下次请求往返期间预约下一张。
     // 不循环采集，页面关闭时至多多取一帧，拍摄不等待网络发送。
-    if(ahead&&sent==ESP_OK&&photo){
+    if(!work->http.state.paused&&ahead&&sent==ESP_OK&&photo){
         requested=millis();revision=updates;armed=true;
         xSemaphoreGive(needFrame);
         return sent;
@@ -543,7 +562,7 @@ static esp_err_t listNotes(httpd_req_t *r){
 static esp_err_t post(httpd_req_t *r){
     if(!lan::localRequest(r))return fail(r,"403 Forbidden","local controls only");
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");
-    char body[72];Request item={};
+    char body[80];Request item={};
 #ifdef CYBERBOX_SPEAKER
     const bool native=!strcmp(r->uri,"/mp3");
 #endif
@@ -561,7 +580,7 @@ static esp_err_t post(httpd_req_t *r){
         }
         item.op=PACK_UPLOAD;item.a=r->content_len-8;
         item.b=packages::u32(head);item.c=packages::u32(head+4);
-        if(item.c!=db->disk.serial||item.a>db->freeBytes())return fail(r,"409 Conflict","catalog");
+        if(item.c!=db->disk.serial||(item.b==256?packages::decorSize:item.a)>db->freeBytes())return fail(r,"409 Conflict","catalog");
         item.body=(uint8_t*)ps_malloc(item.a);
         if(!item.body)return fail(r,"503 Service Unavailable","memory");
         for(unsigned pos=0;pos<item.a;){
@@ -699,6 +718,9 @@ static esp_err_t world(httpd_req_t *r){
 #endif
 static esp_err_t animation(httpd_req_t *r){
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");
+#ifdef CYBERBOX_S3
+    if(work->http.state.paused&&!strcmp(r->uri,"/motion"))return httpd_resp_send(r,"",0);
+#endif
 #ifdef CYBERBOX_C3
     if(work->http.state.game.mode!=c3modes::Fish&&!strncmp(r->uri,"/motion",7))
         return fail(r,"409 Conflict","screen");

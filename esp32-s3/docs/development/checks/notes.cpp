@@ -383,6 +383,8 @@ static void followNotes(){
     assert(ns::status().mask==selection+2&&ns::status().effective==(4|2048));
     assert(replace(16,"通用一",{record("早安",2)})==ACCEPT);
     assert(replace(17,"通用二",{record("晚安",2)})==ACCEPT);
+    assert(ns::status().mask==selection+2); // 资源入库不勾选
+    assert(cmd(NOTE_MASK,4|(3u<<16),ns::revision)==ACCEPT);
     assert(cmd(NOTE_REMOVE,16,ns::revision)==ACCEPT);
     boot();assert(ns::status().follow&&ns::writable&&ns::status().count==17);
     assert(ns::status().mask==selection+2+65536&&ns::status().effective==(4|2048|65536));

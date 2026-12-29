@@ -40,6 +40,8 @@ static bool command(unsigned op,unsigned slot,unsigned b){
 namespace packages {
 // 只替换闪存和资源取用。保留真实协议、输入校验和互动分派。
 static unsigned pulses=0;
+static unsigned selected=12;
+static void dirty(){}
 static bool manage(unsigned action,unsigned slot,uint32_t rev){return !action&&slot==12&&rev==345;}
 static bool assign(unsigned slot,unsigned type,uint32_t mask){return slot==12&&type==2&&mask==0x3fffffffu;}
 static void unlink(unsigned,unsigned,bool){}
@@ -66,6 +68,10 @@ static void screenCommands(){
     assert(parseWire("refs\n12\n2\n1073741823",q)&&applyControl(q)==remote::ACCEPT);
     assert(parseWire("refs\n12\n1\n1",q)&&applyControl(q)==remote::INVALID);
     assert(!parseWire("refs\n12\n2\n4294967296",q)&&!parseWire("bundle\n0\n12",q));
+    assert(parseWire("@12\nrefs\n12\n2\n1073741823",q)&&applyControl(q)==remote::ACCEPT);
+    assert(parseWire("@11\nrefs\n12\n2\n1073741823",q)&&applyControl(q)==remote::INVALID);
+    assert(!parseWire("@16\nfeed",q)&&!parseWire("@-1\nfeed",q)&&!parseWire("@\nfeed",q));
+    assert(parseWire("@15\nrefs\n15\n2\n4294967295",q)&&q.c==UINT32_MAX);
     const uint8_t original=pond::brightness;
     assert(quiet::manual==quiet::Normal);
     assert(parseWire("screenMode\n1",q)&&q.op==remote::SCREEN_MODE&&q.a==quiet::Dim);

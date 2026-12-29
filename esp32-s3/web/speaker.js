@@ -150,8 +150,8 @@ const speaker=(()=>{
   const chosen=clip.value;
   list.replaceChildren();restore.lastElementChild.replaceChildren();clip.replaceChildren();
   tracks=[];
-  const groups=['节日庆典','自然与动物','星空','佛教禅音','代码合成','自定义音频'];
-  const group=[0,0,1,1,1,1,2,0,0,3,4];
+  const {groups,group}=resourceUI.audio;
+  const stock=$('clipInventory');stock.replaceChildren();
   for(let g=0;g<groups.length;g++){
    let heading=false;
    a.names.forEach((name,i)=>{
@@ -166,7 +166,7 @@ const speaker=(()=>{
     }
     if(!heading){
      const title=document.createElement('h3');title.textContent=groups[g];list.append(title);
-     heading=true
+     stock.append(title.cloneNode(true));heading=true
     }
     clip.add(new Option(name,i));
     const row=document.createElement('div'),check=document.createElement('input'),play=document.createElement('button'),text=document.createElement('span');
@@ -183,14 +183,17 @@ const speaker=(()=>{
     btn.onclick=async()=>{
      const a=S.sound;
      if((a.alarms??[a.alarm]).some(r=>r?.clip===i)){message('有闹钟使用这条铃声，请先更换铃声或删除对应闹钟。');return}
-     if(!confirm(custom?'从盒子永久删除「'+name+'」并释放空间？如需保留文件，只要取消勾选即可。':'从列表移除「'+name+'」？预置声音可在下方恢复，不会释放上传空间。'))return;
+     if(!confirm(custom?'从盒子永久删除「'+name+'」并释放空间？所有玩法中的对应引用将同时取消。':'从列表移除「'+name+'」？预置声音可在下方恢复，不会释放上传空间。'))return;
      status.textContent='';
      if(await set(9,i)&&custom)status.textContent='已删除「'+name+'」，剩余可用 '+size(S.sound.free)+'。'
     };
-    row.append(label,play,btn);list.append(row);
+    const entry=document.createElement('div');
+    entry.className='inventoryItem';entry.append(text.cloneNode(true),btn);stock.append(entry);
+    row.append(label,play);list.append(row);
     tracks.push({i,check,play,name})
    })
   }
+  $('clipTotal').textContent=tracks.length+' 条';
   const title=document.createElement('h3');title.textContent='互动环境音 · 单独试听';list.append(title);
   const scene=document.createElement('section');scene.className='choices sceneAuditions';
   ['草原鸟鸣','铁板滋响','列车掠过'].forEach((name,i)=>{
@@ -203,7 +206,7 @@ const speaker=(()=>{
   restore.hidden=!restore.lastElementChild.childElementCount
  }
  function paint(a){
-  $('volumeBox').hidden=panel.hidden=!a;
+  $('clipLibrary').hidden=$('volumeBox').hidden=panel.hidden=!a;
   const b=a?.power,r=a?.alarm;
   $('powerRow').hidden=!b;$('alarmBox').hidden=!r;
   if(!a)return;
@@ -251,11 +254,12 @@ const speaker=(()=>{
  }
  function locks(){
   const a=S?.sound,off=!online||busy||!a;
-  all('#alarmBox input,#alarmBox select,#alarmBox button,#powerRow button,#soundBox input,#soundBox button,#soundBox select').forEach(el=>el.disabled=off);
+  all('#alarmBox input,#alarmBox select,#alarmBox button,#powerRow button,#soundBox input,#soundBox button,#soundBox select,#clipLibrary input,#clipLibrary select,#clipLibrary button').forEach(el=>el.disabled=off);
   volume.disabled=off;
   if(off)return;
   if(a.alarms)alarmLocks(a);
   mode.disabled=converting;
+  $('soundFile').disabled=converting;
   $('soundUpload').disabled=converting||!a.total||a.free<(mode.value==='native'?256:1600)||a.names.slice(11).filter(Boolean).length>=20;
   list.querySelectorAll('.sceneAuditions button').forEach(b=>b.disabled=!a.enabled||!!S?.quiet?.mute||!!a.alarm?.ringing);
   $('soundTimer').disabled=!a.enabled||(!a.mask&&!a.timer);
@@ -379,7 +383,7 @@ const speaker=(()=>{
    if(!online||busy)throw Error('控制台忙，请稍后重新上传。');
    status.textContent='正在写入盒子 · '+size(bytes.length-64)+'，请勿断电。';
    const ok=await refresh(bytes,native?'mp3':'sound');
-   if(ok)status.textContent='已保存到盒子并在「自定义音频」中勾选。';
+   if(ok)status.textContent='已保存，可在「互动 → 语音声效」中选择。';
    else if(status.textContent.startsWith('正在'))status.textContent='未收到确认，请刷新列表后再试。'
   }catch(e){status.textContent=e.message||'音频转换失败，请尝试其他文件。'}
   finally{converting=false;locks()}

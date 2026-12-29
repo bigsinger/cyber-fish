@@ -35,6 +35,7 @@ function check(s,m){
  if(s.c3||s.esp8266||!s.game?.ready||!s.quiet||!(s.resources?.sram?.total>0)||
     !(s.resources?.psram?.total>0)||!Number.isInteger(s.game.mode)||s.game.mode<0||s.game.mode>8||
     (s.ip!==host&&host!=='192.168.4.1'))throw Error('目标并非已就绪的 S3 九玩法固件，已中止');
+ if(s.paused)throw Error('设备当前黑屏暂停，请先恢复显示');
  if(m!=null&&s.game.mode!==m)throw Error('玩法与目标不符，请勿同时操作控制台');
  return s
 }
@@ -55,6 +56,7 @@ function snapshot(s){
  const g=s.game;
  return {mode:g.mode,bg:g.mode?g.bg:s.scene,style:g.mode?g.style:s.style,mask:g.mask,extra:g.extra,
   props:g.props.length,fx:g.fx,fest:g.fest,auto:s.automatic,app:s.resources.app,dma:s.dma,
+  renderUs:s.renderUs,spiUs:s.spiUs,gapUs:s.gapUs,paused:s.paused,
   quiet:s.quiet.active,fps:s.fps10/10,sram:s.resources.sram,psram:s.resources.psram}
 }
 // 注入到测试页，在浏览器内统计，不经 Playwright 路由逐包转发。

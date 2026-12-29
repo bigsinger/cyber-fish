@@ -2,6 +2,7 @@
 // 切换、自动轮换和互动状态在同一进程内运行。仅模拟闪存、NVS、时钟与屏幕。
 #undef NDEBUG
 #define CYBERBOX_S3 1
+#define CYBERBOX_SPEAKER 1
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -20,6 +21,7 @@ static int __builtin_ctz(unsigned v){unsigned long i=0;_BitScanForward(&i,v);ret
 #include "swim.h"
 #include "boxtour.h"
 #include "skypick.h"
+#include "soundplan.h"
 using std::min;
 using std::max;
 using Bytes=std::vector<uint8_t>;
@@ -96,6 +98,39 @@ static void clearGlobalFire(){}
 static void tap(int,int){}
 static bool tapProp(int,int){return false;}
 static void start(int op,int,int,int){action[data.mode]=op;}
+}
+// 使用真实播放方案和队列。仅在硬件输出、文件目录、闹钟响铃状态的边界提供替身。
+namespace speakerDriver {
+static bool on,active;
+static bool enable(){return on=true;}
+static bool playing(){return active;}
+static bool releasedFile(const uint8_t*){return true;}
+static void disable(){on=active=false;}
+static bool play(uint8_t*,unsigned,unsigned,int(*)(const uint8_t*,uint32_t)){return active=on;}
+}
+namespace boxFiles {
+constexpr unsigned slots=20;
+static struct Entry {uint32_t check;} files[slots];
+static const Entry &entry(unsigned slot){return files[slot];}
+}
+namespace quiet {static struct State {bool mute;} state;}
+namespace boxSound {
+constexpr unsigned Custom=11,count=Custom+boxFiles::slots;
+using Program=Plan<count>;
+static Program plan;
+static Order<count> order;
+static unsigned library=(1u<<Custom)-1;
+static unsigned visible(){return library;}
+static int track=-1;
+static bool running,timed,alarm;
+static bool isRinging(){return alarm;}
+static void stop(){CHECK(!alarm);speakerDriver::active=running=timed=false;track=-1;}
+static void resetOrder(){order.reset(plan,esp_random());}
+static int presetSample(const uint8_t*,uint32_t){return 0;}
+static bool start(int id,bool byTimer){
+    if(!plan.enabled||!(library&(1u<<id))||alarm)return false;
+    track=id;timed=byTimer;return speakerDriver::active=true;
+}
 }
 #include "packevents.h"
 using namespace boxgame;
@@ -225,6 +260,99 @@ static void farmTest(bool interrupted){
     selectSlot(Space);CHECK(data.star==83&&skySet(current).count()==1&&skySet(current).has(83));
     pk::unlink(0,0,true);CHECK(pk::settings->row[9].refs[0]==1&&pk::settings->row[10].refs[0]==3);
 }
+static void profileTest(){
+    namespace snd=boxSound;
+    // 旧记录只有 16 组原生玩法档。点缀在 box5、两个定时器分别在各自的旧记录里。
+    CHECK(pk::selected==Space&&command(8,8,1)&&command(5,2,0)&&command(13,5,0));
+    flush();auto legacy=prefs.nv.at("cbp2");legacy.resize(pk::legacyBytes);
+    prefs.nv["cbp2"]=legacy;
+    const unsigned common=notes::followBit|4u;
+    notes::config.mask=common;notes::config.minutes=10;notes::config.enabled=1;
+    notes::config.direction=1;notes::config.shuffle=1;
+    snd::plan.mask=12;snd::plan.enabled=snd::plan.timer=snd::plan.linked=true;
+    snd::plan.volume=37;snd::plan.minutes=7;
+    reboot();flush();
+    CHECK(prefs.nv.at("cbp2").size()==sizeof(pk::Settings));
+    for(unsigned slot:{5u,9u,10u}){
+        selectSlot(slot);
+        CHECK(data.fest==2&&decor().num==1&&decor().props[0].k==8&&decor().mask==5);
+        CHECK(notes::config.mask==common&&notes::theme==notes::baseGroups+data.mode);
+        CHECK(notes::config.minutes==10&&notes::config.shuffle&&notes::config.direction==1);
+        CHECK(snd::plan.enabled&&snd::plan.linked&&snd::plan.minutes==7&&snd::plan.mask==12);
+    }
+    CHECK(pk::refs()[0]==3&&data.harvest==234); // 旧版动作引用与农田不变。
+    // 共享一个农场渲染器，定时器、位置、勾选和动作引用均应隔离。
+    CHECK(command(8,0,2)&&command(8,0,1)&&command(9,0,(135<<8)|96));
+    CHECK(command(5,5,0)&&command(13,0,0));
+    notes::config.mask=8;notes::config.minutes=30;notes::config.direction=0;
+    notes::config.shuffle=0;notes::remaining=67000;notes::running=true;
+    CHECK(snd::plan.update(snd::Enable,0,millis()));
+    snd::plan.mask=1;
+    selectSlot(9);
+    CHECK(!notes::running&&notes::config.mask==common&&data.fest==2&&decor().mask==5);
+    CHECK(snd::plan.enabled&&snd::plan.mask==12&&snd::plan.timer&&speakerDriver::on);
+    snd::plan.start=millis()-80000;snd::plan.last=2;snd::plan.volume=13;
+    snd::alarm=speakerDriver::active=true;
+    selectSlot(10);
+    CHECK(!snd::plan.enabled&&snd::plan.volume==13&&snd::alarm&&speakerDriver::playing());
+    CHECK(notes::remaining==67000&&notes::config.mask==8&&notes::config.minutes==30);
+    CHECK(decor().num==1&&decor().props[0].x==96&&decor().props[0].y==135&&data.fest==5);
+    snd::alarm=false;snd::stop();speakerDriver::disable();
+    clockMs+=100000;selectSlot(9);
+    CHECK(snd::plan.last==2&&snd::plan.wait(millis())==340&&snd::plan.volume==13);
+    snd::running=true;snd::track=2;speakerDriver::active=true;
+    selectSlot(10);
+    CHECK(!speakerDriver::active&&!speakerDriver::on&&!snd::running&&snd::track==-1);
+    flush();
+    snd::plan.enabled=true;snd::plan.mask=3;notes::config=notes::defaults();
+    reboot();CHECK(pk::selected==10&&!snd::plan.enabled&&snd::plan.mask==1);
+    CHECK(notes::config.mask==8&&notes::config.minutes==30&&notes::config.direction==0);
+    CHECK(data.fest==5&&decor().props[0].x==96&&!decor().mask);
+    // 资源删除同步清理所有玩法，即使另一个页面尚未切换到该包。
+    const unsigned high=1u<<31,clip=1u<<30;
+    Bytes image(46+pk::decorSize,0);image[0]='a';image[46]=22;
+    CHECK(pk::db->importPicture(image.data(),unsigned(image.size()),pk::db->disk.serial));
+    image[0]='b';image[46]=65;
+    CHECK(pk::db->importPicture(image.data(),unsigned(image.size()),pk::db->disk.serial));
+    boxFiles::files[19].check=1234;snd::library|=clip;
+    auto &lib=notes::book->library;
+    lib.folders=18;lib.offset[17]=lib.offset[18]=lib.offset[16];
+    strcpy(lib.names[16],"first");strcpy(lib.names[17],"last");
+    for(unsigned slot:{9u,10u}){
+        selectSlot(slot);
+        CHECK(command(8,0,2)&&command(8,31,1)&&command(8,6,1));
+        CHECK(pk::assign(slot,2,high|64)&&pk::assign(slot,1,clip|8));
+        CHECK(pk::assign(slot,0,(3u<<16)|2));
+        snd::plan.mask=clip;notes::config.mask=notes::followBit|(1u<<17);
+    }
+    flush();reboot();
+    CHECK(decor().props[0].k==31&&pk::refs()[2]==(high|64));
+    pk::accent=31;CHECK(pk::manage(3,31,pk::db->disk.serial));
+    CHECK(pk::accent==-1&&decor().num==1&&decor().props[0].k==6);
+    CHECK(pk::manage(4,6,pk::db->disk.serial)&&!decor().num&&!command(8,6,1));
+    CHECK(!pk::assign(10,2,high)&&!pk::assign(10,2,64)&&!command(8,31,1));
+    CHECK(pk::manage(5,6,pk::db->disk.serial)&&pk::hasDecoration(6));
+    snd::plan.mask=0;snd::plan.timer=false;snd::library&=~clip;pk::unlink(1,30,false);
+    lib.folders=17;strcpy(lib.names[16],"last");lib.names[17][0]=0;
+    notes::config.mask=notes::followBit|(1u<<16);++notes::config.epoch;
+    pk::unlink(0,16,true);
+    for(unsigned slot:{9u,10u}){
+        selectSlot(slot);
+        CHECK(!decor().num&&!pk::refs()[2]&&pk::refs()[1]==8&&!snd::plan.mask&&!snd::plan.timer);
+        CHECK(notes::config.mask==(notes::followBit|(1u<<16))&&pk::refs()[0]==((1u<<16)|2));
+    }
+    // 上面的变更仍未写入 cbp2。模拟目录已提交、缓存未刷入就掉电、同编号文件已替换。
+    image[0]='c';image[46]=66;
+    CHECK(pk::db->importPicture(image.data(),unsigned(image.size()),pk::db->disk.serial));
+    boxFiles::files[19].check=5678;snd::library|=clip;
+    reboot();selectSlot(9);
+    CHECK(decor().num==1&&decor().props[0].k==6&&pk::refs()[2]==64);
+    CHECK(pk::refs()[1]==8&&!snd::plan.mask&&!snd::plan.timer);
+    CHECK(notes::config.mask==(notes::followBit|(1u<<16))&&pk::refs()[0]==((1u<<16)|2));
+    selectSlot(Space);flush();
+    printf("PASS per-package decor, text, sound, alarm isolation, cleanup, cbp2 %zu -> %zu bytes\n",
+           size_t(pk::legacyBytes),sizeof(pk::Settings));
+}
 static void tourTest(){
     CHECK(data.mode==Space&&data.tour);
     CHECK(pk::nextSlot(5)==9&&pk::nextSlot(10)==0);
@@ -241,7 +369,7 @@ static void tourTest(){
     CHECK(pk::selected==pk::none&&!pk::meta()&&data.mode==Fish&&!data.tour);
 }
 int main(int argc,char**){
-    setup();fishTest();farmTest(argc>1);tourTest();
+    setup();fishTest();farmTest(argc>1);profileTest();tourTest();
     if(argc>1)puts("PASS mixed-age box5 / cbp2 restart after 1600 ms");
     puts("PASS S3 profile migration, two custom farms, NVS restart, refs, cue, rotation, removal");
 }

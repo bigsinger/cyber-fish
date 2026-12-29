@@ -54,7 +54,7 @@
 #tank .elementCard.sel:after{content:none}
 #tank .elementCard:focus-within{outline:2px solid var(--glow);outline-offset:2px}
 #tank .elementCard .pet input{position:absolute;right:5px;top:5px;z-index:1}
-#tank .elementCard input,#refLists input{margin:0;accent-color:var(--glow);height:17px;width:17px;min-height:0;padding:0;flex:none;cursor:pointer}
+#tank .elementCard input,.triggerChoices input{margin:0;accent-color:var(--glow);height:17px;width:17px;min-height:0;padding:0;flex:none;cursor:pointer}
 #tank .elementCard .icon{width:min(100%,56px);height:auto;aspect-ratio:1}
 #tank .fishInfo{padding:4px 3px;min-height:31px;width:100%;border:0;border-top:1px solid #326767;border-radius:0;background:#0a2933;color:var(--glow);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #pane #skyTools{grid-template-columns:repeat(6,minmax(0,1fr))}
@@ -62,27 +62,78 @@
 #pane #skyTools .groupLink,#pane #skyTools .skyLocate{grid-column:span 3}
 #pane #tank.skyList{margin-top:4px}
 #pane .actions [aria-current=true]:disabled{opacity:1}
-#references{border-top:1px solid var(--rim);margin-top:12px;padding-top:4px}
-#references h2{flex:none}
-#references .row{min-height:40px}
-#references .note{font-size:13px;color:var(--quiet);margin:0 0 10px}
-#refScope{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--glow)}
-#refLists details{border-radius:11px;border:1px solid var(--rim);margin:0 0 9px;background:#102a3a;padding:0 11px}
-#refLists summary{cursor:pointer;display:flex;gap:8px;align-items:center;min-height:45px;list-style:none;font-size:15px;font-weight:600}
-#refLists summary::-webkit-details-marker{display:none}
-#refLists summary:after{content:"";width:7px;height:7px;border:solid var(--glow);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);margin:0 4px}
-#refLists [open] summary:after{transform:translateY(2px) rotate(225deg)}
-#refLists summary small{margin-left:auto;font-weight:400;color:var(--quiet)}
-#refLists .refHint{color:var(--quiet);display:block;line-height:1.6;margin:6px 0 10px}
-#refLists h3{font-size:13px;font-weight:500;border-top:1px solid var(--rim);color:var(--glow);padding:10px 0 5px}
-#refLists .refGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px}
-#refLists label{display:flex;align-items:center;cursor:pointer;color:inherit;font-size:14px;margin:0;gap:7px;min-height:40px;line-height:1.45;padding:6px 0}
-#refLists label span{overflow-wrap:anywhere}
-#refLists label small{font-size:12px;display:inline-block;color:var(--quiet);margin-left:4px}
-#refLists label input:checked+span{color:var(--glow)}
 @media(max-width:380px){
  #pane #tank:not(.skyList){gap:5px}
  #elementBox .row{gap:7px}
- #elementBox .row small,#elementBox .row button,#refLists label{font-size:13px}
+ #elementBox .row small,#elementBox .row button{font-size:13px}
  #tank .elementCard input{width:15px;height:15px}
+}
+
+/* 资源只维护目录，互动按当前主题选用；共用标题、分组、网格和留白。 */
+#layout,#interact{--tint:#213845;--accent:#d5e6ed}
+#pane #layout .panel,#pane #interact #friends,#pane #interact #soundBox,#pane #global #alarmBox,#pane #interact #noteBox{padding:0;border:0}
+#pane #layout>div+div,#components>div+div,#interact>div+div{margin:9px 0 0}
+#pane #interact .foldHead,#pane #layout .foldHead,#pane #components .foldHead{min-height:44px}
+#pane #interact .foldHead small,#pane #layout .foldHead small{margin:0 0 0 auto}
+#pane #layout .foldBody,#pane #interact .foldBody,#pane #components .foldBody{padding:9px 1px 5px}
+#pane .shared{padding:0 1px 2px;border:0;color:#abc2ce;line-height:1.55;overflow-wrap:anywhere}
+#refScope{color:var(--glow);margin:0 4px}
+#where{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:12px}
+#pane #elementBox .elementTools{margin:0 0 5px;min-height:0}
+#elementBox .elementTools #tip{flex:1;line-height:1.5;margin:0}
+#elementBox .elementTools button{flex:none}
+#interact .row:not(.foldHead){min-height:42px}
+#pane #interact .folded #clearProps{display:none}
+#interact #friends .foldBody small,#interact #soundBox .foldBody small,#components .foldBody small,#global #alarmBox small{display:block;font-size:13px;line-height:1.55;color:var(--quiet)}
+#interact .useNav{display:flex;align-items:stretch;background:#071e2c;border-radius:12px;padding:4px;gap:4px;margin-bottom:10px}
+#interact .useNav button{flex:1;border:1px solid transparent;min-height:36px;border-radius:9px;background:none;padding:5px 2px;font-size:14px;font-weight:500;color:#b9ceda}
+#interact .useNav button.sel{background:#124349;color:var(--glow);border-color:#296161}
+#pane #interact .useNav button small{display:inline;color:inherit;font-size:inherit;margin:0}
+#pane .refHint,#pane .emptyList{font-size:13px;color:var(--quiet);margin:5px 0 10px;display:block;line-height:1.6}
+#pane #interact #noteOptions{margin:4px 0 0}
+#pane #interact #noteGroups{border:0}
+#pane #interact #soundHint{margin:5px 0 8px}
+#pane #interact #soundControls .timing{display:flex;gap:6px}
+#pane .refList>label,#pane .inventoryItem{padding:6px 2px;min-height:44px;display:flex;align-items:center;gap:10px;margin:0;width:100%;border:0;border-bottom:1px solid var(--rim);background:none;text-align:left;color:inherit;border-radius:0;font-size:14px;font-weight:500;overflow-wrap:anywhere}
+#pane .inventoryItem>span:first-child,#pane .refList>label>span{flex:1;min-width:0}
+#pane .inventoryItem .editLabel,#pane .libraryTools button{font-weight:500;color:var(--glow);font-size:14px;white-space:nowrap}
+#pane .inventoryItem .editLabel{font-size:13px}
+#pane .inventoryItem .editLabel:after{content:"›";font-size:17px;margin-left:5px}
+#pane button.inventoryItem:hover,#pane .refList>label.sel,#pane .accentGrid .sel{color:var(--glow)}
+#pane .refList label{cursor:pointer}
+#pane #interact .refList>label>span small{display:inline-block;font-size:12px;margin-left:8px}
+#pane .libraryTools{min-height:40px}
+#pane .libraryTools button{flex:none}
+#pane .libraryNotice,#pane #components #uploadState{display:block;overflow-wrap:anywhere;color:#ffd28d;font-size:13px;line-height:1.5}
+#pane .libraryNotice:not(:empty){margin:5px 0 9px}
+#pane .librarySub,#pane #clipInventory h3{font-weight:500;margin:13px 0 3px;font-size:13px;color:#8cb6c9}
+#pane #components #soundStorage{margin:0;padding:0;border:0}
+#pane #components #mp3Row{min-height:44px}
+#pane #components .remove{font-size:13px;color:#c4d3dc;background:transparent;padding:2px 8px;min-height:34px;border:1px solid #375061;border-radius:9px}
+#pane #components .remove:hover{color:#ffb097}
+#propRestore summary{padding:12px 0;cursor:pointer;color:var(--glow);font-size:14px}
+#propRestore button{font-size:14px;min-height:38px;margin:4px 5px 0 0}
+#pane .accentTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:9px 0}
+#pane .accentTabs button{position:relative;padding:0 0 1px;min-height:35px;border:1px solid var(--rim);background:transparent;font-size:13px;border-radius:9px}
+#pane .accentTabs button.sel{border-color:#327074;background:#123d45;color:var(--glow)}
+#pane .accentTabs button.hasProp:after{content:"";position:absolute;bottom:2px;left:calc(50% - 2px);width:4px;height:4px;background:var(--glow);border-radius:100%}
+#pane .accentGrid,#pane #props.accentGrid,.libraryTiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:8px 0}
+#pane .accentGrid .accentCard,#pane #props.accentGrid button,.libraryTiles>div{display:flex;grid-column:auto;min-width:0;position:relative;flex-direction:column;justify-content:flex-start;align-items:center;gap:5px;border:1px solid var(--rim);background:#102b3b;padding:5px 3px 7px;font-size:13px;border-radius:11px;text-align:center;margin:0;line-height:1.4;overflow-wrap:anywhere;color:inherit}
+#pane .accentGrid .accentCard.sel,#pane #props.accentGrid button.sel{border-color:var(--glow);color:var(--glow);background:#103e43}
+#pane .accentGrid .accentCard input{position:absolute;right:6px;top:6px}
+#pane .accentGrid .accentCard button{margin-top:auto;width:80%}
+#pane .accentGrid :is(.tile,.accentArt),#pane #props .tile,#pane #props .accentArt,.libraryTiles .tile{display:block;width:90%;height:auto;aspect-ratio:1;max-width:60px;margin:0 auto}
+#pane #props .scene.sel:after{content:"✓";position:absolute;right:5px;top:5px;width:17px;line-height:17px;border-radius:50%;color:#052b33;background:var(--glow);font-size:12px}
+.accentArt.imported{background:no-repeat center / contain}
+#fxCatalog .libraryTiles{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+#fxCatalog .libraryTiles>div{font-size:12px;padding:3px}
+#festCatalog .tile{width:100%;max-width:none;aspect-ratio:2}
+#pane #friends #fxBox .row{gap:4px}
+#pane #friends #fxBox .row small{font-size:12px;margin:0 auto 0 0}
+@media(max-width:380px){
+ #pane #friends #fxBox .row button{font-size:13px;padding-inline:7px}
+ #pane #friends #fxBox .row h3{font-size:14px}
+ #pane #interact .foldHead small,#pane #layout .foldHead small,#pane #components .foldHead small{font-size:11px}
+ #pane #interact .useNav button{font-size:13px}
+ #pane .accentGrid .accentCard,#pane #props.accentGrid button{font-size:12px}
 }

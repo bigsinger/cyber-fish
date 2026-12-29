@@ -76,7 +76,7 @@ static int worldId(int m,int bg){
 constexpr unsigned sizes[]={0,15,6,18,6,24,12,8,6};
 // 图集保留透明边距。圣诞树的可见高度为 160，三款蛋糕的可见宽度分别为 80、120、160。
 // 绘制使用整张图的宽度，摆放与触摸只使用可见区域。
-constexpr uint8_t propWidths[]={184,45,39,42,45,42,114,134,178,56,72,76,36,47,62,54,72,87,38,56,78,96,144,192,96,144,192,96,144,192};
+constexpr uint8_t propWidths[]={184,45,39,42,45,42,114,134,178,56,72,76,36,47,62,54,72,87,38,56,78,96,144,192,96,144,192,96,144,192,64,64};
 constexpr unsigned propCount=sizeof(propWidths)/sizeof(propWidths[0]);
 constexpr unsigned firstCake=6;
 struct Prop {uint8_t k,x,y;};
@@ -84,7 +84,7 @@ struct PropBounds {uint8_t x,y;};
 constexpr PropBounds propBounds[]={{72,81},{21,21},{21,21},{21,21},{21,21},{21,21},{40,52},{60,61},{80,82},
     {28,28},{36,36},{38,38},{18,18},{24,24},{31,31},{27,16},{36,20},{44,23},
     {19,18},{28,22},{39,26},{48,40},{72,60},{96,80},
-    {48,40},{72,60},{96,80},{48,40},{72,60},{96,80}};
+    {48,40},{72,60},{96,80},{48,40},{72,60},{96,80},{32,32},{32,32}};
 static_assert(sizeof(propBounds)/sizeof(propBounds[0])==propCount&&propCount<=32,"prop hit map");
 static_assert(sizeof(propBounds)/sizeof(propBounds[0])==propCount,"prop geometry");
 static uint8_t propCenter(int v,int r){
@@ -143,7 +143,7 @@ static float clockAt[ModeCount],nextAuto[ModeCount],effectAt[ModeCount],meteorAt
 static int action[ModeCount],focus[ModeCount],aimX[ModeCount],aimY[ModeCount],lit=-1;
 static unsigned rnd(unsigned n){return n?esp_random()%n:0;}
 static unsigned choices(unsigned i){return (1u<<sizes[i])-1;}
-// 原来鱼缸的角色由宠物仓库管理，空出的第 0 组统一保存全局点缀。
+// 第 0 组保留旧版点缀的存档位置。运行时只放当前玩法实际摆放的道具。
 static Selection &decor(){return data.game[Fish];}
 static Selection &view(){return data.game[data.mode];}
 static float t(){return clockAt[data.mode];}
@@ -544,6 +544,9 @@ static bool command(unsigned op,unsigned a,unsigned b){
             break;
         case 8:case 9:{
             if(a>=propCount)return false;
+#ifdef CYBER_NATIVE_PACKS
+            if((op==9||b==1)&&!packages::hasDecoration(a))return false;
+#endif
             auto &g=decor();
             int j=0;while(j<g.num&&g.props[j].k!=a)++j;
             if(op==9){
@@ -562,7 +565,7 @@ static bool command(unsigned op,unsigned a,unsigned b){
                 int best=1000000;Prop chosen{};
                 auto r=propBounds[a];
                 // 木柴与炭火初始落在底边，先居中，再尝试两端减小遮挡。摆放后允许自由拖动。
-                const bool hearth=a>=21;
+                const bool hearth=a>=21&&a<30;
                 for(int slot=0;slot<(hearth?3:7)&&best;++slot){
                     auto p=hearth?placed(a,slot==0?120:slot==1?0:239,239)
                                  :placed(a,xs[slot],slot<3?cy:slot<5?0:239);

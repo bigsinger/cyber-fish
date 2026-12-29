@@ -24,7 +24,8 @@ module.exports=(s,modes,switchGame)=>{
   const {name,id,version,renderer}=JSON.parse(buf.subarray(start,start+buf.readUInt32LE(18)));
   return {slot,name,id,version,mode:names.indexOf(renderer),bytes:buf.length}
  };
- const list=s.bundles={format:'CBP2-S3',ready:1,revision:0,total:766*4096,free:0,undo:-1,reserved:0,items:[]};
+ const decor=[null,null];
+ const list=s.bundles={scope:1,decor:['',''],hidden:0,format:'CBP2-S3',ready:1,revision:0,total:766*4096,free:0,undo:-1,reserved:0,items:[]};
  let installed=names.slice(),backup=null,uploads=0,downloaded=0,hold=null,reject=0;
  const custom=9;
  modes[custom]={...modes[2],refs:[0,0,0,0,0]};
@@ -48,6 +49,13 @@ module.exports=(s,modes,switchGame)=>{
  function manage(action,slot,revision){
   assert.equal(revision,list.revision);
   if(!action){assert.ok(installed[slot]);return select(slot)}
+  if(action>=3){
+   if(action===3){decor[slot-30]=null;list.decor[slot-30]=''}
+   else if(action===4)list.hidden|=1<<slot;
+   else{assert.equal(action,5);list.hidden&=~(1<<slot)}
+   for(const g of modes)g.refs[2]=(g.refs[2]&~(1<<slot))>>>0;
+   list.revision++;return
+  }
   if(action===1){
    if(slot===16||slot===list.undo)backup=null;
    if(slot!==16)installed[slot]=null
@@ -61,6 +69,7 @@ module.exports=(s,modes,switchGame)=>{
   const req=route.request();
   if(req.method()==='GET'){
    const slot=+url.searchParams.get('slot');
+   if(slot>=30)return route.fulfill({body:decor[slot-30],contentType:'application/octet-stream'});
    assert.ok(installed[slot]);
    if(url.searchParams.has('bg')){
     assert.equal(slot,4);assert.equal(url.searchParams.get('bg'),'0');
@@ -72,6 +81,14 @@ module.exports=(s,modes,switchGame)=>{
   const buf=req.postDataBuffer(),slot=buf.readUInt32LE(0);
   assert.equal(req.headers()['x-lagoon'],'1');assert.equal(req.headers()['content-type'],'application/octet-stream');
   assert.equal(buf.readUInt32LE(4),list.revision);
+  if(slot===256){
+   const index=list.decor.indexOf('');assert.ok(index>=0);
+   assert.equal(buf.length,8246);assert.equal(buf.readUInt16LE(54),0xf81f);
+   assert.equal(buf.readUInt16LE(54+4096),0xf800);
+   list.decor[index]=buf.toString('utf8',8,buf.indexOf(0,8));
+   decor[index]=buf.subarray(54);list.revision++;
+   return route.fulfill({json:s})
+  }
   const key=Object.keys(files).find(k=>files[k].equals(buf.subarray(8)));
   assert.ok(key);uploads++;
   if(hold)await new Promise(done=>hold=done);
@@ -109,6 +126,27 @@ module.exports=(s,modes,switchGame)=>{
   assert.equal(await $('#nav button').count(),5);
   assert.equal(await $('#pets,#box,#add,#tab-pets').count(),0);
   assert.doesNotMatch(await $('#pane').textContent(),/投放生物|缸中宠物|仓库/);
+  await hit('#tab-components');
+  const art=Buffer.from(await p.evaluate(()=>{
+   const c=document.createElement('canvas');c.width=128;c.height=64;
+   const ctx=c.getContext('2d');ctx.fillStyle='#f00';ctx.fillRect(0,0,128,64);
+   return c.toDataURL().split(',')[1]
+  }),'base64');
+  for(let n=0;n<2;n++){
+   await $('#propFile').setInputFiles({name:'我的点缀'+n+'.png',mimeType:'image/png',buffer:art});
+   await p.waitForFunction(n=>!busy&&S.bundles.decor[n]&&document.querySelector('#propStock [data-picture="'+(30+n)+'"]').style.backgroundImage,n);
+   assert.equal(list.decor[n],'我的点缀'+n);
+   assert.equal(s.game.refs[2],0);assert.equal(s.game.props.length,0)
+  }
+  assert.ok(await $('#propUpload').isDisabled());
+  await hit('#tab-interact');await hit('[aria-controls="refGroup2"]');await hit('#refKinds button:last-child');
+  await hit('#refGroup2 input[value="31"]');assert.equal(s.game.refs[2],0x80000000);
+  await hit('#tab-components');ok();await hit('#propStock [data-accent="31"] button');
+  assert.equal(list.decor[1],'');assert.equal(s.game.refs[2],0);
+  ok();await hit('#propStock [data-accent="30"] button');
+  await hit('#stockKinds button:first-child');ok();await hit('#propStock [data-accent="2"] button');
+  assert.equal(list.hidden,4);assert.ok(await $('#props [data-accent="2"]').evaluate(b=>b.hidden));
+  await hit('#propRestore summary');await hit('#propRestore button');assert.equal(list.hidden,0);
   await hit('#tab-layout');
   for(const slot of [1,2,3,4,5,6,7,8,0]){
    if(slot===4)list.items[4].custom=1;
@@ -142,12 +180,13 @@ module.exports=(s,modes,switchGame)=>{
   for(const [id,type,index] of [[0,0,8],[0,0,1],[1,1,0],[1,3,0],[2,2,29],[2,4,0]]){
    if(id===1&&!sound)continue;
    const selector='#refGroup'+id;
-   if(!await $(selector).evaluate(d=>d.open))await hit(selector+' summary');
+   if(!await $(selector).isVisible())await hit('[aria-controls="refGroup'+id+'"]');
+   if(type===2)await hit('#refKinds button:nth-child(7)');
    await hit(selector+' input[data-type="'+type+'"][value="'+index+'"]')
   }
   assert.deepEqual(s.game.refs,[258,+sound,1<<29,+sound,1]);
-  await go(2);assert.deepEqual(s.game.refs,[0,0,0,0,0]);assert.equal(await $('#refLists input:checked').count(),0);
-  await go(custom);assert.equal(await $('#refLists input:checked').count(),sound?6:4);
+  await go(2);assert.deepEqual(s.game.refs,[0,0,0,0,0]);assert.equal(await $('.triggerChoices input:checked').count(),0);
+  await go(custom);assert.equal(await $('.triggerChoices input:checked').count(),sound?6:4);
   await hit('#tab-global');
   if(!touch){
    const download=p.waitForEvent('download');await hit(option(2));
@@ -156,10 +195,10 @@ module.exports=(s,modes,switchGame)=>{
   await upload('wrong',false);await expectText('包无效');assert.equal(list.undo,-1);
   await upload('upgrade',false);await expectText('更新完成');assert.equal(list.undo,custom);
   assert.match(await $(card).textContent(),/1\.0\.1/);
-  assert.equal(await $('#refLists input[data-type="4"]').count(),0);
+  assert.equal(await $('.triggerChoices input[data-type="4"]').count(),0);
   assert.equal(await $('#modes button').count(),10);
   ok();await hit($('.packUndo button').first());assert.match(await $(card).textContent(),/1\.0\.0/);
-  assert.equal(await $('#refLists input[data-type="4"]').count(),1);
+  assert.equal(await $('.triggerChoices input[data-type="4"]').count(),1);
   for(const [width,height] of (touch?[[834,1194],[1194,834]]:[[320,640],[360,720],[430,860],[1440,880]])){
    await p.setViewportSize({width,height});
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&$('pane').scrollWidth<=$('pane').clientWidth+2),String(width));

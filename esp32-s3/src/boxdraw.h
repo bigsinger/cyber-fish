@@ -153,6 +153,21 @@ static void props(float time,bool sky){
         float sway=sinf(time*2+i);
         int y=k>=21?p.y:p.y-int(10*fabsf(sinf(u*tau)))+int(1.7f*sway);
         if(!k||k>=firstCake)y=propCenter(y,propBounds[k].y);
+#ifdef CYBER_NATIVE_PACKS
+        if(k>=int(packages::decorFirst)){
+            if(!packages::hasDecoration(k))continue;
+            auto *src=packages::db->pixels[k-packages::decorFirst];
+            for(int py=0;py<64;++py){
+                int yy=y+py-32;
+                if(unsigned(yy)>=H)continue;
+                for(int px=0;px<64;++px){
+                    int xx=int(p.x)+px-32;
+                    auto color=src[64*py+px];
+                    if(unsigned(xx)<W&&color!=0xf81f)canvas[yy*W+xx]=color;
+                }
+            }
+        }else
+#endif
         if(k>=9){livingProp(k,p.x,y,time,1-u);}
         else if(k>=firstCake){
             sprite(144+k-firstCake,p.x,y,propWidths[k],0,0,false,0,sky?174:255);
@@ -187,7 +202,7 @@ static void drawDecor(){
             if(!duplicate){
                 // 临时点缀借用原有绘制和动画函数，不写入组件的三个固定落点。
                 Selection saved=decor();
-                decor().num=1;decor().props[0]=placed(k,120,k>=21?239:150);
+                decor().num=1;decor().props[0]=placed(k,120,k>=21&&k<30?239:150);
                 props(t(),sky);decor()=saved;
             }
         }

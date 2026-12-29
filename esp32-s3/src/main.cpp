@@ -30,6 +30,11 @@ static uint16_t *internalFrame;
 static uint32_t internalTotal,internalCount,spiHigh,gapHigh,lateFrames;
 static volatile uint32_t sent=0;
 static volatile uint32_t panelFps10=0;
+#ifdef CYBERBOX_S3
+static volatile uint32_t renderUs,spiUs,gapUs;
+static uint32_t spiTotal,gapTotal,measured;
+static bool panelPaused();
+#endif
 static volatile bool panelDma=false;
 static volatile int requestedMHz=40, rotation=2;
 #ifdef CYBERBOX_S3
@@ -144,7 +149,7 @@ static void displayTask(void *) {
         uint32_t done=micros();
         msg.spiUs=done-start;
         msg.gapUs=previousDone?done-previousDone:0;
-        previousDone=done;
+        previousDone=msg.brightness?done:0;
         ++sent;
         xQueueSend(availableFrames,&msg,portMAX_DELAY);
         // DMA 在等待传输完成时已让出 CPU，轮询驱动仍需主动让出。
@@ -167,6 +172,33 @@ static void note(const char *s) {
 static uint32_t quietReveal;
 static void updateQuiet(){
     quiet::tick(quiet::localMinute(time(nullptr),widgets::config.offset));
+}
+#endif
+#ifdef CYBERBOX_S3
+// 以实际输出为准。长按临时显示地址期间仍要刷新，10% 背光模式也正常播放。
+static bool panelPaused(){
+    if(quietReveal&&(quiet::display()==quiet::Normal||int32_t(millis()-quietReveal)>=0))quietReveal=0;
+    return quiet::display()==quiet::Off&&!quietReveal;
+}
+static bool isInteraction(const remote::Request &q){
+    using namespace remote;
+    switch(q.op){
+        case FEED:case CAST:case VISIT:case MEET:case REACT:case WHALE:case SCARE:
+        case NAP:case HEARTS:case TREASURE:case TAP:case NOTE_PLAY:case NOTE_STEP:return true;
+        case NOTE_RUN:case DEMO:return q.a;
+        case BOX_CMD:return q.a==6||q.a==7||q.a==14;
+        default:return false;
+    }
+}
+// 只平移场景的起始时刻，不能平移闹钟、网络、存档等真实时钟。
+// 在每次处理新命令之前平移，黑屏中手动改轮换间隔，也不会引入负时间。
+static void holdScene(uint32_t dt){
+    pond::rotationPlan.sceneAt+=dt;
+    pond::rotationPlan.styleAt+=dt;
+    boxgame::lastBurst+=dt;
+    packages::cue.start+=dt;
+    notes::last+=dt;
+    if(notes::playing>=0)notes::started+=dt;
 }
 #endif
 static void handleRemote() {
@@ -199,6 +231,10 @@ static void handleRemote() {
     if(xQueueReceive(remote::requests,&q,0)!=pdTRUE)return;
 #ifdef CYBERBOX_S3
     if(q.op==remote::PACK_UPLOAD){
+        if(q.b==256){
+            bool ok=db&&db->importPicture(q.body,q.a,q.c);
+            free(q.body);remote::respond(q.id,ok?remote::ACCEPT:remote::INVALID);return;
+        }
         if(db&&db->begin(q.body,q.a,q.b,q.c)){packTicket=q.id;return;}
         free(q.body);remote::respond(q.id,remote::INVALID);return;
     }
@@ -209,13 +245,18 @@ static void handleRemote() {
         free(q.body);remote::respond(q.id,remote::INVALID);return;
     }
 #endif
+#ifdef CYBERBOX_S3
+    const bool blocked=panelPaused()&&isInteraction(q);
+    remote::Reply reply=blocked?remote::BUSY:applyControl(q);
+#else
     remote::Reply reply=applyControl(q);
+#endif
 #if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
     if(q.op==remote::QUIET_CMD||q.op==remote::SETTIME)updateQuiet();
 #endif
 #ifdef CYBERBOX_S3
     // 让本次操作的应答直接带上点缀和声效状态，避免短互动在两次轮询间结束。
-    if(reply==remote::ACCEPT)packages::dispatch();
+    if(reply==remote::ACCEPT&&!panelPaused())packages::dispatch();
 #endif
     free(q.body);
     remote::respond(q.id,reply);
@@ -255,7 +296,16 @@ static void input(){
             if(!pressed)swallowed=false;
         }else
 #endif
-        if(pressed) {pond::showcase=0;pressMs=now;held=shown=false;}
+        if(pressed) {
+#ifdef CYBERBOX_S3
+            if(!panelPaused())
+#endif
+            pond::showcase=0;
+            pressMs=now;held=shown=false;
+        }
+#ifdef CYBERBOX_S3
+        else if(panelPaused()){pending=false;}
+#endif
         else if(held){
 #ifdef CYBERBOX_C3
             if(!shown&&c3modes::mode){
@@ -292,6 +342,9 @@ static void input(){
     }
     if(pending && !pressed && now-pendingAt>=350) {
         pending=false;
+#ifdef CYBERBOX_S3
+        if(!panelPaused())
+#endif
 #if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
         interactions.single();
 #else
@@ -300,6 +353,9 @@ static void input(){
     }
     for(int j=0;j<24 && Serial.available();j++){
         int c=Serial.read();
+#ifdef CYBERBOX_S3
+        if(panelPaused()&&(c=='a'||c=='h'||c=='v'))continue;
+#endif
         switch(c) {
         case 'a':pond::start(pond::FEED); break;
         case 'h':pond::start(pond::FISHING);break;
@@ -489,11 +545,23 @@ void loop() {
     uint16_t *pixels=internalFrame;
 #else
     Packet frame;
-    if(xQueueReceive(availableFrames,&frame,pdMS_TO_TICKS(400))!=pdTRUE){note("panel timeout");return;}
-    uint16_t *pixels=frame.pixels;
-    if(frame.spiUs>spiHigh)spiHigh=frame.spiUs;
-    if(frame.gapUs>gapHigh)gapHigh=frame.gapUs;
-    if(frame.gapUs>40000)++lateFrames;
+#ifdef CYBERBOX_S3
+    static bool blankSent=false;
+    static uint32_t holdSince;
+    if(blankSent){
+        const uint32_t now=millis();
+        holdScene(now-holdSince);holdSince=now;
+    }else
+#endif
+    {
+        if(xQueueReceive(availableFrames,&frame,pdMS_TO_TICKS(400))!=pdTRUE){note("panel timeout");return;}
+        if(frame.spiUs>spiHigh)spiHigh=frame.spiUs;
+        if(frame.gapUs>gapHigh)gapHigh=frame.gapUs;
+        if(frame.gapUs>40000)++lateFrames;
+#ifdef CYBERBOX_S3
+        if(frame.gapUs&&frame.brightness){spiTotal+=frame.spiUs;gapTotal+=frame.gapUs;++measured;}
+#endif
+    }
 #endif
 #if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
     updateQuiet();
@@ -508,12 +576,50 @@ void loop() {
         ascii::timeOfDay=fmod(ascii::timeOfDay+elapsed,86400.);
     }
 #ifdef CYBERBOX_S3
-    boxgame::tick(millis());
-    packages::dispatch();
+    const bool paused=panelPaused();
+    if(!paused){
+        boxgame::tick(millis());
+        packages::dispatch();
+    }
 #ifdef CYBERBOX_SPEAKER
     boxPower::tick(millis());
     boxSound::tick(millis());
 #endif
+    if(paused){
+        if(!blankSent){
+            // 直连 3V3 的外接屏也必须清空显存。仅入队一次，随后显示任务阻塞等候唤醒。
+            frame.brightness=frame.prism=0;frame.reflect=false;
+            memset(frame.pixels,0,W*H*sizeof(uint16_t));
+            xQueueSend(finishedFrames,&frame,portMAX_DELAY);
+            panelFps10=renderUs=spiUs=gapUs=0;
+            blankSent=true;holdSince=millis();
+            packages::cue.pending=false;
+        }
+        notes::persist(prefs,hasNvs);
+        remote::pausedCapture();
+        remote::publish(false);
+        if(snapshot){
+            snapshot=false;
+            static const uint8_t black[W*2]={};
+            Serial.println("RGB565LE 240 240");
+            for(int y=0;y<H;y++)if(Serial.write(black,sizeof black)!=sizeof black)break;
+            Serial.println();
+        }
+        // 保留消音键、闹钟、配网、资源上传与定时唤醒。上传按块推进，不降低吞吐。
+        bool uploading=packages::db&&packages::db->upload;
+#ifdef CYBERBOX_SPEAKER
+        uploading|=boxFiles::upload!=nullptr;
+#endif
+        delay(uploading?1:30);
+        return;
+    }
+    if(blankSent){
+        if(xQueueReceive(availableFrames,&frame,pdMS_TO_TICKS(400))!=pdTRUE){note("panel timeout");return;}
+        blankSent=false;elapsed=0;
+        now=lastUs=micros();lastCount=sent;lastReport=millis();
+        renderTotal=renderHigh=drawn=internalCount=internalTotal=0;
+        spiTotal=gapTotal=measured=spiHigh=gapHigh=lateFrames=0;
+    }
 #elif defined(CYBERBOX_C3)
     c3modes::tick(millis());
 #else
@@ -559,6 +665,7 @@ void loop() {
     if(spiTime>spiHigh)spiHigh=spiTime;
     ++sent;
 #else
+    uint16_t *pixels=frame.pixels;
 #ifdef CYBERBOX_S3
     if(boxgame::data.mode)boxgame::draw(pixels,elapsed);
     else
@@ -585,8 +692,10 @@ void loop() {
 #endif
     lan::overlay();
 #ifdef CYBERBOX_S3
-    // 仅实物屏执行免打扰，网页仍可预览与控制。自动配网提示不会唤醒屏幕。
-    quiet::adjustDisplay(frame.brightness,frame.prism,millis(),quietReveal);
+    // 暗屏仍可预览，完全黑屏已在绘制前处理。自动配网提示不会唤醒屏幕。
+    // 临时唤醒在一帧中途到期时也等到下一轮再清屏，避免连续提交两张黑帧。
+    if(quiet::display()!=quiet::Off)
+        quiet::adjustDisplay(frame.brightness,frame.prism,millis(),quietReveal);
 #endif
     remote::publish(false);
     uint32_t usec=micros()-now;
@@ -607,6 +716,12 @@ void loop() {
     if(span>=2600) {
         uint32_t n=sent;
         panelFps10=((n-lastCount)*10000u+span/2)/span;
+#ifdef CYBERBOX_S3
+        renderUs=renderTotal/drawn;
+        spiUs=measured?spiTotal/measured:0;
+        gapUs=measured?gapTotal/measured:0;
+        spiTotal=gapTotal=measured=0;
+#endif
 #ifdef FISH_C3
         if(Serial)Serial.printf("Lagoon C3 | fps=%.1f render=%u/%uus SPImax=%u heap=%u min=%u maxblock=%u stack=%u online=%d\n",
             panelFps10*.1f,renderTotal/drawn,renderHigh,spiHigh,ESP.getFreeHeap(),ESP.getMinFreeHeap(),
@@ -624,5 +739,11 @@ void loop() {
         internalTotal=internalCount=spiHigh=gapHigh=lateFrames=0;
         renderHigh=renderTotal=drawn=0; lastCount=n;lastReport=millis();
     }
+#ifdef CYBERBOX_S3
+    // 双缓冲耗尽时下一轮会自然阻塞。重场景连续有可用帧才需额外给空闲任务让时。
+    static uint32_t yielded;
+    if(millis()-yielded>=50u){delay(1);yielded=millis();}
+#else
     delay(1);
+#endif
 }

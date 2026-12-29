@@ -12,6 +12,63 @@ struct Store {
     bool ready=false;
     uint8_t *upload=nullptr;
     uint8_t scratch[page];
+    // 数据与主题包共用空闲页，放在 PSRAM 的缓存避免每帧读闪存。
+    uint16_t pixels[decorCount][decorSize/2];
+    bool pictures(){
+        for(unsigned i=0;i<decorCount;++i){
+            const Picture &meta=disk.picture[i];
+            if(!meta.name[0])continue;
+            if(!pictureName(meta.name))return false;
+            uint8_t *dst=(uint8_t*)pixels[i];
+            for(unsigned p=0;p<pages;++p)if(disk.owner[p]==slots+2+i){
+                if(!readDisk((p+2)*page,dst,page))return false;
+                dst+=page;
+            }
+            if(crc32(0,pixels[i],decorSize)!=u32(meta.checksum))return false;
+        }
+        return true;
+    }
+    bool importPicture(const uint8_t *file,unsigned bytes,uint32_t seq){
+        if(!ready||upload||!file||bytes!=46+decorSize||seq!=disk.serial||
+           freeBytes()<decorSize||!pictureName((const char*)file))return false;
+        unsigned i=0;
+        while(i<decorCount&&disk.picture[i].name[0])++i;
+        if(i==decorCount)return false;
+        auto *src=file+46;
+        unsigned x=0;
+        while(x<decorSize&&u16(src+x)==0xf81f)x+=2;
+        if(x==decorSize)return false;
+        if(!disk.serial){next=disk;if(!commit())return false;}
+        next=disk;
+        auto &pic=next.picture[i];
+        memcpy(pic.name,file,strlen((const char*)file)+1);
+        uint32_t sum=crc32(0,src,decorSize);
+        memcpy(pic.checksum,&sum,4);
+        unsigned done=0;
+        for(unsigned p=0;p<pages&&done<decorSize;++p)if(!disk.owner[p]){
+            if(!write(p+2,src+done,page))return false;
+            next.owner[p]=slots+2+i;done+=page;
+        }
+        if(done!=decorSize||!commit())return false;
+        memcpy(pixels[i],src,decorSize);
+        return true;
+    }
+    bool modifyPicture(unsigned op,unsigned id,uint32_t seq){
+        if(!ready||upload||seq!=disk.serial)return false;
+        next=disk;
+        if(op==3&&id>=decorFirst&&id<decorFirst+decorCount){
+            unsigned i=id-decorFirst;
+            if(!next.picture[i].name[0])return false;
+            next.picture[i]={};
+            for(auto &v:next.owner)if(v==slots+2+i)v=0;
+        }else if((op==4||op==5)&&id<decorFirst){
+            uint32_t old=u32(disk.removed),bit=1u<<id;
+            uint32_t mask=op==4?old|bit:old&~bit;
+            if(mask==old)return false;
+            memcpy(next.removed,&mask,4);
+        }else return false;
+        return commit();
+    }
     unsigned freeBytes() const{
         unsigned n=0;
         for(auto b:disk.owner)if(!b)n+=page;
@@ -44,6 +101,7 @@ struct Store {
     bool catalog(int which){
         if(!readDisk(which*page,&disk,sizeof(disk))||!valid(disk))return false;
         index();
+        if(!pictures())return false;
         for(unsigned s=0;s<=slots;++s){
             items[s]={};
             if(!disk.bytes[s])continue;

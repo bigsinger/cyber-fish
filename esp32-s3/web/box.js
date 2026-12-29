@@ -5,9 +5,9 @@ const box=(()=>{
  const ids=Object.keys(modes),games=Object.values(modes);
  const holidays=split('原景 春节 圣诞 中秋 生日 国庆'),props=split('圣诞树 雪人 小企鹅 垂耳兔 小狐狸 水豚 小号蛋糕 中号蛋糕 大号蛋糕').concat(window.sceneAccents.names);
  // 原点缀的图块和编号保持不变，蛋糕追加在节日预览之后。
- const propIcon=k=>k<9?tile(k<6?60+k:85+k-6):window.sceneAccents.icon(k);
+ const propIcon=k=>k>=30?resourceUI.thumb(k):k<9?tile(k<6?60+k:85+k-6):window.sceneAccents.icon(k);
  // 以 240 点屏幕为准，和固件共用可见边界与树冠、蜡烛上方的命中规则。
- const propBounds=[[72,81],[21,21],[21,21],[21,21],[21,21],[21,21],[40,52],[60,61],[80,82]].concat(window.sceneAccents?.bounds||[]);
+ const propBounds=[[72,81],[21,21],[21,21],[21,21],[21,21],[21,21],[40,52],[60,61],[80,82]].concat(window.sceneAccents.bounds,[[32,32],[32,32]]);
  function propHit(k,dx,dy){
   const [w,h]=propBounds[k];
   dx=Math.abs(dx);
@@ -30,7 +30,7 @@ const box=(()=>{
  const send=(op,a=0,b=0)=>command('box',op,a,b);
  const info=()=>S?.game;
  const gameName=()=>S?.bundles?.items?.find(x=>x.slot===info()?.bundle)?.name||(info()?.bundle===255?'基础鱼缸':m.name);
- const direct=()=>{const g=info();return !!g&&!!(g.mode||g.localActive||g.fest||(g.props.length&&!S.dynamic)||g.fx||g.burst||S?.sound?.power?.enabled)};
+ const direct=()=>{const g=info();return !!g&&!!(g.mode||g.localActive||g.fest||(g.props.length&&(!S.dynamic||g.props.some(p=>p[0]>=30)))||g.fx||g.burst||S?.sound?.power?.enabled)};
  const svg=d=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+d+'"/></svg>';
  let n=-1,m,slot,bundleTitle,group=1,atlas,drag=null,skipTap=false;
  function tile(i,cls=''){
@@ -157,11 +157,11 @@ const box=(()=>{
   m.look.forEach((label,i)=>add($('styles'),'<i class="swatch" style="background:linear-gradient(105deg,'+m.color[i].split(' ').join(',')+')"></i>'+label,()=>send(2,i),'choice'))
  }
  holidays.forEach((name,i)=>add($('fests'),name,()=>send(5,i),'scene',79+i));
- props.forEach((name,i)=>add($('props'),name,()=>{
+ resourceUI.catalog({props,propIcon,place(i){
   const a=info().props,has=a.some(p=>p[0]===i);
   if(!has&&a.length>=3)return message('最多摆放三种，点已选的可以移除');
   send(8,i,has?0:1)
- },'scene').prepend(propIcon(i)));
+ }});
  $('clearProps').onclick=()=>send(8,0,2);
  $('tour').onclick=()=>send(11,+!info().tour);
  const paintFx=fxPanel(i=>tile(firstIcon[1]+i),mask=>send(13,mask));
@@ -209,75 +209,7 @@ const box=(()=>{
   }
   return {paint,stop}
  })();
- // 每个玩法仅保存引用。显示名称由组件目录或当前包解析，更新引用时不改组件。
- let refKey='',refGroups=[];
- function refSection(type,label,local,global){
-  const group=document.createElement('details'),title=document.createElement('summary'),count=document.createElement('small');
-  group.className='refGroup';group.id='refGroup'+type;title.append(label,count);group.append(title);
-  const rows=[];
-  function block(name,values){
-   if(!values.length)return;
-   const head=document.createElement('h3');head.textContent=name;group.append(head);
-   const grid=document.createElement('div');grid.className='refGrid';group.append(grid);
-   for(const [id,index,name,suffix] of values){
-    const row=document.createElement('label'),check=document.createElement('input'),text=document.createElement('span');
-    check.type='checkbox';check.dataset.type=id;check.value=index;
-    check.disabled=busy||!online;
-    check.onchange=async()=>{
-     const g=info();
-     if(!online||busy||!g?.refs||!row.isConnected)return refreshRefs();
-     const next=(g.refs[id]^(1<<index))>>>0;
-     if(!await command('refs',g.bundle??g.mode,id,next))refreshRefs()
-    };
-    text.textContent=name;
-    if(suffix){const sub=document.createElement('small');sub.textContent=suffix;text.append(sub)}
-    row.append(check,text);grid.append(row);rows.push({id,index,check})
-   }
-  }
-  block('当前玩法',local);block('全局组件',global);
-  const hint=document.createElement('small');hint.className='refHint';
-  group.append(hint);$('refLists').append(group);
-  refGroups.push({type,rows,count,hint})
- }
- function refreshRefs(){
-  const g=info(),r=g?.refs;
-  const show=!!r&&(!S.bundles||S.bundles.items.some(x=>x.slot===g.bundle));
-  $('references').hidden=!show;
-  if(!show)return;
-  const sound=S.sound,lib=library?.rev===S.notes?.rev?library:null;
-  const title=gameName();
-  if($('refScope').textContent!==title)$('refScope').textContent=title;
-  const key=JSON.stringify([slot,n,lib?.rev,sound?.names,sound?.hidden,g.localAudio,g.localProp]);
-  if(key!==refKey){
-   const opened=Array.from(all('#refLists details'),el=>el.open);
-   refKey=key;refGroups=[];$('refLists').replaceChildren();
-   const local=[],notes=[];
-   lib?.names.forEach((name,i)=>{
-    if(name)(i===n+6?local:notes).push([0,i,name,lib.lists[i].length+' 条'])
-   });
-   refSection(0,'温馨提示',local,notes);
-   if(sound){
-    const clips=[];
-    sound.names.forEach((name,i)=>{if(name&&!(sound.hidden&(1<<i)))clips.push([1,i,name])});
-    refSection(1,'语音声效',g.localAudio?[[3,0,g.localAudio]]:[],clips)
-   }
-   refSection(2,'场景点缀',g.localProp?[[4,0,g.localProp]]:[],props.map((name,i)=>[2,i,name]));
-   all('#refLists details').forEach((el,i)=>el.open=!!opened[i])
-  }
-  for(const {type,rows,count,hint} of refGroups){
-   let selected=0;
-   for(const {id,index,check} of rows){
-    const on=!!(r[id]&(1<<index));selected+=+on;
-    if(check.checked!==on)check.checked=on
-   }
-   const status=selected?'已选 '+selected+' 项':'未选择';
-   if(count.textContent!==status)count.textContent=status;
-   const note=type===0?(lib?'引用类型中的文案，不用开启定时播放。':'正在读取提示语…'):
-    type===1?(!sound.enabled?'请先在「组件」打开语音声效。':S.quiet?.mute?'当前免打扰时段已静音。':'不选时沿用「跟随互动」的设置。'):
-    '互动期间临时显示，不改变已摆放的点缀。';
-   if(hint.textContent!==note)hint.textContent=note
-  }
- }
+ function refreshRefs(){resourceUI.paint(gameName())}
  function enter(s,reset){
   const g=s.game;
   const token=g.bundle??g.mode;
@@ -328,8 +260,9 @@ const box=(()=>{
   $('workshop').hidden=!!n||s.style!==4;
   if(g.ready)paintFx(g);
   all('#fests button').forEach((b,i)=>choose(b,g.fest===i));
-  all('#props button').forEach((b,i)=>choose(b,g.props.some(p=>p[0]===i)));
-  window.sceneAccents.apply();
+  $('currentStyle').textContent=n?m.look[g.style]:looks[s.style];
+  $('actStatus').textContent=s.paused?'黑屏休眠中':'';
+  frame.setAttribute('aria-disabled',String(!!s.paused));
   if(n){
    if(n===8&&$('themes').dataset.faith!==String(g.bg)){
     $('themes').dataset.faith=String(g.bg);faithTabs(m,g.bg)
@@ -342,7 +275,8 @@ const box=(()=>{
    $('activity').textContent=gameName();
   }
   selection();
-  fireCue.paint(g,!n&&s.oxygen<35?'溶氧偏低，建议开启打氧。':m.hint+(n===1&&g.bg>=3?' 素色背景不显示水面倒影。':''));
+  if(s.paused){fireCue.stop();$('care').textContent='黑屏期间暂停场景互动。请在「全局」调整屏幕显示或免打扰时段。'}
+  else fireCue.paint(g,!n&&s.oxygen<35?'溶氧偏低，建议开启打氧。':m.hint+(n===1&&g.bg>=3?' 素色背景不显示水面倒影。':''));
   refreshRefs();
   window.bundles?.paint(s,games,menu);
   if(g.fest)$('caption').textContent=holidays[g.fest]+' · '+$('caption').textContent
@@ -353,15 +287,20 @@ const box=(()=>{
   window.bundles?.locks();
   if(!g)return;
   if(off||!g.ready)menu(false);
-  all('#tank input,#refLists input').forEach(c=>c.disabled=off);
+  all('#tank input').forEach(c=>c.disabled=off);
+  resourceUI.locks(off);
   const count=selectedCount();
   $('elementsAll').disabled=off||count===m.list.length;
   $('elementsNone').disabled=off||!count;
-  $('fxPlay').disabled=$('clearFx').disabled=off||!g.fxMask;
+  $('clearFx').disabled=off||!g.fxMask;
+  $('fxPlay').disabled=off||!!S.paused||!g.fxMask;
   $('clearProps').disabled=off||!g.props.length;
   $('cycle').disabled=$('styleCycle').disabled=off||!!g.tour;
+  if(S.paused){
+   actions.forEach(b=>b.disabled=true);$('react').disabled=true
+  }
   if(!n)return;
-  actions.forEach(b=>b.disabled=off);
+  actions.forEach(b=>b.disabled=off||!!S.paused);
   $('air').disabled=off||(n===1&&g.bg>=3);
   if(n===5)$('themes').firstChild.disabled=true
  }
@@ -382,7 +321,7 @@ const box=(()=>{
  }
  function tap(e){
   if(skipTap){skipTap=false;return true}
-  if(!online||busy||!stream?.ready)return true;
+  if(!online||busy||S.paused||!stream?.ready)return true;
   const xy=point(e);
   if(!n&&!propAt(...xy))return false; // 鱼缸空处保留原有投喂坐标
   send(7,...xy);return true

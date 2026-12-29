@@ -21,10 +21,10 @@ constexpr bool reflect=false;
 constexpr int sck=4,mosi=5,dc=7,cs=15,rst=6;
 inline void enableBacklight(bool=true){} // 外接屏的 BL 固定接 3V3。
 #endif
-// 16 行由 SPI 驱动串接两段 DMA，40 MHz 下每块连续送屏 1.536 ms。
-// 四块轮转，网络唤醒时仍有已准备的像素可发。首块就绪即发，不等整帧。
-constexpr int width=240, rows=16, block=width*rows, depth=4;
-static_assert(width%rows==0 && block%2==0,"complete, aligned strips");
+// 首块先发 8 行，后续每块 20 行，40 MHz 时连续传输 1.92 ms。
+// 三块轮转，尾块按剩余行数发送。比四块 16 行少占 1920 字节片内 DMA 堆。
+constexpr int width=240, rows=20, firstRows=8, block=width*rows, depth=3;
+static_assert(firstRows>0 && firstRows<=rows && width%2==0,"aligned strips");
 static spi_transaction_t jobs[depth];
 static uint16_t *data[depth];
 static spi_device_handle_t device;
@@ -102,6 +102,9 @@ inline bool command(uint8_t cmd,const uint8_t *args=nullptr,unsigned n=0){
 inline bool window(int r){
     // 240 方屏占控制器 240 × 320 显存中的一部分。方向及偏移与
     // Adafruit_ST7789::setRotation(0..3) 对齐，默认方向 2 无偏移。
+    // 独占 SPI2 期间，ST7789 记住上次设定的全屏范围。RAMWR 从窗口起点重写。
+    static bool configured=false;
+    if(configured&&r==orientation)return command(ST77XX_RAMWR);
     if(r!=orientation){
         constexpr uint8_t modes[]={ST77XX_MADCTL_MX|ST77XX_MADCTL_MY,
             ST77XX_MADCTL_MY|ST77XX_MADCTL_MV,ST77XX_MADCTL_RGB,
@@ -110,18 +113,19 @@ inline bool window(int r){
         orientation=r;
     }
     constexpr uint8_t span[]={0,0,0,239},offset[]={0,80,1,63};
-    return command(ST77XX_CASET,r==1?offset:span,4)
-        && command(ST77XX_RASET,r==0?offset:span,4) && command(ST77XX_RAMWR);
+    configured=command(ST77XX_CASET,r==1?offset:span,4)
+        && command(ST77XX_RASET,r==0?offset:span,4);
+    return configured&&command(ST77XX_RAMWR);
 }
 
 // 帧和传输块均由 ESP 堆按字对齐。一次读两个相邻像素，分别交换高低
 // 字节，避免逐个半字访问外部 RAM。memcpy 保留 uint16_t 数组的别名规则。
-inline void pack(uint16_t *out,const uint16_t *pixels){
+inline void pack(uint16_t *out,const uint16_t *pixels,int n){
 #if defined(__GNUC__)
     pixels=(const uint16_t*)__builtin_assume_aligned(pixels,4);
     out=(uint16_t*)__builtin_assume_aligned(out,4);
 #endif
-    for(int i=0;i<block;i+=2){
+    for(int i=0;i<n;i+=2){
         uint32_t pair;
         memcpy(&pair,pixels+i,sizeof(pair));
         pair=((pair&0x00ff00ffu)<<8)|((pair>>8)&0x00ff00ffu);
@@ -129,13 +133,38 @@ inline void pack(uint16_t *out,const uint16_t *pixels){
     }
 }
 
+// 每次只读一次外部 RAM 中的一对像素。镜像时逆序写入片内行，不在 PSRAM 两端来回取数。
+template<bool flip>
+#if defined(__GNUC__) && defined(__XTENSA__)
+__attribute__((optimize("O3")))
+#endif
+inline void adjusted(uint16_t *out,const uint16_t *pixels,int lines,const Tone &tone){
+#if defined(__GNUC__)
+    pixels=(const uint16_t*)__builtin_assume_aligned(pixels,4);
+    out=(uint16_t*)__builtin_assume_aligned(out,4);
+#endif
+    for(int y=0;y<lines;++y,out+=width,pixels+=width){
+        for(int x=0;x<width;x+=2){
+            uint32_t pair;
+            memcpy(&pair,pixels+x,sizeof(pair));
+            const uint32_t a=tone.color(uint16_t(pair)),b=tone.color(pair>>16);
+            pair=flip?(a<<16)|b:(b<<16)|a;
+            memcpy(out+(flip?width-2-x:x),&pair,sizeof(pair));
+        }
+    }
+}
+
 inline bool transfer(const uint16_t *pixels,int brightness,uint8_t level,bool flip){
-    Tone tone;
+    static Tone tone;
+    static int lastBrightness=-1,lastLevel=-1;
     const bool adjust=brightness<100||level||flip;
-    if(adjust)tone.prepare(brightness,true,level);
+    if(adjust&&(lastBrightness!=brightness||lastLevel!=level)){
+        tone.prepare(brightness,true,level);
+        lastBrightness=brightness;lastLevel=level;
+    }
     int pending=0;
     bool ok=true;
-    for(int i=0;i<width/rows;i++){
+    for(int i=0,top=0;top<width;++i){
         int slot=i%depth;
         if(pending==depth){
             spi_transaction_t *done;
@@ -144,10 +173,13 @@ inline bool transfer(const uint16_t *pixels,int brightness,uint8_t level,bool fl
             if(done!=jobs+slot){ok=false;break;}
         }
         // 仅转换已归还的块。帧缓冲保留 RGB565LE，屏幕先收高字节。
-        if(flip)tone.reflected<width>(data[slot],pixels,rows);
-        else if(adjust)tone.copy(data[slot],pixels,block);
-        else pack(data[slot],pixels);
-        pixels+=block;
+        const int lines=!top?firstRows:width-top<rows?width-top:rows;
+        const int n=lines*width;
+        if(flip)adjusted<true>(data[slot],pixels,lines,tone);
+        else if(adjust)adjusted<false>(data[slot],pixels,lines,tone);
+        else pack(data[slot],pixels,n);
+        pixels+=n;top+=lines;
+        jobs[slot].length=n*16;
         if(spi_device_queue_trans(device,jobs+slot,portMAX_DELAY)!=ESP_OK){ok=false;break;}
         ++pending;
     }

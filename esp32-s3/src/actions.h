@@ -6,6 +6,7 @@ static void changeScene(int id) {
 static remote::Reply applyControl(const remote::Request &q) {
     remote::Reply reply=remote::ACCEPT;
 #ifdef CYBERBOX_S3
+    if(q.scope&&q.scope!=packages::selected+1)return remote::INVALID;
     if(boxgame::data.tour&&(q.op==remote::CYCLE||q.op==remote::STYLE_CYCLE)&&!q.a)return remote::INVALID;
 #elif defined(CYBERBOX_C3)
     if(c3modes::data.tour&&(q.op==remote::CYCLE||q.op==remote::STYLE_CYCLE)&&!q.a)return remote::INVALID;
@@ -50,6 +51,7 @@ static remote::Reply applyControl(const remote::Request &q) {
         case remote::NOTE_SHUFFLE:case remote::NOTE_MINUTES:case remote::NOTE_STEP:
             reply=notes::handle(q);
 #ifdef CYBERBOX_S3
+            if(reply==remote::ACCEPT&&(notes::dirty||q.op==remote::NOTE_TEXT||q.op==remote::NOTE_REMOVE))packages::dirty();
             if(reply==remote::ACCEPT&&q.op==remote::NOTE_REMOVE)packages::unlink(0,q.a,true);
 #endif
             if(notes::dirty){

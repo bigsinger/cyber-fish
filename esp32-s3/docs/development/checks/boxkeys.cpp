@@ -11,9 +11,7 @@ static int prefs,rotation;
 static bool hasNvs;
 static unsigned changes;
 static void changed(){++changes;}
-namespace weather {
-static void reset(){}
-static void place(int,int,const char*){}
+namespace clockservice {
 static bool clock(unsigned,int){return true;}
 }
 namespace lan {static bool locked; static void reveal(){}}
@@ -63,6 +61,10 @@ static void screenCommands(){
         "screenMode\n255","screenMode\n00","screenMode\n2\n","screenMode\n1\n0",
         "screenMode\n1x","screenMode\n 1","bright\n-1","bright\n101"};
     for(auto wire:invalid)assert(!parseWire(wire,q));
+    assert(!parseWire("place\n12027\n30016\nHangzhou",q)&&!parseWire("forgetPlace",q));
+    assert(!parseWire("widget\n1\n7",q));
+    assert(parseWire("widget\n0\n7",q)&&q.op==remote::WIDGET);
+    assert(parseWire("widget\n2\n7",q)&&q.op==remote::WIDGET);
     assert(parseWire("bundle\n0\n12\n345",q)&&applyControl(q)==remote::ACCEPT);
     assert(parseWire("bundle\n0\n12\n344",q)&&applyControl(q)==remote::INVALID);
     assert(parseWire("refs\n12\n2\n1073741823",q)&&applyControl(q)==remote::ACCEPT);
@@ -120,8 +122,17 @@ int main(){
     static uint16_t base[W*H],city[W*H];
     care::init();pond::init(base,123,city);
     keys.single();assert(pond::action==pond::FEED);
+    remote::Request q{};
+    const auto burst=pond::currentBurst;
+    assert(parseWire("@12\ntap\n70",q)&&applyControl(q)==remote::ACCEPT);
+    assert(pond::action==pond::FEED&&packages::pulses==1&&pond::currentBurst==(burst+1)%10);
+    assert(parseWire("@12\nscene\n5",q)&&applyControl(q)==remote::ACCEPT);
+    assert(pond::scene==5&&pond::action==pond::FEED&&packages::pulses==1);
     pond::action=pond::CRUISE;
     keys.single();assert(pond::action==pond::FISHING);
+    assert(parseWire("@12\nstyle\n1",q)&&applyControl(q)==remote::ACCEPT);
+    assert(parseWire("@12\ntap\n147",q)&&applyControl(q)==remote::ACCEPT);
+    assert(pond::style==1&&pond::action==pond::FISHING&&packages::pulses==2);
     pond::action=pond::CRUISE;
     keys.single();assert(pond::school.count>=11&&pond::school.count<=15);
     keys.single();assert(pond::pair.type);

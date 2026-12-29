@@ -3,7 +3,6 @@
 #include <cstring>
 #include <ctime>
 #include "widgets.h"
-#define FISH_NO_WEATHER 1
 namespace ascii {static int timeOfDay=-1;}
 struct Preferences {
     widgets::Config old=widgets::defaults;
@@ -12,7 +11,7 @@ struct Preferences {
     size_t getBytes(const char*,void *p,size_t n){memcpy(p,&old,n);return n;}
     size_t putBytes(const char*,const void *p,size_t n){++writes;memcpy(&old,p,n);return n;}
 };
-namespace weather {
+namespace clockservice {
 struct timeval { time_t tv_sec;int tv_usec; };
 static int ntpCalls;
 static time_t utc;
@@ -26,17 +25,17 @@ int main(){
     Preferences prefs;
     prefs.old.mask=7;
     strcpy(prefs.old.place,"Beijing");
-    weather::load(prefs);
-    assert(on(Clock)&&on(Calendar)&&!on(Weather));
-    assert(weather::save(prefs)&&!prefs.writes&&prefs.old.mask==7);
-    weather::tick(false,false);
-    assert(!weather::ntpCalls);
-    assert(weather::clock(1735689600,60));
+    clockservice::load(prefs);
+    assert(on(Clock)&&on(Calendar)&&!on(Reserved));
+    assert(clockservice::save(prefs)&&!prefs.writes&&prefs.old.mask==7);
+    clockservice::tick(false);
+    assert(!clockservice::ntpCalls);
+    assert(clockservice::clock(1735689600,60));
     assert(ascii::timeOfDay==3600&&date==101&&weekday==3);
-    ++weather::utc;
-    weather::tick(true,false);
-    weather::tick(true,false);
-    assert(weather::ntpCalls==1&&ascii::timeOfDay==3601);
-    assert(weather::save(prefs)&&prefs.writes==1&&prefs.old.mask==5);
+    ++clockservice::utc;
+    clockservice::tick(true);
+    clockservice::tick(true);
+    assert(clockservice::ntpCalls==1&&ascii::timeOfDay==3601);
+    assert(clockservice::save(prefs)&&prefs.writes==1&&prefs.old.mask==5);
     assert(!strcmp(prefs.old.place,"Beijing"));
 }

@@ -121,15 +121,14 @@ def main():
     if (state.get("tankLimit"),state.get("boxLimit")) != (9,20) or len(state["tank"])>9 or len(state["box"])>20:
         raise SystemExit("鱼缸或仓库容量不匹配")
     mask, positions = state.get("widgetMask"), state.get("positions")
-    if (not isinstance(mask, int) or mask not in range(8) or
+    if (not isinstance(mask, int) or mask not in (0,1,4,5) or
             not isinstance(positions, list) or len(positions) != 3 or
             any(i not in range(6) for i in positions)):
         raise SystemExit("组件状态格式错误")
     enabled = [pos for i, pos in enumerate(positions) if mask & (1 << i)]
     if len(set(enabled)) != len(enabled):
         raise SystemExit("已启用的组件位置重叠")
-    if state.get("weather", {}).get("status") not in range(7):
-        raise SystemExit("天气状态错误")
+    if "weather" in state: raise SystemExit("不应返回旧天气接口")
     print(f"组件状态正常，已开启 {len(enabled)} 项。")
     check_schedule(state)
     if "resources" in state:

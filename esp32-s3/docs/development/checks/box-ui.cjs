@@ -259,6 +259,31 @@ assert.ok(html.includes('function boxFrame('));
  }else await p.waitForFunction(()=>stream?.ready);
  await click('#classic');await click('#themes [data-scene="4"]');
  if(high)await p.waitForFunction(()=>stream?.ready&&stream.scene===4);
+ // 已有互动且网络应答尚未返回时继续布置。连续点选基于上一条已确认的掩码计算。
+ s.activity=1;
+ const initial=s.game.mask;
+ await p.evaluate(async()=>{
+  await refresh();
+  command('tap',110);
+  await Promise.resolve();
+  if(!busy)throw Error('未覆盖发送中状态');
+  document.querySelector('#themes [data-scene="5"]').click();
+  const picks=document.querySelectorAll('#tank .elementCard input');
+  for(const i of [0,1,2])picks[i].click()
+ });
+ await p.waitForFunction(a=>!busy&&S.activity&&S.scene===5&&S.game.mask===(a^7),initial);
+ assert.equal(await $('#tank .elementCard.sel').count(),4);
+ assert.ok(await $('#toast').isHidden());
+ s.activity=0;await p.evaluate(a=>command('box',3,a,0),initial);
+ await click('#themes [data-scene="4"]');
+ for(const tab of ['layout','interact','components','global','settings']){
+  await click('#tab-'+tab);
+  const spacing=await $('#'+tab+' > :visible').evaluateAll(els=>els.map((el,i)=>{
+   const r=el.getBoundingClientRect();
+   return Math.round(r.top-(i?els[i-1].getBoundingClientRect().bottom:el.parentElement.getBoundingClientRect().top))
+  }));
+  assert.ok(spacing.length>=2&&spacing.every(v=>v===10),tab+': '+spacing)
+ }
  assert.equal(await $('#notes .foldBody #player').count(),1);
  assert.equal(await $('#rail > #player').count(),0);
  await click('#tab-global');
@@ -339,11 +364,18 @@ assert.ok(html.includes('function boxFrame('));
   assert.equal(await first.locator('.inventoryItem').first().isVisible(),open)
  }
  assert.equal(await $('#propStock .accentCard').count(),30);
+ assert.ok(await $('#festCatalog').isVisible()&&await $('#fxCatalog').isHidden());
+ await click($('#stockKinds button').nth(5));
+ assert.ok(await $('#festCatalog').isHidden()&&await $('#fxCatalog').isVisible());
+ assert.equal(await $('#fxCatalog .libraryTiles>div').count(),15);
+ await click($('#stockKinds button').first());
  const allPanels=await $('.foldHead').count();
  assert.equal(await $('.foldHead').evaluateAll(a=>new Set(a.map(el=>getComputedStyle(el).backgroundColor)).size),1);
  assert.equal(await $('.foldHead .panelFold > svg[aria-hidden=true]').count(),allPanels);
  assert.equal(await $('.foldHead .panelFold > svg path').evaluateAll(a=>new Set(a.map(el=>el.getAttribute('d'))).size),allPanels);
  await click('#tab-global');
+ assert.equal(await $('#weather,#weatherOptions,#weatherUnavailable,#locate,#chooseCity').count(),0);
+ assert.equal(await $('#displayBox #clock,#displayBox #calendar').count(),2);
  const info=$('#displayBox .panelFold'),panel=$('#displayBox .foldBody');
  const hit=async()=>{
   // 点到标题按钮以外的说明文字区域，触屏也应响应。
@@ -582,6 +614,9 @@ assert.ok(html.includes('function boxFrame('));
  const aquarium=()=>p.waitForFunction(live=>!box.direct()&&stream.ready&&stream.live===live&&frame.width===(live?480:240),high);
  await aquarium();
  assert.equal(await $('#friends #fxBox').count(),1);
+ assert.ok(await $('#festBox').isVisible()&&await $('#fxBox').isHidden());
+ await click($('#propKinds button').nth(5));
+ assert.ok(await $('#festBox').isHidden()&&await $('#fxBox').isVisible());
  const effects=$('#fxList button.scene'),selectedFx=$('#fxList .sel[aria-pressed=true]');
  const emptyFx=async()=>{
   assert.equal(await selectedFx.count(),0);assert.equal(s.game.fx,0);
@@ -600,6 +635,7 @@ assert.ok(html.includes('function boxFrame('));
  console.log('鱼缸恢复',high?'480px WASM':'面板');
  await click(effects.first());await click(effects.last());
  assert.equal(posts.at(-1),'box\n13\n16385\n0');assert.equal(await selectedFx.count(),2);
+ await click($('#propKinds button').first());
  await click($('#props button').first());await p.waitForFunction(()=>box.direct()&&stream.ready);
  const frame=await $('#frame').boundingBox(),u=frame.width/240;
  await p.mouse.click(frame.x+120*u,frame.y+171*u);await p.waitForFunction(()=>!busy);
@@ -697,7 +733,10 @@ assert.ok(html.includes('function boxFrame('));
   await p.mouse.move(x+120*z,y+171*z);await p.mouse.down();await p.mouse.move(x+50*z,y+80*z,{steps:5});await p.mouse.up();
   await p.waitForFunction(()=>S.game.props[0][1]===72);
   await click('#clearProps');assert.equal(s.game.props.length,0);
-  if(!n){await click('#clearFx');await emptyFx();await aquarium()}
+  if(!n){
+   await click($('#propKinds button').nth(5));await click('#clearFx');await emptyFx();
+   await click($('#propKinds button').first());await aquarium()
+  }
   assert.equal(await p.evaluate(()=>box.direct()),!!n);
   await click('#tab-interact');assert.equal(await $('.actions button').count(),8);
   for(let k=0;k<8;k++){

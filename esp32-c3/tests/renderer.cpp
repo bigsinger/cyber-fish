@@ -80,8 +80,6 @@ void reset(int bg,int look,int index){
     heartsLeft=treasureLeft=0;
     ascii::timeOfDay=10*3600+8*60+23;
     widgets::config=widgets::defaults;
-    widgets::reading.temp=-6;
-    widgets::reading.code=2;
     widgets::date=1220;widgets::weekday=2;
     notes::init(&book,notes::defaults(),37,0);
     setScene(bg);style=look;
@@ -108,7 +106,7 @@ void matrix(){
                 brightness=i<2?100:39;
                 care::data.aerator=i>=2;
                 if(i!=0){
-                    for(int k=0;k<3;++k)assert(widgets::select(k,(i+look+bg+k)%6));
+                    for(int k=0;k<3;k+=2)assert(widgets::select(k,(i+look+bg+k)%6));
                     assert(widgets::valid(widgets::config));
                 }
                 capture("场景画风");

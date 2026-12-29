@@ -19,7 +19,7 @@ struct Sample {
     float actionTime,reelT,hookX,hookY,castX,topY;
     float drawX,drawY,resultX,resultTime;
     uint8_t mirror,brightness,aerator,flags;
-    int32_t timeOfDay,date,weekday,temp,code;
+    int32_t timeOfDay,date,weekday,reservedInfo[2]; // 保持已发布的 v1 位置包偏移
     uint8_t mask,pos[3];
     Swimmer fish[care::tankLimit];
     Pellet food[12];
@@ -71,8 +71,8 @@ inline size_t capture(Sample& d,uint32_t now){
     d.mirror=mirror;d.brightness=brightness;d.aerator=care::data.aerator;
     d.flags=(fight.land?1:0)|(fight.resolved?2:0)|(school.near?4:0);
     d.timeOfDay=int(ascii::timeOfDay);d.date=widgets::date;d.weekday=widgets::weekday;
-    d.temp=widgets::reading.temp;d.code=widgets::reading.code;
-    d.mask=widgets::config.mask;memcpy(d.pos,widgets::config.pos,3);
+    d.reservedInfo[1]=-1; // 旧版预览协议的未采样占位
+    d.mask=widgets::config.mask&widgets::available;memcpy(d.pos,widgets::config.pos,3);
     for(int i=0;i<d.count;++i){
         const auto &b=group[i];
         const auto &p=care::data.tank[i];

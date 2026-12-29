@@ -150,7 +150,9 @@ def main():
         return
     build.python("-m","platformio","run","-d",work,"-j",args.jobs,cwd=work)
     from bank_release import export
-    export(work,work/"release")
+    raw=export(work,work/"release")
+    from pack import publish
+    publish(raw,work/"resources",work/"packages")
 
 
 if __name__=="__main__":

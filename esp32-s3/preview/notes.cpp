@@ -23,11 +23,9 @@ int main(int argc,char**argv){
         pond::setScene(scenes[shot]);pond::style=looks[shot];pond::fade=1;
         if(shot==2){
             widgets::select(widgets::Clock,1);
-            widgets::select(widgets::Weather,0);
             widgets::select(widgets::Calendar,2);
             ascii::timeOfDay=8*3600+730;
             widgets::date=620;widgets::weekday=6;
-            widgets::reading.temp=23;widgets::reading.code=2;
         }
         // 三个短片的间隔为展示而缩短，使用相同的手动播放及排版函数。
         notes::config.direction=shot==0?1:shot==1?3:0;

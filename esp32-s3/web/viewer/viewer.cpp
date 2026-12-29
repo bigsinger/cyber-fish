@@ -135,8 +135,8 @@ static void pose(const Sample &a,const Sample &b,float u) {
     ascii::design=s.design;ascii::sleepy=s.sleepy;ascii::timeOfDay=s.timeOfDay;
     ascii::whale=a.whale>=0&&b.whale>=0?TWEEN(whale):s.whale;
     ascii::sleep=TWEEN(sleep);ascii::shake=TWEEN(shake);
-    widgets::config.mask=s.mask;memcpy(widgets::config.pos,s.pos,3);
-    widgets::date=s.date;widgets::weekday=s.weekday;widgets::reading.temp=s.temp;widgets::reading.code=s.code;
+    widgets::config.mask=s.mask&widgets::available;memcpy(widgets::config.pos,s.pos,3);
+    widgets::date=s.date;widgets::weekday=s.weekday;
     auto effect=[&](int i){
         float x=a.fish[i].reserved,y=b.fish[i].reserved;
         return .025f*(x>=y?interp(x,y,u):s.fish[i].reserved);
@@ -182,6 +182,9 @@ static void pose(const Sample &a,const Sample &b,float u) {
     }
 #undef TWEEN
 }
+#ifdef FISH_VIEWER
+static bool rawLayer;
+#endif
 API(draw) uint16_t *draw(double now){
     if(!count||atLatest)return nullptr;
     const auto &newest=past(0);
@@ -197,9 +200,24 @@ API(draw) uint16_t *draw(double now){
     float range=b.stamp-a.stamp;
     float u=range?pond::limit((float(newest.stamp-a.stamp)-lag)/range,0,1):1;
     pose(a,b,u);
+#ifdef FISH_VIEWER
+    if(rawLayer){
+        pond::mirror=false;pond::brightness=100;
+        widgets::config.mask=0;notes::playing=-1;decor(0,0,0,0);
+    }
+#endif
     pond::frame(screen,0.f);
     return canvas;
 }
+#ifdef FISH_VIEWER
+API(layer) uint16_t *layer(double now){
+    const bool prior=retina::enabled;
+    rawLayer=true;retina::enabled=false;
+    auto *p=draw(now);
+    retina::enabled=prior;rawLayer=false;
+    return p;
+}
+#endif
 API(rgba) uint32_t *rgba(double now){
     auto *p=draw(now);
     if(!p)return nullptr;

@@ -72,7 +72,7 @@ def enhance(html):
 <div><span>可用 PSRAM</span><strong id="psramLeft"></strong></div>
 <small>最低值为本次启动以来的可用空间低点</small></section>
 <p>点顶部玩法名称切换。在「全局 → 玩法主题」管理主题包。「布置」中可勾选元素，支持全选和全不选。「互动」中可引用提示语、声音和场景点缀。点画面互动，右下角可截图、放大或临时收起预览。设置自动保存，请等 3 秒再断电。</p>
-<p>在「全局」开启自动切换主题，依次体验各玩法。关闭后可分别设置换景和换画风。「互动 → 场景点缀」可选择点缀。「节日」里可换节日背景、挑选烟花，也能从「烟花」直接进入花型选择。点选烟花花型即可燃放，可多选。点「放一朵」立即试放，清空后停止。</p>
+<p>在「全局」开启自动切换主题，依次体验各玩法。关闭后可分别设置换景和换画风。在「互动 → 场景点缀」里，选「节日」更换节日背景，选「烟花」挑选花型。点选一种或多种花型即可燃放。点「放一朵」立即试放，清空后停止。</p>
 <p>「资源」管理所有玩法共用的素材。点提示类型可查看、编辑或批量导入。请在「互动」中选择点缀、调整提示语和声效的播放方式，也可分别设置互动时播放的提示与声音。闹钟和屏幕信息在「全局」。</p>""")
     speaker = (here.parent / '.cyber-fish-work').read_text().strip().endswith('-speaker-xiaozhi-154')
     css = (proto / 'prototype.css').read_text('utf8')
@@ -98,7 +98,7 @@ def enhance(html):
             change(left+icon,left+fn+'('+flag+')')
             change("const noteIcon=path=>", "const "+fn+"="+flag+"=>"+icon+";\nconst noteIcon=path=>")
     start = '<div class="panel" id="widgets">'
-    change(start, '<div id="displayBox"><div class="row"><h3>屏幕信息</h3><small>时间、日期与天气</small></div>'+start)
+    change(start, '<div id="displayBox"><div class="row"><h3>屏幕信息</h3><small>时间与日期</small></div>'+start)
     change('<div id="decor">', '</div><div id="decor">')
     css += """
 #interact .componentPlayer{margin:6px 0 3px;padding:0 9px;height:56px;background:#0a202f;border:1px solid var(--rim);border-radius:12px}
@@ -111,7 +111,7 @@ def enhance(html):
 }
 """
     if speaker:
-        change('时间、日期与天气','时间、日期、天气与电量')
+        change('时间与日期','时间、日期与电量')
         end_global = '</section>\n<section id="components" hidden>'
         change(end_global, """<div id="volumeBox" hidden>
 <div class="row"><h2>扬声器音量</h2><small id="soundPercent"></small></div>
@@ -278,13 +278,9 @@ def enhance(html):
                " all('#prism button').forEach((b,i)=>choose(b,i===s.prism));\n"
                " if(!dragging){const level=s.screenMode===2?0:")
     change("S&&S.activity?760:1650", "S&&!S.paused&&(S.activity||tab==='interact')?760:1650")
-    change("const command=(...parts)=>refresh(parts.join('\\n'));", """const command=(...parts)=>{
- const [op,code]=parts;
- const scoped=['feed','cast','visit','meet','scare','hearts','whale','treasure','tap','name','react','style','scene','classic','design','air'].includes(op)
-  ||op==='box'&&code!==0&&code!==11||op.startsWith('note')||op==='sound'&&![3,9,10,11].includes(code);
- if(scoped&&S?.bundles?.scope&&S.game.bundle<16)parts.unshift('@'+S.game.bundle);
- return refresh(parts.join('\\n'))
-};""")
+    change("const command=(...parts)=>refresh(parts.join('\\n'));", "const command=(...parts)=>box.control(parts);")
+    change("reason[r.reply]||'请稍后重试'", "r.reply===1?box.conflict(body,r):reason[r.reply]||'请稍后重试'")
+    change('请等当前互动结束','设备忙，请重试')
     change("function watchPreview(kick=false){", """function watchPreview(kick=false){
  if(S?.paused&&online&&!awaiting){
   stopPreview();ctx.clearRect(0,0,frame.width,frame.height);
@@ -415,7 +411,8 @@ def enhance(html):
     data=data.replace("locate.textContent=id<0?", "locate.textContent=id===-2?'未选星座':id<0?")
     # 星座卡片整块切换轮播，独立的定位按钮保留立即查看能力。
     data=data.replace("const b=button(row,'','skyPick',()=>pick(i));",
-                      "const b=button(row,'','skyPick',()=>request(bits^(1<<(i-start))));")
+                      "const b=button(row,'','skyPick',()=>request(()=>bits^(1<<(i-start))));")
+    data=data.replace("()=>request(bits===full?0:full)", "()=>request(()=>bits===full?0:full)")
     data=data.replace(between(data, "  const check=document.createElement('input');check.type='checkbox';check.setAttribute('aria-label','轮播'", "  row.append(check);tank.append(row);rows.push({b,check})"),
                       "  const locateStar=button(row,'⌖','starVisit',()=>pick(i));locateStar.setAttribute('aria-label','查看'+name);\n")
     data=data.replace("row.append(check);tank.append(row);rows.push({b,check})", "tank.append(row);rows.push({b})")
@@ -429,6 +426,7 @@ def enhance(html):
         change(' noteLocks();\n if(!S||busy||!online)', ' noteLocks();speaker.locks();\n if(!S||busy||!online)')
         script += '\n' + (here / 'speaker.js').read_text('utf8')
     version = hashlib.sha256((here/'worldlive.js').read_bytes()).hexdigest()[:16]
+    script += '\n' + (here/'fishlayer.js').read_text('utf8')
     script += '\n' + (here/'worldsync.js').read_text('utf8').replace('WORLDHASH',version)
     script += '\nwindow.setupFolds();resourceUI.bind();\n'
     script += (proto / 'quiet.js').read_text('utf8').split('// 仅试玩。',1)[0]

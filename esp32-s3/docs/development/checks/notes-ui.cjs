@@ -36,7 +36,7 @@ async function check(browser,width){
  const p=await browser.newPage({viewport:{width,height:800},isMobile:mobile,hasTouch:mobile,locale:'zh-CN'});
  const n={enabled:0,folder:2,direction:4,playing:-1,index:-1,heading:-1,rev:123,count:8,next:0,wait:300,writable:1,mask:4,shuffle:0,minutes:5,running:0};
  const state={game:{mode:0,ready:true,star:0,props:[],fx:0,fxMask:0,fest:0,tour:0,quiz:0},scene:16,style:0,activity:0,automatic:true,visiting:false,caught:0,escaped:0,result:0,kind:0,reply:0,demo:0,design:0,clock:0,cycle:0,whale:0,sleep:0,shake:0,synced:1,
-  widgetMask:0,positions:[2,0,1],weather:{place:'',status:0,code:-1,temp:0,age:-1},
+  widgetMask:0,positions:[2,0,1],
   setup:false,net:2,ip:'192.168.1.100',oxygen:100,air:1,meeting:0,angle:0,mirror:0,brightness:100,locked:0,saved:1,assets:1,scan:0,nearby:[],tankLimit:9,boxLimit:20,tank:[],box:[],notes:n};
  const defaults=[[],...Array.from({length:5},(_,f)=>Array.from({length:8},(_,i)=>'内置文案 '+(f+1)+' · '+(i+1)))];
  defaults[2][1]='慢慢来，每一步都算数。';

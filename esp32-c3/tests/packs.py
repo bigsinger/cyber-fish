@@ -181,9 +181,7 @@ def check_sky(app):
 
 
 def check_limits(app):
-    check(app, b'"weatherAvailable":0', "天气禁用标志")
-    # 共享 CSP 白名单可能保留域名。检查实际请求路径、音频驱动设置和素材字节。
-    for key in (b"/v1/forecast?", b"speaker-v1", b"alarm-v1", b"CyberBox sound library"):
+    for key in (b"open-meteo.com", b"/v1/forecast?", b"speaker-v1", b"alarm-v1", b"CyberBox sound library"):
         check(app, key, key.decode(), False)
     for path in (S3 / "art/speaker").glob("*.wav"):
         with wave.open(str(path), "rb") as clip:

@@ -67,11 +67,16 @@
 /* 资源只维护目录，互动按当前主题选用；共用标题、分组、网格和留白。 */
 #layout,#interact{--tint:#213845;--accent:#d5e6ed}
 #pane #layout .panel,#pane #interact #friends,#pane #interact #soundBox,#pane #global #alarmBox,#pane #interact #noteBox{padding:0;border:0}
-#pane #layout>div+div,#components>div+div,#interact>div+div{margin:9px 0 0}
+/* 间距只由各页的可见板块之间产生。折叠、隐藏或缺少某个板块时不留空位。 */
+#pane>:is(#layout,#interact,#components,#global,#settings):not([hidden]){
+ display:grid;grid-template-columns:minmax(0,1fr);align-content:start;row-gap:10px;padding-top:10px
+}
+#pane>:is(#layout,#interact,#components,#global,#settings)>div{min-width:0;margin:0}
+#pane #interact #decor,#pane #settings>.panel{padding:0;border:0}
 #pane #interact .foldHead,#pane #layout .foldHead,#pane #components .foldHead{min-height:44px}
 #pane #interact .foldHead small,#pane #layout .foldHead small{margin:0 0 0 auto}
-#pane #layout .foldBody,#pane #interact .foldBody,#pane #components .foldBody{padding:9px 1px 5px}
-#pane .shared{padding:0 1px 2px;border:0;color:#abc2ce;line-height:1.55;overflow-wrap:anywhere}
+#pane :is(#layout,#interact,#components,#global) .foldBody{padding:9px 1px 5px}
+#pane .shared{padding:0 1px;border:0;color:#abc2ce;line-height:1.55;overflow-wrap:anywhere}
 #refScope{color:var(--glow);margin:0 4px}
 #where{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:12px}
 #pane #elementBox .elementTools{margin:0 0 5px;min-height:0}

@@ -69,24 +69,13 @@ async function check(browser,dir){
    await p.click('#tab-components');
    assert(await p.isEnabled('#noteAdd'));
    for(const key of ['clock','calendar'])assert.equal(await p.getAttribute('#'+key,'aria-checked'),'true');
-   // 过期事件、页面重新联网或旧配置不能触发定位、查询和坐标下发。
-   await p.evaluate(async()=>{
-    $('weather').click();
-    $('locate').click();
-    $('cityName').value='北京';
-    $('citySearch').requestSubmit();
-    $('clearPlace').click();
-    window.dispatchEvent(new Event('online'));
-   });
+   // 旧状态仍可能包含天气位，但页面不再加载定位/城市组件或发起外部查询。
+   await p.evaluate(()=>window.dispatchEvent(new Event('online')));
    await moving();
-   assert(await p.isDisabled('#weather'));
-   assert.equal(await p.getAttribute('#weather','aria-checked'),'false');
-   assert(await p.isVisible('#weatherUnavailable'));
-   assert(await p.isHidden('#weatherFold'));
-   assert(await p.isHidden('#weatherOptions'));
+   assert.equal(await p.locator('#weather,#weatherUnavailable,#weatherFold,#weatherOptions,#locate,#citySearch').count(),0);
    assert.deepEqual(external,[]);
    assert.deepEqual(sent.filter(v=>/^(place|forgetPlace|forecast|widget\n1)(\n|$)/.test(v)),[]);
-   console.log(label+' 通过实屏 PNG、校时、关闭天气及旧配置无外部请求检查');
+   console.log(label+' 通过实屏 PNG、校时、移除天气及旧配置无外部请求检查');
   }
  });
 }

@@ -24,7 +24,7 @@ int main(int argc,char **argv){
     notes::init(&book,notes::defaults(),43,0);
     using namespace pond;
     init(base,124,neonPixels);autoPlay=false;
-    widgets::config.mask=7;widgets::reading.temp=24;widgets::reading.code=3;
+    widgets::config.mask=widgets::available;
     ascii::timeOfDay=42000;widgets::date=612;widgets::weekday=2;
     uint32_t now=0;
     for(int bg=0;bg<sceneCount;++bg){

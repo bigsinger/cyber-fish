@@ -11,7 +11,7 @@ using Frame=std::array<uint16_t,W*H+2*guard>;
 static Frame buffer,blank,missing;
 
 static void checkSettings() {
-    assert(valid(defaults) && config.mask==0 && reading.code==-1);
+    assert(valid(defaults) && config.mask==0);
     draw(-1);
     assert(buffer==blank);
     auto bad=defaults;
@@ -26,6 +26,7 @@ static void checkSettings() {
     bad=defaults; bad.place[0]=char(0x80); assert(!valid(bad));
     bad=defaults; bad.lat=9000; bad.lon=-18000; bad.offset=840;
     assert(valid(bad));
+    for(int pos=0;pos<=7;++pos)assert(!widgets::select(Reserved,pos));
     assert(!widgets::select(Count,0) && !widgets::select(Clock,8));
     assert(!memcmp(&config,&defaults,sizeof(config)));
 
@@ -38,8 +39,8 @@ static void checkSettings() {
         for(int i=0;i<Count;++i)for(int j=0;j<i;++j)
             if((mask>>i&1)&&(mask>>j&1)&&s.pos[i]==s.pos[j])collision=true;
         assert(valid(s)==!collision);
-        if(collision)continue;
-        for(int k=0;k<Count;++k)for(int pos=0;pos<=7;++pos) {
+        if(collision||(mask&(1<<Reserved)))continue;
+        for(int k=0;k<Count;++k)if(supported(k))for(int pos=0;pos<=7;++pos) {
             config=s;
             assert(widgets::select(k,pos) && valid(config));
             assert(config.mask==(pos==6?(mask&~(1<<k)):(mask|(1<<k))));
@@ -54,8 +55,8 @@ static void checkSettings() {
     config=defaults;
     assert(widgets::select(Calendar,5) && widgets::select(Calendar,6));
     assert(widgets::select(Calendar,7) && config.pos[Calendar]==5);
-    assert(widgets::select(Calendar,6) && widgets::select(Weather,5));
-    assert(widgets::select(Calendar,7) && config.pos[Calendar]!=5 && config.pos[Weather]==5);
+    assert(widgets::select(Calendar,6) && widgets::select(Clock,5));
+    assert(widgets::select(Calendar,7) && config.pos[Calendar]!=5 && config.pos[Clock]==5);
     config=defaults;
 }
 
@@ -84,7 +85,6 @@ static void checkTime() {
 static void cell(int kind,int pos,int value,int info) {
     config=defaults;
     assert(widgets::select(kind,pos));
-    if(kind==Weather){reading.temp=value; reading.code=info;}
     if(kind==Calendar){date=value; weekday=info;}
     buffer=blank;
     draw(value);
@@ -110,32 +110,26 @@ static void checkDrawing() {
             cell(Calendar,pos,1219,day);
             assert(missing!=buffer);
         }
-        cell(Weather,pos,0,-1); missing=buffer;
-        cell(Weather,pos,23,-1); assert(missing==buffer);
-        cell(Weather,pos,-1,0); assert(missing!=buffer); // 实际气温零下 1 度
-        for(int code=0;code<=99;++code) {
-            cell(Weather,pos,code%2?-99:99,code);
-            assert(missing!=buffer);
-        }
     }
-    // 三个组件同时开启，合成结果应等于各自单独绘制的区域。
+    // 两个组件同时开启，合成结果应等于各自单独绘制的区域。
     missing=blank;
     for(int k=0;k<Count;++k) {
-        cell(k,defaults.pos[k],k==Clock?86399:k==Weather?-12:229,k==Weather?71:4);
+        if(!supported(k))continue;
+        cell(k,defaults.pos[k],k==Clock?86399:229,4);
         for(int i=0;i<W*H;++i)if(canvas[i]!=blank[i+guard]) {
             assert(missing[i+guard]==blank[i+guard]);
             missing[i+guard]=canvas[i];
         }
     }
     config=defaults;
-    config.mask=7;
+    config.mask=available;
     buffer=blank;
     draw(86399);
     assert(buffer==missing);
 
     buffer=blank;
     widgetart::draw(Count,0,0,0);
-    widgetart::draw(Weather,-1,20,0);
+    widgetart::draw(Reserved,0,20,0);
     widgetart::draw(Clock,6,0,0);
     assert(buffer==blank);
 }

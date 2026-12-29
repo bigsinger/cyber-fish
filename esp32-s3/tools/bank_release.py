@@ -77,7 +77,7 @@ def export(work,output):
 font:17px/1.8 system-ui;color:#133449}strong{color:#a43722}code{background:#edf5f5}</style>
 <h1>赛博盒子 · CBR1 开发版</h1>
 <p>仅适用于 ESP32-S3 16 MiB 和 8 MiB PSRAM。目标 <code>"""+plan["target"]+
-        "</code>，布局 <code>"+plan["layout"]+"""</code>。这份镜像已通过离线检查，尚未在真机验收。</p>
+        "</code>，布局 <code>"+plan["layout"]+"""</code>。请先核对机型及布局。实机验证范围见<a href="https://github.com/bigsinger/cyber-fish/tree/main/firmware/engine">发行说明</a>。</p>
 <p><strong>请勿直接套用稳定版的刷机步骤。</strong>首次空板初始化共八个 BIN，逐个使用文件名中的地址。
 禁止全片擦除或将文件间的空洞补齐后覆盖写入。不可额外写入 0xE000。</p>
 <p>已有 2.0 设备先备份。分区表、应用、固定资源、基础图集必须配套。

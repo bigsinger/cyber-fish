@@ -90,7 +90,7 @@ async function check(browser,dir,options={}){
   build,c3:extra?2:1,live:1,assets:1,fps10:200,scene:4,style:2,activity:0,automatic:true,reply:0,
   sceneMinutes:60,styleMinutes:30,design:0,air:0,oxygen:100,meeting:0,setup:false,net:2,
   nearby:[],ip:'192.0.2.17',saved:1,synced:1,brightness:100,widgetMask:0,positions:[2,0,1],
-  weather:{place:'',code:-1,temp:0,age:-1,status:0},tankLimit:9,boxLimit:20,box:[],
+  tankLimit:9,boxLimit:20,box:[],
   tank:(extra?[0,14,15,16,17,18,19]:[0,1,2,3,4,7,12]).map((k,i)=>[i+1,k,0,1,0,6,60,'']),
   noteUpload:8192,notes:{rev:1,folder:0,mask:0,count:0,playing:-1,index:-1,next:0,minutes:5,wait:300,writable:1}
  };
@@ -99,7 +99,6 @@ async function check(browser,dir,options={}){
   state.game={mode:0,bg:0,style:0,mask:7,extra:1,tour:1,step:1,total:42};
   state.screenMode=0;state.quiet={enabled:0,synced:1,active:0,periods:Array(6).fill(null)}
  }
- if(!extra)state.weatherAvailable=0;
  Object.assign(state,options.state);
  const context=await browser.newContext({serviceWorkers:'block',isMobile:true,hasTouch:true,
   viewport:{width:390,height:844},locale:'zh-CN',offline:true});
@@ -180,11 +179,10 @@ async function check(browser,dir,options={}){
   assert.equal(await page.evaluate(()=>assets.viewer.v.spriteBytes()),sprites.length);
   assert.equal(await page.innerText('#caption'),'水草溪流 · 像素');
   if(!state.esp8266){
-   assert.equal(read('web/index.html').includes('navigator.geolocation'),extra);
-   assert.equal(read('web/index.html').includes('geocoding-api.open-meteo.com'),extra);
+   assert.equal(read('web/index.html').includes('navigator.geolocation'),false);
+   assert.equal(read('web/index.html').includes('geocoding-api.open-meteo.com'),false);
    await page.click('#tab-components');
-   assert.equal(await page.isVisible('#weatherUnavailable'),!extra);
-   assert.equal(await page.isDisabled('#weather'),!extra);
+   assert.equal(await page.locator('#weather,#weatherUnavailable,#weatherOptions').count(),0);
    assert.equal(await page.isEnabled('#clock'),true);
    assert.equal(await page.isEnabled('#calendar'),true);
   }

@@ -58,7 +58,7 @@ def prepare_flash(tmp):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--only", choices=["screen", "notes", "weather"], help="仅运行指定测试组")
+    parser.add_argument("--only", choices=["screen", "notes", "clock"], help="仅运行指定测试组")
     parser.add_argument("--tmp", type=Path, default=Path(r"E:\temp") if os.name == "nt" else None)
     args = parser.parse_args()
     compiler = os.getenv("CXX") or shutil.which("cl") or shutil.which("g++") or shutil.which("clang++")
@@ -101,16 +101,10 @@ def main():
             if (len(data["names"]) != 12 or data["used"] != 32 or
                     data["lists"][0] != ["🐠" * 64] * 32 or sum(map(len, data["lists"])) != 72):
                 raise ValueError("分块传输的分类或正文不完整")
-        if args.only in (None, "weather"):
-            clock = read(SRC / "weather.h").replace("#pragma once", "")
+        if args.only in (None, "clock"):
+            clock = read(SRC / "clockservice.h").replace("#pragma once", "")
             clock = replace(clock, "#include <sys/time.h>", "")
             run("clock", replace(read(HERE / "clock.cpp"), "// INSERT_CLOCK", clock))
-            run("weather", extract("weather.cpp", "weather.h", [
-                ("TYPES", "namespace weather {", "inline esp_err_t receive("),
-                ("WORKER", "inline bool roomForTls(", "#else\ninline void worker("),
-                ("PLACE", "inline void reset(){", "inline bool clock("),
-                ("TICK", "inline void tick(", "inline void load("),
-            ]))
     print("PASS")
 
 

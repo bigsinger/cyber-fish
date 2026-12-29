@@ -52,7 +52,7 @@ static void changed();
 #include "c3games.h"
 #endif
 #include "remote.h"
-#include "weather.h"
+#include "clockservice.h"
 #include "notemanager.h"
 #include "tankstore.h"
 #ifndef FISH_C3
@@ -480,7 +480,7 @@ void setup() {
         scene=19;pond::style=4;changed();
 #endif
     }
-    if(hasNvs)weather::load(prefs);
+    if(hasNvs)clockservice::load(prefs);
 #if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
     if(hasNvs){quiet::load(prefs);quiet::loadDisplay(prefs);}
 #endif
@@ -514,7 +514,7 @@ void setup() {
     auto city=(uint16_t*)ps_malloc(bytes);
     if(!background || !city || !availableFrames || !finishedFrames){note("memory error");delay(2500);ESP.restart();}
 #ifdef CYBERBOX_S3
-    // 两张渲染帧常驻外部 RAM，给 Wi-Fi 和天气 TLS 留出 115200 字节片内堆。
+    // 两张渲染帧常驻外部 RAM，给 Wi-Fi 和音频留出 115200 字节片内堆。
     // 一次分配并按缓存行对齐。送屏时只有片内的分行传输块交给 DMA。
     constexpr size_t line=CONFIG_ESP32S3_DATA_CACHE_LINE_SIZE;
     static_assert(bytes%line==0,"unaligned frame size");
@@ -585,7 +585,7 @@ void loop() {
     handleRemote();
     uint32_t now=micros();
     float elapsed=(now-lastUs)*.000001f; lastUs=now;
-    weather::tick(lan::current.ip!=0,panelDma);
+    clockservice::tick(lan::current.ip!=0);
     if(ascii::timeOfDay>=0&&time(nullptr)<1577836800){
         ascii::timeOfDay=fmod(ascii::timeOfDay+elapsed,86400.);
     }

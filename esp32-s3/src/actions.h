@@ -1,4 +1,8 @@
 #pragma once
+#ifdef FISH_8266
+// 早期移植版保留独立的时钟适配器。
+namespace clockservice = weather;
+#endif
 static void changeScene(int id) {
     pond::setScene(id);pond::rotationPlan.sceneAt=millis();changed();
 }
@@ -71,6 +75,14 @@ static remote::Reply applyControl(const remote::Request &q) {
             break;
 #endif
         case remote::FEED:case remote::CAST:case remote::TAP:
+#ifdef CYBERBOX_S3
+            // 布置时点到预览空白处，已有投喂/钓鱼就给出水波反馈。
+            // 不抢占当前动作，不再触发一轮投喂及其声音、提示语和进度。
+            if(q.op==remote::TAP&&pond::action!=pond::CRUISE){
+                pond::ripple(pond::mirror?239-q.a:q.a,14);
+                return remote::ACCEPT;
+            }
+#endif
             if(pond::action!=pond::CRUISE)reply=remote::BUSY;
             else if(!d.count)reply=remote::EMPTY;
             else if(q.op==remote::CAST&&!pond::canCast())reply=remote::NEED_FISH;
@@ -98,26 +110,12 @@ static remote::Reply applyControl(const remote::Request &q) {
             changed();break;
         case remote::CLOCK:widgets::select(widgets::Clock,q.a?7:6);changed();break;
         case remote::WIDGET:
-#ifdef FISH_NO_WEATHER
-            if(q.a==widgets::Weather)return remote::INVALID;
-#endif
             if(!widgets::select(q.a,q.b)){reply=remote::INVALID;break;}
-#ifndef FISH_NO_WEATHER
-            if(q.a==widgets::Weather&&q.b>=6)weather::reset();
-#endif
             changed();break;
-#ifdef FISH_NO_WEATHER
-        case remote::PLACE:case remote::FORGET_PLACE:return remote::INVALID;
-#else
-        case remote::PLACE:
-            if(!widgets::on(widgets::Weather)){reply=remote::INVALID;break;}
-            weather::place(int(q.a)-9000,int(q.b)-18000,q.name);changed();break;
-        case remote::FORGET_PLACE:weather::place(0,0,"");changed();break;
-#endif
         case remote::SETTIME:{
             const int offset=int(q.b)-720;
             const bool different=offset!=widgets::config.offset;
-            if(!weather::clock(q.a,offset)){reply=remote::INVALID;break;}
+            if(!clockservice::clock(q.a,offset)){reply=remote::INVALID;break;}
             if(different)changed();
             break;
         }

@@ -4,7 +4,19 @@
 
 **需要日常使用的用户请继续选[已实测的稳定版](../firmware/README.md)。** 小智扬声器版已完成[迁移验证和九玩法实测](../esp32-s3/docs/development/CBR1实机对比.md)，其他两个 S3 目标仅做过离线检查。它有独立分区表，不能按稳定版的“只更新应用”步骤安装。已有盒子不需要为使用普通玩法 ZIP 迁移。
 
-## 资源放在哪里
+## 统一选包入口
+
+构建一次，生成 [packages](../packages/) 下的引擎、公共底座、玩法 ZIP 和校验清单。使用 [pack.py](pack.py) 在仓库根目录组合，默认只核算空间。选哪些玩法就只需准备哪些运行包。
+
+    python engine/pack.py --include farm space --flash 16
+    python engine/pack.py --include farm space --flash 16 --out E:\temp\cyberbox-first
+
+第一行检查清单和容量。第二行输出空板用的独立 BIN，运行包只占两页。现有盒子通过控制台增删玩法。小智扬声器版的应用、引导、分区共 1,579,136 B，链接后的公共包为 2,889,700 B。前者与硬件匹配，后者包含当前启动所需的固定图集。删除可选运行包只释放玩法区的页面。
+
+## 构建用的素材包
+
+下文的十个 ZIP 位于 [bundles/universal](../bundles/universal/esp32-s3/)，包含用于重新链接的图片、字形和音频。这里的 common.zip 保留原始分类，packages/common.zip 则是链接好的底座，两套文件各有独立校验清单。
+
 
 - `common.zip` 按 **图片、语录、音频、声效** 分目录。收录跨玩法的点缀、节日图、预览图、共用字模、六类通用文案、两段背景音频和八种共享声效。鱼缸用得到的气泡、其他玩法也能选用的烟花等都只存一份。
 - 每个主题 ZIP 依赖公共包，带有该玩法的语录、专属图块或星图、专用声音和一份 `play.zip`。例如草原、夜市、之城各自带一段只供该场景动作使用的声音。鱼缸保留原背景帧、田园宠物、预览 PNG 与鱼群图集。纯程序绘制的元素没有多余位图。
@@ -76,7 +88,7 @@ node esp32-s3/docs/development/checks/box-ui.cjs $work --bundles --bank
 node esp32-s3/docs/development/checks/box-ui.cjs $work --bundles --bank --ipad
 ~~~
 
-构建生成 `resources/`、`art/` 和 `release/`，仅 `--prepare-only` 时跳过编译和固件打包。每次变更后请选择新目录，防止误覆盖旧发行包。C++ 主机检查用开发者终端及 cl、g++ 或 clang++。网页检查需要 Playwright、Chromium 及 WebKit，采用模拟 HTTP。可换 `--variant external` 外接屏或 `--variant xiaozhi` 一体屏无声版。省略 `--local-art` 可用自绘素材。三种配置均已离线编译，仓库仅另外分发小智扬声器开发版。原有 `tools/build.py` 和稳定版下载保持独立。
+构建生成 `packages/`、`resources/`、`art/` 和 `release/`，仅 `--prepare-only` 时跳过编译和固件打包。每次变更后请选择新目录，防止误覆盖旧发行包。C++ 主机检查用开发者终端及 cl、g++ 或 clang++。网页检查需要 Playwright、Chromium 及 WebKit，采用模拟 HTTP。可换 `--variant external` 外接屏或 `--variant xiaozhi` 一体屏无声版。省略 `--local-art` 可用自绘素材。三种配置均已离线编译，仓库仅另外分发小智扬声器开发版。原有 `tools/build.py` 和稳定版下载保持独立。
 
 ## 小智 S3 容量
 
@@ -84,15 +96,15 @@ node esp32-s3/docs/development/checks/box-ui.cjs $work --bundles --bank --ipad
 
 | 项目 | 2.0 稳定版 | CBR1 开发版 |
 | --- | ---: | ---: |
-| 应用 BIN | 3,968,480 B | 1,749,344 B |
+| 应用 BIN | 3,968,480 B | 1,562,032 B |
 | 只读映射区 | 以上应用已含 | 2,256,602 B |
 | 基础 CBX1 | 628,247 B | 313,254 B |
 | 鱼缸 CFZ2 | 319,844 B | 319,844 B |
 | 两段玩法库 | 1,937,408 B | 1,937,408 B |
-| 含引导和分区的 BIN 合计 | 6,871,083 B | 6,593,556 B |
-| 逐段按扇区向上取整 | 6,881,280 B | 6,606,848 B |
+| 含引导和分区的 BIN 合计 | 6,871,083 B | 6,406,244 B |
+| 逐段按扇区向上取整 | 6,881,280 B | 6,418,432 B |
 
-应用缩小 55.92%，仍余 2,379,424 B，固定映射区仍余 1,937,702 B，两者不能合并计作应用余量。清掉 103 个已停用的美术槽，保留 42 个使用中的图块和旧编号。计入映射、目录和代码开销后，BIN 净减 277,527 B，按扇区少写 268 KiB。静态 RAM 报告为 76,324 / 327,680 B，运行堆、PSRAM、实屏帧率和网页预览见[本次同机复测](../esp32-s3/docs/development/烟花与鱼缸预览实测.md)和[初版拆包对比](../esp32-s3/docs/development/CBR1实机对比.md)。本轮没有测试声音和启动耗时。
+应用缩小 60.64%，仍余 2,566,736 B，固定映射区仍余 1,937,702 B，两者不能合并计作应用余量。清掉 103 个已停用的美术槽，保留 42 个使用中的图块和旧编号。计入映射、目录和代码开销后，BIN 净减 464,839 B，按扇区少写 452 KiB。静态 RAM 报告为 75,336 / 327,680 B，运行堆、PSRAM、实屏帧率和网页预览见[本次同机复测](../esp32-s3/docs/development/农场星海与组件实测.md)和[初版拆包对比](../esp32-s3/docs/development/CBR1实机对比.md)。本轮没有测试声音和启动耗时。
 
 ### 只适用于 S3 N16R8 的分区
 

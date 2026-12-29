@@ -46,7 +46,7 @@ static int glow(int tier,int d2){
 }
 using Profile=uint8_t[256];
 static const Profile *aura(){
-#ifdef CYBERBOX_C3
+#if defined(CYBERBOX_C3) || defined(WORLDLIVE)
     static Profile lut[6];
 #else
     static auto *lut=(Profile*)ps_malloc(6*sizeof(Profile));
@@ -157,12 +157,14 @@ static void edge(const Node &a,const Node &b,const Ink &ink,int alpha,int head,b
         }
     }
 }
+static float entered;
 static void chart(float now,Window w,const Ink &ink){
     const auto &fig=skyFigures[data.star];
     Chart map(fig,w);
+#ifndef WORLDLIVE
     static int last=-1;
-    static float entered;
     if(last!=data.star){last=data.star;entered=now;}
+#endif
     float age=now-entered,dt=now-effectAt[Space];
     bool trace=action[Space]==6&&dt>=0&&dt<2.75f&&effectAt[Space]>=entered-.17f;
     float fade=unit(.30f+age*2.7f);
@@ -203,6 +205,7 @@ static void chart(float now,Window w,const Ink &ink){
     }
 }
 } // namespace nightsky
+#ifndef WORLDLIVE
 static bool skyHit(int x,int y){
 #ifndef CYBERBOX_C3
     if(!skySet(current).count())return false;
@@ -212,10 +215,12 @@ static bool skyHit(int x,int y){
     // 控制台已将触点转换成未镜像的场景坐标。
     return abs(x-120)<=map.halfW+12&&abs(y-(w.top+w.bottom)/2)<=map.halfH+12;
 }
+#endif
 #ifndef CYBERBOX_C3
 static void stars(){
     const float now=t();
     const bool visible=skySet(current).count()!=0;
+#ifndef WORLDLIVE
     if(pond::autoPlay){
         if(visible&&!quiz&&now>=starAt){
             skyNext();
@@ -233,6 +238,7 @@ static void stars(){
             meteorAt=now+1.15f+rnd(170)*.01f;
         }
     }else {starAt=now+12;meteorAt=now+1;}
+#endif
     auto w=nightsky::layout();
     const auto &ink=nightsky::inks[view().style];
     nightsky::field(now,w);

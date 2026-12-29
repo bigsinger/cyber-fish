@@ -1,17 +1,23 @@
-// 按实屏时钟重放 worlddraw.h 和 boxfire.h。模块和最近三张底图按需加载。
+// 按实屏时钟重放九种玩法。同一帧的场景、点缀、组件只校时一次。
 const worldSync=(()=>{
  function stop(s){
   if(!s.world)return;
   cancelAnimationFrame(s.raf);s.raf=0;s.world=null;s.baseId=0;
  }
+ function draw(s,now){
+  const {p,time,stamp}=s.world,dt=Math.max(0,now-stamp);
+  if(p[0]!==S.game.mode||dt>(p[0]===1?960:480))return null;
+  const {v,rgb}=assets.world;
+  if(p[0]===0&&!fishLayer.base(s,now,assets.world))return null;
+  if(typeof worldHud!=='undefined')worldHud.tick(v,dt);
+  const t=time+dt*.001;
+  v.draw(p[0],p[1],p[2],p[3],p[4],t,p[6],p[7]*.001+t-p[5]*.001,p[8],p[9],p[10],p[11]&1,p[12],p[13],p[14]);
+  return rgb;
+ }
  function tick(s,now){
   if(s!==stream||!s.world)return;
-  const {p,time,stamp}=s.world,dt=Math.max(0,now-stamp);
-  // 发射队列已包含下一批烟花，容许无线网络短暂抖动。
-  if(dt>(p[0]===1?960:480)){pauseDraw(s,'等待场景同步');return}
-  const {v,rgb}=assets.world;
-  const t=time+dt*.001;
-  v.draw(p[0],p[1],p[2],p[3],p[4],t,p[6],p[7]*.001+t-p[5]*.001,p[8],p[9],p[10],p[11],p[12],p[13],p[14]);
+  const rgb=draw(s,now);
+  if(!rgb){pauseDraw(s,'等待场景同步');return}
   display(convert(rgb,240,s));box.report(s);s.ready=true;
   s.raf=requestAnimationFrame(n=>tick(s,n));
  }
@@ -24,55 +30,120 @@ const worldSync=(()=>{
   return assets.world={v,tiles:new Map(),base:new Uint16Array(v.memory.buffer,v.baseAddress(),57600),
    rgb:new Uint16Array(v.memory.buffer,v.frameAddress(),57600)};
  }
+ function chart(a,index){
+  if(a.chart===index)return;
+  const [dots,paths]=box.chartAt(index);
+  if(dots.length>26||paths.length>=64)throw Error('星图尺寸不符');
+  const out=new Uint8Array(a.v.memory.buffer,a.v.figureAddress(),143);
+  out.fill(0);
+  dots.forEach((d,i)=>out.set(d,i*3));
+  for(let i=0;i<paths.length;i++)out[78+i]=paths.charCodeAt(i);
+  out[142]=dots.length;a.chart=index;
+ }
+ function copy(a,address,bytes){
+  if(!address)throw Error('图像尺寸不符');
+  new Uint8Array(a.v.memory.buffer,address,bytes.length).set(bytes);
+ }
+ // 图片按需下载，不传输连续的画面。切景时校验最新快照后才替换浏览器画布。
  async function sync(s){
-  const a=await load(s);
-  let packet=await binary(s,'/world',1100);
-  const length=S.game.mode===1?176:64;
-  if(packet.byteLength!==length)return false;
-  let p=new Int32Array(packet.buffer);
-  if(p[0]!==S.game.mode)return false;
-  const key=(S.bundles?.revision||0)+':'+(S.game.bundle??S.game.mode);
-  if(a.pack!==key){a.pack=key;a.tiles.clear();a.id=undefined}
-  const id=p[15];
-  if(a.id!==id){
-   stop(s);
-   if(id<0)a.base.fill(id===-1?0x0906:id===-2?65535:0);
-   else{
-    if(!a.tiles.has(id)){
-     const bytes=await binary(s,'/world?art='+id,6200);
-     if(bytes.byteLength!==115200)throw Error('底图尺寸不符');
-     if(a.tiles.size>=3)a.tiles.delete(a.tiles.keys().next().value);
-     a.tiles.set(id,new Uint16Array(bytes.buffer));
-     // 首次传输大图可能跨过一次动作或换景。重新校时后再显示首帧。
-     packet=await binary(s,'/world',1100);
-     if(packet.byteLength!==length)return false;
-     p=new Int32Array(packet.buffer);
-     if(p[0]!==S.game.mode||p[15]!==id)return false;
-    }
-    a.base.set(a.tiles.get(id));
+  const mode=S.game.mode,a=await load(s),v=a.v;
+  if(!v.setExtras)return false;
+  if(mode===0)await fishLayer.prepare(s);
+  const key=()=>[S.bundles?.revision||0,S.game.bundle??S.game.mode].join(':');
+  const pack=key();
+  if(a.pack!==pack){stop(s);a.pack=pack;a.tiles.clear();a.id=undefined;a.sprites=new Map();a.slots=[];a.farm=false}
+  const core=mode===1?176:mode===2?104:mode===5?312:64;
+  for(let pass=0;pass<3;pass++){
+   const packet=await binary(s,'/world',1100);
+   if(packet.byteLength<core||S.game.mode!==mode||pack!==key())return false;
+   const head=new Int32Array(packet.buffer,packet.byteOffset,16),flags=head[11];
+   const length=core+((flags&2)?16:0)+((flags&4)?112:0);
+   if(head[0]!==mode||flags&~7||(flags&4)&&!(flags&2)||head[2]<0||head[2]>2||
+      packet.byteLength<length||packet.byteLength>length+3328)return false;
+   const p=new Int32Array(packet.buffer,packet.byteOffset,length/4),id=p[15];
+   if((mode===0)!==(id===-4)||id< -4||id>31)return false;
+   if(a.id!==id||s.world&&s.world.p[0]!==mode)stop(s);
+   let fresh=false;
+   async function tile(i){
+    fresh=true;
+    return await binary(s,'/world?art='+i,6200);
    }
-   a.id=id;
+   if(a.id!==id){
+    if(id<0)a.base.fill(id===-1?0x0906:id===-2?65535:0);
+    else{
+     if(!a.tiles.has(id)){
+      const bytes=await tile(id);
+      if(bytes.byteLength!==115200)throw Error('底图尺寸不符');
+      if(a.tiles.size>=3)a.tiles.delete(a.tiles.keys().next().value);
+      a.tiles.set(id,new Uint16Array(bytes.buffer,bytes.byteOffset,57600));
+     }
+     a.base.set(a.tiles.get(id));
+    }
+    a.id=id;
+   }
+   if(mode===2&&!a.farm){
+    const bytes=await tile(32);
+    if(bytes.length!==47230)return false;
+    copy(a,v.farmAddress(),bytes);a.farm=true;
+   }
+   if(mode===5&&packet[71]){
+    const star=packet[68],cap=packet[69]?88:star;
+    if(star>=88)return false;
+    if(a.caption!==cap){
+     const bytes=await tile(33+cap);
+     if(bytes.length!==5016)return false;
+     copy(a,v.captionAddress(),bytes);a.caption=cap;
+    }
+    chart(a,star);
+   }
+   // 三个摆件、节日图、触摸星光分别有独立的工作槽，首次切换才传输。
+   const pics=[];
+   for(let i=0;i<3;i++)if(p[12+i]){
+    const k=p[12+i]&255;
+    if(k>=30)return false;
+    if(k<9)pics[i]=k<6?38+k:144+k-6;
+   }
+   if(flags&2){
+    if(packet[core+4])pics[3]=43+packet[core+4];
+    if(packet[core+5]!==255&&!a.farm)pics[4]=140;
+   }
+   for(let i=0;i<pics.length;i++){
+    const pic=pics[i];
+    if(!pic||a.slots[i]===pic)continue;
+    if(!a.sprites.has(pic))a.sprites.set(pic,await tile(200+pic));
+    const bytes=a.sprites.get(pic);
+    copy(a,v.spriteAddress(pic,i<3?i:0,bytes.length),bytes);a.slots[i]=pic;
+   }
+   // 大图首次加载可能跨过一次互动，更新事件时钟和队列。
+   if(fresh)continue;
+   if(mode===1){
+    if(!a.fire)a.fire=new Uint8Array(v.memory.buffer,v.fireAddress(),112);
+    a.fire.set(packet.subarray(64,176));if(!v.setFire())return false;
+   }
+   if(length>64)copy(a,v.extrasAddress(),packet.subarray(64,length));
+   if(!v.setExtras(mode,flags,p[5]))return false;
+   if(typeof worldHud!=='undefined'){
+    if(!worldHud.apply(a,packet,length))return false;
+   }else if(packet.length!==length)return false;
+   const stamp=performance.now(),prev=s.world;
+   let time=p[5]*.001;
+   if(prev){
+    const predicted=prev.time+(stamp-prev.stamp)*.001;
+    if(Math.abs(time-predicted)<.21)time=predicted+(time-predicted)*.12;
+   }
+   s.world={p,stamp,time};
+   if(!s.raf)tick(s,stamp);
+   $('shot').textContent='动作同步 · '+frame.title;
+   return true;
   }
-  if(p[0]===1){
-   if(!a.v.fireAddress||p[2]<0||p[2]>2||packet.byteLength!==176)return false;
-   if(!a.fire)a.fire=new Uint8Array(a.v.memory.buffer,a.v.fireAddress(),112);
-   a.fire.set(packet.subarray(64));
-   if(!a.v.setFire())return false;
-  }
-  const stamp=performance.now(),prev=s.world;
-  let time=p[5]*.001;
-  if(prev){
-   const predicted=prev.time+(stamp-prev.stamp)*.001;
-   if(Math.abs(time-predicted)<.21)time=predicted+(time-predicted)*.12;
-  }
-  s.world={p,stamp,time};
-  if(!s.raf)tick(s,stamp);
-  $('shot').textContent='动作同步 · '+frame.title;
-  return true;
+  return false;
  }
  async function paint(s){
-  if(S.dynamic&&[1,3,4,6,7,8].includes(S.game.mode)&&!S.widgetMask&&!(S.notes?.playing>=0)&&
-      !S.sound?.power?.enabled&&typeof WebAssembly==='object'&&!(performance.now()<s.worldRetry)){
+  const mode=S.game.mode;
+  const enabled=mode===0?!s.live&&S.live===1&&typeof fishLayer!=='undefined':S.dynamic&&mode>=1&&mode<=8;
+  // 当前引擎无法在浏览器重绘的私有点缀直接走实屏，避免每帧额外请求两次。
+  if(enabled&&!S.game.localActive&&!S.game.props?.some(p=>p[0]>=30)&&(typeof worldHud!=='undefined'||!S.widgetMask&&!(S.notes?.playing>=0)&&!S.sound?.power?.enabled)&&
+      typeof WebAssembly==='object'&&!(performance.now()<s.worldRetry)){
    try{if(await sync(s))return true}
    catch(e){
     if(s!==stream||e===401)throw e;

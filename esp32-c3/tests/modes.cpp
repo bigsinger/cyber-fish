@@ -2,7 +2,6 @@
 #undef NDEBUG
 #define FISH_C3 1
 #define FISH_EXTRA 0
-#define FISH_NO_WEATHER 1
 #define CYBERBOX_C3 1
 #include <cassert>
 #include <cstdio>
@@ -54,7 +53,7 @@ struct Memory {
     uint8_t getUChar(const char *key,uint8_t){assert(!strcmp(key,"screenMode"));return display;}
     size_t putUChar(const char *key,uint8_t v){assert(!strcmp(key,"screenMode"));display=v;return 1;}
 } prefs;
-namespace weather {
+namespace clockservice {
 static bool clock(unsigned,int){return true;}
 static bool save(Memory &){return true;}
 }

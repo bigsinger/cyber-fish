@@ -1,4 +1,5 @@
 #pragma once
+#ifndef WORLDLIVE
 #include "skydata.h"
 static_assert(sizeof(skyFigures)/sizeof(*skyFigures)==SkySet::size,"sky count");
 // 只解码当前 228 × 44 的 4 位透明度蒙版，颜色随画风改变。
@@ -12,6 +13,10 @@ static void drawSkyCaption(unsigned id,int y,int style){
                                       mask,228*44/2,true))return;
         loaded=int(id);
     }
+#else
+static uint8_t mask[228*44/2];
+static void drawSkyCaption(unsigned id,int y,int style){
+#endif
     const uint16_t accents[]={rgb(130,210,255),rgb(255,204,103),rgb(104,250,211)};
     for(int j=0;j<44;j++){
         const uint16_t color=id==88?(j<21?65535:accents[style]):

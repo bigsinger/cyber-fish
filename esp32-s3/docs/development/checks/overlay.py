@@ -177,6 +177,8 @@ int main(){
 def main():
     compiler = os.getenv("CXX") or shutil.which("cl") or shutil.which("g++") or "clang++"
     text = (SRC / "boxdraw.h").read_text("utf-8")
+    for name in ("boxsprite.h", "boxstatic.h"):
+        text = text.replace(f'#include "{name}"', (SRC / name).read_text("utf-8"))
     game = (SRC / "boxgame.h").read_text("utf-8")
     harness = HARNESS.replace("// PROP_DATA", game[game.index("enum Mode {"):game.index("struct Plot {")])
     harness = harness.replace("// PROP_COMMAND", game[game.index("case 8:case 9:{"):game.index("case 10:{")])

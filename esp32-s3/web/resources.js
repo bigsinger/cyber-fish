@@ -77,6 +77,7 @@ const resourceUI=(()=>{
  }
  // 同一套点缀分类和缩略图。资源页仅提供导入、移除和恢复，互动页直接摆放选中的点缀。
  function galleryFor(root,grid,id){
+  const use=root.id==='friendsContent',festival=0,fireworks=5;
   const nav=el('div','accentTabs');
   nav.id=id;nav.setAttribute('aria-label','点缀分类');nav.setAttribute('role','group');
   grid.classList.add('accentGrid');root.append(nav,grid);
@@ -97,15 +98,12 @@ const resourceUI=(()=>{
     b.hidden=i===7&&!S?.bundles?.decor
    });
    grid.hidden=!count;
-   panel.empty.hidden=!!count||active===5;
+   panel.empty.hidden=!!count||active===fireworks;
    panel.empty.textContent=active===7?'暂无自定义点缀。请在「资源」中导入图片。':'该分类下暂无可用点缀。可在「资源」中恢复已移除的点缀。';
-   if(root.id==='friendsContent'){
-    $('clearProps').hidden=active===5;
-    $('festBox').hidden=active!==0;$('fxBox').hidden=active!==0&&active!==5
-   }else if(root.id==='propInventory'){
-    $('festCatalog').hidden=active!==0;$('fxCatalog').hidden=active!==0&&active!==5;
-    if(active===7)panel.empty.textContent='可导入两张图片，支持透明背景。'
-   }
+   $(use?'festBox':'festCatalog').hidden=active!==festival;
+   $(use?'fxBox':'fxCatalog').hidden=active!==fireworks;
+   if(use)$('clearProps').hidden=active===fireworks;
+   else if(active===7)panel.empty.textContent='可导入两张图片，支持透明背景。'
   }
   panel.empty=el('small','emptyList');root.append(panel.empty);
   [...groups,'我的'].forEach((name,i)=>nav.append(button(name,()=>show(i))));

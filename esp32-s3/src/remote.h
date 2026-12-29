@@ -9,15 +9,21 @@
 #include "control.h"
 #ifdef CYBERBOX_S3
 #include "boxdelta.h"
+#include "worldhud.h"
 #include <esp_ota_ops.h>
 #endif
 
 namespace remote {
+#ifdef CYBERBOX_S3
+#include "worldwire.h"
+#endif
 // The renderer owns the tank, and the HTTP task receives coherent snapshots.
 struct State {
 #ifdef CYBERBOX_S3
     boxgame::Snapshot game;
-    boxgame::FirePacket fire;
+    union {boxgame::FirePacket fire; FarmFrame farm; SpaceFrame sky;};
+    DecorFrame decor;
+    boxgame::FirePacket global;
     bool paused;
 #elif defined(CYBERBOX_C3)
     c3modes::Snapshot game;
@@ -41,8 +47,7 @@ struct State {
     int design,clock,cycle,whale,sleep,shake,synced,showcase;
     uint16_t sceneMinutes,styleMinutes;
     bool styleCycle;
-    widgets::Config settings;
-    widgets::Reading weather;
+    struct {uint8_t mask,pos[widgets::Count];} settings;
     notes::Status tips;
     int scan,names;char nearby[12][33];
 };
@@ -121,12 +126,7 @@ static void capture(const uint16_t* p
     xSemaphoreGive(frameLock);
 #else
 #ifdef CYBERBOX_S3
-    if(online&&!boxgame::data.mode&&!boxgame::data.fest&&!boxgame::decor().extra&&!boxgame::burstActive){
-        const auto &d=boxgame::decor();
-        bool supported=true;
-        for(int i=0;i<d.num;i++)if(d.props[i].k<9||d.props[i].k>=30)supported=false;
-        if(supported)live::publish();
-    }
+    if(online&&!boxgame::data.mode)live::publish();
 #else
     if(online)live::publish();
 #endif
@@ -146,9 +146,35 @@ static void live(State& s){
 #ifdef CYBERBOX_S3
     boxgame::capture(s.game);
     s.paused=panelPaused();
+    if(s.game.mode)s.game.dynamic=!s.game.localActive;
     for(int i=0;i<s.game.sel.num;i++)if(s.game.sel.props[i].k>=30)s.game.dynamic=false;
     if(s.paused)s.game.dynamic=false;
-    if(s.game.mode==boxgame::Fireworks&&s.game.dynamic)s.fire.pack(boxgame::feature);
+    if(s.game.dynamic||!s.game.mode){
+        const auto &g=s.game;
+        if(g.mode==boxgame::Fireworks)s.fire.pack(boxgame::feature);
+        else if(g.mode==boxgame::Farm){
+            auto &f=s.farm;
+            f={0x314d5246,boxgame::rainUntil,boxgame::focus[boxgame::Farm],0,0,{}};
+            for(unsigned i=0;i<12;i++){
+                const auto &p=boxgame::data.plots[i];
+                f.plots[i*2]=p.crop;f.plots[i*2+1]=p.age;
+                if(boxgame::water[i]>0)f.wet|=1<<i;
+            }
+        }else if(g.mode==boxgame::Space){
+            auto &f=s.sky;
+            f.magic=0x31594b53;f.star=boxgame::data.star;f.quiz=g.quiz;
+            f.fade=pond::autoPlay&&boxgame::skyMultiple();f.visible=g.sky.count()!=0;
+            f.starAt=boxgame::starAt;f.glowUntil=boxgame::glowUntil;f.entered=boxgame::nightsky::entered;
+            f.mask=widgets::config.mask;memcpy(f.pos,widgets::config.pos,sizeof f.pos);
+            for(unsigned i=0;i<28;i++){
+                const auto &b=boxgame::trails[i];
+                f.trails[i]={b.born,uint8_t(b.x),uint8_t(b.y),int8_t(b.dir),uint8_t(b.huge)};
+            }
+        }
+        s.decor={0x31524344,g.fest,uint8_t(boxgame::lit),boxgame::data.game[boxgame::Fireworks].style,
+                 uint8_t(g.burst),boxgame::flashAt,boxgame::globalTime};
+        if(g.burst)s.global.pack(boxgame::overlay);
+    }
 #elif defined(CYBERBOX_C3)
     c3modes::capture(s.game);
 #endif
@@ -173,7 +199,7 @@ static void live(State& s){
     s.tips=notes::status();
     s.sceneMinutes=pond::rotationPlan.sceneMinutes;s.styleMinutes=pond::rotationPlan.styleMinutes;
     s.styleCycle=pond::rotationPlan.styles;
-    s.settings=widgets::config;s.weather=widgets::reading;
+    s.settings.mask=widgets::config.mask;memcpy(s.settings.pos,widgets::config.pos,sizeof(s.settings.pos));
     s.assets=themes::available()&&pond::extrasReady;s.scan=lan::scanStatus;s.names=lan::nearbyCount;
     memcpy(s.nearby,lan::nearby,sizeof(s.nearby));
 }
@@ -190,6 +216,9 @@ void publish(bool force=true){
     (void)force;
 #endif
     live(s);
+#ifdef CYBERBOX_S3
+    worldhud::capture(s.game.mode);
+#endif
     xQueueOverwrite(snapshots,&s);
 }
 static void respond(uint32_t id,Reply reply){
@@ -317,18 +346,8 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
         unsigned(a.revision),unsigned(a.wait),a.enabled,a.folder,a.direction,a.count,a.next,a.playing,a.index,a.heading,a.writable,unsigned(a.mask),a.shuffle,a.minutes,a.running);
     j.append("\"sceneMinutes\":%u,\"styleMinutes\":%u,\"styleCycle\":%d,",
         unsigned(s.sceneMinutes),unsigned(s.styleMinutes),s.styleCycle);
-#ifdef FISH_NO_WEATHER
-    j.append("\"weatherAvailable\":0,");
-#endif
-    const auto &c=s.settings;const auto &w=s.weather;
-    j.append("\"widgetMask\":%d,\"positions\":[%d,%d,%d],\"weather\":{\"status\":%d,\"code\":%d,\"temp\":%d,\"age\":%d,\"place\":",
-        c.mask,c.pos[0],c.pos[1],c.pos[2],w.status,w.code,w.temp,w.age);
-#ifdef FISH_NO_WEATHER
-    j.string("");
-#else
-    j.string(c.place);
-#endif
-    j.append("},");
+    const auto &c=s.settings;
+    j.append("\"widgetMask\":%d,\"positions\":[%d,%d,%d],",c.mask,c.pos[0],c.pos[1],c.pos[2]);
     j.append("\"design\":%d,\"clock\":%d,\"cycle\":%d,\"whale\":%d,\"sleep\":%d,\"shake\":%d,\"synced\":%d,",
         s.design,s.clock,s.cycle,s.whale,s.sleep,s.shake,s.synced);
     j.append("\"setup\":%s,\"net\":%d,\"ip\":\"%s\",\"oxygen\":%d,\"air\":%d,\"meeting\":%d,\"angle\":%d,\"mirror\":%d,\"brightness\":%d,\"locked\":%d,\"saved\":%d,\"assets\":%d,\"scan\":%d,\"nearby\":[",
@@ -664,7 +683,7 @@ static esp_err_t serve(httpd_req_t *r){
         httpd_resp_set_hdr(r,"Cache-Control","no-store");
         httpd_resp_set_hdr(r,"Content-Encoding","gzip");
         httpd_resp_set_hdr(r,"X-Frame-Options","DENY");
-        httpd_resp_set_hdr(r,"Content-Security-Policy","default-src 'self'; connect-src 'self' https://geocoding-api.open-meteo.com; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+        httpd_resp_set_hdr(r,"Content-Security-Policy","default-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
     }else httpd_resp_set_hdr(r,"Cache-Control","private, max-age=3600");
     return httpd_resp_send(r,(const char*)file->data,file->size);
 }
@@ -684,14 +703,41 @@ static esp_err_t world(httpd_req_t *r){
             return fail(r,"400 Bad Request","art");
         char *end=nullptr;
         const long id=strtol(key,&end,10);
-        if(end==key||*end||id<0||id>=29)return fail(r,"400 Bad Request","art");
+        if(end==key||*end||id<0||id>346)return fail(r,"400 Bad Request","art");
         const auto &g=work->http.state.game;
-        // 26–28 对应烟花专场的前三张底图。只读映射在切景时不会释放。
-        if(g.mode==boxgame::Fireworks){
-            if(id!=26+g.sel.bg)return fail(r,"409 Conflict","changed");
+        // 26–31 为烟花和农场底图，32 为拼接的农场小图，33–121 为星座文字。
+        // 仅访问只读映射区，不借用渲染线程会在换景时释放的图片缓存。
+        if(id>=33&&id<=121){
+            const int i=id-33;
+            const auto a=boxgame::skyOffsets[i],b=boxgame::skyOffsets[i+1];
+            if(!boxgame::skyData||a>=b)return fail(r,"503 Service Unavailable","sky");
+            httpd_resp_set_hdr(r,"Content-Encoding","deflate");
+            return httpd_resp_send(r,(const char*)boxgame::skyData+a,b-a);
+        }
+        if(id>=26){
             if(!boxgame::art)return fail(r,"503 Service Unavailable","art");
-            const auto &b=boxgame::art->images[g.sel.bg];
-            if(!b.bytes||b.w!=W||b.h!=H)return fail(r,"503 Service Unavailable","art");
+            if(id==32){
+                if(g.mode!=boxgame::Farm)return fail(r,"409 Conflict","changed");
+                auto *buf=(uint8_t*)ps_malloc(farmPixels*2);
+                if(!buf)return fail(r,"503 Service Unavailable","farm");
+                unsigned n=0;
+                for(const auto &tile:farmTiles){
+                    const auto &b=boxgame::art->images[tile.id];
+                    const unsigned size=tile.w*tile.h*2;
+                    if(b.w!=tile.w||b.h!=tile.h||n+size>farmPixels*2||
+                       !sceneStorage::inflateInto((const uint8_t*)boxgame::art+b.offset,b.bytes,buf+n,size,true))break;
+                    n+=size;
+                }
+                auto rc=n==farmPixels*2?httpd_resp_send(r,(const char*)buf,n):fail(r,"503 Service Unavailable","farm");
+                free(buf);return rc;
+            }
+            const int i=id<32?id-26:id-200;
+            if(id<32){
+                if((g.mode!=boxgame::Fireworks&&g.mode!=boxgame::Farm)||g.sel.bg>=3||
+                   i!=3*(g.mode-1)+g.sel.bg)return fail(r,"409 Conflict","changed");
+            }else if(!(i>=38&&i<=48)&&i!=140&&!(i>=144&&i<=146))return fail(r,"400 Bad Request","art");
+            const auto &b=boxgame::art->images[i];
+            if(!b.bytes)return fail(r,"503 Service Unavailable","art");
             httpd_resp_set_hdr(r,"Content-Encoding","deflate");
             return httpd_resp_send(r,(const char*)boxgame::art+b.offset,b.bytes);
         }
@@ -706,12 +752,10 @@ static esp_err_t world(httpd_req_t *r){
     }
     const auto &s=work->http.state;
     const auto &g=s.game;
-    const bool fire=g.mode==boxgame::Fireworks;
-    if((!fire&&!boxgame::hasWorld(g.mode))||!g.dynamic||s.settings.mask||s.tips.playing>=0
-#ifdef CYBERBOX_SPEAKER
-       ||s.sound.power
-#endif
-    )return httpd_resp_send(r,"",0);
+    if(s.paused||(g.mode&&!g.dynamic)||g.localActive)return httpd_resp_send(r,"",0);
+    for(int i=0;i<g.sel.num;i++)if(g.sel.props[i].k>=30)return httpd_resp_send(r,"",0);
+    const bool fire=g.mode==boxgame::Fireworks,farm=g.mode==boxgame::Farm;
+    const bool deco=g.fest||g.burst||(g.sel.num&&s.decor.lit!=255);
     const auto &v=g.sel;
     int32_t p[16]={g.mode,v.bg,v.style,v.extra,int32_t(v.mask),int32_t(g.seconds*1000.f),
         g.action,int32_t((g.seconds-g.effect)*1000.f),g.aimX,g.aimY,s.brightness,s.mirror};
@@ -720,13 +764,19 @@ static esp_err_t world(httpd_req_t *r){
     }
     // 低位是场景开关，高位保留实屏命中的伙伴编号。0 表示全体。
     if(g.mode==boxgame::Pets)p[3]|=(g.petTarget+1)<<1;
-    p[15]=fire?(v.bg<3?26+v.bg:2-v.bg):boxgame::worldId(g.mode,v.bg);
-    // 只有烟花专场追加发射队列。响应头和全部状态一次交给 TCP。
-    uint16_t packet[(boxdelta::headroom+sizeof(p)+sizeof(s.fire))/2];
+    p[11]|=(deco?2:0)|(g.burst?4:0);
+    p[15]=!g.mode?-4:(fire||farm)?(v.bg<3?26+3*(g.mode-1)+v.bg:2-v.bg):boxgame::worldId(g.mode,v.bg);
+    uint16_t packet[(boxdelta::headroom+sizeof(p)+sizeof(s.sky)+sizeof(s.decor)+sizeof(s.global))/2];
     auto *body=packet+boxdelta::headroom/2;
-    memcpy(body,p,sizeof p);
-    if(fire)memcpy(body+sizeof(p)/2,&s.fire,sizeof(s.fire));
-    return boxdelta::reply(r,body,sizeof(p)+(fire?sizeof(s.fire):0));
+    unsigned n=0;
+    auto append=[&](const void *src,unsigned size){memcpy(body+n/2,src,size);n+=size;};
+    append(p,sizeof p);
+    if(fire)append(&s.fire,sizeof s.fire);
+    if(farm)append(&s.farm,sizeof s.farm);
+    if(g.mode==boxgame::Space)append(&s.sky,sizeof s.sky);
+    if(deco)append(&s.decor,sizeof s.decor);
+    if(g.burst)append(&s.global,sizeof s.global);
+    return worldhud::reply(r,body,n,g.mode);
 }
 #endif
 static esp_err_t animation(httpd_req_t *r){
@@ -758,6 +808,9 @@ bool begin(){
 #endif
     if(!mem)return false;
     work=new(mem)Workspace{};
+#ifdef CYBERBOX_S3
+    worldhud::begin(work->payload,sizeof(work->payload));
+#endif
     requests=xQueueCreate(1,sizeof(Request));answers=xQueueCreate(1,sizeof(Response));
     libraryLock=xSemaphoreCreateMutex();
     snapshots=xQueueCreate(1,sizeof(State));

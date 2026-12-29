@@ -1,0 +1,52 @@
+{
+  "format": "CBR1+CBP2",
+  "hardware": "s3-speaker",
+  "flash": 16777216,
+  "layout": "88b6bf4e",
+  "packages": {
+    "engine.zip": {
+      "bytes": 1130228,
+      "sha256": "3b2a0050c324cc4dd73f6adbe3a07c70d4b90975dabae16c8bb24fa18fc8f76f"
+    },
+    "common.zip": {
+      "bytes": 2597917,
+      "sha256": "b6f6c38ccaddae05efa9d2024b659fe1d045d161a77903d338b169b4d397ada4"
+    },
+    "aquarium.zip": {
+      "bytes": 346,
+      "sha256": "44dac2e8a83dc292029659bd90d84d5d12e0987d6c6eed0d49d84ba0655c9ad2"
+    },
+    "fireworks.zip": {
+      "bytes": 352,
+      "sha256": "d41db5a388f8ae7a49da8f2151ed709191969bc0e408b151aa69bdefa0227a49"
+    },
+    "farm.zip": {
+      "bytes": 339,
+      "sha256": "740f0b8998c1e3a40f453431fe708ee519f00a0827a7117127f11ebf5ba6a962"
+    },
+    "pets.zip": {
+      "bytes": 410281,
+      "sha256": "20934e79c4a42a21b43099d86ace69bbcca98e4b81f05371b4e7b7dbc9c5efd2"
+    },
+    "grassland.zip": {
+      "bytes": 197530,
+      "sha256": "4320865a6b280c1f180b00eb12e81e6e6db414f97b55ee2b70ffe479ee220053"
+    },
+    "space.zip": {
+      "bytes": 340,
+      "sha256": "eb346183844e74bcd3f82f3631212f83901fae6d1e06863ee2feaad3c0eb2489"
+    },
+    "market.zip": {
+      "bytes": 244463,
+      "sha256": "f5a34f8a5b3ef3000269b1f8fce0e5f7cf00cd4dded5ac4cfdc184156f1c670d"
+    },
+    "city.zip": {
+      "bytes": 228963,
+      "sha256": "27b29b99411fad2ee040d055e37e371720fafa6b1951f66d5b69e89c811ce92c"
+    },
+    "faith.zip": {
+      "bytes": 822775,
+      "sha256": "4363d8fc5e559b76f76f6730f5efbb856e67b8bca4b7447b20e0f63d46cf6757"
+    }
+  }
+}

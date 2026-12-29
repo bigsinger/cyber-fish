@@ -29,8 +29,33 @@ const box=(()=>{
  const extra=$('air').previousElementSibling,fishExtra=extra.innerHTML;
  const send=(op,a=0,b=0)=>command('box',op,a,b);
  const info=()=>S?.game;
+ // 只串行化网络往返，不等待动画结束。按键/自动互动继续由板端处理。
+ // 布置可紧随互动提交；勾选相对操作在发送时重算，避免连续点选丢失上一项。
+ let pending;
+ function control(parts){
+  const [op,code]=parts,g=info();
+  const action=['feed','cast','visit','meet','scare','hearts','whale','treasure','tap'].includes(op)||op==='box'&&[6,7,14].includes(code);
+  const layout=['style','scene','classic','design'].includes(op)||op==='box'&&[1,2,3,10,15].includes(code);
+  const scoped=action||layout||['name','react','air'].includes(op)||op==='box'&&code!==0&&code!==11||
+   op.startsWith('note')||op==='sound'&&![3,9,10,11].includes(code);
+  if(scoped&&S?.bundles?.scope&&g.bundle<16)parts.unshift('@'+g.bundle);
+  if(!layout&&!action)return refresh(parts.join('\n'));
+  if(pending&&!layout)return;
+  const request=(pending||Promise.resolve()).then(()=>{
+   const current=info();
+   if(!online||!current||current.mode!==g.mode||current.bundle!==g.bundle)return false;
+   return refresh(parts.map(v=>typeof v==='function'?v():v).join('\n'))
+  });
+  pending=request;
+  return request.finally(()=>{if(request===pending)pending=null})
+ }
+ function conflict(body,state){
+  if(typeof body!=='string'||body.includes('note'))return reason[1];
+  if(state.paused)return '黑屏期间暂停互动，仍可修改布置。';
+  return '当前动作未触发，布置可随时调整。'
+ }
  const gameName=()=>S?.bundles?.items?.find(x=>x.slot===info()?.bundle)?.name||(info()?.bundle===255?'基础鱼缸':m.name);
- const direct=()=>{const g=info();return !!g&&!!(g.mode||g.localActive||g.fest||(g.props.length&&(!S.dynamic||g.props.some(p=>p[0]>=30)))||g.fx||g.burst||S?.sound?.power?.enabled)};
+ const direct=()=>{const g=info();return !!g&&!!(g.mode||g.localActive||g.fest||(g.props.length&&(!S.dynamic||g.props.some(p=>p[0]<9||p[0]>=30)))||g.fx||g.burst||S?.sound?.power?.enabled)};
  const svg=d=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+d+'"/></svg>';
  let n=-1,m,slot,bundleTitle,group=1,atlas,drag=null,skipTap=false;
  function tile(i,cls=''){
@@ -104,7 +129,7 @@ const box=(()=>{
     const title=document.createElement('b'),sym=n===3?null:m.symbols?.[i];
     card.className='elementCard';
     label.className='pet';check.type='checkbox';check.setAttribute('aria-label',name);
-    check.onchange=async()=>{if(!await send(3,info().mask^(1<<i))&&S)selection()};
+    check.onchange=async()=>{if(!await send(3,()=>info().mask^(1<<i))&&S)selection()};
     title.textContent=name;label.append(check);
     if(!n){
      const img=document.createElement('i');img.className='icon';icon(img,i);label.append(img)
@@ -287,11 +312,13 @@ const box=(()=>{
   window.bundles?.locks();
   if(!g)return;
   if(off||!g.ready)menu(false);
-  all('#tank input').forEach(c=>c.disabled=off);
+  const editing=busy&&online&&!!pending;
+  if(editing)all('#categories button,#themes button,#styles button,#tank .skyPick').forEach(b=>b.disabled=false);
+  all('#tank input').forEach(c=>c.disabled=off&&!editing);
   resourceUI.locks(off);
   const count=selectedCount();
-  $('elementsAll').disabled=off||count===m.list.length;
-  $('elementsNone').disabled=off||!count;
+  $('elementsAll').disabled=!editing&&(off||count===m.list.length);
+  $('elementsNone').disabled=!editing&&(off||!count);
   $('clearFx').disabled=off||!g.fxMask;
   $('fxPlay').disabled=off||!!S.paused||!g.fxMask;
   $('clearProps').disabled=off||!g.props.length;
@@ -359,5 +386,5 @@ const box=(()=>{
  };
  frame.onlostpointercapture=frame.onpointercancel=cancelDrag;
  hide();
- return {direct,enter,paint,refreshRefs,markNotes,chooseNote,followNotes,locks,hide,tap,report}
+ return {chartAt:i=>charts[i],control,conflict,direct,enter,paint,refreshRefs,markNotes,chooseNote,followNotes,locks,hide,tap,report}
 })();

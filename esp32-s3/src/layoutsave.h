@@ -31,7 +31,7 @@ static void persistLayout(uint32_t now){
 #if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
         settings=settings&&quiet::save(prefs)&&quiet::saveDisplay(prefs);
 #endif
-        bool components=hasNvs&&weather::save(prefs);
+        bool components=hasNvs&&clockservice::save(prefs);
         remote::saved=saveTank()&&settings&&components;dirty=false;
 #ifdef CYBERBOX_C3
         if(hasNvs&&!settings){dirty=true;saveAt=now+60000;}

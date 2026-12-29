@@ -109,7 +109,7 @@ async function check(browser,width){
  p.setDefaultTimeout(9000);
  const state={live:1,build:'test10',fps10:382,scene:4,style:0,activity:0,automatic:true,visiting:false,
   caught:0,escaped:0,result:0,kind:0,reply:0,demo:0,design:0,clock:0,cycle:0,whale:0,sleep:0,shake:0,synced:1,
-  widgetMask:0,positions:[2,0,1],weather:{place:'',status:0,code:-1,temp:0,age:-1},
+  widgetMask:0,positions:[2,0,1],
   setup:false,net:2,ip:'',oxygen:100,air:0,meeting:0,angle:0,mirror:0,brightness:100,locked:0,saved:1,
   assets:1,scan:0,nearby:[],tankLimit:9,boxLimit:20,tank:[[1,0,0,1,0,6,70,'']],box:[],
   styleCycle:0,sceneMinutes:60,styleMinutes:30,notes:{mask:4,minutes:5,shuffle:0,enabled:0,folder:2,direction:4,playing:-1,index:-1,heading:-1,rev:1,count:8,next:0,wait:300,writable:1}};

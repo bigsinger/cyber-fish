@@ -1,4 +1,4 @@
-// 只访问本机目录中的网页。设备、宠物存档、城市搜索和手机定位均在内存中模拟。
+// 只访问本机目录中的网页。设备和宠物存档均在内存中模拟。
 const {chromium}=require('playwright-core');
 const assert=require('node:assert/strict');
 const {resolve}=require('node:path');
@@ -18,9 +18,9 @@ function widget(state,kind,pos){
  state.widgetMask|=bit;
 }
 
-async function widgets(p,origin,posted,searches,setup,fits){
- const keys=['clock','weather','calendar'],rows=p.locator('#widgets .widgetRow');
- const select=i=>rows.nth(i).locator('select');
+async function widgets(p,posted,fits){
+ const keys={0:'clock',2:'calendar'},rows=p.locator('#widgets .widgetRow');
+ const select=i=>rows.nth(i===2?1:0).locator('select');
  const places=()=>rows.locator('select').evaluateAll(s=>s.map(el=>+el.value));
  const toggle=async(i,on)=>{
   await p.click('#'+keys[i]);
@@ -34,11 +34,11 @@ async function widgets(p,origin,posted,searches,setup,fits){
   await p.waitForFunction(([i,pos])=>!busy&&S.positions[i]===pos,[i,pos]);
   assert.equal(posted.at(-1),'widget\n'+i+'\n'+pos);
  };
- assert.deepEqual(await rows.locator('h3').allTextContents(),['时间','天气','日期星期']);
+ assert.deepEqual(await rows.locator('h3').allTextContents(),['时间','日期星期']);
  assert.equal(await p.locator('.widgetRow .wSwitch[aria-checked=true]').count(),0);
- assert.equal(await p.isVisible('#weatherOptions'),false);
- assert.deepEqual(await places(),[2,0,1]);
- for(let i=0;i<3;i++){
+ assert.equal(await p.locator('#weather,#weatherOptions,#chooseCity,#locate').count(),0);
+ assert.deepEqual(await places(),[2,1]);
+ for(const i of [0,2]){
   assert.equal(await p.getAttribute('#'+keys[i],'aria-checked'),'false');
   assert(await select(i).isDisabled());
   assert.deepEqual(await select(i).locator('option').evaluateAll(opts=>opts.map(o=>[+o.value,o.textContent,o.disabled])),
@@ -46,67 +46,21 @@ async function widgets(p,origin,posted,searches,setup,fits){
  }
  await toggle(0,true);
  for(const pos of [0,1,3,4,5,2])await move(0,pos);
- await toggle(1,true);await toggle(2,true);
- assert.equal(await p.locator('.widgetRow .wSwitch[aria-checked=true]').count(),3);
- assert(await p.isVisible('#weatherOptions'));
- for(let i=0;i<3;i++)await move(i,i+3);
- assert.deepEqual(await places(),[3,4,5]);
- await move(0,4);
- assert.deepEqual(await places(),[4,3,5]);
+ await toggle(2,true);
+ assert.equal(await p.locator('.widgetRow .wSwitch[aria-checked=true]').count(),2);
+ await move(0,3);await move(2,5);
+ assert.deepEqual(await places(),[3,5]);
+ await move(0,5);
+ assert.deepEqual(await places(),[5,3]);
  assert.match(await p.innerText('#toast'),/已交换/);
  await fits('组件已开启');
-
- // HTTP 路径被浏览器限制。HTTPS 下先模拟定位不可用，再提供浏览器授权的虚拟地点。
- const secure=origin.startsWith('https:');
- assert.equal(await p.evaluate(()=>isSecureContext),secure);
- if(secure){
-  await p.context().grantPermissions(['geolocation'],{origin});
-  await p.context().setGeolocation(null);
- }
- await p.click('#locate');
- await p.waitForSelector('#cityName');
- assert.match(await p.innerText('#weatherMessage'),secure?/未获得定位/:/浏览器限制/);
- await p.fill('#cityName','杭州市');await p.click('#citySearch button');
- await p.waitForSelector('#cityResults button:nth-child(2)');
- assert.deepEqual(searches,[['杭州','zh']]);
- assert.equal(await p.isVisible('#clearPlace'),false);
- assert.equal(await p.innerText('#cityResults button:nth-child(2)'),'杭州 · 浙江省 · 中国');
- await fits('中文城市搜索');
- const overflowing=await p.locator('#widgets, .widgetRow, #weatherOptions, #cityResults button, #citySearch')
+ const overflowing=await p.locator('#widgets, .widgetRow')
    .evaluateAll(nodes=>nodes.filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>el.id||el.className));
- assert.deepEqual(overflowing,[],'组件卡片或城市搜索出现横向溢出');
- await p.click('#cityResults button:nth-child(2)');
- await p.waitForFunction(()=>!busy&&S.weather.place==='杭州'&&$('cityPanel').hidden);
- assert.equal(posted.at(-1),'place\n12027\n30016\n杭州');
- assert.equal(await p.innerText('#placeName'),'杭州');
- assert.match(await p.innerText('#weatherStatus'),setup?/未连接家庭网络.*--/:/多云.*23 °C/);
- await fits('手动选择城市');
- const clear=async()=>{
-  await p.click('#clearPlace');
-  await p.waitForFunction(()=>!busy&&!S.weather.place&&$('clearPlace').hidden);
-  assert.equal(posted.at(-1),'forgetPlace');
-  assert.equal(await p.inputValue('#cityName'),'');
-  assert.equal(await p.innerText('#placeName'),'设置天气地点');
- };
- await clear();
- if(secure){
-  await p.context().setGeolocation({latitude:-33.8649,longitude:151.2094,accuracy:20});
-  await p.click('#locate');
-  await p.waitForFunction(()=>!busy&&S.weather.place==='手机定位');
-  assert.equal(posted.at(-1),'place\n5614\n33121\n手机定位');
-  assert.equal(await p.innerText('#placeName'),'手机定位');
-  assert.equal(searches.length,1);
-  await fits('授权定位');
-  await clear();
- }
- await p.click('#chooseCity');
- assert(await p.isVisible('#cityName'));
- await toggle(1,false);
- assert.equal(await p.isVisible('#weatherOptions'),false);
- await toggle(1,true);
- assert.equal(await p.isVisible('#cityName'),false);
- assert.deepEqual(await places(),[4,3,5]);
- for(let i=0;i<3;i++)await toggle(i,false);
+ assert.deepEqual(overflowing,[],'组件卡片出现横向溢出');
+ await toggle(2,false);
+ await toggle(2,true);
+ assert.deepEqual(await places(),[5,3]);
+ for(const i of [0,2])await toggle(i,false);
  assert.equal(await p.locator('.widgetRow .wSwitch[aria-checked=true]').count(),0);
  await fits('组件已关闭');
 }
@@ -115,7 +69,7 @@ async function check(browser,width,setup,secure=false){
  const origin=(secure?'https':'http')+'://aquarium.test';
  const mobile=width<840;
  const p=await browser.newPage({viewport:{width,height:800},hasTouch:mobile,isMobile:mobile,locale:'zh-CN',timezoneId:'Asia/Shanghai'});
- const problems=[],posted=[],searches=[],sync=[];
+ const problems=[],posted=[],sync=[];
  p.on('pageerror',e=>problems.push(e.message));
  p.on('dialog',d=>d.accept());
  p.setDefaultTimeout(4500);
@@ -123,18 +77,10 @@ async function check(browser,width,setup,secure=false){
  const box=Array.from({length:19},(_,i)=>[i+10,i,0,1,0,6,50,'']);
  const state={scene:16,style:0,activity:0,automatic:true,visiting:false,caught:0,escaped:0,result:0,kind:0,reply:0,demo:0,design:0,clock:0,cycle:0,whale:0,sleep:0,shake:0,synced:0,
   styleCycle:0,sceneMinutes:60,styleMinutes:30,notes:{mask:4,minutes:5,shuffle:0,rev:1,enabled:0,folder:2,direction:4,count:8,wait:300,next:0,playing:-1,index:-1,heading:-1,writable:1},
-  widgetMask:0,positions:[2,0,1],weather:{place:'',status:0,code:-1,temp:0,age:-1},
+  widgetMask:0,positions:[2,0,1],
   setup,net:setup?0:2,ip:setup?'':'192.168.100.101',oxygen:100,air:1,meeting:0,angle:0,mirror:0,brightness:100,locked:0,saved:1,assets:1,scan:0,nearby:[],tankLimit:9,boxLimit:20,tank,box};
  await p.route('**/*',async route=>{
    const r=route.request(),url=new URL(r.url()),path=url.pathname;
-   if(url.origin==='https://geocoding-api.open-meteo.com'&&path==='/v1/search'&&r.method()==='GET'){
-    searches.push([url.searchParams.get('name'),url.searchParams.get('language')]);
-    if(r.headers().referer||r.headers()['x-pin'])problems.push('城市检索不应包含设备地址或访问码');
-    return route.fulfill({headers:{'Access-Control-Allow-Origin':origin},json:{results:[
-     {name:'杭州街道',admin2:'一条用于检查换行的较长行政区划名称',country:'中国',latitude:32.2,longitude:120.4},
-     {name:'杭州',admin1:'浙江省',country:'中国',latitude:30.2741,longitude:120.1551}
-    ]}});
-   }
    if(url.origin!==origin){problems.push('意外外部访问 '+url.origin);return route.abort()}
    if(r.method()==='POST'){
     const body=r.postData(),[op,a,b,c,d]=body.split('\n');
@@ -155,12 +101,9 @@ async function check(browser,width,setup,secure=false){
      if(!Number.isInteger(+a)||Math.abs(Date.now()/1000-a)>60||b!=='1200')problems.push('校时参数错误');
      state.synced=1;
     }else if(op==='widget'){
-     if(!/^[0-2]$/.test(a)||!/^[0-7]$/.test(b))problems.push('组件参数错误');
+     if(!/^[02]$/.test(a)||!/^[0-7]$/.test(b))problems.push('组件参数错误');
      else widget(state,+a,+b);
-    }else if(op==='place'){
-     if(!(state.widgetMask&2))problems.push('天气未开启时提交地点');
-     state.weather=setup?{place:c,status:2,code:-1,temp:0,age:-1}:{place:c,status:5,code:2,temp:23,age:0};
-    }else if(op==='forgetPlace')state.weather={place:'',status:1,code:-1,temp:0,age:-1};
+    }
     else problems.push('意外指令 '+op);
     return route.fulfill({json:state});
    }
@@ -204,7 +147,7 @@ async function check(browser,width,setup,secure=false){
  }
  assert.equal(state.sceneMinutes,77);assert.equal(state.styleMinutes,9);
  await click('[data-tab=components]');
- await widgets(p,origin,posted,searches,setup,fits);
+ await widgets(p,posted,fits);
  await click('[data-tab=layout]');
  assert(sync.length>0,'开启时间后没有提交 settime');
  const choose=async(selector,scene,style)=>{
@@ -268,7 +211,7 @@ async function check(browser,width,setup,secure=false){
  await click('#add');await p.selectOption('#replace','1');
  assert(await p.isDisabled('#save'));assert.match(await p.innerText('#storeNote'),/仓库已满/);
  assert.deepEqual(problems,[]);
- console.log(width+'px '+(setup?'热点':'局域网')+' 通过设置竖排、组件开关与位置交换、中文城市检索'+(secure?'和授权定位':'')+'、背景与画风混搭、独立分钟计时、八项互动和 9+20 容量检查');
+ console.log(width+'px '+(setup?'热点':'局域网')+' 通过设置竖排、组件开关与位置交换、背景与画风混搭、独立分钟计时、八项互动和 9+20 容量检查');
  await p.close();
 }
 

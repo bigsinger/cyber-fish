@@ -6,6 +6,8 @@
 #ifdef WORLDLIVE
 #include "pixels.h"
 #include "paneltone.h"
+#include "widgetart.h"
+#include "worldhud.h"
 #else
 #define WORLDVIEW 1
 #endif
@@ -52,8 +54,14 @@ static void line(int x,int y,int X,int Y,uint16_t c,int a=255){
         if((v+=dy)>=n){v-=n;y+=sy;}
     }
 }
-enum {Pets=3,Grass=4,Market=6,City=7,Faith=8};
-struct {int mode;} data;
+enum {Fish=0,Fireworks=1,Farm=2,Pets=3,Grass=4,Space=5,Market=6,City=7,Faith=8};
+struct {
+    int mode;
+#ifdef WORLDLIVE
+    int star,fest;
+    struct Plot {uint8_t crop,age;} plots[12];
+#endif
+} data;
 struct Preview {unsigned mask;int bg,style,extra;};
 static Preview options;
 static Preview &view(){return options;}
@@ -74,6 +82,7 @@ static FirePacket fireData;
 static FireStage stage;
 OUT(fireAddress) void *fireAddress(){return &fireData;}
 OUT(setFire) int setFire(){return fireData.unpack(stage);}
+#include "worldplay.h"
 #endif
 static void render(int mode,int bg,int style,int extra,unsigned mask,float now,int op,float age,int x,int y){
     if(mode!=Pets&&mode!=Grass&&mode!=Market&&mode!=City&&mode!=Faith)return;
@@ -91,27 +100,24 @@ OUT(draw) void draw(int mode,int bg,int style,int extra,unsigned mask,float now,
                     uint32_t prop0,uint32_t prop1,uint32_t prop2){
     canvas=frame;
     memcpy(frame,base,sizeof(frame));
-    if(mode==1)drawStage(stage,now,bg==4,bg<3,extra&&bg<3,style);
-    else render(mode,bg,style,extra,mask,now,op,age,x,y);
-    // 与 boxdraw.h 的 props() 共用事件时钟。只在无触摸反馈时走此路径。
-    const uint32_t props[]={prop0,prop1,prop2};
-    // 竖直边距由 tools/worldview.py 从 boxgame.h 中的 propBounds 读取。
-    static constexpr uint8_t margin[]={WORLD_PROP_HEIGHTS};
-    static_assert(sizeof(margin)==21,"check live decoration geometry");
-    for(int i=0;i<3;i++){
-        const int k=props[i]&255;
-        if(k<9||k>=9+int(sizeof(margin)))continue;
-        const int px=(props[i]>>8)&255,py=(props[i]>>16)&255,r=margin[k-9];
-        const int v=bounded(k>=21?py:py+int(1.7f*sinf(now*2+i)),r,H-r);
-        livingProp(k,px,v,now,0);
-    }
-    // 与远端 /screen 同步。分光镜增益、整屏反射及免打扰只作用于物理面板。
-    if(brightness<100||mirror){
-        panel::Tone tone;
-        tone.prepare(bounded(brightness,0,100),false);
-        if(mirror)tone.reflected<W>(frame,frame,H);
-        else tone.copy(frame,frame,H*W);
-    }
+    if(unsigned(mode)>8||unsigned(style)>2)return;
+    if(mode==Fireworks||mode==Farm||mode==Space||mode==Fish){
+        data.mode=mode;options={mask,bg,style,extra};
+        clockTime=now;effectAt[mode]=now-age;action[mode]=op;
+        if(mode==Fireworks)drawStage(stage,now,bg==4,bg<3,extra&&bg<3,style);
+        if(mode==Farm){
+            if(bg>=3)for(int i=0;i<12;i++)sprite(134,49+i%4*46,138+i/4*32);
+            farm(0);
+        }
+    }else render(mode,bg,style,extra,mask,now,op,age,x,y);
+    drawProps(prop0,prop1,prop2);
+    if(mode==Space)stars();
+    // 星图标题、温馨提示及时间文字不参与镜像。亮度统一作用于最后的合成帧。
+    panel::Tone tone;
+    if(mirror){tone.prepare(100,false);tone.reflected<W>(frame,frame,H);}
+    if(mode==Space)starText();
+    worldhud::draw();
+    if(brightness<100){tone.prepare(bounded(brightness,0,100),false);tone.copy(frame,frame,H*W);}
 }
 #else
 OUT(draw) void draw(int mode,int bg,int style,int extra,unsigned mask,float now,int op,float age,int x,int y){

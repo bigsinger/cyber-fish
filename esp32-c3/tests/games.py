@@ -22,7 +22,7 @@ def check(work):
         def build(name):
             source = tests / ("modes.cpp" if name=="modes" else "games.cpp")
             out = str(Path(tmp).resolve() / (name + (".exe" if os.name == "nt" else "")))
-            defines = ["FISH_C3=1", "FISH_EXTRA=0", "FISH_NO_WEATHER=1", "CYBERBOX_C3=1"]
+            defines = ["FISH_C3=1", "FISH_EXTRA=0", "CYBERBOX_C3=1"]
             if expanded:
                 defines.append("CYBERBOX_C3_EXPANDED=1")
             if name=="whole":

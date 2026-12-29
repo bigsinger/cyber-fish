@@ -1,7 +1,7 @@
 #pragma once
 #include "pixels.h"
 
-// 每格 72 × 22，固定在屏幕坐标内。所有字形、天气图标均在此处绘制。
+// 每格 72 × 22，固定在屏幕坐标内。时钟和日期的字形在此处绘制。
 namespace widgetart {
 namespace detail {
 constexpr uint16_t white = rgb(247,252,255);
@@ -40,7 +40,7 @@ inline void panel(int x,int y) {
     }
 }
 
-// 自绘 8 × 13 粗体数字，10 为占位横线，11 为摄氏符号中的字母 C。
+// 自绘 8 × 13 粗体数字，10 为占位横线。
 inline void digit(int x,int y,int n,uint16_t ink=white) {
     alignas(4) static const uint8_t rows[][13] FISH_ROM={
         {0x3c,0x7e,0xe7,0xc3,0xc3,0xc3,0xc3,0xc3,0xc3,0xc3,0xe7,0x7e,0x3c},
@@ -54,7 +54,6 @@ inline void digit(int x,int y,int n,uint16_t ink=white) {
         {0x3c,0x7e,0xe7,0xc3,0xe7,0x7e,0x7e,0xe7,0xc3,0xc3,0xe7,0x7e,0x3c},
         {0x3c,0x7e,0xe7,0xc3,0xc3,0xe3,0x7f,0x3f,0x03,0x03,0x67,0x7e,0x3c},
         {0,0,0,0,0,0x7e,0x7e,0,0,0,0,0,0},
-        {0x3c,0x7e,0xe7,0xc3,0xc0,0xc0,0xc0,0xc0,0xc0,0xc3,0xe7,0x7e,0x3c}
     };
     for(int j=0;j<13;++j){
         if(!inBand(y+j))continue;
@@ -109,101 +108,16 @@ inline void dateBadge(int x,int y,int date,int day) {
     }
 }
 
-inline void sun(int x,int y,int radius) {
-    for(int i=radius+2;i<=radius+3;++i) {
-        int d=i*3/4;
-        for(int s=-1;s<=1;s+=2) {
-            blend(x+s*i,y,gold,255); blend(x,y+s*i,gold,255);
-            blend(x+s*d,y+d,gold,255); blend(x+s*d,y-d,gold,255);
-        }
-    }
-    circle(x,y,radius,rgb(255,166,55));
-    circle(x,y-1,radius-1,gold);
-    circle(x-1,y-2,1,rgb(255,245,171));
-}
-
-inline void cloud(int x,int y,uint16_t ink) {
-    circle(x-4,y,3,ink);
-    circle(x,y-2,4,ink);
-    circle(x+5,y,3,ink);
-    bar(x-4,y+2,10,ink);
-    bar(x-4,y+3,10,ink);
-    bar(x-6,y+2,14,rgb(158,196,220));
-    bar(x-4,y+3,10,rgb(121,162,200));
-}
-
-// Open-Meteo 的 WMO 天气代码。下方预留五行，简化降水类型和雷电。
-inline void weatherIcon(int x,int y,int code) {
-    if(code==0) {
-        sun(x,y,5);
-    } else if(code==1||code==2) {
-        sun(x-3,y-3,3);
-        cloud(x+1,y+3,white);
-    } else if(code==45||code==48) {
-        for(int i=0;i<4;++i) {
-            int a=x-8+(i%2)*3,b=y-5+i*3;
-            bar(a,b,14,white);
-            bar(a,b+1,14,rgb(124,176,208));
-        }
-    } else if(code<51) {
-        cloud(x,y+1,code<0?rgb(132,163,182):white);
-    } else {
-        cloud(x,y-2,code>=95?rgb(183,189,246):rgb(200,224,241));
-        if(code>=95) {
-            static constexpr int8_t bolt[][2]={{0,3},{-1,3},{-2,3},{-3,6},{-1,3},{-1,2},{-2,2},{-2,1}};
-            for(int i=0;i<8;++i)bar(x+bolt[i][0],y+1+i,bolt[i][1],gold);
-            if(code==96||code==99) {
-                circle(x-6,y+4,1,white);
-                circle(x+6,y+5,1,white);
-            }
-        } else if((code>=71&&code<=77)||code==85||code==86) {
-            for(int i=-1;i<=1;++i) {
-                int a=x+5*i,b=y+(i?4:6);
-                bar(a-1,b,3,white);
-                blend(a,b-1,ice,255);blend(a,b+1,ice,255);
-            }
-        } else {
-            bool icy=code==56||code==57||code==66||code==67;
-            int depth=code<60?3:5;
-            for(int i=-1;i<=1;++i)for(int j=0;j<depth;++j)
-                bar(x+5*i-j/2,y+3+j,2,icy&&i==0?white:ice);
-        }
-    }
-}
-
-inline void weatherBadge(int x,int y,int temp,int code) {
-    bool missing=code<0||code>99||temp< -99||temp>99;
-    weatherIcon(x+13,y+11,missing?-1:code);
-    int n=missing?0:(temp<0?-temp:temp);
-    int count=missing?2:1+(temp<0)+(n>=10);
-    int u=x+24+5*(3-count);
-    if(missing) {
-        pair(u,y+4,-1);
-        u+=20;
-    } else {
-        if(temp<0) { digit(u,y+4,10); u+=10; }
-        if(n>=10) { digit(u,y+4,n/10); u+=10; }
-        digit(u,y+4,n%10);
-        u+=10;
-    }
-    for(int j=0;j<5;++j) {
-        if(j==0||j==4)bar(u+1,y+4+j,3,ice);
-        else { blend(u,y+4+j,ice,255); blend(u+4,y+4+j,ice,255); }
-    }
-    digit(u+7,y+4,11,ice);
-}
 } // namespace detail
 
 // pos 顺序为左上、上中、右上、左下、下中、右下。
-// 时间传当天秒数，天气传摄氏度和 WMO 代码，日期传月 × 100 + 日和星期。
-// 未校时时 value 为 -1，天气缺失时以 第四个参数为 -1 区分实际的零下 1 度。
+// 时间传当天秒数，日期传月 × 100 + 日和星期。未校时传 -1。
 inline void draw(int kind,int pos,int value,int info) {
-    if(unsigned(kind)>2||unsigned(pos)>5)return;
+    if((kind!=0&&kind!=2)||unsigned(pos)>5)return;
     int x=5+(pos%3)*79,y=pos<3?5:H-27;
     if(frameRows!=H && (y>=frameTop+frameRows || y+22<=frameTop))return;
     detail::panel(x,y);
     if(kind==0)detail::timeBadge(x,y,value);
-    else if(kind==1)detail::weatherBadge(x,y,value,info);
     else detail::dateBadge(x,y,value,info);
 }
 } // namespace widgetart

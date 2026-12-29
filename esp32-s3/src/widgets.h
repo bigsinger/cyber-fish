@@ -5,8 +5,10 @@
 
 // 组件位置从左上角开始逐行编号。只交换已启用的组件，关闭后记住最后的位置。
 namespace widgets {
-enum Kind { Clock, Weather, Calendar, Count };
-enum Status { OFF, NO_PLACE, NO_NETWORK, WAIT_CLOCK, FETCHING, FRESH, FAILED };
+// 位置与掩码是已发布的存档和预览协议。1 保留给历史数据，日期始终为 2。
+enum Kind { Clock, Reserved, Calendar, Count };
+constexpr uint8_t available=(1u<<Clock)|(1u<<Calendar);
+constexpr bool supported(unsigned i){return i==Clock||i==Calendar;}
 struct Config {
     uint8_t version, mask, pos[Count], pad;
     int16_t lat, lon, offset;
@@ -14,9 +16,15 @@ struct Config {
     uint8_t reserved;
 };
 static constexpr Config defaults={1,0,{2,0,1},0,0,0,480,{},0};
+static_assert(sizeof(Config)==46,"widgets1 storage layout");
 static Config config=defaults;
+#ifdef FISH_8266
+// 旧移植适配器的占位响应，无查询任务。
+constexpr int Weather=Reserved;
+enum Status { OFF, FRESH=5 };
 struct Reading {int code=-1,temp=0,age=-1,status=OFF;};
 static Reading reading;
+#endif
 static int date=-1,weekday=-1;
 inline bool on(int i){return config.mask&(1u<<i);}
 inline bool valid(const Config &c){
@@ -33,7 +41,7 @@ inline bool valid(const Config &c){
     return true;
 }
 inline bool select(unsigned kind,unsigned pos){
-    if(kind>=Count||pos>7)return false;
+    if(!supported(kind)||pos>7)return false;
     if(pos==6){config.mask&=~(1u<<kind);return true;}
     unsigned used=0;
     for(unsigned i=0;i<Count;i++)if(i!=kind&&on(i))used|=1u<<config.pos[i];
@@ -62,7 +70,6 @@ inline int localSeconds(time_t utc){
 }
 inline void draw(int seconds){
     if(on(Clock))widgetart::draw(Clock,config.pos[Clock],seconds,0);
-    if(on(Weather))widgetart::draw(Weather,config.pos[Weather],reading.temp,reading.code);
     if(on(Calendar))widgetart::draw(Calendar,config.pos[Calendar],date,weekday);
 }
 } // namespace widgets

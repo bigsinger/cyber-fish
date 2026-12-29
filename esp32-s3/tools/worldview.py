@@ -63,7 +63,8 @@ def main():
         if len(heights) != 32:
             raise ValueError('请核对动态点缀与固件边界表')
         extra = ['-DWORLDLIVE=1', '-Wl,-z,stack-size=16384',
-                 '-DWORLD_PROP_HEIGHTS=' + ','.join(heights[9:30])]
+                 '-DWORLD_PROP_RANGES=' + ''.join(table.split()),
+                 '-DWORLD_PROP_WIDTHS=' + source.split('constexpr uint8_t propWidths[]=', 1)[1].split(';', 1)[0]]
     zig = os.getenv('ZIG') or shutil.which('zig')
     if not zig:
         import ziglang

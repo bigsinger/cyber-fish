@@ -51,7 +51,7 @@ def prepare(work, local, speaker=False):
     paths = [Path(name) for name in ("platformio.ini", "partitions.csv", "src/main.cpp",
              "web/index.html", "web/pack.py", "web/pcyber.png", "web/meadow.png", "web/garden.png", "web/abyss.png", "web/lagoon.png", "web/ocean.png", "web/pond-atlas.png", "preview/preview.cpp")]
     paths += [Path("docs/prototype")/n for n in ("index.html","controls.js","space.js","icons.js","quiet.js","prototype.css")]
-    paths += [Path("web")/n for n in ("box.py","box.js","box.css","resources.js","bundle.js","bundle.css","box.webp","boxframe.js","worldlive.js","worldsync.js")]
+    paths += [Path("web")/n for n in ("box.py","box.js","box.css","resources.js","bundle.js","bundle.css","box.webp","boxframe.js","worldlive.js","worldsync.js","fishlayer.js")]
     if speaker:
         paths.append(Path("web/speaker.js"))
         paths.append(Path("third_party/minimp3/minimp3.h"))

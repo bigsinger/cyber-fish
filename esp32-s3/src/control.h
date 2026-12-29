@@ -11,7 +11,7 @@
 
 namespace remote {
 // Commands refer to permanent pet IDs, never the current grid position.
-enum Op {FEED,CAST,VISIT,MEET,SCENE,STYLE,AUTO,AIR,ROTATE,MIRROR,BRIGHT,LOCK,ADD,NAME,REACT,STORE,TAKE,RELEASE,CLASSIC,WHALE,SCARE,NAP,HEARTS,TREASURE,TAP,DESIGN,CLOCK,CYCLE,STYLE_CYCLE,SCENE_MIN,STYLE_MIN,DEMO,ADMIT,WIDGET,PLACE,FORGET_PLACE,SETTIME,NOTE_AUTO,NOTE_MASK,NOTE_DIR,NOTE_PLAY,NOTE_STOP,NOTE_REMOVE,NOTE_SHUFFLE,NOTE_MINUTES,NOTE_STEP,NOTE_RUN,SYNC,
+enum Op {FEED,CAST,VISIT,MEET,SCENE,STYLE,AUTO,AIR,ROTATE,MIRROR,BRIGHT,LOCK,ADD,NAME,REACT,STORE,TAKE,RELEASE,CLASSIC,WHALE,SCARE,NAP,HEARTS,TREASURE,TAP,DESIGN,CLOCK,CYCLE,STYLE_CYCLE,SCENE_MIN,STYLE_MIN,DEMO,ADMIT,WIDGET,SETTIME,NOTE_AUTO,NOTE_MASK,NOTE_DIR,NOTE_PLAY,NOTE_STOP,NOTE_REMOVE,NOTE_SHUFFLE,NOTE_MINUTES,NOTE_STEP,NOTE_RUN,SYNC,
 #ifdef CYBERBOX_S3
 BOX_CMD,NOTE_FOLLOW,QUIET_CMD,SCREEN_MODE,PACK_OP,PACK_UPLOAD,REF_CMD,
 #ifdef CYBERBOX_XIAOZHI_154
@@ -24,6 +24,10 @@ SOUND_CMD,SOUND_UPLOAD,ALARM_CMD,
 BOX_CMD,QUIET_CMD,SCREEN_MODE,
 #endif
 NOTE_TEXT};
+#ifdef FISH_8266
+// 兼容旧 HTTP 适配器的防护检查，解析器不会生成这些命令。
+constexpr auto PLACE=static_cast<Op>(NOTE_TEXT+1),FORGET_PLACE=static_cast<Op>(NOTE_TEXT+2);
+#endif
 enum Reply {ACCEPT,BUSY,VISITING,NEED_FISH,INVALID,FULL,EMPTY,NEED_PAIR,NO_SAVE,NOTE_STALE,NOTE_EMPTY,NOTE_READONLY};
 struct Request {uint32_t id;Op op;uint32_t a,b,c;char name[33];
 #ifdef CYBERBOX_S3
@@ -42,7 +46,7 @@ static bool parse(char *body,Request &q){
         q.scope=uint8_t(slot+1);body=end+1;
     }
 #endif
-    const char *names[]={"feed","cast","visit","meet","scene","style","auto","air","rotate","mirror","bright","lock","add","name","react","store","take","release","classic","whale","scare","nap","hearts","treasure","tap","design","clock","cycle","styleCycle","sceneMinutes","styleMinutes","demo","admit","widget","place","forgetPlace","settime","noteauto","notemask","notedir","noteplay","notestop","noteremove","noteshuffle","noteminutes","notestep","noterun","sync"};
+    const char *names[]={"feed","cast","visit","meet","scene","style","auto","air","rotate","mirror","bright","lock","add","name","react","store","take","release","classic","whale","scare","nap","hearts","treasure","tap","design","clock","cycle","styleCycle","sceneMinutes","styleMinutes","demo","admit","widget","settime","noteauto","notemask","notedir","noteplay","notestop","noteremove","noteshuffle","noteminutes","notestep","noterun","sync"};
 #ifdef CYBERBOX_S3
 #ifdef CYBERBOX_XIAOZHI_154
     if(!strcmp(body,"reflect\n0")||!strcmp(body,"reflect\n1")){
@@ -117,12 +121,9 @@ static bool parse(char *body,Request &q){
     while(i<=int(SYNC)&&strcmp(body,names[i]))i++;
     if(i>int(SYNC))return false;
     q.op=Op(i);
-#ifdef FISH_NO_WEATHER
-    if(q.op==PLACE||q.op==FORGET_PLACE)return false;
-#endif
-    if(q.op==NOTE_STOP||q.op==FORGET_PLACE||q.op<=MEET||(q.op>=CLASSIC&&q.op<=TREASURE))return !next;
+    if(q.op==NOTE_STOP||q.op<=MEET||(q.op>=CLASSIC&&q.op<=TREASURE))return !next;
     const bool triple=q.op==ADMIT||q.op==NOTE_PLAY;
-    const bool two=q.op==ADD||q.op==WIDGET||q.op==PLACE||q.op==SETTIME||q.op==NOTE_MASK||q.op==NOTE_REMOVE;
+    const bool two=q.op==ADD||q.op==WIDGET||q.op==SETTIME||q.op==NOTE_MASK||q.op==NOTE_REMOVE;
     for(int field=0;field<(triple?3:two?2:1);field++){
         if(!next||!*next||!isdigit((unsigned char)*next))return false;
         char *end=nullptr;
@@ -138,7 +139,7 @@ static bool parse(char *body,Request &q){
         q.c=next?1:0;next=nullptr;
     }
 #endif
-    if(q.op==ADD||q.op==NAME||q.op==ADMIT||q.op==PLACE){
+    if(q.op==ADD||q.op==NAME||q.op==ADMIT){
         if(next){
             if(strlen(next)>32 || !care::validName(next))return false;
             strcpy(q.name,next);
@@ -151,11 +152,7 @@ static bool parse(char *body,Request &q){
     if(q.op==NOTE_REMOVE)return q.a>=notes::presetGroups&&q.a<notes::groups;
     if(q.op==NOTE_MINUTES)return notes::interval(q.a);
     if(q.op==NOTE_RUN)return q.a==1;
-#ifdef FISH_NO_WEATHER
-    if(q.op==WIDGET&&q.a==widgets::Weather)return false;
-#endif
-    if(q.op==WIDGET)return q.a<widgets::Count&&q.b<=7;
-    if(q.op==PLACE)return q.a<=18000&&q.b<=36000&&q.name[0];
+    if(q.op==WIDGET)return widgets::supported(q.a)&&q.b<=7;
     if(q.op==SETTIME)return q.a>=1577836800&&q.a<2147397247U&&q.b<=1560;
 #if defined(FISH_C3)
     if(q.op==SCENE)return q.a<pond::sceneCount&&pond::supportsScene(q.a);

@@ -18,16 +18,8 @@ struct Config {
     uint16_t idle=60;
     uint8_t enabled=0,wake=0,control=1,official=1;
     char theme[32]={},url[241]={},token[257]={};
-    uint8_t say=0,follow=6,version=0x38,bargeOption=20;
-    // 保持 NVS 结构尺寸。沿用旧版最低位的关闭标记，高七位为回答音量上限。
-    bool barge() const {return !(bargeOption&1);}
-    uint8_t replyVolume() const {
-        const auto n=bargeOption>>1;
-        return n<=100?uint8_t(n):uint8_t(10);
-    }
-    void setBarge(bool enabled,uint8_t volume){
-        bargeOption=uint8_t((volume<<1)|unsigned(!enabled));
-    }
+    uint8_t say=0,follow=6,version=0x39,noBarge=0;
+    bool barge() const {return !noBarge;}
 };
 static constexpr char key[]="voice-v1";
 static Config cfg;
@@ -91,12 +83,10 @@ static void interrupt(){
 }
 static bool interrupted(){return cancel.load()||gated();}
 static const char *fail(const char *reason){issue.store(reason);return reason;}
-static volatile uint8_t liveGain;
-static uint8_t replyLimit=100;
 static int pull(int16_t *out,unsigned count){
-    if(interrupted()||voiceBarge::listening()||*voicewire::error()||voicewire::done())return -1;
-    liveGain=min(uint8_t(gain),replyLimit);
+    if(interrupted()||voiceBarge::listening()||*voicewire::error()||voicewire::done(false))return -1;
     int n=voicewire::receive(out,count);
+    voiceBarge::playback(voicewire::protectPlayback(),voicewire::bufferLow());
     if(localResult())return -1;
     if(n>0)rx.fetch_add(n);
     return n;
@@ -275,21 +265,14 @@ static void session(Command op,const Config &c,bool follow=false){
             voiceMic::end();
             level.store(0);
             if(!voicewire::buffered()){state.store(Thinking);delay(6);continue;}
-            // 对话、试听采用同一上限，避免高音量盖住近端人声。Lua 播报沿用全局音量。
             const bool detect=c.barge()&&op!=Say;
-            replyLimit=detect?c.replyVolume():100;
-            if(!replyLimit){
-                // 已处理控制转写。静音时丢弃网络回答，保留下一轮接话，不占用功放。
-                voicewire::abort();
-                answered=!readOnly&&!interrupted();
-                return;
-            }
             state.store(Speaking);
             // 网络试听只做本地诊断，不触发新的语音上传。
             if(detect)voiceBarge::begin(readOnly);
-            bool ok=speakerDriver::liveOutput(pull,&liveGain,voiceBarge::reference);
+            bool ok=speakerDriver::liveOutput(pull,&gain,voiceBarge::reference);
             const bool wake=voiceBarge::finish();
             voiceMic::end();
+            if(ok&&!wake&&!interrupted())voicewire::receive(nullptr,0);
             if(!ok)fail("扬声器忙或回放失败");
             if(wake&&ok&&!readOnly&&!interrupted()&&!localResult()){
                 // 官方的唤醒词中止消息。关闭旧流，清除已经预取的回答。
@@ -443,7 +426,7 @@ static bool enqueueText(const char *p,size_t n,bool manual){
     static uint32_t last;
     auto now=millis();
     bool canRead=online.load()&&(manual||!cfg.official);
-    bool ok=canRead&&(!manual||!cfg.barge()||cfg.replyVolume())&&cfg.enabled&&(manual||cfg.say)&&(cfg.official||*cfg.url)&&(!last||now-last>=5000)
+    bool ok=canRead&&cfg.enabled&&(manual||cfg.say)&&(cfg.official||*cfg.url)&&(!last||now-last>=5000)
         &&!active()&&!gated()&&launch();
     if(ok){
         memcpy(speech,p,n);speech[n]=0;
@@ -499,12 +482,13 @@ static void init(Preferences &store,bool valid){
     // NVS 读字符串返回值包含结尾的 NUL，putString 的返回值不含。
     if(store.getString("voice-uuid",uuid,sizeof uuid)!=sizeof uuid||strlen(uuid)!=36)uuid[0]=0;
     // v1 记录末尾三字节原为对齐填充，老记录默认给 6 秒接话时间。
-    if((cfg.version!=0x36&&cfg.version!=0x37&&cfg.version!=0x38)||!(cfg.follow==0||cfg.follow==3||cfg.follow==6||cfg.follow==10||cfg.follow==15)){
+    if((cfg.version!=0x36&&cfg.version!=0x37&&cfg.version!=0x38&&cfg.version!=0x39)||!(cfg.follow==0||cfg.follow==3||cfg.follow==6||cfg.follow==10||cfg.follow==15)){
         cfg.follow=6;
     }
-    // v0x37 的 0 只表示打断已启用，升级后给它默认上限。新版本显式的 0 必须保留。
-    if(cfg.version!=0x38)cfg.setBarge(!(cfg.version==0x37&&cfg.bargeOption==1),10);
-    cfg.version=0x38;
+    // 保留旧版打断开关和接话时长，忽略 0x38 中的回答音量字段。
+    cfg.noBarge=cfg.version==0x38?(cfg.noBarge&1):
+        uint8_t((cfg.version==0x37||cfg.version==0x39)&&cfg.noBarge==1);
+    cfg.version=0x39;
     configured.store(cfg.enabled);
     stamp.store(millis());
 }

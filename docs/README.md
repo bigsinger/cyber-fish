@@ -34,7 +34,7 @@
 | 布置金龙鱼 | [布置和互动](https://bigsinger.github.io/cyber-fish/guide/#fish) | 先选「生态鱼缸」和「仿真」，在「布置 → 元素」勾选金龙鱼，观察游鱼转身 |
 | 让闹钟重响 | [闹钟重响与取消](https://bigsinger.github.io/cyber-fish/guide/#rerings) | 不操作会在首响后第 10、20 分钟各重响一次。按键或网页可以停止和取消重响 |
 | 用一个按键轮流互动 | [BOOT 快捷操作](https://bigsinger.github.io/cyber-fish/guide/#screen) | 短按依次执行下一项，双击固定执行第二项。播放声音或响铃时，短按优先停止 |
-| 用语音控制盒子 | [小智语音和自动待机](https://bigsinger.github.io/cyber-fish/guide/#voice) | 在「全局 → 智能语音」启用对话。回答时说“你好小智”打断，看到“请说话”再问。回答结束后的倒计时内可以直接追问。换玩法只显示新画面和“已切换” |
+| 用语音控制盒子 | [小智语音和自动待机](https://bigsinger.github.io/cyber-fish/guide/#voice) | 在「全局 → 智能语音」启用对话。回答与试听统一用「全局 → 扬声器音量」调节，范围为 0%–100%。回答时说“你好小智”打断，看到“请说话”再问。回答结束后的倒计时内可以直接追问。换玩法只显示新画面和“已切换” |
 | 让玩法朗读文字 | [自定义服务与玩法播报](https://bigsinger.github.io/cyber-fish/guide/#voice-say) | 选择支持文字转语音的自定义服务，打开「允许玩法播报」并保存，再点「试听朗读」。小智官方模式不提供这一项 |
 | 让互动发声 | [小智扬声器版](https://bigsinger.github.io/cyber-fish/guide/#sound) | 先在「全局 → 扬声器音量」调低音量，打开「互动 → 语音声效」，展开分类选择引用的音效，或沿用「跟随互动」 |
 | 做生日贺卡 | [生日祝福](https://bigsinger.github.io/cyber-fish/guide/#birthday) | 42 款内置点缀，另可上传 2 张图片。每个玩法最多同时摆九件。选小号、中号或大号蛋糕，搭配生日背景、爱心烟花和留言 |

@@ -12,6 +12,7 @@
 #include <impl/esp_opus_enc.h>
 #include <impl/esp_opus_dec.h>
 #include <cJSON.h>
+#include "voiceecho.h"
 
 // Arduino 同名头文件声明的是另一套证书包。这里使用 SDK 编入的根证书集。
 extern "C" esp_err_t esp_crt_bundle_attach(void *);
@@ -115,6 +116,8 @@ constexpr unsigned frame=960, rxCapacity=65536, maxFrame=1920;
 struct Buffers {
     Samples<16384> mic;
     Samples<rxCapacity> speaker;
+    // 每 8 个采样一个标记，跟随 PCM 同时入队出队。网络的分句时间早于实际发声。
+    uint8_t guarded[rxCapacity/8]{};
     alignas(4) int16_t pcm[maxFrame];
     alignas(4) char packet[8193];
     char headers[544], heard[384], speech[241]{};
@@ -132,6 +135,8 @@ struct Session {
     void *enc=nullptr, *dec=nullptr;
     char id[97]{};
     bool sentStart=false, connected=false;
+    voiceEcho::Phrase phrase;
+    bool guardSentence=false, protect=false, low=false;
     uint32_t lastEvent=0, lastPing=0;
     void release() {
         if (refs.fetch_sub(1)!=1) return;
@@ -222,7 +227,11 @@ struct Session {
             out.decoded_size>sizeof(b->pcm) || (out.decoded_size&1)) return fail("语音回包无法解码");
         const unsigned cost=micros()-start;
         if(cost>maxDecodeUs.load())maxDecodeUs.store(cost);
-        return b->speaker.push(b->pcm,out.decoded_size/2)||fail("语音回放缓冲区已满");
+        const unsigned samples=out.decoded_size/2;
+        if(samples%8)return fail("语音帧长度异常");
+        const unsigned startBlock=b->speaker.head.load()/8;
+        for(unsigned i=0;i<samples/8;++i)b->guarded[(startBlock+i)%(rxCapacity/8)]=guardSentence;
+        return b->speaker.push(b->pcm,samples)||fail("语音回放缓冲区已满");
     }
     static const char *stringField(cJSON *root,const char *name) {
         cJSON *item=cJSON_GetObjectItemCaseSensitive(root,name);
@@ -260,7 +269,11 @@ struct Session {
             if (automatic && phase.load()==Listening) phase.store(Waiting);
         } else if (!strcmp(kind,"tts")) {
             const char *s=stringField(root,"state");
-            if (!strcmp(s,"start")||!strcmp(s,"sentence_start")) phase.store(Speaking);
+            if (!strcmp(s,"start")||!strcmp(s,"sentence_start")){
+                // 某些服务不发字幕。没有字幕时仍按本地唤醒词与回声消除判断。
+                guardSentence=phrase.feed(stringField(root,"text"));
+                phase.store(Speaking);
+            }
             if (!strcmp(s,"stop")) eof.store(true);
         } else if (!strcmp(kind,"goodbye")) {goodbye.store(true);eof.store(true);}
         return true;
@@ -347,6 +360,7 @@ struct Session {
                 memset(b->heard,0,sizeof b->heard);
                 memset(b->speech,0,sizeof b->speech);
                 sentStart=false;officialSpeech=false;automatic=false;
+                guardSentence=false;phrase.matched=0;
                 finish.store(false);transcript.store(false);
                 lastEvent=millis();eof.store(false);
                 phase.store(Ready);
@@ -479,26 +493,43 @@ static int receive(int16_t *dst,size_t capacity) {
     using namespace wire;
     auto *s=session;
     if (!s || phase.load()==Failed) return 0;
-    if (s->transcript.load()) {
+    // 主题切换可能等渲染线程。只允许在启动和释放功放时交付转写。
+    if (!dst&&s->transcript.load()) {
         if (s->handler) s->handler(s->b->heard);
         if (session!=s) return 0;
         s->transcript.store(false);
     }
     if (!dst || !capacity) return 0;
     // Opus 一帧 60 ms，功放一块 8 ms。避免在帧的 4 ms 尾巴处插入静音。
-    const bool final=s->eof.load();
-    const unsigned have=s->b->speaker.count();
+    bool final=s->eof.load();
+    unsigned have=s->b->speaker.count();
+    // 已开始播放才借用少量 DMA 余量，避免仅缺几毫秒就退回半秒重缓冲。
+    // 不在常规送音路径等待，遇到网络停顿最多等两次 2 ms。
+    if(s->startedPlayback&&!final&&have<capacity){
+        for(int i=0;i<2&&!final&&have<capacity&&phase.load()!=Failed;++i){
+            delay(2);final=s->eof.load();have=s->b->speaker.count();
+        }
+    }
+    s->low=!final&&have<(s->low?12u:6u)*frame;
+    s->protect=false;
     if (!final && ((!s->startedPlayback && have<frame*9) || have<capacity)) {
         if (s->startedPlayback) {s->startedPlayback=false;underruns.fetch_add(1);}
         return 0;
     }
     s->startedPlayback=true;
-    return s->b->speaker.pop(dst,capacity);
+    const unsigned begin=s->b->speaker.tail.load()/8;
+    const unsigned n=have<capacity?have:unsigned(capacity);
+    for(unsigned i=0;i<n/8;++i){
+        if(s->b->guarded[(begin+i)%(rxCapacity/8)]){s->protect=true;break;}
+    }
+    return s->b->speaker.pop(dst,n);
 }
-static bool done() {
+static bool protectPlayback(){return wire::session&&wire::session->protect;}
+static bool bufferLow(){return wire::session&&wire::session->low;}
+static bool done(bool dispatch=true) {
     using namespace wire;
     if (!session || !session->eof.load() || session->b->speaker.count()) return false;
-    receive(nullptr,0);
+    if(dispatch)receive(nullptr,0);
     if (!session || phase.load()==Failed) return false;
     phase.store(Done);
     return true;
@@ -518,7 +549,7 @@ static bool continueTalk(){
     using namespace wire;
     auto *s=session;
     if(!s||!s->eof.load()||s->goodbye.load()||s->b->speaker.count()||phase.load()==Failed)return false;
-    s->startedPlayback=false;
+    s->startedPlayback=s->protect=s->low=false;
     s->again.store(true);
     for(int i=0;i<32;++i){
         if(ready())return true;

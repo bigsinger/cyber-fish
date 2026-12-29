@@ -1,5 +1,6 @@
 #pragma once
 #include <stddef.h>
+#include <atomic>
 #include <stdint.h>
 
 #if defined(CYBERBOX_WAKENET)
@@ -12,6 +13,7 @@ extern "C" const esp_wn_iface_t esp_sr_wakenet9_quantized;
 #endif
 
 namespace voicewake {
+static std::atomic<unsigned> defaultScore{0},playScore{0};
 #if defined(CYBERBOX_WAKENET)
 // 只能由采音任务串行调用。关闭唤醒后不常驻模型、工作缓冲或后台任务。
 static model_iface_data_t *model = nullptr;
@@ -43,6 +45,17 @@ inline bool begin(bool playback=false) {
     // 回放时近端声音会被喇叭遮盖，只在此阶段用高灵敏度模式。
     model = net.create("wn9_nihaoxiaozhi_tts", playback?DET_MODE_95:DET_MODE_90);
     if (!model) return false;
+    // 两个单麦模式可能加载同一阈值。只调整回放实例，读取模型的实际结果。
+    // 对不提供阈值接口或自带更灵敏参数的模型沿用原设置。
+    if (playback && net.get_det_threshold && net.set_det_threshold) {
+        const float base=net.get_det_threshold(model,1);
+        if(base>=0.5f&&base<1.0f){
+            defaultScore.store(unsigned(base*1000+0.5f));
+            if(base>0.58f)net.set_det_threshold(model,base>0.64f?base-0.06f:0.58f,1);
+            const float tuned=net.get_det_threshold(model,1);
+            if(tuned>=0.5f&&tuned<=1.0f)playScore.store(unsigned(tuned*1000+0.5f));
+        }
+    }
     const int n = net.get_samp_chunksize(model);
     if (n < 1 || n > 2048 || net.get_samp_rate(model) != 16000 || net.get_channel_num(model) != 1) {
         end();

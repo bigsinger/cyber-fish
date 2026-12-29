@@ -25,16 +25,10 @@ static void persistLayout(uint32_t now){
 #ifdef CYBERBOX_SPEAKER
         settings=settings&&boxSound::persist(prefs);
 #endif
-#ifdef CYBERBOX_C3
-        settings=settings&&c3modes::save(prefs);
-#endif
-#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+#if defined(CYBERBOX_S3)
         settings=settings&&quiet::save(prefs)&&quiet::saveDisplay(prefs);
 #endif
         bool components=hasNvs&&clockservice::save(prefs);
         remote::saved=saveTank()&&settings&&components;dirty=false;
-#ifdef CYBERBOX_C3
-        if(hasNvs&&!settings){dirty=true;saveAt=now+60000;}
-#endif
     }else if(!dirty && int32_t(now-careSaveAt)>=0)remote::saved=saveTank();
 }

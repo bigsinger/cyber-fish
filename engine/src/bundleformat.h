@@ -85,6 +85,20 @@ struct Meta {
     ResourceRefs resources;
 };
 inline unsigned imageCount(const Meta &m){return m.mode==sceneMode?m.scene.backgrounds:count[m.mode];}
+// PLY3 在整包解析和低内存分段读取时使用同一套校验。
+inline bool readPolicy(const uint8_t *v,File f,Meta &m){
+    if(m.policy.bytes||f.bytes!=464||memcmp(v,"PLY3",4))return false;
+    m.autoMs=u16(v+4);m.spread=v[6];m.autoBits=v[7];
+    if(m.autoMs<500||m.autoMs>60000||m.spread>60)return false;
+    for(unsigned j=0;j<8;j++){
+        m.taps[j]=v[j+8];
+        if(m.taps[j]>7&&m.taps[j]!=255)return false;
+    }
+    for(unsigned j=0;j<9;j++)if(!label(v+16+j*32))return false;
+    if(!label(v+304,160))return false;
+    m.policy=f;
+    return true;
+}
 inline bool pictureName(const char *name){
     auto len=strnlen(name,46);
     if(!len||len>=46)return false;
@@ -191,17 +205,7 @@ inline bool parse(const uint8_t *z,unsigned length,Meta &m,bool verifyImages){
             if(m.preview.bytes||len>98304)return false;
             m.preview=f;
         }else if(!strcmp(k,"policy.bin")){
-            const uint8_t *v=z+local;
-            if(m.policy.bytes||len!=464||memcmp(v,"PLY3",4))return false;
-            m.autoMs=u16(v+4);m.spread=v[6];m.autoBits=v[7];
-            if(m.autoMs<500||m.autoMs>60000||m.spread>60)return false;
-            for(unsigned j=0;j<8;j++){
-                m.taps[j]=v[j+8];
-                if(m.taps[j]>7&&m.taps[j]!=255)return false;
-            }
-            for(unsigned j=0;j<9;j++)if(!label(v+16+j*32))return false;
-            if(!label(v+304,160))return false;
-            m.policy=f;
+            if(!readPolicy(z+local,f,m))return false;
         }else if(!strcmp(k,"scene.bin")){
             if(m.scene.program.bytes||!sceneDefinition(z+local,len,m.scene))return false;
             m.scene.program=f;

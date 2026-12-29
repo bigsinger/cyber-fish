@@ -14,13 +14,13 @@ REPO = ROOT.parents[1]
 HOST = "lagoon-8266.local"
 
 
-def build(root, tmp, extra):
-    """与 build_c3.prepare 的覆盖顺序一致。图集、压缩网页及 WASM 来自构建副本。"""
+def build(root, tmp):
+    """与 portable_build.prepare_port 的覆盖顺序一致。图集、压缩网页及 WASM 来自构建副本。"""
     compiler = os.environ.get("CXX") or shutil.which("cl") or shutil.which("g++") or shutil.which("clang++")
     if not compiler:
         raise SystemExit("请在 C++ 开发人员终端运行，或配置 CXX")
     shipped = {h.name for h in (root / "src").glob("*.h")}
-    for src in (root / "src", REPO / "engine/src", ROOT.parent / "esp32-c3/src", ROOT / "src"):
+    for src in (root / "src", REPO / "engine/src", ROOT / "src"):
         for header in src.glob("*.h"):
             if header.name in shipped:
                 shutil.copyfile(header, tmp / header.name)
@@ -33,7 +33,8 @@ def build(root, tmp, extra):
         "#pragma once\n#ifdef _WIN32\nstruct timeval { time_t tv_sec; long tv_usec; };\n#endif\n"
         "#define settimeofday(tv,tz) 0\n", encoding="ascii")
     exe = tmp / ("http.exe" if os.name == "nt" else "http")
-    flag = f"FISH_EXTRA={int(extra)}"
+    flag = "FISH_EXTRA=0"
+    shutil.copyfile(root / "base.fsr", tmp / "base.fsr")
     if Path(compiler).stem.lower() in ("cl", "clang-cl"):
         flags = ["/nologo", "/EHsc", "/utf-8", "/std:c++14", "/D_CRT_SECURE_NO_WARNINGS",
                  "/UNDEBUG", "/D"+flag, "/I.", "/Fe"+str(exe)]
@@ -101,7 +102,7 @@ class Client:
         return state
 
 
-def assets(c, root, extra, key):
+def assets(c, root, key):
     page = c.send("/")
     assert c.headers["content-encoding"] == "gzip"
     policy = c.headers["content-security-policy"]
@@ -112,19 +113,16 @@ def assets(c, root, extra, key):
     assert gzip.decompress(c.send("/viewer?v="+key)) == (root / "viewer/viewer.wasm").read_bytes()
     assert "immutable" in c.headers["cache-control"]
     sprites = (root / "base.fsr").read_bytes()
-    if extra:
-        sprites += (root / "extra.fsr").read_bytes()
     assert c.send("/sprites?v="+key) == sprites
     assert c.send("/sprites?v=old") == sprites and c.headers["cache-control"] == "no-store"
-    for scene in [4, 12] + ([24, 27] if extra else []):
+    for scene in [4, 12]:
         path = f"/plate?id={scene}"
         frame = c.send(path)
         assert len(frame) == 115200 and len(set(frame)) > 12
         thumb = c.send(path+"&thumb=1")
         assert thumb == b"".join(frame[i:i+2] for y in range(2, 240, 4) for x in range(2, 240, 4)
                                   for i in [2*(240*y+x)])
-    if not extra:
-        c.send("/plate?id=24", status=404)
+    c.send("/plate?id=24", status=404)
     c.send("/plate?id=99", status=400)
     c.send("/plate?id=19", status=404)
     screen = c.send("/screen")
@@ -219,23 +217,22 @@ def access(c):
     assert not c.control("lock\n0", pin="123456")["locked"]
 
 
-def run(exe, root, extra):
+def run(exe, root):
     with subprocess.Popen([str(exe)], cwd=exe.parent, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
         c = Client(proc)
         try:
             s = c.send("/state")
-            assert s["esp8266"] == 1 and s["c3"] == 1+extra and s["noteUpload"] == 6144
+            assert s["esp8266"] == 1 and s["c3"] == 1 and s["noteUpload"] == 6144
             assert s["tankLimit"] == 9 and s["boxLimit"] == 20 and s["tank"] and s["notes"]["writable"]
-            assets(c, root, extra, s["build"])
+            assets(c, root, s["build"])
             protocol(c)
             weather(c)
             notes(c)
             access(c)
-            scene, style = (27, 8) if extra else (12, 5)
+            scene, style = 12, 5
             assert c.control(f"scene\n{scene}")["scene"] == scene
             assert c.control(f"style\n{style}")["style"] == style
-            if not extra:
-                c.send("/control", "style\n8", status=400)
+            c.send("/control", "style\n8", status=400)
             state = c.control("cast")
             assert state["activity"] and c.control("feed", reply=1)["activity"] == state["activity"]
             packet = c.send("/motion")
@@ -252,16 +249,11 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--work", type=Path, required=True)
     cli.add_argument("--tmp", type=Path, default=Path(r"E:\temp") if os.name == "nt" else None)
-    cli.add_argument("--art", choices=["local", "public"], default="local")
-    cli.add_argument("--mode", choices=["base", "extra", "both"], default="both")
     args = cli.parse_args()
     if args.tmp:
         args.tmp.mkdir(parents=True, exist_ok=True)
-    for mode in ("base", "extra"):
-        if args.mode not in (mode, "both"):
-            continue
-        root = args.work.resolve() / f"{args.art}-{mode}"
-        if (root / ".cyber-fish-work").read_text().strip() != "8266-"+root.name:
-            cli.error(f"请指定 ESP8266 构建副本，当前目录为 {root}")
-        with tempfile.TemporaryDirectory(prefix="8266-http-", dir=args.tmp) as work:
-            run(build(root, Path(work).resolve(), mode == "extra"), root, mode == "extra")
+    root = args.work.resolve()
+    if "-DFISH_8266=1" not in (root / "platformio.ini").read_text("utf8"):
+        cli.error(f"请指定 ESP8266 构建副本，当前目录为 {root}")
+    with tempfile.TemporaryDirectory(prefix="8266-http-", dir=args.tmp) as tmp:
+        run(build(root, Path(tmp).resolve()), root)

@@ -15,7 +15,7 @@ import pack
 import quiet_fish
 
 SOURCE = Path(os.getenv("CYBERBOX_TEST_PACKAGES", ROOT/"packages"))
-FACTORY = Path(os.getenv("CYBERBOX_SPEAKER_ZIP", ROOT/"firmware/engine/esp32-s3-bank-speaker.zip"))
+FACTORY = Path(os.getenv("CYBERBOX_SPEAKER_ZIP", ROOT/"packages/firmware/esp32-s3-bank-speaker.zip"))
 SILENT = os.getenv("CYBERBOX_SILENT_ZIP")
 MANIFEST = json.loads((SOURCE/"catalog.json").read_bytes())
 PAIRED = "audio" in MANIFEST
@@ -42,7 +42,7 @@ class Distribution(unittest.TestCase):
 
     @unittest.skipUnless(PAIRED, "单目标旧目录")
     def test_quiet_license(self):
-        archive = quiet_fish.single(SOURCE, ROOT/"engine/docs/赛博鱼缸使用说明.html")
+        archive = quiet_fish.single(SOURCE, ROOT/"docs/赛博鱼缸使用说明.html")
         files = pack.unpack(archive)
         self.assertEqual(set(files), set(pack.ENGINE + pack.BASE + (pack.SLOTS[0], "先读我.html", "使用说明.html", "清单.json")))
         self.assertEqual(files["LICENSE-Lua.txt"], NOTICE)

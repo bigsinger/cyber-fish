@@ -2,7 +2,7 @@
 // resource_map.h 由资源链接器生成。读取固定大小的目录，不在堆上展开图片或音频。
 #include <stdint.h>
 #include <string.h>
-#ifndef CYBER_BANK_TEST
+#if !defined(CYBER_BANK_TEST) && !defined(FISH_8266)
 #include <esp_partition.h>
 #include <esp_rom_crc.h>
 #endif
@@ -14,11 +14,29 @@ struct Header {
 struct Entry {uint32_t offset,length;};
 static_assert(sizeof(Header)==32 && sizeof(Entry)==8,"CBR1 ABI");
 static const uint8_t *bank;
+// 目录字段按整字对齐，图片结尾不一定对齐。8266 通过 PROGMEM 读入小块后校验。
+#ifdef FISH_8266
+inline uint32_t bankCRC(uint32_t seed,const uint8_t *p,unsigned n){
+    if(uintptr_t(p)<0x40200000u)return packages::crc32(seed,p,n);
+    alignas(4) uint8_t b[128];
+    while(n){
+        unsigned k=n>sizeof(b)?sizeof(b):n;
+        memcpy_P(b,p,k);
+        seed=packages::crc32(seed,b,k);p+=k;n-=k;
+        optimistic_yield(1500);
+    }
+    return seed;
+}
+#else
+inline uint32_t bankCRC(uint32_t seed,const uint8_t *p,unsigned n){
+    return esp_rom_crc32_le(seed,p,n);
+}
+#endif
 inline bool headerOK(const Header &h,unsigned available){
     return h.magic==0x31524243u&&h.version==1&&h.layout==layoutId&&h.count==fileCount&&
         h.active&&!(h.active&~allowedModes)&&((h.active&requiredModes)==requiredModes)&&
         h.bytes<=available&&h.bytes>=sizeof(Header)+fileCount*sizeof(Entry)&&
-        esp_rom_crc32_le(0,reinterpret_cast<const uint8_t*>(&h),28)==h.headerCrc;
+        bankCRC(0,reinterpret_cast<const uint8_t*>(&h),28)==h.headerCrc;
 }
 inline bool attach(const uint8_t *p,unsigned n){
     bank=nullptr;
@@ -27,7 +45,7 @@ inline bool attach(const uint8_t *p,unsigned n){
     if(!headerOK(h,n))return false;
     // 目录和编译时的槽位、尺寸、归属必须一致。读取前逐项核对边界与内容，
     // 避免在版本不匹配时把位图、音频或索引误解释为另一个对象。
-    if(esp_rom_crc32_le(0,p+sizeof h,h.bytes-sizeof h)!=h.crc)return false;
+    if(bankCRC(0,p+sizeof h,h.bytes-sizeof h)!=h.crc)return false;
     unsigned cursor=sizeof h+fileCount*sizeof(Entry);
     for(unsigned i=0;i<fileCount;++i){
         const auto &item=expected[i];
@@ -38,7 +56,7 @@ inline bool attach(const uint8_t *p,unsigned n){
         }
         cursor=(cursor+15)&~15u;
         if(e.offset!=cursor||e.length!=item.bytes||cursor>h.bytes||e.length>h.bytes-cursor||
-           esp_rom_crc32_le(0,p+cursor,e.length)!=item.crc)return false;
+           bankCRC(0,p+cursor,e.length)!=item.crc)return false;
         cursor+=e.length;
     }
     if(cursor!=h.bytes)return false;
@@ -62,7 +80,7 @@ inline const uint8_t *get(unsigned i){
     return e.length?bank+e.offset:nullptr;
 }
 inline unsigned size(unsigned i){return entry(i).length;}
-#ifndef CYBER_BANK_TEST
+#if !defined(CYBER_BANK_TEST) && !defined(FISH_8266)
 inline bool mount(){
     if(bank)return true;
     const auto *p=esp_partition_find_first(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_ANY,partitionName);

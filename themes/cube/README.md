@@ -1,6 +1,6 @@
 # 赛博旋转立方体
 
-[下载 cube.zip](../../packages/themes/cube.zip) · [投影接口与实测](../../engine/docs/development/3.3四个Lua玩法.md)
+[下载 cube.zip](../../packages/themes/cube.zip) · [投影接口与实测](../../docs/development/3.3四个Lua玩法.md)
 
 使用赛博盒子 3.3 或更新的 S3 引擎。在「全局 → 玩法主题 → 添加主题」选择原 ZIP。进入玩法，在「布置」选择极夜山谷、暮色霓虹或纯黑背景，搭配冰蓝、琥珀、紫晶任一种配色。使用分光镜时可选择纯黑，关闭光环、微粒和星芒，让晶体悬在空中。
 

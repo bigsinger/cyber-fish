@@ -358,9 +358,6 @@ static void petScene(float now,int op,float age,unsigned mask,int bg,int style,b
         ty=202-ir((64-7*age)*fabsf(sinf(age*4.6f)));
     }
     if(op==6){tx=120+ir(96*sinf(age*2.9f));ty=159+ir(57*sinf(age*4.1f));}
-#ifdef CYBERBOX_C3
-    if(!frameTop)
-#endif
     petArrange(now,op,age,mask,tx,ty,target,bg);
     // 先绘制贴地阴影，再按落脚点由远到近绘制；影子不会盖到后方伙伴的脸上。
     for(int i=0;i<petActors;++i){
@@ -376,9 +373,6 @@ static void petScene(float now,int op,float age,unsigned mask,int bg,int style,b
         int x=p.x,y=p.y,w=p.w;
         int edge=w*3/5+3;
         if(x+edge<0||x-edge>=W)continue;
-#ifdef CYBERBOX_C3
-        if(y+w<frameTop||y-w-36>=frameTop+frameRows)continue;
-#endif
         petModel(p.kind,x,y,w,style,p.facing<0,now,p.step,p.pace,p.rest,p.nod,p.roll,p.joy,p.yaw);
         if(op==5){
             for(int j=0;j<3;j++){

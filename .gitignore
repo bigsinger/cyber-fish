@@ -1,4 +1,5 @@
 .local/
+/docs/*个人版*.html
 .pio/
 .vscode/
 __pycache__/
@@ -14,3 +15,4 @@ private/
 *.key
 !themes/modules/*/view.bin
 !themes/modules/*/play.bin
+/ports/*/firmware/

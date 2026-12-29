@@ -56,4 +56,4 @@ python -B engine/tools/scene_pack.py --source "$env:TEMP\solar-src" --out "$env:
 | 7～9 | 彗星窗口、流星雨剩余秒数、下次自然彗星倒计时。彗星 1～7 为自然出现，9～15 为手动召唤 |
 | 10～11 | 行星信息卡剩余秒数和显示编号，编号 0 表示隐藏 |
 
-同 ID 更新时应保持这些变量与元素的顺序。协议与打包限制见[场景开发说明](../../engine/docs/development/3.0玩法开发.md)。
+同 ID 更新时应保持这些变量与元素的顺序。协议与打包限制见[场景开发说明](../../docs/development/3.0玩法开发.md)。

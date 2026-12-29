@@ -45,6 +45,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.out.exists() and any(args.out.iterdir()):
         parser.error("请使用空目录")
-    blob = single(args.packages, root/"engine/docs/赛博鱼缸使用说明.html")
+    blob = single(args.packages, root/"docs/赛博鱼缸使用说明.html")
     files = {"esp32-s3-bank-aquarium.zip": blob}
     pack.release.write_new(args.out, files)

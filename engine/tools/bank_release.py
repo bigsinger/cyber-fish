@@ -76,14 +76,14 @@ def export(work,output):
             raise ValueError("构建素材与发行包不一致 "+key)
     files={"bootloader-0x000000.bin":boot,"partitions-0x008000.bin":part,"app-0x010000.bin":app,**data}
     include_lua_license(files)
-    files["使用说明.html"]=(s3.ROOT/"docs/赛博鱼缸使用说明.html").read_bytes()
+    files["使用说明.html"]=(s3.ROOT.parent/"docs/赛博鱼缸使用说明.html").read_bytes()
     files["先读我.html"]=("""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>赛博盒子 · CBR1 开发版</title><style>body{max-width:42em;margin:3em auto;padding:0 1em;
 font:17px/1.8 system-ui;color:#133449}strong{color:#a43722}code{background:#edf5f5}</style>
 <h1>赛博盒子 · CBR1 开发版</h1>
 <p>仅适用于 ESP32-S3 16 MiB 和 8 MiB PSRAM。目标 <code>"""+plan["target"]+
-        "</code>，布局 <code>"+plan["layout"]+"""</code>。请先核对机型及布局。实机验证范围见<a href="https://github.com/bigsinger/cyber-fish/tree/main/firmware/engine">发行说明</a>。</p>
+        "</code>，布局 <code>"+plan["layout"]+"""</code>。请先核对机型及布局。实机验证范围见<a href="https://github.com/bigsinger/cyber-fish/tree/main/packages/firmware">发行说明</a>。</p>
 <p><strong>请勿直接套用稳定版的刷机步骤。</strong>首次空板初始化共 """+str(len(data)+3)+""" 个 BIN，逐个使用文件名中的地址。
 禁止全片擦除或将文件间的空洞补齐后覆盖写入。不可额外写入 0xE000。</p>
 <p>已有 2.0 设备先备份。分区表、应用、固定资源、基础图集必须配套。

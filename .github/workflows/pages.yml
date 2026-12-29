@@ -6,12 +6,11 @@ on:
     paths:
       - .github/workflows/pages.yml
       - .github/pages/**
-      - engine/docs/赛博鱼缸使用说明.html
-      - ports/esp32-c3/使用说明.html
-      - engine/docs/images/ascii.webp
-      - engine/docs/images/neon.webp
-      - engine/docs/prototype/**
-      - '!engine/docs/prototype/**/*.md'
+      - docs/赛博鱼缸使用说明.html
+      - docs/images/ascii.webp
+      - docs/images/neon.webp
+      - docs/prototype/**
+      - '!docs/prototype/**/*.md'
   workflow_dispatch:
 
 permissions:

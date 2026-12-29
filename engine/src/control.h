@@ -1,7 +1,7 @@
 #pragma once
 #include <stdlib.h>
 #include <ctype.h>
-#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+#if defined(CYBERBOX_S3)
 #include "quiet.h"
 #endif
 
@@ -20,8 +20,6 @@ PRISM,REFLECT,
 SOUND_CMD,SOUND_UPLOAD,ALARM_CMD,
 #endif
 #endif
-#elif defined(CYBERBOX_C3)
-BOX_CMD,QUIET_CMD,SCREEN_MODE,
 #endif
 NOTE_TEXT};
 #ifdef FISH_8266
@@ -101,7 +99,7 @@ static bool parse(char *body,Request &q){
         q.op=NOTE_FOLLOW;q.a=body[11]-'0';return true;
     }
 #endif
-#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+#if defined(CYBERBOX_S3)
     if(!strncmp(body,"screenMode\n",11)){
         if(body[11]<'0'||body[11]>'2'||body[12])return false;
         q.op=SCREEN_MODE;q.a=body[11]-'0';return true;
@@ -120,11 +118,7 @@ static bool parse(char *body,Request &q){
             if(n>0xffffff||*end!=(i<2?'\n':'\0'))return false;
             (i==0?q.a:i==1?q.b:q.c)=n;p=end+1;
         }
-#ifdef CYBERBOX_C3
-        return c3modes::validCommand(q.a,q.b,q.c);
-#else
         return q.a<=15;
-#endif
     }
 #endif
     static_assert(sizeof(names)/sizeof(names[0])==SYNC+1,"incomplete control table");
@@ -181,7 +175,7 @@ static bool parse(char *body,Request &q){
     if(q.op==CLOCK||q.op==CYCLE||q.op==STYLE_CYCLE||q.op==DEMO)return q.a<=1;
     if(q.op==SYNC)return q.a<86400;
     if(q.op==AUTO||q.op==AIR||q.op==MIRROR||q.op==LOCK)return q.a<=1;
-#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+#if defined(CYBERBOX_S3)
     if(q.op==BRIGHT)return q.a<=100;
 #else
     if(q.op==BRIGHT)return q.a>=20&&q.a<=100;

@@ -1,7 +1,7 @@
 """离线比较两套鱼缸实现。使用 x64 Native Tools 开发者命令行或安装有 g++ 的终端。
 
 在仓库根目录运行，若已有 S3 构建工作目录可直接用于第二步。
-python -B engine/tools/build.py --prepare-only --work E:\\temp\\fish-art
+python -B engine/tools/build_bank.py --prepare-only --work E:\\temp\\fish-art
 python -B engine/tests/fish_module.py --prepared E:\\temp\\fish-art
 
 桌面测试不读取硬件、私钥或网络。另用 play_modules.py --check 验证 Xtensa 发行件。

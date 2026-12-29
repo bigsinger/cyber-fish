@@ -7,7 +7,7 @@ import re
 from math import atan2, cos, hypot, radians, sin
 from pathlib import Path
 
-SOURCE = Path(__file__).resolve().parents[1] / 'docs/prototype/space.js'
+SOURCE = Path(__file__).resolve().parents[2] / 'docs/prototype/space.js'
 BSC5 = '28cb835cbd2d72ced9ef9d20d9b5d92f05f649dfd39a509b1cf82dbd3c5f2fb9'
 
 # 24～87。星座缩写、拉丁名、点序（HR 号）、连线。留空处重新起笔。

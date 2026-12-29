@@ -7,7 +7,7 @@ import zopfli.zlib
 from PIL import Image
 here = Path(__file__).resolve().parent
 if not (here.parent / '.cyber-fish-work').is_file():
-    raise SystemExit('请用 tools/build.py 在独立目录内打包。')
+    raise SystemExit('请用 tools/build_bank.py 在独立目录内打包。')
 src = here.parent/'src'
 themes=(here.parent/'art/themes.bin').read_bytes()
 assert len(themes)==2073600

@@ -1,6 +1,6 @@
 # 小智一体机 · 扬声器扩展
 
-[使用说明](../../docs/赛博鱼缸使用说明.html#sound) · [接法与编译](../../docs/编译与烧录.md#使用预编译-zip) · [稳定版](../../../firmware/esp32-s3-local-speaker-xiaozhi-154.zip) · [CBR1 完整固件](../../../firmware/engine/)
+[使用说明](../../../docs/赛博鱼缸使用说明.html#sound) · [接法与编译](../../../docs/history/2.0编译与烧录.md#使用预编译-zip) · [稳定版](https://raw.githubusercontent.com/bigsinger/cyber-fish/edec96dfc5ac2d032bea1d1defd497ce65e6c366/firmware/esp32-s3-local-speaker-xiaozhi-154.zip) · [CBR1 完整固件](../../../packages/firmware/)
 
 使用[统一选包工具](../../../packages/)准备空板时，默认只装无声鱼缸。选择 `--audio` 后默认安装九个玩法，电脑从 `audio.zip` 取出本目录的 13 段原始 WAV，和无声底座重新链接，并使用 `engine-speaker.zip` 中的扬声器应用。无声引擎不支持播放。整套 CBR1 扬声器出厂 ZIP 已含上述素材，无需再次添加。
 
@@ -8,9 +8,9 @@
 
 在「全局 → 闹钟」打开列表，点时间进入编辑。每条闹钟可以用不同的铃声。预置音、合成音和上传的音频都可以选，声效歌单的勾选不影响闹钟。下图是手机宽度下的控制台，使用模拟数据。
 
-![三条闹钟各自的时间和开关](../../docs/images/alarms-list.jpg) ![编辑闹钟的重复方式、时长和铃声](../../docs/images/alarms-edit.jpg)
+![三条闹钟各自的时间和开关](../../../docs/images/alarms-list.jpg) ![编辑闹钟的重复方式、时长和铃声](../../../docs/images/alarms-edit.jpg)
 
-[查看闹钟操作说明](../../docs/赛博鱼缸使用说明.html#alarm) · [上传文件与容量](../../docs/赛博鱼缸使用说明.html#upload) · [原生 MP3 实现与 Lua 评估](../../docs/development/MP3与Lua评估.md)
+[查看闹钟操作说明](../../../docs/赛博鱼缸使用说明.html#alarm) · [上传文件与容量](../../../docs/赛博鱼缸使用说明.html#upload) · [原生 MP3 实现与 Lua 评估](../../../docs/history/MP3与Lua评估.md)
 
 ## 把自己的 MP3 设成闹铃
 
@@ -25,7 +25,7 @@
 
 两种方式都要求每条 0.1～120 秒，共用 20 个槽位和剩余空间。原生时长按完整帧计算，接近两分钟的文件可剪短几帧。浏览器没有 Web Audio 时，仍可用原生 MP3 或标准单、双声道 PCM16 WAV。局域网上传沿用设备访问码验证。
 
-**升级和回退**　已有「已转码」曲目可以继续播放。要换成原生 MP3，需从手机或电脑重新上传源文件。取消勾选只会移出歌单，删除才释放空间。先为引用这首的所有闹钟更换铃声，包括已关闭的闹钟。若要退回仅支持 μ-law 的旧固件，请先保留源文件，在新版里删完所有「原生 MP3」，否则旧版会拒绝挂载整个自定义音频库。详见[回退步骤](../../docs/development/MP3与Lua评估.md#升级和回退)。
+**升级和回退**　已有「已转码」曲目可以继续播放。要换成原生 MP3，需从手机或电脑重新上传源文件。取消勾选只会移出歌单，删除才释放空间。先为引用这首的所有闹钟更换铃声，包括已关闭的闹钟。若要退回仅支持 μ-law 的旧固件，请先保留源文件，在新版里删完所有「原生 MP3」，否则旧版会拒绝挂载整个自定义音频库。详见[回退步骤](../../../docs/history/MP3与Lua评估.md#升级和回退)。
 
 ## 素材表
 
@@ -74,25 +74,25 @@
 ## 音频库与设备设置
 
 - [闪存库](../../src/soundstore.h)复用 boxart 尾部 3 MiB。一个 4 KiB 识别页、20 个目录页及 747 个数据页，净容量 3,059,712 字节。按页回读，数据写完后提交目录，启动时校验目录与数据 CRC。拒绝覆盖未识别的区域。删除释放目录及占用额度，数据页在复用时擦除，不提供安全擦除保证。预置音频和合成音只能移除或恢复，不消耗上传额度。
-- [闹钟列表](../../src/alarmplan.h)使用 8 个固定槽。每条独立开关，支持只一次、[法定工作日](../../docs/development/法定工作日.md)和每天。校时后脱离浏览器独立运行，未校时不响。所有闹钟引用的铃声都受到删除保护，包括暂时关闭的闹钟。同一时刻依槽号顺序播放，短按功能键清空本轮排队。
+- [闹钟列表](../../src/alarmplan.h)使用 8 个固定槽。每条独立开关，支持只一次、[法定工作日](../../../docs/development/法定工作日.md)和每天。校时后脱离浏览器独立运行，未校时不响。所有闹钟引用的铃声都受到删除保护，包括暂时关闭的闹钟。同一时刻依槽号顺序播放，短按功能键清空本轮排队。
 - `alarm-v2` 保存列表、版本、一次性目标日或上次已处理日期。提交时检查版本，拒绝另一页面过期的编辑。保留 `alarm-v1` 的电量和隐藏曲目设置，原有单闹钟按每天迁移。关闭且完全未改动的出厂配置不会占用槽位。
 - 按键和电池接法参考[小智同款板定义](https://github.com/78/xiaozhi-esp32/tree/main/main/boards/nologo/xingzhi-cube-1.54tft-wifi)。固件读取 GPIO0 与可选的 GPIO39、40，按下记录在设备 `/state` 的 `sound.lastKey` 和 `sound.keys` 中。供电保持引脚不参与消音。电池默认关闭，启用后按 GPIO17 的 ADC2 原始值估算，5 次中值滤波，异常状态显示未知。
 
 ## 验证记录
 
-- **数字输出**　[精度测试](../../docs/development/checks/speaker-driver/precision.cpp)以原始采样乘以增益为基准，对齐滤波延迟、略去首尾淡化，仅比较原始采样时刻。九条预置音频在 6% 音量下的合计数字信噪比约 87.8 dB，25% 和 100% 音量下采样值逐点相符。该数据不包含功放和扬声器。在「全局 → 扬声器音量」调低音量后，分别试听一条预置音频和一条自定义音频。详见[底噪排查](../../docs/赛博鱼缸使用说明.html#noise)。
-- **合成音**　用[合成回归测试](../../docs/development/checks/speaker-driver/songs.cpp)直接调用固件的振荡器、包络和输出滤波器，校验音高、时长、起止点以及满音量下的余量。[闹钟测试](../../docs/development/checks/alarm.cpp)还会逐样本核对缓存与直接合成的结果。
+- **数字输出**　[精度测试](../../tests/checks/speaker-driver/precision.cpp)以原始采样乘以增益为基准，对齐滤波延迟、略去首尾淡化，仅比较原始采样时刻。九条预置音频在 6% 音量下的合计数字信噪比约 87.8 dB，25% 和 100% 音量下采样值逐点相符。该数据不包含功放和扬声器。在「全局 → 扬声器音量」调低音量后，分别试听一条预置音频和一条自定义音频。详见[底噪排查](../../../docs/赛博鱼缸使用说明.html#noise)。
+- **合成音**　用[合成回归测试](../../tests/checks/speaker-driver/songs.cpp)直接调用固件的振荡器、包络和输出滤波器，校验音高、时长、起止点以及满音量下的余量。[闹钟测试](../../tests/checks/alarm.cpp)还会逐样本核对缓存与直接合成的结果。
 
-- [驱动离线测试](../../docs/development/checks/speaker-driver/README.md)覆盖解码、淡入淡出、换曲和释放。[播放计划测试](../../docs/development/checks/soundplan.cpp)覆盖计时回绕、空选、非法参数、随机和顺序循环。可在 `engine` 目录用以下命令执行后者。
-- [控制台测试](../../docs/development/checks/box-ui.cjs)使用模拟接口检查原生与兼容上传、播放、停止、音量、定时、勾选和无扩展回退。[闪存测试](../../docs/development/checks/soundstore/check.cpp)覆盖原版目录兼容、两种格式混存、断电重启、跨页读和删除回收。这些测试不验证扬声器听感。
+- [驱动离线测试](../../tests/checks/speaker-driver/README.md)覆盖解码、淡入淡出、换曲和释放。[播放计划测试](../../tests/checks/soundplan.cpp)覆盖计时回绕、空选、非法参数、随机和顺序循环。可在 `engine` 目录用以下命令执行后者。
+- [控制台测试](../../tests/checks/box-ui.cjs)使用模拟接口检查原生与兼容上传、播放、停止、音量、定时、勾选和无扩展回退。[闪存测试](../../tests/checks/soundstore/check.cpp)覆盖原版目录兼容、两种格式混存、断电重启、跨页读和删除回收。这些测试不验证扬声器听感。
 - 首版实机只写入应用并核对摘要。小智 1.54 一体机使用 12% 音量播放一次「猫咪撒娇」，现场确认声音正常。播放期间板端采样约 39 帧/秒，静音约 41 帧/秒。测试后总开关、定时、跟随互动均关闭。其余素材按构建结果核对，未逐条在该喇叭上试听。
 - 旧版实机用浏览器将静音 MP3 转为 μ-law 上传，确认曲目出现在闹钟选择器并可删除。另一次跨页静音数据上传后重启，确认能读回，删除后回到 3,059,712 字节。这些记录只覆盖原有路径。电池检测取得过稳定估值，未做电芯容量校准。
 - 原生播放可查看 `/state` 中的 `sound.mp3Frames`、`sound.mp3Rate` 和 `sound.maxBlockUs`，分别记录解码帧数、采样率和最长送块间隔（微秒）。每次从头解码都会重置帧计数。需配合试听判断是否有杂音。
-- 离线回归另见[闹钟与音源](../../docs/development/checks/alarm.cpp)、[电量曲线与图标](../../docs/development/checks/powerstatus.cpp)。闹钟测试编译时需把扬声器版构建目录的 `src` 和两套测试的 `mock` 加入头文件搜索路径。
+- 离线回归另见[闹钟与音源](../../tests/checks/alarm.cpp)、[电量曲线与图标](../../tests/checks/powerstatus.cpp)。闹钟测试编译时需把扬声器版构建目录的 `src` 和两套测试的 `mock` 加入头文件搜索路径。
 
 ```powershell
 $env:TEMP = 'E:\temp'
 $env:TMP = $env:TEMP
-python -m ziglang c++ -std=c++11 -nostdlib++ -Isrc docs/development/checks/soundplan.cpp -o E:\temp\soundplan.exe
+python -m ziglang c++ -std=c++11 -nostdlib++ -Isrc tests/checks/soundplan.cpp -o E:\temp\soundplan.exe
 if ($LASTEXITCODE -eq 0) { & E:\temp\soundplan.exe }
 ```

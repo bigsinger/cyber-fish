@@ -4,7 +4,7 @@ import hashlib
 from pathlib import Path
 import zipfile
 
-ROOT = Path(__file__).resolve().parents[2] / "assets"
+ROOT = Path(__file__).resolve().parents[1] / "art/source"
 EXPECTED = {
     "factory-art": "67633f6e918a6c627056d22ba60023cee0b452a103481cc9a82ba1a4f2edd92c",
     "s3-art": "ffedc725ed1a3c6f27e52358795b4f917ceda8c25891e6d56d99cf554544b05d",

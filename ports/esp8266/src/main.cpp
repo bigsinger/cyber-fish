@@ -5,11 +5,17 @@
 #include <SPI.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_ST7789.h>
+#ifdef CYBER_PORTABLE_BANK
+#include "portablebank.h"
+#endif
 #include "motion.h"
+#ifdef CYBER_PORTABLE_BANK
+#include "portableevents.h"
+#endif
 #include "network.h"
 #include "control.h"
 #include "notemanager.h"
-#include "weather8266.h"
+#include "clockservice.h"
 
 static Preferences prefs;
 static Adafruit_ST7789 display(5,4,16); // CS、DC、RST
@@ -55,7 +61,11 @@ static void panel(float dt){
     if(rotation!=prior){display.setRotation(rotation);prior=rotation;}
     for(int y=0;y<H;y+=frameRows){
         frameTop=y;
+#ifdef CYBER_PORTABLE_BANK
+        portableFrame(scratch.pixels,y?0.f:dt);
+#else
         pond::frame(scratch.pixels,y?0.f:dt);
+#endif
         if(y+frameRows>205&&y<231)lan::overlay();
         display.startWrite();
         display.setAddrWindow(0,y,W,frameRows);
@@ -68,13 +78,18 @@ static void panel(float dt){
 static uint32_t previousUs;
 void setup(){
     Serial.begin(115200);
+#ifdef CYBER_PORTABLE_BANK
+    if(!portableplay::mount()){
+        for(;;){Serial.println(F("CBR1: check fixed resources and partition layout"));delay(3000);}
+    }
+#endif
     pinMode(0,INPUT_PULLUP);
     delay(200);
     SPI.begin();
     display.init(W,H,SPI_MODE0);
     display.setSPISpeed(40000000);
     hasNvs=prefs.begin("lagoon",false);
-    if(hasNvs)weather::load(prefs);
+    if(hasNvs)clockservice::load(prefs);
     notes::begin(prefs,hasNvs,scratch);
     remote::saved=loadTank();
     pond::init(nullptr,esp_random()^micros(),nullptr);
@@ -100,7 +115,7 @@ void loop(){
     web::tick();
     const uint32_t stamp=millis();
     button(stamp);
-    weather::tick(lan::current.ip!=0);
+    clockservice::tick(lan::current.ip!=0);
     pond::rotationPlan.tick(stamp);
     notes::tick(stamp,pond::autoPlay);
     notes::persist(prefs,hasNvs);

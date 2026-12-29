@@ -29,7 +29,7 @@ if __name__ == '__main__':
     parser.add_argument('--check',action='store_true',help='仅核对现有文件')
     args=parser.parse_args()
     root=Path(__file__).resolve().parents[1]
-    output=root/'docs/prototype/worldart.js'
+    output=root.parent/'docs/prototype/worldart.js'
     images=[]
     for i in range(26):
         data=(root/'art/worlds'/('%02d.webp'%i)).read_bytes()

@@ -22,7 +22,13 @@ static constexpr uint8_t bootButton=0;
 #define CB_FISH_POLICY 1
 static float fishEventDelay();
 #endif
+#ifdef CYBER_PORTABLE_BANK
+#include "portablebank.h"
+#endif
 #include "swim.h"
+#ifdef CYBER_PORTABLE_BANK
+#include "portableevents.h"
+#endif
 #ifdef CYBER_FISH_ABI
 #include "fishhost.h"
 #endif
@@ -81,10 +87,6 @@ static float fishEventDelay(){
 #ifdef CYBERBOX_SPEAKER
 #include "speaker.h"
 #endif
-#elif defined(FISH_C3) && defined(CYBERBOX_C3)
-static void changed();
-#include "c3modes.h"
-#include "c3games.h"
 #endif
 #include "remote.h"
 #include "clockservice.h"
@@ -216,7 +218,7 @@ static void note(const char *s) {
 #include "boxkeys.h"
 #endif
 #include "layoutsave.h"
-#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+#if defined(CYBERBOX_S3)
 static uint32_t quietReveal;
 static void updateQuiet(){
     quiet::tick(quiet::localMinute(time(nullptr),widgets::config.offset));
@@ -299,7 +301,7 @@ static void handleRemote() {
 #else
     remote::Reply reply=applyControl(q);
 #endif
-#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+#if defined(CYBERBOX_S3)
     if(q.op==remote::QUIET_CMD||q.op==remote::SETTIME)updateQuiet();
 #endif
 #ifdef CYBERBOX_S3
@@ -311,7 +313,7 @@ static void handleRemote() {
 }
 static bool snapshot;
 static void input(){
-#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+#if defined(CYBERBOX_S3)
     static boxKeys::Cycle interactions;
 #endif
     static uint32_t pressMs, pendingAt, stableSince;
@@ -355,12 +357,7 @@ static void input(){
         else if(panelPaused()){pending=false;}
 #endif
         else if(held){
-#ifdef CYBERBOX_C3
-            if(!shown&&c3modes::mode){
-                if(c3modes::mode==c3modes::Space)c3modes::command(5,1,0);
-                else c3modes::command(1,(c3modes::view().bg+1)%c3modes::backgrounds(c3modes::mode),0);
-            }else
-#elif defined(CYBERBOX_S3)
+#if defined(CYBERBOX_S3)
             if(!shown&&boxgame::data.mode){
                 if(boxgame::data.mode==boxgame::Space)boxgame::command(6,1,0);
                 else boxgame::command(1,boxgame::nextBackground(),0);
@@ -370,7 +367,7 @@ static void input(){
         }
         else {
             if(pending && now-pendingAt<430) {
-#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+#if defined(CYBERBOX_S3)
                 interactions.twice();
 #else
                 pond::start(pond::FISHING);
@@ -384,7 +381,7 @@ static void input(){
     }
     if(pressed && held && !shown && now-pressMs>=3000){
         shown=true;lan::reveal();
-#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+#if defined(CYBERBOX_S3)
         if(quiet::display()!=quiet::Normal)quietReveal=now+(lan::locked&&lan::current.ip?24000:12000);
 #endif
     }
@@ -393,7 +390,7 @@ static void input(){
 #ifdef CYBERBOX_S3
         if(!panelPaused())
 #endif
-#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+#if defined(CYBERBOX_S3)
         interactions.single();
 #else
         pond::start(pond::FEED);
@@ -463,6 +460,11 @@ static void input(){
 
 void setup() {
     Serial.begin(115200);
+#ifdef CYBER_PORTABLE_BANK
+    if(!portableplay::mount()){
+        for(;;){Serial.println(F("CBR1: check fixed resources and partition layout"));delay(3000);}
+    }
+#endif
 #ifdef CYBER_S3_BANK
     // 未挂载时不能访问已剥离的表。此时不打开 NVS、不初始化外设，不覆盖用户数据。
     if(!resource_map::mount()||!resource_bindings::attach()){
@@ -508,7 +510,7 @@ void setup() {
     uint32_t next=hasNvs?prefs.getUInt("layout3",0):0;
     int savedStyle=((next>>5)&7)|((next>>28)&8);
     int level=(next>>13)&127;
-#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+#if defined(CYBERBOX_S3)
     constexpr int minLevel=1;
 #else
     constexpr int minLevel=20;
@@ -526,7 +528,7 @@ void setup() {
 #endif
     }
     if(hasNvs)clockservice::load(prefs);
-#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+#if defined(CYBERBOX_S3)
     if(hasNvs){quiet::load(prefs);quiet::loadDisplay(prefs);}
 #endif
 #ifdef CYBERBOX_S3
@@ -536,8 +538,6 @@ void setup() {
     pinMode(39,INPUT_PULLUP);pinMode(40,INPUT_PULLUP);
 #endif
     notes::setMode(boxgame::data.mode);
-#elif defined(CYBERBOX_C3)
-    c3modes::load(prefs,hasNvs);
 #endif
     notes::begin(prefs,hasNvs);
     remote::saved=loadTank();
@@ -611,8 +611,6 @@ void setup() {
     boxgame::mountPackages(prefs,hasNvs);
     boxgame::resume(millis());
     if(boxgame::art)boxgame::beginEffects();
-#elif defined(CYBERBOX_C3)
-    c3modes::resume(millis());
 #endif
     if(!remote::begin())note("Hotspot startup failed");
 #ifndef FISH_C3
@@ -623,6 +621,9 @@ void setup() {
     lastUs=micros();lastReport=millis();
 }
 void loop() {
+#ifdef CYBER_PORTABLE_BANK
+    remote::portablePoll();
+#endif
 #ifdef FISH_C3
     uint16_t *pixels=internalFrame;
 #else
@@ -654,7 +655,7 @@ void loop() {
 #endif
     }
 #endif
-#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+#if defined(CYBERBOX_S3)
     updateQuiet();
 #endif
     input();
@@ -713,8 +714,6 @@ void loop() {
         renderTotal=renderHigh=drawn=internalCount=internalTotal=0;
         spiTotal=gapTotal=measured=spiHigh=gapHigh=lateFrames=0;
     }
-#elif defined(CYBERBOX_C3)
-    c3modes::tick(millis());
 #else
     pond::rotationPlan.tick(millis());
 #endif
@@ -725,29 +724,17 @@ void loop() {
     uint32_t spiTime=0;
     bool dump=snapshot;snapshot=false;
     if(dump)Serial.println("RGB565LE 240 240");
-#ifdef CYBERBOX_C3
-    // 五条带共用同一亮度，避免 BOOT 临时唤醒到期时只有半屏亮起。
-    uint8_t level=pond::brightness,prism=0;
-    quiet::adjustDisplay(level,prism,millis(),quietReveal);
-#endif
     for(int top=0;top<H;top+=frameRows){
         frameTop=top;
         // 动画时间及物理只推进一次。截屏先于配网访问码叠加。
-#ifdef CYBERBOX_C3
-        if(c3modes::mode)c3games::draw(pixels,top?0.f:elapsed);
-        else
-#endif
+#ifdef CYBER_PORTABLE_BANK
+        portableFrame(pixels,top?0.f:elapsed);
+#else
         pond::frame(pixels,top?0.f:elapsed);
+#endif
         remote::capture(pixels,top);
         if(dump&&Serial.write((uint8_t*)pixels,frameRows*W*2)!=frameRows*W*2)dump=false;
-#ifdef CYBERBOX_C3
-        // C3 背光接电源，黑屏只清像素。直接按实屏目标调色一次，预览单独使用滑块亮度。
-        if(!level)memset(pixels,0,W*frameRows*2);
-        else if(level<100)pond::dimFrame(pixels,level);
-        if(level==pond::brightness&&top+frameRows==H)lan::overlay();
-#else
         if(top+frameRows==H)lan::overlay();
-#endif
         uint32_t spiStart=micros();
         panel::present(tft,rotation,requestedMHz,top);
         spiTime+=micros()-spiStart;

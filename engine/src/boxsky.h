@@ -46,7 +46,7 @@ static int glow(int tier,int d2){
 }
 using Profile=uint8_t[256];
 static const Profile *aura(){
-#if defined(CYBERBOX_C3) || defined(WORLDLIVE)
+#if defined(WORLDLIVE)
     static Profile storage[6];
     Profile *lut=storage;
 #else
@@ -89,10 +89,6 @@ static void lamp(int x,int y,int level,int spike,const Ink &ink,int alpha){
         }
     }
 #else
-#ifdef CYBERBOX_C3
-    const int extent=max(radius,spike);
-    if(y+extent<frameTop||y-extent>=frameTop+frameRows)return;
-#endif
     const auto *lut=aura();
     for(int j=-radius;j<=radius;j++)for(int i=-radius;i<=radius;i++){
         int d2=i*i+j*j;
@@ -285,16 +281,13 @@ static void chart(float now,Window w,const Ink &ink){
 } // namespace nightsky
 #ifndef WORLDLIVE
 static bool skyHit(int x,int y){
-#ifndef CYBERBOX_C3
     if(!skySet(current).count())return false;
-#endif
     auto w=nightsky::layout();
     nightsky::Chart map(skyFigures[data.star],w);
     // 控制台已将触点转换成未镜像的场景坐标。
     return abs(x-120)<=map.halfW+12&&abs(y-(w.top+w.bottom)/2)<=map.halfH+12;
 }
 #endif
-#ifndef CYBERBOX_C3
 static void stars(){
     const float now=t();
     const bool visible=skySet(current).count()!=0;
@@ -342,4 +335,3 @@ static void starText(){
     }
     drawSkyCaption(quiz?88:data.star,w.caption,view().style);
 }
-#endif

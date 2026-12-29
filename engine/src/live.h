@@ -124,7 +124,7 @@ inline esp_err_t serve(httpd_req_t *r){
     if(strcmp(r->uri,"/sprites")&&strncmp(r->uri,"/sprites?",9))return httpd_resp_send_404(r);
     binary(r,true);
 #if defined(FISH_C3)
-    return httpd_resp_send(r,(const char*)packedArt::bytes,sizeof(packedArt::bytes));
+    return httpd_resp_send(r,(const char*)packedArt::bytes,packedArt::baseBytes+packedArt::extraBytes);
 #else
     httpd_resp_set_hdr(r,"Content-Encoding","gzip");
     return httpd_resp_send(r,(const char*)packedArt::gzip,sizeof(packedArt::gzip));

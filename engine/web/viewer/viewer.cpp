@@ -59,7 +59,7 @@ API(plate) void *plate(){return base;}
 #ifdef FISH_C3
 // 用浏览器已有的工作区解压。不要覆盖 base，选其他场景的缩略图不应改变当前背景。
 API(artPlate) uint16_t *artPlate(int id){
-    return pond::supportsScene(id)&&!pond::isAscii(id)&&c3art::paint(id,screen)?screen:nullptr;
+    return pond::supportsScene(id)&&!pond::isAscii(id)&&stripeart::paint(id,screen)?screen:nullptr;
 }
 #endif
 API(photo) uint16_t *photo(int id){

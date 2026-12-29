@@ -78,7 +78,7 @@ function verify(data) {
 
 // 仅在构建进程内挂接绘图入口，不修改离线原型或在板子上装浏览器引擎。
 function script(name, additions) {
-  const text = fs.readFileSync(path.join(repo, 'docs', 'prototype', name + '.js'), 'utf8');
+  const text = fs.readFileSync(path.join(repo, '..', 'docs', 'prototype', name + '.js'), 'utf8');
   if (name === 'decor') {
     const end = text.indexOf('function decorMenu(');
     assert.ok(end > 0, '缺少点缀绘制函数');

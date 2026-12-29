@@ -1,6 +1,6 @@
 # 赛博盒子 3.4.1 · 十四个玩法下载
 
-[初装与选包](../) · [在线使用说明](https://bigsinger.github.io/cyber-fish/guide/#bundles) · [引擎升级](../../firmware/engine/) · [自己制作场景](../../engine/docs/development/3.0玩法开发.md)
+[初装与选包](../) · [在线使用说明](https://bigsinger.github.io/cyber-fish/guide/#bundles) · [引擎升级](../firmware/) · [自己制作场景](../../docs/development/3.0玩法开发.md)
 
 下载一个 ZIP，在盒子控制台「全局 → 玩法主题」点「＋ 添加主题」，无需解压。已安装同 ID 的玩法请展开原条目点「更新」。安装成功后，首页顶部菜单会同步显示。
 
@@ -18,7 +18,7 @@
 | [赛博时钟](clock.zip) | 27,992 | 3.3 | [日期星期、辉光管与秒表](../../themes/clock/) |
 | [赛博旋转立方体](cube.zip) | 13,220 | 3.3 | [旋转、换轴与解构](../../themes/cube/) |
 
-[![赛博养花的四种花园背景](../../engine/docs/images/garden3-scenes.webp)](../../themes/garden/)
+[![赛博养花的四种花园背景](../../docs/images/garden3-scenes.webp)](../../themes/garden/)
 
 这些独立场景使用 SCN3 和 Lua，不随初装镜像预装。五个合计占用 286,720 B，装齐后七个自定义槽位还剩两个。壁炉和太阳系需要 FX01，时钟需要本地时间接口，立方体需要三维投影接口。
 
@@ -50,7 +50,7 @@
 
 ### 重新生成
 
-原生模块包含 `policy.bin`、设备模块 `play.bin` 和网页预览 `view.bin`。包清单沿用 `api=3` 和 `version=3.0.0`，包版本与最低引擎版本分开判断。鱼缸还带 `fish-ui.json`。从早期固件迁移请阅读[独立鱼缸升级说明](../../engine/docs/development/3.4独立鱼缸.md)。
+原生模块包含 `policy.bin`、设备模块 `play.bin` 和网页预览 `view.bin`。包清单沿用 `api=3` 和 `version=3.0.0`，包版本与最低引擎版本分开判断。鱼缸还带 `fish-ui.json`。从早期固件迁移请阅读[独立鱼缸升级说明](../../docs/development/3.4独立鱼缸.md)。
 
 在仓库根目录执行以下命令，使用[已有签名模块与网页资源](../../themes/modules/)重新生成九个原生 ZIP。修改调度策略或按钮文案无需重新编译模块。五个 Lua 玩法的构建步骤见各自的源码目录。
 

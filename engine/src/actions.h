@@ -1,8 +1,4 @@
 #pragma once
-#ifdef FISH_8266
-// 早期移植版保留独立的时钟适配器。
-namespace clockservice = weather;
-#endif
 static void changeScene(int id) {
     pond::setScene(id);pond::rotationPlan.sceneAt=millis();changed();
 }
@@ -13,14 +9,12 @@ static remote::Reply applyControl(const remote::Request &q) {
     if(q.scope&&q.scope!=packages::selected+1)return remote::INVALID;
     if(q.versioned&&(!packages::db||q.revision!=packages::db->disk.serial))return remote::INVALID;
     if(boxgame::data.tour&&(q.op==remote::CYCLE||q.op==remote::STYLE_CYCLE)&&!q.a)return remote::INVALID;
-#elif defined(CYBERBOX_C3)
-    if(c3modes::data.tour&&(q.op==remote::CYCLE||q.op==remote::STYLE_CYCLE)&&!q.a)return remote::INVALID;
 #endif
     bool edit=false,ok=true;
     auto &d=care::data;
     if(q.op<remote::NOTE_AUTO && q.op!=remote::SETTIME && q.op!=remote::DEMO)pond::showcase=0;
     switch(q.op){
-#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+#if defined(CYBERBOX_S3)
         case remote::SCREEN_MODE:
             if(q.a>quiet::Off)return remote::INVALID;
             if(quiet::manual!=q.a){quiet::manual=q.a;changed();}
@@ -30,11 +24,7 @@ static remote::Reply applyControl(const remote::Request &q) {
             if(ok&&quiet::modified)changed();
             break;
         case remote::BOX_CMD:
-#ifdef CYBERBOX_C3
-            if(!c3modes::command(q.a,q.b,q.c))reply=remote::INVALID;
-#else
             if(!boxgame::command(q.a,q.b,q.c))reply=remote::INVALID;
-#endif
             else pond::showcase=0;
             break;
 #endif
@@ -143,7 +133,7 @@ static remote::Reply applyControl(const remote::Request &q) {
         case remote::ROTATE:rotation=(q.a+2)%4;changed();break;
         case remote::MIRROR:pond::mirror=q.a;changed();break;
         case remote::BRIGHT:
-#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+#if defined(CYBERBOX_S3)
             // 0 和黑屏共用状态。保留最后的正亮度供恢复、预览与找回地址使用。
             if(q.a>100)return remote::INVALID;
             quiet::manual=q.a?quiet::Normal:quiet::Off;
@@ -183,9 +173,6 @@ static remote::Reply applyControl(const remote::Request &q) {
 #ifdef CYBERBOX_S3
     if(!boxgame::data.mode&&reply==remote::ACCEPT&&(q.op==remote::SCENE||q.op==remote::STYLE||
        q.op==remote::CLASSIC||q.op==remote::DESIGN))boxgame::resetTour(millis());
-#elif defined(CYBERBOX_C3)
-    if(!c3modes::mode&&reply==remote::ACCEPT&&(q.op==remote::SCENE||q.op==remote::STYLE||
-       q.op==remote::CLASSIC||q.op==remote::DESIGN))c3modes::resetTour(millis());
 #endif
     if(!ok)reply=remote::INVALID;
 #ifdef CYBERBOX_S3
@@ -206,27 +193,3 @@ static remote::Reply applyControl(const remote::Request &q) {
     if(edit){pond::syncPets();changed();}
     return reply;
 }
-#ifdef CYBERBOX_C3
-// 单击按当前玩法轮流互动，双击执行第二项，不推进单击游标。
-namespace boxKeys {
-struct Cycle {
-    uint8_t next[c3modes::Slots]={};
-    static bool perform(unsigned slot){
-        constexpr remote::Op fish[]={remote::FEED,remote::CAST,remote::VISIT,remote::MEET,
-            remote::SCARE,remote::HEARTS,remote::WHALE,remote::TREASURE};
-        remote::Request q={};
-        if(c3modes::mode==c3modes::Fish)q.op=fish[slot];
-        else {q.op=remote::BOX_CMD;q.a=5;q.b=slot;}
-        return applyControl(q)==remote::ACCEPT;
-    }
-    void single(){
-        auto &cursor=next[c3modes::mode];
-        for(unsigned i=0;i<8;i++){
-            const unsigned slot=(cursor+i)%8;
-            if(perform(slot)){cursor=(slot+1)%8;return;}
-        }
-    }
-    void twice()const{perform(1);}
-};
-}
-#endif

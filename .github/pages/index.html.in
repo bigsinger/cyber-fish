@@ -38,7 +38,7 @@ footer{grid-column:1/-1;border-top:1px solid #255158;padding-top:18px;color:#a2c
     <nav aria-label="选择入口">
       <a href="./demo/">在线试玩 →</a>
       <a href="./guide/">S3 使用说明</a>
-      <a href="./c3/">C3 使用说明</a>
+      <a href="./guide/#portable">4 MiB 板适配</a>
     </nav>
   </div>
   <picture>

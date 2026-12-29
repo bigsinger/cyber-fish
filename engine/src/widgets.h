@@ -19,13 +19,6 @@ struct Config {
 static constexpr Config defaults={1,0,{2,0,1},0,0,0,480,{},0};
 static_assert(sizeof(Config)==46,"widgets1 storage layout");
 static Config config=defaults;
-#ifdef FISH_8266
-// 旧移植适配器的占位响应，无查询任务。
-constexpr int Weather=Reserved;
-enum Status { OFF, FRESH=5 };
-struct Reading {int code=-1,temp=0,age=-1,status=OFF;};
-static Reading reading;
-#endif
 static int date=-1,weekday=-1;
 inline bool on(int i){return config.mask&(1u<<i);}
 inline bool valid(const Config &c){

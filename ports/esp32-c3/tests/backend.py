@@ -10,7 +10,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 SHARED = HERE.parents[2] / "engine"
 SRC = SHARED / "src"
-CHECKS = SHARED / "docs/development/checks"
+CHECKS = SHARED / "tests/checks"
 
 
 def read(path):

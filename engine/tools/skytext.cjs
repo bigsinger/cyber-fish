@@ -3,7 +3,7 @@
 const {chromium}=require('playwright-core'),path=require('node:path'),fs=require('node:fs');
 const {deflateSync}=require('node:zlib'),{createHash}=require('node:crypto');
 const dir=path.resolve(__dirname,'..');
-const text=fs.readFileSync(path.join(dir,'docs/prototype/space.js'),'utf8');
+const text=fs.readFileSync(path.join(dir,'../docs/prototype/space.js'),'utf8');
 const cards=[...text.matchAll(/\['([^']+座)','([^']+)','([^']+)'\]/g)].map(m=>m.slice(1));
 if(cards.length!==88)throw Error('应有 88 张卡片');
 const hash=createHash('sha256').update(JSON.stringify(cards)).digest();

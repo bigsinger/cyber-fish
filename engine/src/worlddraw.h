@@ -25,10 +25,6 @@ inline uint16_t color(Ink ink,int style){
     return rgb(l/3,bounded(l+32,0,255),bounded(l+90,0,255));
 }
 inline void fill(int x,int X,int y,uint16_t c,int a=255){
-#ifdef CYBERBOX_C3
-    if(!inBand(y))return;
-    y-=frameTop;
-#endif
     if((unsigned)y>=H||X<0||x>=W||a<=0)return;
     x=x<0?0:x;X=X>=W?W-1:X;
 #ifdef WORLDVIEW
@@ -69,11 +65,7 @@ struct Mark{
         if(o>=255){
             for(int i=a;i<=b;++i,pos+=tilt){
                 int y=j+(pos>>8);
-#ifdef CYBERBOX_C3
-                if(inBand(y))canvas[(y-frameTop)*W+i]=c;
-#else
                 if((unsigned)y<H)canvas[y*W+i]=c;
-#endif
             }
             return;
         }
@@ -553,7 +545,6 @@ static void market(float now,int op,float age,unsigned mask,int style,bool extra
         int cx=n?(2*j+1)*120/n:120;
         int size=n==1?396:n==2?339:265;
         int cy=162+(j&1)*9;
-#ifndef CYBERBOX_C3
         // 4～6 个摊位分成近、远两排，避免商品与摊主相互覆盖。
         if(n>3){
             int back=n/2;
@@ -563,7 +554,6 @@ static void market(float now,int op,float age,unsigned mask,int style,bool extra
             size=far?184:219;
             cy=far?103:174;
         }
-#endif
         if(op==0)cy-=ir(4*fabsf(sinf(age*5+j))*w);
         stall(cx,cy,size,k,style,now,op,age,w);
         ++j;
@@ -604,11 +594,7 @@ static void market(float now,int op,float age,unsigned mask,int style,bool extra
 }
 // 各类交通只使用帧时钟。多块缓冲渲染同一帧时，调度顺序、方向和颜色必须完全相同。
 static bool inStrip(int top,int end){
-#ifdef CYBERBOX_C3
-    return top<frameTop+frameRows&&end>=frameTop;
-#else
     return top<H&&end>=0;
-#endif
 }
 static unsigned traffic(unsigned id){
     id^=id>>16;id*=0x7feb352du;id^=id>>15;id*=0x846ca68bu;return id^(id>>16);
@@ -637,10 +623,6 @@ static void train(int nose,bool local,int style,int door){
         int foot=platform(x)-1,height=23+((x*37)>>8);
         auto stripe=[&](int a,int b,uint16_t c){
             int first=foot-((b*height)>>6),end=foot-((a*height)>>6);
-#ifdef CYBERBOX_C3
-            if(first<frameTop)first=frameTop;
-            if(end>frameTop+frameRows)end=frameTop+frameRows;
-#endif
             for(int y=first;y<end;y++)blend(x,y,c,255);
         };
         const int k=u%carriage;
@@ -1102,7 +1084,6 @@ static void city(float now,int op,float age,unsigned mask,int bg,int style,bool 
     else if(scene==2)station(now,age,op,selected,style);
     else harbor(now,age,op,selected,style);
 }
-#if !defined(CYBERBOX_C3) || defined(CYBERBOX_C3_EXPANDED)
 #include "faith.h"
 // 萌宠使用 80 格局部坐标，眼睛、耳、翼、尾分别响应呼吸和眨眼。
 static void eye(const Mark &m,int x,int y,bool shut,int r=4){
@@ -1223,9 +1204,8 @@ static void snake(const Mark &m,float phase,bool shut){
     m.bar(x+9+length,-7,x+12+length,-5,rose);m.bar(x+9+length,-7,x+12+length,-9,rose);
 }
 #include "petworld.h"
-#endif
 } // namespace worldink
-#if !defined(FISH_VIEWER) && !defined(CYBERBOX_C3)
+#if !defined(FISH_VIEWER)
 static void companion(int k,int x,int y,int w,int h,int style,bool flip,int turn){
     worldink::pet(k,x,y,w,h,style,flip,turn,t());
 }
@@ -1244,7 +1224,7 @@ static void worldDraw(float dt){
 }
 #endif
 
-#if !defined(CYBERBOX_C3) && !defined(CYBER_PLAY_MODULE)
+#if !defined(CYBER_PLAY_MODULE)
 #include "hearth.h"
 
 // 32–39 是群体点缀。由共同时钟和触摸进度推导每只个体的位置，
@@ -1532,4 +1512,4 @@ static void livingProp(int k,int x,int y,float time,float tap){
         hearth::fire(x,y,v,time,tap,kind-4);
     }
 }
-#endif // !CYBERBOX_C3
+#endif // !CYBER_PLAY_MODULE

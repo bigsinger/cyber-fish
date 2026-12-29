@@ -7,6 +7,9 @@
 #include "webdata.h"
 #include "live.h"
 #include "control.h"
+#ifdef CYBER_PORTABLE_BANK
+#include "portablehttp.h"
+#endif
 #ifdef CYBERBOX_S3
 #include "boxdelta.h"
 #include "worldhud.h"
@@ -28,10 +31,8 @@ struct State {
     DecorFrame decor;
     boxgame::FirePacket global;
     bool paused;
-#elif defined(CYBERBOX_C3)
-    c3modes::Snapshot game;
 #endif
-#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+#if defined(CYBERBOX_S3)
     quiet::Report quietPlan;
     uint8_t screenMode;
 #endif
@@ -76,6 +77,28 @@ static httpd_handle_t server=nullptr;
 static bool online=false,saved=true;
 static uint32_t sequence,reads,updates;
 static SemaphoreHandle_t ready,libraryLock;
+#ifdef CYBER_PORTABLE_BANK
+// HTTP 只写暂存页。帧间切换目录，收到完成信号后才允许 HTTP 再次访问包信息。
+static SemaphoreHandle_t portableRequest,portableDone;
+static bool portableUndo,portableOK,portablePending;
+static void portablePoll(){
+    if(portableRequest&&xSemaphoreTake(portableRequest,0)==pdTRUE){
+        auto &s=portableplay::store;
+        portableOK=portableUndo?s.rollback():s.finish();
+        xSemaphoreGive(portableDone);
+    }
+}
+static bool portableCommit(bool undo){
+    portableUndo=undo;
+    xSemaphoreGive(portableRequest);
+    if(xSemaphoreTake(portableDone,pdMS_TO_TICKS(10000))==pdTRUE)return portableOK;
+    // 若主循环尚未取走请求，可直接取消；已取走时只能等待后续回执，不能再操作暂存页。
+    if(xSemaphoreTake(portableRequest,0)==pdTRUE){
+        if(!undo)portableplay::store.abort();
+    }else portablePending=true;
+    return false;
+}
+#endif
 #if defined(FISH_C3)
 static_assert(sizeof(Workspace::payload)>=sizeof(motion::Sample)&&
               sizeof(Workspace::rows)>=W*8*2,"HTTP scratch size");
@@ -106,11 +129,7 @@ static void capture(const uint16_t* p
 #endif
 ){
 #if defined(FISH_C3)
-#ifdef CYBERBOX_C3
-    if(online&&top==0&&c3modes::mode==c3modes::Fish)live::publish();
-#else
     if(online&&top==0)live::publish();
-#endif
     if(!online||!xSemaphoreTake(frameLock,0))return;
     if(top!=nextTop){
         // 跨帧前不能跳段。丢失中间段时中止本次传输，不等待下一帧的同位置。
@@ -194,10 +213,8 @@ static void live(State& s){
             s.decor.flash=s.sceneLive.ms*.001f-(g.seconds-boxgame::flashAt);
         if(g.burst)s.global.pack(boxgame::overlay);
     }
-#elif defined(CYBERBOX_C3)
-    c3modes::capture(s.game);
 #endif
-#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+#if defined(CYBERBOX_S3)
     s.quietPlan={quiet::plan,quiet::state};s.screenMode=quiet::manual;
 #ifdef CYBERBOX_XIAOZHI_154
     s.prism=panel::prism;
@@ -258,6 +275,11 @@ static bool lateReply;
 static bool catalogBusy(){
     if(lateReply&&xQueueReceive(answers,&work->http,pdMS_TO_TICKS(50))==pdTRUE)lateReply=false;
     return lateReply;
+}
+#elif defined(CYBER_PORTABLE_BANK)
+static bool catalogBusy(){
+    if(portablePending&&xSemaphoreTake(portableDone,0)==pdTRUE)portablePending=false;
+    return portablePending;
 }
 #else
 static bool catalogBusy(){return false;}
@@ -331,19 +353,13 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
     j.append("{\"scene\":%d,\"style\":%d,\"activity\":%d,\"automatic\":%s,\"visiting\":%s,\"caught\":%u,\"escaped\":%u,\"result\":%d,\"kind\":%d,\"reply\":%d,",
         s.scene,s.style,s.activity,s.automatic?"true":"false",s.visiting?"true":"false",s.caught,s.escaped,s.result,s.kind,int(result));
     j.append("\"demo\":%d,\"tankLimit\":%d,\"boxLimit\":%d,",s.showcase,care::tankLimit,care::boxLimit);
+#ifdef CYBER_PORTABLE_BANK
+    portablehttp::status(j);
+#endif
 #if defined(FISH_C3)
-  #if FISH_EXTRA
-    j.append("\"c3\":2,\"noteUpload\":%u,",noteUpload);
-  #else
     j.append("\"c3\":1,\"noteUpload\":%u,",noteUpload);
-  #endif
 #endif
     bool motionAvailable=::live::lock!=nullptr;
-#ifdef CYBERBOX_C3
-    // 只有鱼缸能在浏览器内重建鱼群。其他玩法读取同一帧的五个真实条带。
-    motionAvailable=motionAvailable&&s.game.mode==c3modes::Fish;
-    c3modes::json(j,s.game);
-#endif
     unsigned fps=panelFps10;
 #ifdef CYBERBOX_S3
     if(s.paused){motionAvailable=false;fps=0;}
@@ -364,7 +380,7 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
     packageList(j);
     j.append("\"clockMs\":%u,\"dynamic\":%d,",unsigned(s.game.seconds*1000.f),int(s.game.dynamic));
 #endif
-#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+#if defined(CYBERBOX_S3)
     j.append("\"screenMode\":%u,",unsigned(s.screenMode));
     quiet::json(j,s.quietPlan);
 #endif
@@ -439,11 +455,6 @@ static esp_err_t screen(httpd_req_t *r){
             }
             xSemaphoreGive(frameLock);
             if(!ok)break;
-#ifdef CYBERBOX_C3
-            // 渲染端只借出未调色的条带。锁外处理 HTTP 副本，实屏黑屏时仍可正常预览。
-            const int level=work->http.state.brightness;
-            if(level<100)pond::dimPixels(out,W*8/step,level);
-#endif
             started=true;
             ok=httpd_resp_send_chunk(r,(const char*)out,W*8*2/step)==ESP_OK;
         }
@@ -626,6 +637,26 @@ static esp_err_t post(httpd_req_t *r){
     if(catalogBusy())return fail(r,"503 Service Unavailable","busy");
     if(!lan::localRequest(r))return fail(r,"403 Forbidden","local controls only");
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");
+#ifdef CYBER_PORTABLE_BANK
+    const bool undo=!strcmp(r->uri,"/bundle/rollback");
+    if(undo||!strcmp(r->uri,"/bundle")){
+        const uint32_t start=millis();
+        auto read=[&](uint8_t *dst,unsigned len){
+            while(len){
+                if(millis()-start>45000)return false;
+                int n=httpd_req_recv(r,reinterpret_cast<char*>(dst),len);
+                if(n<=0)return false;
+                dst+=n;len-=n;
+            }
+            return true;
+        };
+        const char *error=portablehttp::receive(undo,r->content_len,work->payload,read,portableCommit);
+        if(portablePending)return fail(r,"503 Service Unavailable","pending");
+        if(error){fail(r,error,"bundle");return ESP_FAIL;}
+        ++updates;
+        return json(r,work->http.state,ACCEPT);
+    }
+#endif
     char body[80];Request item={};
 #ifdef CYBERBOX_SPEAKER
     const bool native=!strcmp(r->uri,"/mp3");
@@ -844,10 +875,6 @@ static esp_err_t animation(httpd_req_t *r){
 #ifdef CYBERBOX_S3
     if(work->http.state.paused&&!strcmp(r->uri,"/motion"))return httpd_resp_send(r,"",0);
 #endif
-#ifdef CYBERBOX_C3
-    if(work->http.state.game.mode!=c3modes::Fish&&!strncmp(r->uri,"/motion",7))
-        return fail(r,"409 Conflict","screen");
-#endif
 #ifdef CYBER_FISH_ABI
     if(!strcmp(r->uri,"/viewer")||!strncmp(r->uri,"/viewer?",8))return fishResource(r,false);
 #endif
@@ -877,6 +904,10 @@ bool begin(){
     requests=xQueueCreate(1,sizeof(Request));answers=xQueueCreate(1,sizeof(Response));
     libraryLock=xSemaphoreCreateMutex();
     snapshots=xQueueCreate(1,sizeof(State));
+#ifdef CYBER_PORTABLE_BANK
+    portableRequest=xSemaphoreCreateBinary();portableDone=xSemaphoreCreateBinary();
+    if(!portableRequest||!portableDone)return false;
+#endif
 #if defined(FISH_C3)
     ready=xSemaphoreCreateBinary();resumeFrame=xSemaphoreCreateBinary();frameLock=xSemaphoreCreateMutex();
     if(!libraryLock||!requests||!answers||!snapshots||!ready||!resumeFrame||!frameLock||!lan::begin())return false;
@@ -891,6 +922,9 @@ bool begin(){
 #if defined(FISH_C3)
     cfg.stack_size=8192;cfg.max_open_sockets=5;
     cfg.max_uri_handlers=sizeof(webdata::files)/sizeof(webdata::files[0])+12;
+#ifdef CYBER_PORTABLE_BANK
+    cfg.max_uri_handlers+=2;
+#endif
 #else
     cfg.stack_size=12288;cfg.max_open_sockets=9;cfg.max_uri_handlers=sizeof(webdata::files)/sizeof(webdata::files[0])+17;
 #endif
@@ -905,6 +939,8 @@ bool begin(){
 #ifdef CYBERBOX_S3
         &&route("/world",HTTP_GET,world)
         &&route("/bundle",HTTP_POST,post)&&route("/bundle",HTTP_GET,downloadPackage)
+#elif defined(CYBER_PORTABLE_BANK)
+        &&route("/bundle",HTTP_POST,post)&&route("/bundle/rollback",HTTP_POST,post)
 #endif
         &&route("/motion",HTTP_GET,animation)&&route("/viewer",HTTP_GET,animation)
         &&route("/plate",HTTP_GET,animation)&&route("/sprites",HTTP_GET,animation)

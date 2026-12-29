@@ -7,7 +7,7 @@ const root=path.resolve(__dirname,'..');
  try{
   const p=await b.newPage({offline:true});
   for(const name of ['worldart','worlds'])
-   await p.addScriptTag({path:path.join(root,'docs/prototype/'+name+'.js')});
+   await p.addScriptTag({path:path.join(root,'../docs/prototype/'+name+'.js')});
   const files=await p.evaluate(async()=>{
    const cv=document.createElement('canvas'),c=cv.getContext('2d');
    const save=()=>cv.toDataURL('image/webp',.89).split(',')[1];
@@ -30,6 +30,6 @@ const root=path.resolve(__dirname,'..');
    return {'city-pets-light':worlds,hearth:save()}
   });
   for(const [name,data] of Object.entries(files))
-   fs.writeFileSync(path.join(root,'docs/images/'+name+'.webp'),Buffer.from(data,'base64'))
+   fs.writeFileSync(path.join(root,'../docs/images/'+name+'.webp'),Buffer.from(data,'base64'))
  }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

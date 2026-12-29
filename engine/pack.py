@@ -8,7 +8,7 @@ from io import BytesIO
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile, ZIP_DEFLATED, ZipInfo
 
-# 现有硬件适配器提供分区校验、官方玩法格式和 CBP2 分页。选包逻辑不按芯片分叉。
+# 硬件适配器只提供布局和镜像校验。所有芯片共用发行清单、CBR1 及 CBP2。
 sys.path.insert(0, str(Path(__file__).resolve().parent/"tools"))
 import bank_release as release
 
@@ -69,14 +69,20 @@ def _factory(raw, resources):
     return plan, parts, files
 
 
-def _publish(plan, parts, files, out, sound=None):
-    groups = {"engine.zip": compress({k: files[k] for k in ENGINE}),
-              "common.zip": compress({k: files[k] for k in BASE})}
-    themes = {name+".zip": parts[name]["play.zip"] for name in play.IDS}
+def _publish(plan, parts, files, out, sound=None, hardware=None):
+    hardware = hardware or plan["target"]
+    portable = hardware in adapter.PORTS
+    engine = platform_files(hardware) if portable else ENGINE
+    base = (art_file(hardware),) if portable else BASE
+    groups = {"engine.zip": compress({k: files[k] for k in engine}),
+              "common.zip": compress({k: files[k] for k in base})}
+    themes = {name+".zip": parts[name]["play.zip"] for name in plan["themes"]}
     records = {k: record(data) for k, data in groups.items()}
     records.update({"themes/"+k: record(data) for k, data in themes.items()})
-    meta = dict(format="CBR1+CBP2", hardware=plan["target"], flash=LIMIT, layout=plan["layout"])
-    if "basePlays" in plan:
+    meta = dict(format="CBR1+CBP2", hardware=hardware, flash=LIMIT//4 if portable else LIMIT, layout=plan["layout"])
+    if portable:
+        meta["policyABI"] = 3
+    elif "basePlays" in plan:
         meta["playABI"] = 1
     if sound:
         extra, groups["engine-speaker.zip"], groups["audio.zip"] = sound
@@ -154,9 +160,87 @@ def publish_pair(silent_raw, silent_resources, speaker_raw, speaker_resources, o
     return _publish(plan, parts, files, out, (spec, speaker, wav))
 
 
+def platform_files(hardware):
+    return CORE if hardware=="esp32-c3" else ("app-0x000000.bin",)
+
+
+def art_file(hardware):
+    return f"resources-0x{adapter.PORTS[hardware]:06x}.bin"
+
+
+def publish_build(work,hardware):
+    """统一发行步骤。未通过目标平台镜像检查时不输出初装文件。"""
+    out=work/"packages"
+    if hardware not in adapter.PORTS:
+        raw=release.export(work,work/"release")
+        return publish(raw,work/"resources",out)
+    engine=adapter.driver(hardware).verify_bank(work)
+    plan,parts=adapter.bank.read(work/"resources")
+    if plan["target"]!="portable" or plan["themes"]!=["aquarium"]:
+        raise ValueError("目标硬件的资源布局不一致")
+    engine[art_file(hardware)]=adapter.bank.image(plan,parts)
+    meta=_publish(plan,parts,engine,out,hardware=hardware)
+    files,stats=compose(out,hardware=hardware)
+    files["清单.json"]=json.dumps(stats,ensure_ascii=False,indent=2).encode()
+    release.write_new(work/"release",files)
+    return meta
+
+
+def _portable(target,load):
+    hardware=target["hardware"]
+    keys=platform_files(hardware)
+    files=unpack(load("engine"),keys)
+    if hardware=="esp32-c3":
+        adapter.build.validate_app(files[CORE[0]],5,0x8000)
+        adapter.build.validate_app(files[CORE[2]],5,0x1f0000)
+        adapter.driver(hardware).validate_layout(files[CORE[1]])
+    else:
+        adapter.driver(hardware).validate(files[keys[0]])
+    art=art_file(hardware)
+    fixed=unpack(load("common"),(art,))[art]
+    layout=target["layout"]
+    import zlib
+    if not 48<len(fixed)<=adapter.ART_BYTES:
+        raise ValueError("固定资源尺寸异常")
+    if (struct.unpack_from("<4s7I",fixed)!=(b"CBR1",1,int(layout,16),1,1,len(fixed),
+            zlib.crc32(fixed[32:]),zlib.crc32(fixed[:28])) or
+            struct.unpack_from("<II",fixed,32)!=(48,len(fixed)-48) or fixed[48:52]!=b"FSR1" or
+            ("CBR1-"+layout).encode() not in files[keys[-1]]):
+        raise ValueError("固定资源与引擎不匹配")
+    fish=load("themes/aquarium")
+    adapter.check_play(0,fish,modules=True)
+    if len(fish)>adapter.PLAY_LIMIT:
+        raise ValueError("鱼缸包超出可回滚的容量上限")
+    library,rest=play.seed_data({"aquarium":fish},["aquarium"])
+    if rest or len(library)>adapter.PLAY_BYTES:
+        raise ValueError("CBP2 玩法区超出预算")
+    files[art]=fixed
+    files[f"bundles-a-0x{adapter.PLAY_START:06x}.bin"]=library
+    return files,dict(hardware=hardware,layout=layout,themes=["aquarium"],
+        engine=sum(len(files[k]) for k in keys),common=len(fixed),audio=0,
+        directory=8192,occupied=len(library)-8192,capacity=adapter.PLAY_BYTES-8192,
+        free=adapter.PLAY_BYTES-len(library),total=sum(map(len,files.values())))
+
+
 def compose(folder, selected=None, flash=None, hardware=None, audio=False):
     folder = Path(folder)
     manifest = json.loads((folder/"catalog.json").read_bytes())
+    def load(name):
+        file = folder/(name+".zip")
+        if file.stat().st_size > LIMIT:
+            raise ValueError("压缩包超限")
+        data = file.read_bytes()
+        if record(data) != manifest["packages"][name+".zip"]:
+            raise ValueError(file.name+" 与发行清单不一致")
+        return data
+
+    if manifest["hardware"] in adapter.PORTS:
+        if (manifest["format"]!="CBR1+CBP2" or manifest["flash"]!=LIMIT//4 or
+                manifest.get("policyABI")!=3 or hardware not in (None,manifest["hardware"]) or
+                (flash is not None and flash<4) or audio or
+                (selected is not None and list(selected)!=["aquarium"])):
+            raise ValueError("4 MiB 无 PSRAM 目标仅支持匹配的无声鱼缸，不能混装")
+        return _portable(manifest,load)
     if (manifest["format"] != "CBR1+CBP2" or manifest["flash"] != LIMIT or
             ("playABI" in manifest and (type(manifest["playABI"]) is not int or manifest["playABI"] != 1)) or
             manifest["hardware"] not in ["s3-"+v for v in adapter.VARIANTS]):
@@ -175,15 +259,6 @@ def compose(folder, selected=None, flash=None, hardware=None, audio=False):
         selected = play.IDS if target["hardware"]=="s3-speaker" else ["aquarium"]
     if not selected or len(selected) != len(set(selected)) or set(selected)-set(play.IDS):
         raise ValueError("玩法列表为空、重复或含未知名称")
-
-    def load(name):
-        file = folder/(name+".zip")
-        if file.stat().st_size > LIMIT:
-            raise ValueError("压缩包超限")
-        data = file.read_bytes()
-        if record(data) != manifest["packages"][name+".zip"]:
-            raise ValueError(file.name+" 与发行清单不一致")
-        return data
 
     files = unpack(load("engine-speaker" if with_audio else "engine"), engine=True)
     base = unpack(load("common"), BASE)
@@ -254,7 +329,8 @@ def main():
         if args.out:
             if args.out.exists() and any(args.out.iterdir()):
                 raise ValueError("请使用新的空目录，避免混入其他版本的镜像")
-            release.include_lua_license(files)
+            if s["hardware"] not in adapter.PORTS:
+                release.include_lua_license(files)
             files["清单.json"] = json.dumps(s, ensure_ascii=False, indent=2).encode()
             release.write_new(args.out, files)
             print("仅供空板初始化。文件名包含分段地址。已有个人数据的设备请从控制台增删玩法。")

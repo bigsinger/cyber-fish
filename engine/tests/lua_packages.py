@@ -33,7 +33,7 @@ def run(library):
             step(10, i*7 % 240, i*19 % 240)
         host.sceneEnd()
 
-    guide = (ENGINE / "docs/development/3.4Lua接口.md").read_text("utf8")
+    guide = (ENGINE.parent / "docs/development/3.4Lua接口.md").read_text("utf8")
     game, clock = re.findall(r"```lua\n(.*?)\n```", guide, re.S)
     meta, scene, images, atlas = sample()
     scene.update(clickOp=255, rules=[], sprites=[

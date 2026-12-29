@@ -111,9 +111,7 @@ static void resetShow(){
 static void autoFire(){
     static int previous=-1;
     unsigned mask=view().mask;
-#ifndef CYBERBOX_C3
     if(!mask){nextAuto[Fireworks]=t()+1;return;}
-#endif
     if(previous>=0&&(mask&(mask-1)))mask&=~(1u<<previous);
     previous=pick(mask);
     unsigned ms=feature.pattern(previous,t(),46+rnd(149),52+rnd(55));
@@ -293,12 +291,7 @@ struct Bloom {
         const auto *extent=power==3?wide:small;
         const int radius=extent[0],scale=power==3?1:3;
         for(int j=-radius;j<=radius;j++){
-#ifdef CYBERBOX_C3
-            if(!inBand(y+j))continue;
-            uint16_t *dst=canvas+(y+j-frameTop)*W+x;
-#else
             uint16_t *dst=canvas+(y+j)*W+x;
-#endif
             const int half=extent[abs(j)],peak=49-scale*j*j;
             for(int i=-half;i<=half;i++){
                 int d=peak-scale*i*i,k=d*d*a>>12;
@@ -816,7 +809,6 @@ static void fireworks(){
     drawStage(feature,t(),g.bg==4,g.bg<3,g.extra&&g.bg<3,g.style);
 }
 
-#ifndef CYBERBOX_C3
 // 跨玩法烟花不占烟花专场的队列，也不借用鱼缸、农场或星海的计时。
 static float globalTime;
 static void clearGlobalFire(){overlay.clear();globalTime=0;}
@@ -834,5 +826,4 @@ static void drawGlobalFire(float elapsed){
     bool water=data.mode==Fireworks&&view().bg<3;
     drawStage(overlay,globalTime,data.mode!=Fish&&view().bg==4,water,water&&view().extra,data.game[Fireworks].style);
 }
-#endif
 #endif

@@ -3,6 +3,9 @@
 #include "webdata.h"
 #include "viewerdata.h"
 #include <new>
+#ifdef CYBER_PORTABLE_BANK
+#include "portablehttp.h"
+#endif
 
 // 限定请求头、正文和连接数。单循环处理变更，静态文件在发送窗口有空位时续传。
 namespace web {
@@ -184,8 +187,11 @@ inline void state(Request &r,remote::Reply result){
     using namespace pond;
     const auto &p=care::data;
     Json j(r);
-    j.add(PSTR("{\"esp8266\":1,\"weatherAvailable\":0,\"c3\":%d,\"noteUpload\":%u,\"build\":\"%s\",\"live\":1,\"dma\":0,\"fps10\":%u,\"reply\":%d,"),
-        FISH_EXTRA?2:1,batch,::live::build,panelFps10,int(result));
+    j.add(PSTR("{\"esp8266\":1,\"weatherAvailable\":0,\"c3\":1,\"noteUpload\":%u,\"build\":\"%s\",\"live\":1,\"dma\":0,\"fps10\":%u,\"reply\":%d,"),
+        batch,::live::build,panelFps10,int(result));
+#ifdef CYBER_PORTABLE_BANK
+    portablehttp::status(j);
+#endif
     j.add(PSTR("\"scene\":%d,\"style\":%d,\"activity\":%d,\"automatic\":%s,\"visiting\":%s,\"demo\":%d,\"tankLimit\":%d,\"boxLimit\":%d,"),
         scene,style,int(action),autoPlay?"true":"false",school.count?"true":"false",int(ceilf(showcase)),care::tankLimit,care::boxLimit);
     const auto a=notes::status();
@@ -253,6 +259,23 @@ static bool configure(char *s){
     return true;
 }
 static void post(Request &r){
+#ifdef CYBER_PORTABLE_BANK
+    const bool undo=!strcmp(r.path,"/bundle/rollback");
+    if(undo||!strcmp(r.path,"/bundle")){
+        const uint32_t start=millis();
+        auto read=[&](uint8_t *dst,unsigned n){
+            yield();
+            return millis()-start<=45000&&r.read(dst,n);
+        };
+        auto commit=[](bool back){
+            auto &s=portableplay::store;
+            return back?s.rollback():s.finish();
+        };
+        const char *error=portablehttp::receive(undo,r.length,scratch.json,read,commit);
+        if(error)return r.fail(error);
+        return state(r,remote::ACCEPT);
+    }
+#endif
     remote::Request q={};
     if(!strcmp(r.path,"/notes")){
         if(r.length<7||r.length>batch)return r.fail("413 Payload Too Large");
@@ -276,7 +299,7 @@ static void post(Request &r){
         }
         if(strcmp(r.path,"/control"))return r.fail("404 Not Found");
         if(!remote::parse(body,q))return r.fail("400 Bad Request");
-        if(q.op==remote::PLACE||q.op==remote::FORGET_PLACE||(q.op==remote::WIDGET&&q.a==widgets::Weather))
+        if(q.op==remote::PLACE||q.op==remote::FORGET_PLACE||(q.op==remote::WIDGET&&q.a==widgets::Reserved))
             return r.fail("400 Bad Request");
     }
     auto result=applyControl(q);

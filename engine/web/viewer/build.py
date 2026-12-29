@@ -11,7 +11,7 @@ here = Path(__file__).resolve().parent
 root = here.parents[1]
 src = root / 'src'
 if not (root / '.cyber-fish-work').exists():
-    raise SystemExit('请通过 tools/build.py 在仓库外构建。')
+    raise SystemExit('请通过 tools/build_bank.py 在仓库外构建。')
 target = root / 'viewer'
 target.mkdir(exist_ok=True)
 if target.resolve() != target:

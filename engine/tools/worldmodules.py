@@ -89,7 +89,7 @@ def thumbnail(root, i):
 
 
 def menus(root):
-    proto = root/'docs/prototype'
+    proto = root.parent/'docs/prototype'
     space = (proto/'space.js').read_text('utf8')
     stars = re.findall(r"\['([^']+座)','([^']+)',", space)
     charts = json.loads(space.split('const figures=', 1)[1].split(';', 1)[0])

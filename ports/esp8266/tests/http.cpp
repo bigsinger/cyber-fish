@@ -53,6 +53,7 @@ struct Model {
 
 #include "persist8266.h"
 #include "motion.h"
+#include "../../../engine/tests/mapped_art.h"
 
 struct IPAddress {
     uint8_t ip[4];
@@ -104,7 +105,7 @@ struct GFXcanvas1 {
 #include "network.h"
 #include "control.h"
 #include "notemanager.h"
-#include "weather8266.h"
+#include "clockservice.h"
 
 static Preferences prefs;
 static int rotation=2;
@@ -170,21 +171,20 @@ struct WiFiServer {
 // 用合成的旧存档检查升级。只开过天气的配置不会触发任何校时，其他组件仍正常。
 static void legacyWidgets(){
     auto old=widgets::defaults;
-    old.mask=1u<<widgets::Weather;
+    old.mask=1u<<widgets::Reserved;
     old.lat=1234;old.lon=-5678;old.offset=330;
     strcpy(old.place,"Legacy");
     assert(prefs.putBytes("widgets1",&old,sizeof(old))==sizeof(old));
-    widgets::reading={61,-5,0,widgets::FRESH};
-    weather::load(prefs);
-    weather::tick(true);
-    assert(!widgets::config.mask&&widgets::reading.code==-1&&widgets::reading.status==widgets::OFF);
+    clockservice::load(prefs);
+    clockservice::tick(true);
+    assert(!widgets::config.mask);
     assert(!ntpStarts&&prefs.matches("widgets1",&old,sizeof(old)));
     old.mask=7;
     assert(prefs.putBytes("widgets1",&old,sizeof(old))==sizeof(old));
-    weather::load(prefs);
+    clockservice::load(prefs);
     assert(widgets::config.mask==5&&widgets::config.offset==330);
     assert(!memcmp(widgets::config.pos,old.pos,sizeof(old.pos)));
-    weather::tick(true);
+    clockservice::tick(true);
     assert(ntpStarts==1&&prefs.matches("widgets1",&old,sizeof(old)));
 }
 
@@ -193,6 +193,7 @@ int main(){
     _setmode(_fileno(stdin),_O_BINARY);
     _setmode(_fileno(stdout),_O_BINARY);
 #endif
+    packedArt::mountTestImage();
     hasNvs=prefs.begin("lagoon",false);assert(hasNvs);
     legacyWidgets();
     notes::begin(prefs,hasNvs,scratch);
@@ -207,7 +208,7 @@ int main(){
         wire.input.resize(args[0]);
         assert(fread(&wire.input[0],1,args[0],stdin)==args[0]);
         wire.hotspot=bool(args[1]);delay(args[2]);ESP.heap=args[3];
-        lan::tick();weather::tick(false);persistLayout(millis());
+        lan::tick();clockservice::tick(false);persistLayout(millis());
         web::server.waiting=&wire;
         web::tick();
         assert(!web::server.hasClient());
@@ -221,7 +222,7 @@ int main(){
     }
     // 旧版客户端被拒绝的请求不能改写城市。用户随后更改的时钟和日期位置应可恢复。
     if(feof(stdin)){
-        weather::load(prefs);
+        clockservice::load(prefs);
         const auto &c=widgets::config;
         assert(c.mask==5&&c.pos[widgets::Clock]==5&&c.pos[widgets::Calendar]==4&&c.offset==480);
         assert(!strcmp(c.place,"Legacy")&&c.lat==1234&&c.lon==-5678);

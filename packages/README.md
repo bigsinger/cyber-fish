@@ -1,6 +1,8 @@
 # 赛博盒子 3.4.1 · 选装与初装
 
-[返回首页](../README.md) · [十四个玩法 ZIP](themes/) · [在线使用说明](https://bigsinger.github.io/cyber-fish/guide/#bundles) · [小智 S3 出厂镜像](../firmware/engine/)
+[返回首页](../README.md) · [十四个玩法 ZIP](themes/) · [在线使用说明](https://bigsinger.github.io/cyber-fish/guide/#bundles) · [小智 S3 出厂镜像](firmware/)
+
+**当前预编译包仅供小智 S3 使用。** C3 和 ESP8266 只维护[硬件适配源码](../ports/)，不要写入此目录里的 S3 镜像。
 
 ## 已有盒子，想换玩法
 
@@ -10,11 +12,11 @@
 
 **兼容性请先看这里。** [赛博萌宠](themes/pets.zip)精简为 3 张图片背景，[信仰之光](themes/faith.zip)精简为 6 张，均保留空白、纯白、纯黑。两份新包都含 `scenes/mask.bin`，需先升级到 3.4.1。新版引擎也能继续使用原来带完整背景的模块包。只想让[赛博时钟](themes/clock.zip)显示日期和中文星期，支持场景时钟的 3.3 及以上引擎直接更新时钟包至 1.2.0 即可。
 
-[赛博鱼缸运行包](themes/aquarium.zip)复用盒子上的固定图集。另有[含图集的完整包](full/aquarium.zip)，兼容布局的控制台只提取其中的运行包，图集不会重复占用玩法空间。[首次迁移和恢复说明](../engine/docs/development/3.4独立鱼缸.md)
+[赛博鱼缸运行包](themes/aquarium.zip)复用盒子上的固定图集。另有[含图集的完整包](https://raw.githubusercontent.com/bigsinger/cyber-fish/edec96dfc5ac2d032bea1d1defd497ce65e6c366/packages/full/aquarium.zip)，兼容布局的控制台只提取其中的运行包，图集不会重复占用玩法空间。[首次迁移和恢复说明](../docs/development/3.4独立鱼缸.md)
 
 ## 空板初装，选择引擎与资源
 
-适用硬件为 **ESP32-S3 N16R8、1.54 英寸小智一体屏**。初装可直接选[无声单鱼缸镜像](../firmware/engine/esp32-s3-bank-aquarium.zip)或[有声九玩法镜像](../firmware/engine/esp32-s3-bank-speaker.zip)。自行组合时请保留下表的目录结构，使用同一版文件。
+适用硬件为 **ESP32-S3 N16R8、1.54 英寸小智一体屏**。初装可直接选[无声单鱼缸镜像](firmware/esp32-s3-bank-aquarium.zip)或[有声九玩法镜像](firmware/esp32-s3-bank-speaker.zip)。自行组合时请保留下表的目录结构，使用同一版文件。
 
 | 相对 `packages/` 的路径 | 用途 |
 | --- | --- |
@@ -24,7 +26,7 @@
 | [engine-speaker.zip](engine-speaker.zip) 和 [audio.zip](audio.zip) | 适配带兼容 I²S 功放的小智。加 `--audio` 链接 2 段背景音频和 11 段声效，默认预装九个原生玩法 |
 | [themes/](themes/) | `--include` 可从九个原生玩法中选择，参数使用文件名去掉 `.zip`。五个 Lua 场景在开机后通过控制台添加 |
 
-引擎、公共底座与音频包只供电脑离线组合。已有扬声器版要添加自己的 MP3 或 WAV，请在「资源 → 语音声效」上传。[构建用素材](../assets/bundles/)与本目录的发行 ZIP 用途不同，不能混用。
+引擎、公共底座与音频包只供电脑离线组合。已有扬声器版要添加自己的 MP3 或 WAV，请在「资源 → 语音声效」上传。[构建用素材](../engine/art/source/README.md)与本目录的发行 ZIP 用途不同，不能混用。
 
 ### 查空间、生成镜像
 
@@ -50,4 +52,4 @@ python -B engine/pack.py --flash 16 --audio --include aquarium space --out E:\te
 
 仅空板按文件名中的偏移写入实际输出的 BIN，不填充地址间的空隙。已有数据的设备请先看[迁移限制](../engine/README.md)，不要用出厂目录覆盖现有玩法。**分段合计小于 4 MiB 也仍需要 16 MiB 闪存和 8 MiB PSRAM**，固定资源的地址超出 4 MiB 范围。
 
-[开发指南](../engine/docs/development/README.md) · [玩法包规范](../engine/docs/development/玩法包规范.md) · [离线选包测试](../engine/tests/test_packages.py)
+[开发指南](../docs/development/README.md) · [玩法包规范](../docs/development/玩法包规范.md) · [离线选包测试](../engine/tests/test_packages.py)

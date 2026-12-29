@@ -1,28 +1,28 @@
 # 赛博盒子引擎
 
-[3.4 独立鱼缸、迁移和性能](docs/development/3.4独立鱼缸.md) · [Lua 接口与示例](docs/development/3.4Lua接口.md) · [四个新增场景](docs/development/3.3四个Lua玩法.md)
+[3.4 独立鱼缸、迁移和性能](../docs/development/3.4独立鱼缸.md) · [Lua 接口与示例](../docs/development/3.4Lua接口.md) · [四个新增场景](../docs/development/3.3四个Lua玩法.md)
 
-[渲染与设备源码](src/) · [网页控制台](web/) · [开发指南](docs/development/) · [S3 主工程](S3.md) · [4 MiB 适配](../ports/)
+[渲染与设备源码](src/) · [网页控制台](web/) · [开发指南](../docs/development/) · [S3 主工程](../docs/设备指南.md) · [4 MiB 适配](../ports/)
 
-这里维护共享代码和默认的 S3 构建。`pack.py` 从 [packages/](../packages/) 选装已有资源，`tools/` 负责生成素材、编译和校验。需要修改屏幕接线或分区时先看[编译与烧录](docs/编译与烧录.md)。
+共享鱼缸逻辑、主题解析、资源链接和发行工具由本目录维护。使用 [build_bank.py](tools/build_bank.py) 的 `--hardware` 参数选择硬件。接线或迁移先看[安装指南](../docs/编译与烧录.md)。
 
 ## 3.4.1 引擎与玩法扩展
 
-[壁炉性能、精简背景与升级](docs/development/3.4.1壁炉与精简主题.md) · [玩法 ZIP](../packages/themes/)
+[壁炉性能、精简背景与升级](../docs/development/3.4.1壁炉与精简主题.md) · [玩法 ZIP](../packages/themes/)
 
 同一台设备上，时钟更新只需替换 ZIP。精简背景、壁炉加速与全局静音需要 3.4.1 应用。支持原来完整背景的包。
 
-[升级与十个玩法实测](docs/development/3.2独立玩法与实测.md) · [动画和粒子](../themes/lantern/) · [公共与主题资源引用](docs/development/统一资源引用.md)
+[升级与十个玩法实测](../docs/development/3.2独立玩法与实测.md) · [动画和粒子](../themes/lantern/) · [公共与主题资源引用](../docs/development/统一资源引用.md)
 
-[通用场景协议与制作步骤](docs/development/3.0玩法开发.md) · [赛博养花](../themes/garden/) · [十四个玩法 ZIP](../packages/themes/) · [小智 S3 实测](docs/development/3.0实机验证.md) · [4 MiB 编译核算](docs/development/3.0小容量评估.md)
+[通用场景协议与制作步骤](../docs/development/3.0玩法开发.md) · [赛博养花](../themes/garden/) · [十四个玩法 ZIP](../packages/themes/) · [小智 S3 实测](../docs/development/3.0实机验证.md) · [4 MiB 编译核算](../docs/history/3.0小容量评估.md)
 
-养花的 Lua 与精灵图不进应用镜像。SCN3 通用场景使用设备端结算、网页本地绘制的[实时预览](docs/development/通用场景预览实测.md)。[引擎能力与演进](docs/development/引擎能力与演进.md)说明不同主题包能独立定义哪些行为。九个原生玩法的签名模块和对应预览均已移入 ZIP。五个通用场景使用 Lua 和数据表。按需升级到 PLY3 策略包后，动作标题、部分调度和触摸映射随包更新。CBP2 保持原来的目录布局，CBR1 继续供应原生渲染和共享资源。
+养花的 Lua 与精灵图不进应用镜像。SCN3 通用场景使用设备端结算、网页本地绘制的[实时预览](../docs/history/通用场景预览实测.md)。[引擎能力与演进](../docs/development/引擎能力与演进.md)说明不同主题包能独立定义哪些行为。九个原生玩法的签名模块和对应预览均已移入 ZIP。五个通用场景使用 Lua 和数据表。按需升级到 PLY3 策略包后，动作标题、部分调度和触摸映射随包更新。CBP2 保持原来的目录布局，CBR1 继续供应原生渲染和共享资源。
 
 ## 通用资源框架 · CBR1
 
-[项目首页](../README.md) · [十个资源包与清单](../assets/bundles/) · [小智 S3 开发版](../firmware/engine/) · [在线使用说明](https://bigsinger.github.io/cyber-fish/guide/#bank)
+[项目首页](../README.md) · [十个资源包与清单](art/source/README.md) · [小智 S3 开发版](../packages/firmware/) · [在线使用说明](https://bigsinger.github.io/cyber-fish/guide/#bank)
 
-**需要日常使用的用户请继续选[已实测的稳定版](../firmware/README.md)。** 小智扬声器版已完成[迁移验证和九玩法实测](docs/development/CBR1实机对比.md)，其他两个 S3 目标仅做过离线检查。它有独立分区表，不能按稳定版的“只更新应用”步骤安装。已有盒子不需要为使用普通玩法 ZIP 迁移。
+[小智一体屏固件](../packages/firmware/)采用独立资源分区。旧版首次迁移请先核对分区表，参见[同机迁移记录](../docs/history/CBR1实机对比.md)。C3 和 ESP8266 共用这一构建入口，目前仅维护[无声鱼缸源码](../ports/)。
 
 ## 统一选包入口
 
@@ -51,7 +51,7 @@
 
 ## 构建用的素材包
 
-下文的十个 ZIP 位于 [assets/bundles](../assets/bundles/)，属于**扬声器构建的源资源**。其中 `common.zip` 和三个玩法各自保留原音频。统一发行时提取到 `packages/audio.zip`，与无声的 `packages/common.zip` 分开。两套文件的用途和目录结构不同。
+下表的十个 ZIP 由有声 S3 构建生成在 `$work\resources` 中。公共包和三个玩法源包包含原音频。统一发行时提取到 `packages/audio.zip`，无声设备只用 `packages/common.zip`。详见[素材来源](art/source/)。
 
 
 - `common.zip` 按 **图片、语录、音频、声效** 分目录。收录跨玩法的点缀、节日图、预览图、共用字模、六类通用文案、两段背景音频和八种共享声效。鱼缸用得到的气泡、其他玩法也能选用的烟花等都只存一份。
@@ -83,7 +83,7 @@
 1. 进入“全局 → 玩法主题”。看到“固定素材”和布局号，才可用对应版本的外层主题 ZIP。新版[独立运行包](../packages/themes/)中的六套常规模块需 3.2 或更新引擎，鱼缸需 3.4，精简版萌宠和信仰之光需 3.4.1。
 2. 选择“添加主题”，或在已有玩法中点“更新”。同布局的外层包最多 4 MiB，浏览器取出 `play.zip`，显示写入量并等待确认。也可以直接选择不超过 1 MiB 的独立运行包。
 3. 添加、删除、导出和回滚操作只影响运行包。公共包不能通过这个入口覆盖。网页显示的固定区用量只统计 `resources`，另两份基础图集按下表单列。
-4. 编辑语录或上传点缀，继续用“资源”页。扬声器版还支持上传个人 MP3 和 WAV。更换底图或增加同类玩法可沿用[运行包规范](docs/development/玩法包规范.md)。
+4. 编辑语录或上传点缀，继续用“资源”页。扬声器版还支持上传个人 MP3 和 WAV。更换底图或增加同类玩法可沿用[运行包规范](../docs/development/玩法包规范.md)。
 
 ## 数据怎样进固件
 
@@ -97,16 +97,15 @@
 
 ## 离线重组与验证
 
-以下命令在仓库根目录执行。Windows 请使用新工作目录，依赖见 [S3 编译环境](docs/编译与烧录.md)。重新组合已发布的包无需 PlatformIO 编译或连接设备。
+以下命令在仓库根目录执行。重组现有发行包不需要开发板或 PlatformIO。原始十包按需生成到仓库外的工作目录。
 
 ~~~powershell
 $env:TEMP = 'E:\temp'
 $env:TMP = $env:TEMP
 python -m pip install -r engine/requirements.txt
-python -B engine/docs/development/checks/bank_delivery.py
-$packs = 'assets/bundles'
-python -B engine/tools/bank_release.py --relink $packs --out E:\temp\box-all
-python -B engine/tools/bank_release.py --relink $packs --install aquarium --out E:\temp\box-one
+python -B engine/tests/checks/bank_delivery.py
+python -B engine/pack.py --flash 16 --audio
+python -B engine/pack.py --flash 16 --include aquarium
 ~~~
 
 九个原生玩法全装时重组得到四段资源数据。只预装鱼缸时 `bundles-a` 为 98,304 B，其中 8,192 B 为双目录，第二段为空而省略。固定资源与全装相同。模拟空板下玩法可用空间从 3,047,424 B 变到补齐九包后的 1,687,552 B。初装参数只适合空板，日常切换用网页，不能靠重写目录保留已有包。
@@ -115,16 +114,16 @@ python -B engine/tools/bank_release.py --relink $packs --install aquarium --out 
 
 ~~~powershell
 $work = 'E:\temp\cyberbox-bank-speaker'
-python -B engine/tools/build_bank.py --variant speaker --local-art --work $work
+python -B engine/tools/build_bank.py --hardware s3-speaker --local-art --work $work
 python -B engine/tests/test_resourcebank.py
-python -B engine/docs/development/checks/test_split_art.py --prepared $work --archive "$work\art\themes.cfz"
-python -B engine/docs/development/checks/resource_content.py --prepared $work
-python -B engine/docs/development/checks/sparse_bundles.py --prepared $work
-node engine/docs/development/checks/box-ui.cjs $work --bundles --bank
-node engine/docs/development/checks/box-ui.cjs $work --bundles --bank --ipad
+python -B engine/tests/checks/test_split_art.py --prepared $work --archive "$work\art\themes.cfz"
+python -B engine/tests/checks/resource_content.py --prepared $work
+python -B engine/tests/checks/sparse_bundles.py --prepared $work
+node engine/tests/checks/box-ui.cjs $work --bundles --bank
+node engine/tests/checks/box-ui.cjs $work --bundles --bank --ipad
 ~~~
 
-构建生成 `packages/`、`resources/`、`art/` 和 `release/`，仅 `--prepare-only` 时跳过编译和固件打包。每次变更后请选择新目录，防止误覆盖旧发行包。C++ 主机检查用开发者终端及 cl、g++ 或 clang++。网页检查需要 Playwright、Chromium 及 WebKit，采用模拟 HTTP。可用 `--variant external` 生成外接屏单目标版本。省略 `--local-art` 可用自绘素材。原有 `tools/build.py` 和稳定版下载保持独立。
+构建生成 `packages/`、`resources/`、`art/` 和 `release/`。添加 `--prepare-only` 可跳过固件编译和发行。以后需要检查原始十包时可在 PowerShell 里设置 `$env:CYBERBOX_BANK_RESOURCES = "$work\resources"` 后再次运行 `bank_delivery.py`。外接屏用 `--hardware s3-external`。省略 `--local-art` 可使用自绘素材。
 
 ### 生成可选声音的发行目录
 
@@ -133,7 +132,7 @@ node engine/docs/development/checks/box-ui.cjs $work --bundles --bank --ipad
 ~~~powershell
 $silent = 'E:\temp\cyberbox-bank-silent'
 $out = 'E:\temp\cyberbox-paired'
-python -B engine/tools/build_bank.py --variant xiaozhi --local-art --work $silent
+python -B engine/tools/build_bank.py --hardware s3-xiaozhi --local-art --work $silent
 python -B engine/pack.py --publish-pair $silent $work --out $out
 $env:CYBERBOX_TEST_PACKAGES = $out
 $env:CYBERBOX_SILENT_ZIP = "$silent\release\esp32-s3-bank-xiaozhi.zip"
@@ -157,7 +156,7 @@ python -B engine/tests/test_packages.py -v
 | 含引导和分区的 BIN 合计 | 6,871,083 B | 5,821,540 B |
 | 逐段按扇区向上取整 | 6,881,280 B | 5,832,704 B |
 
-应用缩小 63.30%，仍余 2,672,208 B，固定映射区仍余 1,937,702 B，两者不能合并计作应用余量。清掉 103 个已停用的美术槽，保留 42 个使用中的图块和旧编号。计入映射、目录和代码开销后，BIN 净减 1,049,543 B，按扇区少写 1,024 KiB。静态 RAM 报告为 80,752 / 327,680 B，运行堆、PSRAM、实屏帧率和网页预览见[3.4.1 优化记录](docs/development/3.4.1壁炉与精简主题.md)、[3.4 独立鱼缸](docs/development/3.4独立鱼缸.md)、[3.2 模块版](docs/development/3.2独立玩法与实测.md)、[3.0 实机对比](docs/development/3.0实机验证.md)、[星海和鱼缸叠加复测](docs/development/星海鱼缸叠加优化.md)、[九玩法网页预览](docs/development/农场星海与组件实测.md)和[初版拆包对比](docs/development/CBR1实机对比.md)。本轮没有测试声音和启动耗时。
+应用缩小 63.30%，仍余 2,672,208 B，固定映射区仍余 1,937,702 B，两者不能合并计作应用余量。清掉 103 个已停用的美术槽，保留 42 个使用中的图块和旧编号。计入映射、目录和代码开销后，BIN 净减 1,049,543 B，按扇区少写 1,024 KiB。静态 RAM 报告为 80,752 / 327,680 B，运行堆、PSRAM、实屏帧率和网页预览见[3.4.1 优化记录](../docs/development/3.4.1壁炉与精简主题.md)、[3.4 独立鱼缸](../docs/development/3.4独立鱼缸.md)、[3.2 模块版](../docs/development/3.2独立玩法与实测.md)、[3.0 实机对比](../docs/development/3.0实机验证.md)、[星海和鱼缸叠加复测](../docs/history/星海鱼缸叠加优化.md)、[九玩法网页预览](../docs/history/农场星海与组件实测.md)和[初版拆包对比](../docs/history/CBR1实机对比.md)。本轮没有测试声音和启动耗时。
 
 ### 只适用于 S3 N16R8 的分区
 
@@ -203,19 +202,6 @@ python -B engine/tests/test_packages.py -v
 2. **减少固定依赖**。无声映射还有图片 759,514 B、语录 42,930 B 与目录和对齐 798 B，另有 633,098 B 固定图集。下一步可以让每款玩法只依赖它要用的图块和字形，按容量限制运行包数量。
 3. **适配内存和指令集**。现有引擎面向 S3 双核和外部 PSRAM。240 × 240 的 RGB565 双缓冲需要 230,400 B，PSRAM 充足时三帧合计 345,600 B，鱼缸另按需分配同等大小的底图缓存，还要给 Wi-Fi、图集与控制台留出运行内存。无 PSRAM 设备需要另行验证分带绘制、按需解码等方案，目标芯片、显示驱动与引脚配置也须匹配。
 
-下面的 C3 估算使用另一套精简美术，仅作历史预算参考。
+## 4 MiB 适配进度
 
-## C3 的 4 MiB 理论估算
-
-运行 `python -B engine/estimate_c3.py`，或增加 `--reserve-kib 256` 再估一遍。工具只读仓库中已发布的 C3 九玩法 BIN，先核对 SHA-256，按匹配 ELF 的只读段位置分拆图片、语录和字模。没有重新编译 C3 或访问板子。
-
-初始 3,573,664 B 应用中可定位 2,450,011 B 素材。扣除后余 1,123,653 B，含原来的控制台与预览。假设映射代码及重新布局增加 64 KiB，向上对齐到 64 KiB 后按 1,245,184 B 预算。保留开头 64 KiB 和尾部 256 KiB 留言区，剩 2,621,440 B 放资源。计入公共素材 14,446 B、映射目录、对齐及扇区取整。
-
-| 组合 | 含公共资源和目录 | 4 MiB 预计剩余 |
-| --- | ---: | ---: |
-| 单鱼缸 | 125,481 B | 2,494,464 B |
-| 单信仰之光，最大单主题 | 650,280 B | 1,970,800 B |
-| 鱼缸、烟花、农场、草原、星海、夜市 | 1,235,328 B | 1,384,448 B |
-| 九玩法 | 2,450,280 B | 167,936 B |
-
-**建议优先六玩法，也可只配一个。** 若代码及布局余量改为 256 KiB，九玩法预计超出 28,672 B，六玩法还余 1,187,840 B。估算基于 C3 现有精简美术，未计入音频、天气、OTA、额外玩法热更新暂存空间，也没有验证运行堆、帧率和映射窗口。不同芯片分别编译，S3 固件和这组完整素材不能直接刷到 C3 或 ESP8266。
+两个小板目标复用 CBR1、CBP2 和 PLY3，按条带绘制同一个鱼缸。它们不加载 S3 的专用模块或整幅图集。配置与主机测试见[硬件适配](../ports/)。[3.0 估算](../docs/history/3.0小容量评估.md)仅记录当时的九玩法工程。

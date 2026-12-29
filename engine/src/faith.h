@@ -100,11 +100,6 @@ static void faith(float t,int op,float age,unsigned mask,int bg,int style,bool e
             glint(x+ir(r*cosf(a)),y+ir(r*sinf(a)),3,light,ir(w*222));
         }
     }
-#ifdef CYBERBOX_C3
-    if(extra&&bg==1)mask|=2;
-    if(extra&&temple)mask|=1;
-    if(extra&&bg==6)mask|=16;
-#endif
     if(mask&2||op==5){
         for(int i=0;i<(op==5?9:3);i++){
             float p=cycle(t*(op==5?.106f:.023f)+.362f*i);

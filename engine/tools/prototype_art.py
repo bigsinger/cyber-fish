@@ -4,7 +4,7 @@ import base64
 import json
 from pathlib import Path
 
-TARGET = Path(__file__).resolve().parents[1] / "docs/prototype/art.js"
+TARGET = Path(__file__).resolve().parents[2] / "docs/prototype/art.js"
 
 
 def render(work):
@@ -24,7 +24,7 @@ def render(work):
     before, marker, rest = TARGET.read_text("utf-8").partition("window.fishArt=")
     if not marker or not rest.splitlines()[0].endswith("};"):
         raise ValueError("原型图集结构已更改")
-    gold = (TARGET.parents[2] / 'art/arowana.webp').read_bytes()
+    gold = (TARGET.parents[2] / 'engine/art/arowana.webp').read_bytes()
     data = json.dumps(dict(scenes=scenes, atlas=atlas, gold="data:image/webp;base64," + base64.b64encode(gold).decode('ascii')))
     return (before + marker + data + ";\n" + rest.split("\n", 1)[1]).encode("utf-8")
 

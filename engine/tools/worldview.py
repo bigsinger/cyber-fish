@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-OUTPUT = ROOT / "docs/prototype/worlds.js"
+OUTPUT = ROOT.parent / "docs/prototype/worlds.js"
 
 WRAPPER = """// 由 tools/worldview.py 生成，绘图源码在 src/worlddraw.h。仅用于离线试玩。
 (()=>{

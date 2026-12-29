@@ -14,7 +14,7 @@
 #include "care.h"
 #include "widgets.h"
 #if defined(FISH_C3)
-#include "c3art.h"
+#include "stripeart.h"
 #elif __has_include("petdata.h")
 #include "petart.h"
 #else
@@ -132,7 +132,7 @@ inline void drawResident(int k,int color,int look,float x,float y,float len,floa
     else
 #endif
     if(look==5||k>=speciesCountC3)paintMeadowPet(k,color,look,x,y,len,facing,pitch,phase,alpha,bite);
-    else c3art::pet(k,color,x,y,len,facing,pitch,phase,alpha,bite);
+    else stripeart::pet(k,color,x,y,len,facing,pitch,phase,alpha,bite);
 #else
     auto side=[&](float x,float y,float facing,float pitch,int alpha){
         if(k>=20 || (look==0 && (k>=14||k==11)))
@@ -634,6 +634,9 @@ void POND_FAST updateEvent(float dt){
     if(!school.count){
         nextSwim-=dt;
         if(nextSwim<=0 && autoPlay
+#ifdef CYBER_PORTABLE_BANK
+           && (portableplay::store.meta().autoBits&4)
+#endif
 #ifdef CARE_ELEMENTS
            && care::data.count
 #endif
@@ -653,10 +656,15 @@ void POND_FAST updateEvent(float dt){
     if(action==CRUISE) {
         nextAction-=dt;
         if(nextAction>0 || !autoPlay || !care::data.count)return;
+#ifdef CYBER_PORTABLE_BANK
+        runPortableEvent();
+        if(action==CRUISE)return;
+#else
         // Vary the timing without leaving one event out for a long time.
         if(!canCast())start(FEED);
         else if(lastEvent==0) start(jump?FEED:FISHING);
         else start(lastEvent==FEED?FISHING:FEED);
+#endif
     }
     actionTime+=dt;
     float t=actionTime;

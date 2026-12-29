@@ -6,7 +6,7 @@ from pathlib import Path
 from shutil import copyfile
 
 HERE = Path(__file__).resolve().parent
-DOCS = HERE.parents[1] / "engine" / "docs"
+DOCS = HERE.parents[1] / "docs"
 DEMO = DOCS / "prototype"
 
 
@@ -24,7 +24,12 @@ def build(site):
     guide, demo = site / "guide", site / "demo"
     guide.mkdir()
     (site/"c3").mkdir()
-    copyfile(HERE.parents[1]/"ports/esp32-c3/使用说明.html",site/"c3/index.html")
+    # 保留旧的 /c3/ 书签。使用说明只在同一份 HTML 中维护。
+    (site/"c3/index.html").write_bytes((
+        '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>4 MiB 硬件适配</title>'
+        '<meta http-equiv="refresh" content="0;url=../guide/#portable">'
+        '<a href="../guide/#portable">ESP32-C3 和 ESP8266 适配说明</a></html>'
+    ).encode())
     demo.mkdir()
     copyfile(HERE / "index.html.in", site / "index.html")
     for name in ("ascii.webp", "neon.webp"):

@@ -7,7 +7,7 @@ const {writeFileSync}=require('node:fs');
  const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--no-proxy-server','--disable-background-networking']});
  try{
   const p=await b.newPage({offline:true});
-  await p.goto(pathToFileURL(resolve(__dirname,'../docs/prototype/index.html')).href);
+  await p.goto(pathToFileURL(resolve(__dirname,'../../docs/prototype/index.html')).href);
   const data=await p.evaluate(()=>{
    const atlas=document.createElement('canvas'),n=64;
    atlas.width=atlas.height=n*10;

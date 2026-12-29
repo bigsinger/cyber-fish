@@ -34,7 +34,7 @@ inline void tick(bool online){
     const bool sceneTime=spec&&(spec->features&1);
     needsTime=needsTime||sceneTime;
 #endif
-#if defined(CYBERBOX_S3) || defined(CYBERBOX_C3)
+#if defined(CYBERBOX_S3)
     needsTime=needsTime||quiet::plan.enabled;
 #endif
 #ifdef CYBERBOX_SPEAKER

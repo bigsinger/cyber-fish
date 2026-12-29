@@ -1,5 +1,6 @@
-"""独立的 S3 通用资源构建。输出到仓库外的新目录，无串口或在线安装操作。"""
+"""赛博盒子统一构建入口。按硬件选择驱动、分区与资源预算。输出到仓库外的新目录，无串口或在线安装操作。"""
 import argparse
+import importlib.util
 import hashlib
 from functools import lru_cache
 from pathlib import Path
@@ -23,23 +24,6 @@ LABEL="resources"
 VARIANTS=("speaker","xiaozhi","external")
 assert bank.IDS==bundlepack.IDS
 archive=lru_cache(maxsize=1)(build.theme_archive)
-
-
-def partition_table(work):
-    """仅从原应用区末尾划出只读区，保留其余地址。"""
-    ini=work/"platformio.ini"
-    text=ini.read_text("utf8")
-    if text.count("8323072")!=1 or text.count("-DCYBERBOX_S3=1")!=1:
-        raise ValueError("S3 构建参数已变化")
-    text=text.replace("8323072",str(MAXAPP)).replace("-DCYBERBOX_S3=1","-DCYBERBOX_S3=1\n    -DCYBER_S3_BANK=1")
-    ini.write_bytes(text.encode())
-    csv=work/"partitions.csv"
-    data=csv.read_text("utf8")
-    old="factory, app, factory, 0x10000, 0x7f0000,"
-    if data.count(old)!=1:
-        raise ValueError("请核对 S3 分区")
-    csv.write_bytes(data.replace(old,"factory, app, factory, 0x10000, 0x3f0000,\n"
-                                  "resources, data, 0x43, 0x400000, 0x400000,").encode())
 
 
 @lru_cache(maxsize=2)
@@ -132,7 +116,6 @@ def configure(work,variant,themes,art):
     text=ini.read_text("utf8")
     ini.write_bytes(text.replace("-DCYBERBOX_S3=1","-DCYBERBOX_S3=1"+"".join(
         "\n    -D"+k+"=1" for k in flags if "-D"+k+"=1" not in text)).encode())
-    partition_table(work)
     # 沿用原版图号和像素。删除经审计的闲置槽，保留存档、9 玩法和所有兜底图。
     box=split_art.compact((work/"art/box.bin").read_bytes())
     version=work/"src/boxversion.h"
@@ -173,30 +156,79 @@ def prepare(work,variant,local):
         f=work/path
         if f.is_symlink() or work not in f.resolve().parents:
             raise ValueError(f"工作目录中不应包含外部链接 {path}")
-    themes=build.prepare(work,local,variant=="speaker",modules=True)
+    themes=build.prepare(work,local,variant=="speaker")
     configure(work,variant,themes,archive(themes))
+    return work
+
+
+# 目标名仅代表硬件、屏幕接线与扬声器。4 MiB 目标共享布局标识和资源内容。
+PORTS={"esp32-c3":0x200000,"esp8266":0x0d0000}
+HARDWARE=tuple("s3-"+name for name in VARIANTS)+tuple(PORTS)
+ART_BYTES=0x30000
+PLAY_START,PLAY_BYTES=0x280000,0x50000
+PLAY_LIMIT=((PLAY_BYTES//4096-2)//3)*4096
+
+
+@lru_cache(maxsize=2)
+def driver(hardware):
+    if hardware not in PORTS:
+        raise ValueError("请选择支持的硬件")
+    path=ROOT.parent/"ports"/hardware/"verify.py"
+    spec=importlib.util.spec_from_file_location("verify_"+hardware.replace("-","_"),path)
+    module=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def portable_assets(work,hardware,rows):
+    """运行包按 S3 同一份策略和模块源码产生。固定图集不受策略、版本号变化影响。"""
+    if not rows.startswith(b"FSR1"):
+        raise ValueError("条带图集格式不匹配")
+    meta,policy=bundlepack.official_policy(0)
+    fish=bundlepack.build(meta,[],{"policy.bin":policy},modules=True)
+    base=check_play(0,fish,modules=True)
+    if len(fish)>PLAY_LIMIT:
+        raise ValueError("鱼缸包将挤占回滚或事务空间")
+    plan=bank.build(work,"portable",{"FISH_ROWS":("common","images/fish.fsr",rows)},
+                    ART_BYTES,"boxres",themes=["aquarium"],required=["aquarium"],
+                    extra={"aquarium":{"play.zip":fish}},base_plays={"aquarium":base})
+    layout=work/"src/portablelayout.h"
+    if layout.is_symlink() or layout.resolve()!=layout:
+        raise ValueError("硬件布局文件不能为链接")
+    layout.write_bytes(("#pragma once\nnamespace portableplay {\n"
+        f"constexpr unsigned artStart={PORTS[hardware]},playStart={PLAY_START},playBytes={PLAY_BYTES};\n"
+        "}\n").encode())
+    return plan
+
+
+def prepare_target(path,hardware,local):
+    if hardware not in PORTS:
+        build.theme_archive=archive
+        return prepare(path,hardware[3:],local)
+    work=build.workspace(path,("local-" if local else "public-")+hardware)
+    from portable_build import prepare_port
+    rows=prepare_port(work,local,ROOT.parent/"ports"/hardware)
+    plan=portable_assets(work,hardware,rows)
+    print(hardware,"CBR1",plan["layout"],"CBP2 单包上限",PLAY_LIMIT)
     return work
 
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--work",required=True,type=Path)
-    p.add_argument("--variant",choices=VARIANTS,default="speaker")
+    p.add_argument("--hardware",choices=HARDWARE,default="s3-speaker",help="按实际芯片和接线选择目标")
     p.add_argument("--local-art",action="store_true")
-    p.add_argument("--prepare-only",action="store_true")
+    p.add_argument("--prepare-only",action="store_true",help="只准备资源和源码，不运行平台编译器")
     p.add_argument("--jobs",type=int,default=2,choices=range(1,9))
     args=p.parse_args()
-    # prepare 本身需要一次 Zopfli 压缩，资源链接直接复用同一个结果。
-    build.theme_archive=archive
-    work=prepare(args.work,args.variant,args.local_art)
+    work=prepare_target(args.work,args.hardware,args.local_art)
     if args.prepare_only:
         return
     build.python("-m","platformio","run","-d",work,"-j",args.jobs,cwd=work)
-    from bank_release import export
-    raw=export(work,work/"release")
-    from pack import publish
-    publish(raw,work/"resources",work/"packages")
+    from pack import publish_build
+    publish_build(work,args.hardware)
 
 
 if __name__=="__main__":
+    sys.modules["build_bank"]=sys.modules[__name__]
     main()

@@ -1,6 +1,6 @@
 # 萌宠、外滩与信仰之光的场景图
 
-[查看试玩画面](../../docs/images/city-pets-light.webp) · [在线试玩](https://bigsinger.github.io/cyber-fish/demo/#pets)
+[查看试玩画面](../../../docs/images/city-pets-light.webp) · [在线试玩](https://bigsinger.github.io/cyber-fish/demo/#pets)
 
 本轮的 17 幅新底图由 OpenAI 内置图像生成工具（image_gen）生成，用浏览器画布按分格裁切并导出 480 × 480 的压缩 WebP。分格边缘各裁掉 5 像素，外滩单图保留整幅。人物行走、飞鸟、灯火、车辆和萌宠等活动元素由固件绘制。图片为场景插画，地标和建筑细节作了艺术化处理。
 

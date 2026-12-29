@@ -4,8 +4,8 @@ const assert=require('node:assert/strict');
 const {resolve}=require('node:path');
 const {readFileSync}=require('node:fs');
 const {chromium}=require('playwright-core');
-const viewer=require('../../esp32-c3/tests/console.cjs');
-const profiles=require('../../../engine/docs/development/checks/profiles.cjs');
+const viewer=require('../../../engine/tests/portable_console.cjs');
+const profiles=require('../../../engine/tests/checks/profiles.cjs');
 
 const screen=Buffer.alloc(240*240*2);
 for(let i=0;i<57600;i++)screen.writeUInt16LE([0xf800,0x07e0,0x001f][Math.floor(i/19200)],i*2);
@@ -32,11 +32,10 @@ async function snapshot(page){
 }
 
 async function check(browser,dir){
- const name=readFileSync(resolve(dir,'.cyber-fish-work'),'utf8').trim();
- const extra=name.endsWith('-extra'),native=name.startsWith('8266-');
+ const native=readFileSync(resolve(dir,'platformio.ini'),'utf8').includes('-DFISH_8266=1');
  const html=native?resolve(dir,'web/index.html'):resolve(__dirname,'../../../engine/web/index.html');
- const label='ESP8266 '+name;
- await profiles.check(browser,extra?2:1,390,{esp8266:true,html,web:resolve(dir,'web')});
+ const label=native?'ESP8266':'ESP8266 共享页面';
+ await profiles.check(browser,1,390,{esp8266:true,html,web:resolve(dir,'web')});
  const external=[],sent=[];
  let shots=0,clocks=0;
  await viewer.check(browser,dir,{

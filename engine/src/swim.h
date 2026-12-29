@@ -279,6 +279,9 @@ void POND_FAST step(float dt){
     seconds+=dt; if(seconds>7200)seconds-=7200;
     care::step(dt);ascii::tick(dt);
     if(autoPlay && (classic()||style==4)
+#ifdef CYBER_PORTABLE_BANK
+       && (portableplay::store.meta().autoBits&64)
+#endif
 #ifdef CARE_ELEMENTS
        && care::data.count
 #endif
@@ -301,7 +304,11 @@ void POND_FAST step(float dt){
             }
             pair={};nextPair=range(7,14);
         }
-    }else if(autoPlay && action==CRUISE && care::data.count>1 && (nextPair-=dt)<=0 && nextAction>5)encounter();
+    }else if(autoPlay && action==CRUISE
+#ifdef CYBER_PORTABLE_BANK
+             && (portableplay::store.meta().autoBits&8)
+#endif
+             && care::data.count>1 && (nextPair-=dt)<=0 && nextAction>5)encounter();
     updateEvent(dt);
     for(int i=0;i<care::data.count;i++) swim(i,dt);
     for(Burst &b:wake)b.age=limit(b.age+dt,0,1.5f);
@@ -637,7 +644,7 @@ inline void paintWater(uint16_t *target,float t){
 #ifdef __wasm__
     memcpy(target,back,W*H*2);
 #else
-    if(!c3art::paint(scene,target))memset(target,0,W*frameRows*2);
+    if(!stripeart::paint(scene,target))memset(target,0,W*frameRows*2);
 #endif
     previous=scene;
 #if FISH_EXTRA
@@ -718,7 +725,7 @@ inline void finishFrame(uint16_t *target){
     }
     notes::draw();
     widgets::draw(int(ascii::timeOfDay));
-#if !defined(CYBERBOX_S3) && !defined(CYBERBOX_C3)
+#if !defined(CYBERBOX_S3)
     if(brightness<100)dimFrame(target,brightness);
 #endif
 }

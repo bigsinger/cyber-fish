@@ -177,7 +177,7 @@ const core=5; // 低配版只打包原有五组。原字形顺序和预设编号
   h+='constexpr const char *themes[]={'+themes.map(t=>JSON.stringify(t)).join(',')+'};\n';
   h+='#endif\n} // namespace notepresets\n';
   fs.writeFileSync(path.join(root,'src/notepresets.h'),h,'utf8');
-  const art=path.join(root,'docs/prototype/art.js');
+  const art=path.join(root,'../docs/prototype/art.js');
   if(fs.existsSync(art)){
    const source=fs.readFileSync(art,'utf8'),i=source.indexOf('window.presets=['),j=source.indexOf('window.plainColors=');
    assert(i>=0&&j>i);

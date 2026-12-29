@@ -6,7 +6,7 @@ from pathlib import Path
 from shutil import copyfile
 
 HERE = Path(__file__).resolve().parent
-DOCS = HERE.parents[1] / "esp32-s3" / "docs"
+DOCS = HERE.parents[1] / "engine" / "docs"
 DEMO = DOCS / "prototype"
 
 
@@ -24,7 +24,7 @@ def build(site):
     guide, demo = site / "guide", site / "demo"
     guide.mkdir()
     (site/"c3").mkdir()
-    copyfile(HERE.parents[1]/"esp32-c3/使用说明.html",site/"c3/index.html")
+    copyfile(HERE.parents[1]/"ports/esp32-c3/使用说明.html",site/"c3/index.html")
     demo.mkdir()
     copyfile(HERE / "index.html.in", site / "index.html")
     for name in ("ascii.webp", "neon.webp"):

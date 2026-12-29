@@ -9,7 +9,7 @@ from pathlib import Path
 from zipfile import BadZipFile, ZipFile, ZIP_DEFLATED, ZipInfo
 
 # 现有硬件适配器提供分区校验、官方玩法格式和 CBP2 分页。选包逻辑不按芯片分叉。
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"esp32-s3/tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parent/"tools"))
 import bank_release as release
 
 adapter = release.s3
@@ -71,6 +71,7 @@ def _publish(plan, parts, files, out, sound=None):
         meta["audio"] = extra
     meta["packages"] = {k: record(data) for k, data in groups.items()}
     groups["catalog.json"] = (json.dumps(meta, ensure_ascii=False, indent=2)+"\n").encode()
+    groups["SHA256SUMS"] = release.sums(groups)
     release.write_new(out, groups)
     return meta
 

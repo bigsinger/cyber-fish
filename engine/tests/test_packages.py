@@ -79,7 +79,7 @@ class Distribution(unittest.TestCase):
         self.assertEqual(loud["total"], sum(loud[k] for k in
                          ("engine", "common", "audio", "directory", "occupied")))
         with ZipFile(SOURCE/"audio.zip") as z:
-            originals = {p.name:p.read_bytes() for p in (ROOT/"esp32-s3/art/speaker").glob("*.wav")}
+            originals = {p.name:p.read_bytes() for p in (ROOT/"engine/art/speaker").glob("*.wav")}
             self.assertEqual(len(z.namelist()), 13)
             self.assertEqual({Path(k).name for k in z.namelist()}, set(originals))
             for name in z.namelist():

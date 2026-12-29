@@ -1,0 +1,19 @@
+# 本机生成结果和本机单独使用的素材
+/src/petdata.h
+/src/webdata.h
+/src/scenes.h
+/web/themes/
+/web/pets*.png
+/web/*.png
+!/web/pcyber.png
+!/web/meadow.png
+!/web/garden.png
+!/web/abyss.png
+!/web/lagoon.png
+!/web/ocean.png
+!/web/pond-atlas.png
+/src/meadowdata.h
+/firmware/
+/preview/*.png
+/preview/*.mp4
+/docs/*个人版*.html

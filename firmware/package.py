@@ -9,7 +9,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 OUT=Path(__file__).resolve().parent
 ROOT=OUT.parent
-sys.path[:0]=[str(ROOT/"esp8266/portable/tools"),str(ROOT/"esp32-c3/tools"),str(ROOT/"esp32-s3/tools")]
+sys.path[:0]=[str(ROOT/"ports/esp8266/tools"),str(ROOT/"ports/esp32-c3/tools"),str(ROOT/"engine/tools")]
 from build_8266 import validate
 from build import validate_app, unpack_themes
 
@@ -36,7 +36,7 @@ def package(kind,mode,work):
     if kind=="esp8266":
         validate(app)
         contents={"aquarium-0x000000.bin":app}
-        guide=ROOT/"esp8266/portable/使用说明.html"
+        guide=ROOT/"ports/esp8266/使用说明.html"
     else:
         c3=kind=="esp32-c3"
         chip=5 if c3 else 9
@@ -50,9 +50,9 @@ def package(kind,mode,work):
             raise ValueError("应用分区不匹配")
         contents={"bootloader-0x000000.bin":boot,"partitions-0x008000.bin":part,"app-0x010000.bin":app}
         if c3:
-            guide=ROOT/"esp32-c3/使用说明.html"
+            guide=ROOT/"ports/esp32-c3/使用说明.html"
         else:
-            guide=ROOT/"esp32-s3/docs/赛博鱼缸使用说明.html"
+            guide=ROOT/"engine/docs/赛博鱼缸使用说明.html"
             from build import theme_archive,validate_partitions
             validate_partitions(part)
             art=(work/"art/themes.bin").read_bytes()

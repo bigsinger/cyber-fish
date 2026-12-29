@@ -1,8 +1,14 @@
-# 通用资源框架 · CBR1 开发版
+# 赛博盒子引擎
 
-[项目首页](../README.md) · [十个资源包与清单](../bundles/universal/esp32-s3/) · [小智 S3 开发版](../firmware/engine/) · [在线使用说明](https://bigsinger.github.io/cyber-fish/guide/#bank)
+[渲染与设备源码](src/) · [网页控制台](web/) · [开发指南](docs/development/) · [S3 主工程](S3.md) · [4 MiB 适配](../ports/)
 
-**需要日常使用的用户请继续选[已实测的稳定版](../firmware/README.md)。** 小智扬声器版已完成[迁移验证和九玩法实测](../esp32-s3/docs/development/CBR1实机对比.md)，其他两个 S3 目标仅做过离线检查。它有独立分区表，不能按稳定版的“只更新应用”步骤安装。已有盒子不需要为使用普通玩法 ZIP 迁移。
+这里维护共享代码和默认的 S3 构建。`pack.py` 从 [packages/](../packages/) 选装已有资源，`tools/` 负责生成素材、编译和校验。需要修改屏幕接线或分区时先看[编译与烧录](docs/编译与烧录.md)。
+
+## 通用资源框架 · CBR1 开发版
+
+[项目首页](../README.md) · [十个资源包与清单](../assets/bundles/) · [小智 S3 开发版](../firmware/engine/) · [在线使用说明](https://bigsinger.github.io/cyber-fish/guide/#bank)
+
+**需要日常使用的用户请继续选[已实测的稳定版](../firmware/README.md)。** 小智扬声器版已完成[迁移验证和九玩法实测](docs/development/CBR1实机对比.md)，其他两个 S3 目标仅做过离线检查。它有独立分区表，不能按稳定版的“只更新应用”步骤安装。已有盒子不需要为使用普通玩法 ZIP 迁移。
 
 ## 统一选包入口
 
@@ -31,7 +37,7 @@
 
 ## 构建用的素材包
 
-下文的十个 ZIP 位于 [bundles/universal](../bundles/universal/esp32-s3/)，属于**扬声器构建的源资源**。其中 `common.zip` 和三个玩法各自保留原音频。统一发行时提取到 `packages/audio.zip`，与无声的 `packages/common.zip` 分开。两套文件的用途和校验清单不同。
+下文的十个 ZIP 位于 [assets/bundles](../assets/bundles/)，属于**扬声器构建的源资源**。其中 `common.zip` 和三个玩法各自保留原音频。统一发行时提取到 `packages/audio.zip`，与无声的 `packages/common.zip` 分开。两套文件的用途和校验清单不同。
 
 
 - `common.zip` 按 **图片、语录、音频、声效** 分目录。收录跨玩法的点缀、节日图、预览图、共用字模、六类通用文案、两段背景音频和八种共享声效。鱼缸用得到的气泡、其他玩法也能选用的烟花等都只存一份。
@@ -60,10 +66,10 @@
 
 ## 手机上怎么用
 
-1. 进入“全局 → 玩法主题”。看到“固定素材”和布局号，才可用对应版本的外层主题 ZIP。稳定版直接用[独立运行包](../bundles/esp32-s3/)。
+1. 进入“全局 → 玩法主题”。看到“固定素材”和布局号，才可用对应版本的外层主题 ZIP。稳定版直接用[独立运行包](../packages/)。
 2. 选择“添加主题”，或在已有玩法中点“更新”。同布局的外层包最多 4 MiB，浏览器取出 `play.zip`，显示写入量并等待确认。也可以直接选择不超过 1 MiB 的独立运行包。
 3. 添加、删除、导出和回滚操作只影响运行包。公共包不能通过这个入口覆盖。网页显示的固定区用量只统计 `resources`，另两份基础图集按下表单列。
-4. 编辑语录或上传点缀，继续用“资源”页。扬声器版还支持上传个人 MP3 和 WAV。更换底图或增加同类玩法可沿用[运行包规范](../esp32-s3/docs/development/玩法包规范.md)。
+4. 编辑语录或上传点缀，继续用“资源”页。扬声器版还支持上传个人 MP3 和 WAV。更换底图或增加同类玩法可沿用[运行包规范](docs/development/玩法包规范.md)。
 
 ## 数据怎样进固件
 
@@ -77,16 +83,16 @@
 
 ## 离线重组与验证
 
-以下命令在仓库根目录执行。Windows 请使用新工作目录，依赖见 [S3 编译环境](../esp32-s3/docs/编译与烧录.md)。重新组合已发布的包无需 PlatformIO 编译或连接设备。
+以下命令在仓库根目录执行。Windows 请使用新工作目录，依赖见 [S3 编译环境](docs/编译与烧录.md)。重新组合已发布的包无需 PlatformIO 编译或连接设备。
 
 ~~~powershell
 $env:TEMP = 'E:\temp'
 $env:TMP = $env:TEMP
-python -m pip install -r esp32-s3/requirements.txt
-python -B esp32-s3/docs/development/checks/bank_delivery.py
-$packs = 'bundles/universal/esp32-s3'
-python -B esp32-s3/tools/bank_release.py --relink $packs --out E:\temp\box-all
-python -B esp32-s3/tools/bank_release.py --relink $packs --install aquarium --out E:\temp\box-one
+python -m pip install -r engine/requirements.txt
+python -B engine/docs/development/checks/bank_delivery.py
+$packs = 'assets/bundles'
+python -B engine/tools/bank_release.py --relink $packs --out E:\temp\box-all
+python -B engine/tools/bank_release.py --relink $packs --install aquarium --out E:\temp\box-one
 ~~~
 
 全装重组得到五段数据。只预装鱼缸时 `bundles-a` 为 12,288 B，其中 8,192 B 为双目录，第二段为空而省略。固定资源与全装相同。模拟空板下玩法可用空间从 3,133,440 B 变到补齐九包后的 1,208,320 B。初装参数只适合空板，日常切换用网页，不能靠重写目录保留已有包。
@@ -95,13 +101,13 @@ python -B esp32-s3/tools/bank_release.py --relink $packs --install aquarium --ou
 
 ~~~powershell
 $work = 'E:\temp\cyberbox-bank-speaker'
-python -B esp32-s3/tools/build_bank.py --variant speaker --local-art --work $work
+python -B engine/tools/build_bank.py --variant speaker --local-art --work $work
 python -B engine/tests/test_resourcebank.py
-python -B esp32-s3/docs/development/checks/test_split_art.py --prepared $work --archive "$work\art\themes.cfz"
-python -B esp32-s3/docs/development/checks/resource_content.py --prepared $work
-python -B esp32-s3/docs/development/checks/sparse_bundles.py --prepared $work
-node esp32-s3/docs/development/checks/box-ui.cjs $work --bundles --bank
-node esp32-s3/docs/development/checks/box-ui.cjs $work --bundles --bank --ipad
+python -B engine/docs/development/checks/test_split_art.py --prepared $work --archive "$work\art\themes.cfz"
+python -B engine/docs/development/checks/resource_content.py --prepared $work
+python -B engine/docs/development/checks/sparse_bundles.py --prepared $work
+node engine/docs/development/checks/box-ui.cjs $work --bundles --bank
+node engine/docs/development/checks/box-ui.cjs $work --bundles --bank --ipad
 ~~~
 
 构建生成 `packages/`、`resources/`、`art/` 和 `release/`，仅 `--prepare-only` 时跳过编译和固件打包。每次变更后请选择新目录，防止误覆盖旧发行包。C++ 主机检查用开发者终端及 cl、g++ 或 clang++。网页检查需要 Playwright、Chromium 及 WebKit，采用模拟 HTTP。可用 `--variant external` 生成外接屏单目标版本。省略 `--local-art` 可用自绘素材。原有 `tools/build.py` 和稳定版下载保持独立。
@@ -113,7 +119,7 @@ node esp32-s3/docs/development/checks/box-ui.cjs $work --bundles --bank --ipad
 ~~~powershell
 $silent = 'E:\temp\cyberbox-bank-silent'
 $out = 'E:\temp\cyberbox-paired'
-python -B esp32-s3/tools/build_bank.py --variant xiaozhi --local-art --work $silent
+python -B engine/tools/build_bank.py --variant xiaozhi --local-art --work $silent
 python -B engine/pack.py --publish-pair $silent $work --out $out
 $env:CYBERBOX_TEST_PACKAGES = $out
 $env:CYBERBOX_SILENT_ZIP = "$silent\release\esp32-s3-bank-xiaozhi.zip"
@@ -137,7 +143,7 @@ python -B engine/tests/test_packages.py -v
 | 含引导和分区的 BIN 合计 | 6,871,083 B | 6,435,460 B |
 | 逐段按扇区向上取整 | 6,881,280 B | 6,447,104 B |
 
-应用缩小 59.90%，仍余 2,537,520 B，固定映射区仍余 1,937,702 B，两者不能合并计作应用余量。清掉 103 个已停用的美术槽，保留 42 个使用中的图块和旧编号。计入映射、目录和代码开销后，BIN 净减 435,623 B，按扇区少写 424 KiB。静态 RAM 报告为 79,528 / 327,680 B，运行堆、PSRAM、实屏帧率和网页预览见[星海和鱼缸叠加复测](../esp32-s3/docs/development/星海鱼缸叠加优化.md)、[九玩法网页预览](../esp32-s3/docs/development/农场星海与组件实测.md)和[初版拆包对比](../esp32-s3/docs/development/CBR1实机对比.md)。本轮没有测试声音和启动耗时。
+应用缩小 59.90%，仍余 2,537,520 B，固定映射区仍余 1,937,702 B，两者不能合并计作应用余量。清掉 103 个已停用的美术槽，保留 42 个使用中的图块和旧编号。计入映射、目录和代码开销后，BIN 净减 435,623 B，按扇区少写 424 KiB。静态 RAM 报告为 79,528 / 327,680 B，运行堆、PSRAM、实屏帧率和网页预览见[星海和鱼缸叠加复测](docs/development/星海鱼缸叠加优化.md)、[九玩法网页预览](docs/development/农场星海与组件实测.md)和[初版拆包对比](docs/development/CBR1实机对比.md)。本轮没有测试声音和启动耗时。
 
 ### 只适用于 S3 N16R8 的分区
 

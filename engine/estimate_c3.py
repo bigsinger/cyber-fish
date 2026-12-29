@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ZIP = ROOT / "firmware/esp32-c3-local-box-extra.zip"
 APP = "app-0x010000.bin"
 DIGEST = "02dbe04761692c18f7c73c84d88b01fdae1226a2155eacb6802101a5d276a2c3"
-# esp32-c3/partitions.csv 前 64 KiB 保留给启动和设置等，尾部 256 KiB 留给留言。
+# ports/esp32-c3/partitions.csv 前 64 KiB 保留给启动和设置等，尾部 256 KiB 留给留言。
 CAPACITY = 0x3C0000 - 0x10000
 NAMES = ("鱼缸", "烟花", "农场", "萌宠", "草原", "星海", "夜市", "之城", "信仰之光")
 BASE = ("鱼缸", "烟花", "农场", "草原", "星海", "夜市")
@@ -62,7 +62,7 @@ def sample():
             length += 68 + len(symbol(ptr, end-ptr+1))
         files["公共"].append(length)
 
-    # 对应 esp32-c3/tools/gameart.py。按行索引拆背景，避免按张数平均计算。
+    # 对应 ports/esp32-c3/tools/gameart.py。按行索引拆背景，避免按张数平均计算。
     # 12 张原色图用 16 位索引单位，20 张扩展图用字节索引，各有 254 色调色板。
     def backgrounds(groups, rows, pixels, length, unit):
         count = sum(n for _, n in groups) * 240

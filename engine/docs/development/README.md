@@ -1,0 +1,124 @@
+# 赛博盒子开发指南
+
+[项目首页](../../../README.md) · [用户文档](../README.md) · [引擎与容量](../../README.md) · [最新实测](星海鱼缸叠加优化.md) · [开发记录](开发记录.md)
+
+以下命令从仓库根目录运行。默认在电脑上检查和构建，最后一节单列需连接实机的测试。
+
+## 目录迁移
+
+原 S3 主工程与选包工具已合并到 [engine/](../../)。更新本地构建命令时，把源码路径前缀 `esp32-s3` 换成 `engine`。`firmware/package.py` 仍用 `esp32-s3`、`esp32-c3` 和 `esp8266` 指定编译目标，固件文件名与板型标识也保持不变。
+
+原 C3 工程和 ESP8266 移植版的入口都在 [ports/](../../../ports/)。控制台安装与空板预装共用 [packages/](../../../packages/) 下的玩法 ZIP，重建固定资源时才用 [assets/bundles/](../../../assets/bundles/)。
+
+## 从要修改的内容开始
+
+| 目标 | 修改入口 | 怎样交付 |
+| --- | --- | --- |
+| 安装现有玩法 | [官方运行包](../../../packages/) | 在「全局 → 玩法主题」上传单个玩法 ZIP。主菜单和轮换列表读取同一目录 |
+| 复用已有渲染器制作新玩法 | [玩法包规范](玩法包规范.md)、[打包脚本](../../tools/bundlepack.py) | 修改包 ID、场景、默认元素或动作时长，生成新 ZIP，用控制台安装 |
+| 调整预置图片、字模或音频 | [素材目录](../../../assets/bundles/)、[固定资源提取](../../tools/extract_resources.py) | 按 [CBR1 布局](../../README.md)重建并检查引擎、固定资源和基础图集 |
+| 调整画面、动作或消息格式 | [玩法状态](../../src/boxgame.h)、[实屏绘制](../../src/boxdraw.h)、[状态发布](../../src/remote.h) | 同时验证板端和浏览器，更新嵌入网页的模块并重新构建 |
+| 修改控制台 | [入口模板](../../web/index.html)、[页面组装](../../web/box.py)、[布置与互动](../../web/box.js)、[资源管理](../../web/resources.js) | 在构建目录验证最终网页。设备网页随固件发布，[在线试玩](../prototype/README.md)独立于实机 |
+| 适配不同的硬件 | [4 MiB 容量预算](../../README.md)、[分段解码](按需解码与移植.md)、[C3 构建](../../../ports/esp32-c3/README.md)、[ESP8266 移植](../../../ports/esp8266/README.md) | 分别核对芯片、分区、PSRAM 和接线。运行包的大小只反映可选部分 |
+
+## 构建与组包
+
+仓库中的 [packages](../../../packages/) 已经可以选装。安装依赖后可直接核算现成的包。默认只装无声鱼缸。`--audio` 默认选用九款玩法、扬声器引擎和 13 个原始 WAV。`--include` 的参数替换默认列表，想保留鱼缸时请写上 `aquarium`。构建依赖包括 Python、Pillow、Zopfli、PlatformIO 和 Zig，版本见 [requirements.txt](../../requirements.txt)。以下 PowerShell 示例用独立的临时目录，后续代码块沿用这些变量。
+
+~~~powershell
+$env:TEMP = 'E:\temp'
+$env:TMP = $env:TEMP
+$root = Join-Path $env:TEMP ('cyberbox-' + [guid]::NewGuid().ToString('N'))
+$work = Join-Path $root 'build'
+New-Item -ItemType Directory -Path $root | Out-Null
+python -m pip install -r engine/requirements.txt
+
+python -B engine/pack.py --flash 16
+python -B engine/pack.py --flash 16 --audio
+python -B engine/pack.py --flash 16 --include aquarium space
+~~~
+
+需要制作自己的发行目录时，使用同一提交和相同的美术参数编译两种硬件配置。下例先生成无声版，再生成扬声器版，最后将它们合并为默认无声鱼缸、可选声音和其他玩法的发行目录。只需要纯无声发行时，直接使用第一条构建命令生成的 `$silent\packages` 即可。自绘版请同时省略两处 `--local-art`。
+
+~~~powershell
+$silent = Join-Path $root 'silent'
+$packs = Join-Path $root 'packages'
+python -B engine/tools/build_bank.py --variant xiaozhi --local-art --work $silent
+python -B engine/tools/build_bank.py --variant speaker --local-art --work $work
+python -B engine/pack.py --publish-pair $silent $work --out $packs
+python -B engine/pack.py --packages $packs --flash 16 --include aquarium space --out "$root\first"
+python -B engine/pack.py --packages $packs --flash 16 --include aquarium space --audio --out "$root\speaker-first"
+~~~
+
+| 目录 | 内容 | 使用场景 |
+| --- | --- | --- |
+| `$work\resources` | 源素材，公共包按图片、语录、音频和声效分类，各玩法可包含自己的图片、素材与 play.zip | 追踪资源归属，重新链接固定数据 |
+| `$silent\packages` | `catalog.json`、`SHA256SUMS`、`engine.zip`、`common.zip` 和九个玩法 ZIP | 纯无声版，控制台只上传玩法 ZIP |
+| `$packs` | 无声版全部文件，加 `engine-speaker.zip` 和 `audio.zip`，清单记录两种布局 | 同时支持无声与有声，按参数读取文件 |
+| `$silent\release`、`$work\release` | 分别为无声和有声的全装出厂 ZIP | 逐段验证，核对硬件和迁移路径后使用 |
+| `$root\first`、`$root\speaker-first` | 分别为预装两款玩法的无声和有声分段 | 仅供相同布局的空板初始化。没有数据的第二段玩法库会省略 |
+
+源素材目录与选装目录中的 `common.zip` 用途不同。前者按分类保留源文件，后者只存一份无声底座。组装有声镜像时，工具取出底座的 49 个映射项，插入 13 段 WAV，重建目录和对齐，再核对有声原厂 SHA-256。声音与底座都不能作为玩法包上传。少装玩法只减少玩法区的页数。旧版固定构建和 [稳定版烧录](../编译与烧录.md)单独维护。
+
+## 实屏、浏览器与组件
+
+1. [主循环](../../src/main.cpp)推进物理状态并提交屏幕画面。[HTTP 服务](../../src/remote.h)发布状态。星海需要连线、文字、认星和流星，农场需要地块、作物和浇水信息。状态结构见 [worldwire.h](../../src/worldwire.h)。
+2. 普通高清鱼缸通过 `/motion` 同步位姿，[鱼群模块](../../web/viewer/viewer.cpp)在浏览器绘制。需要静态点缀、节日或烟花时，[鱼缸底层](../../web/fishlayer.js)先生成 240 × 240 鱼群画面，再由场景模块叠加。
+3. [九玩法同步](../../web/worldsync.js)从 `/world` 读取状态，由 [WebAssembly 模块](../../tools/worldview.cpp)绘制中间帧。组件使用 [HUD1](../../src/worldhud.h) 传当前页字形、时间、日期和电量。没有这几类信息时省略尾部。板载截图、私有图片和浏览器兼容回退使用实屏数据。
+4. [温馨提示](自动温馨提示.md)、[屏幕信息](屏幕组件.md)、[音效与闹钟](../../art/speaker/README.md)共享全局设置或资源。点缀、文案、音频的全局编辑放在「资源」，单个玩法的选择放在「互动」，屏幕信息、闹钟与显示配置放在「全局」。[黑屏和免打扰](九种玩法.md)启用时要分别检查动画暂停和闹钟行为。
+
+修改与预览共用的 C++ 代码后，先在 `engine` 目录运行 `python tools/worldview.py --live` 更新 `web/worldlive.js`。如果影响试玩前景，也运行 `python tools/worldview.py`，再回到仓库根目录构建。只修改实机专用代码时保留原试玩产物。
+
+### 叠加渲染的检查点
+
+- 星海的 [星点和星图](../../src/boxsky.h)要同时验证标题、淡入淡出和流星。用 [sky-pixels.py](checks/sky-pixels.py) 对照通用路径和 S3 路径的 RGB565 画面。
+- 鱼缸的 [姿态与转身](../../src/fishbody.h)沿用原采样。检查小鱼、金龙鱼、转弯、边缘裁剪及镜像时的效果。
+- [圣诞树和蛋糕](../../src/boxspans.h)按行索引可见区域。[留言测试](checks/noteart-fast.cpp)覆盖整行混色、裁剪和字形阴影。对比画质时还要测试透明处、文字滑入和滑出。
+- [场景点缀](../../src/worlddraw.h)编号 30、31 保留给上传图片，32～39 是飞鸟、蝴蝶和蜂群，40～43 是层云海、夕照云霞、棉花云群和紫暮云带。控制台和试玩共用[分类与图标](../prototype/icons.js)。检查 42 款预设和 2 张上传图，覆盖第 9 件摆放、第 10 件拒绝、跨玩法切换及编号 43 的隐藏和恢复，参见[玩法包规范](玩法包规范.md)。
+
+## 离线回归
+
+使用有 C++ 编译器的终端。浏览器测试需 Node.js、playwright-core、Chromium 和 WebKit，Chromium 路径用 `CHROME_PATH` 指定。下列测试只用生成文件、模拟网页和本机运行时。
+
+~~~powershell
+$checks = 'engine/docs/development/checks'
+python -B engine/tests/test_resourcebank.py
+python -B engine/tests/test_packages.py
+python -B "$checks/run.py" --root $work
+python -B "$checks/sky-pixels.py"
+python -B "$checks/resource_content.py" --prepared $work
+python -B "$checks/sparse_bundles.py" --prepared $work
+node "$checks/farm-sky-live.cjs"
+node "$checks/fire-live.cjs"
+node "$checks/box-ui.cjs" $work --bundles --bank
+node "$checks/box-ui.cjs" $work --bundles --bank --ipad
+~~~
+
+`test_packages.py` 默认比对仓库中的出厂包，覆盖缺失可选包、文件损坏、硬件不符及闪存容量不足。要验证本次构建的两种配置，用下面的命令逐字节比较两种配置在全选九个玩法时的八段出厂 BIN。环境变量只在当前 PowerShell 会话中生效。
+
+~~~powershell
+$env:CYBERBOX_TEST_PACKAGES = $packs
+$env:CYBERBOX_SILENT_ZIP = "$silent\release\esp32-s3-bank-xiaozhi.zip"
+$env:CYBERBOX_SPEAKER_ZIP = "$work\release\esp32-s3-bank-speaker.zip"
+python -B engine/tests/test_packages.py -v
+~~~
+
+发布前再运行 `python -B "$checks/bank_delivery.py"`，核对仓库内的扬声器固件与 10 个源包。自建资源应先在工作目录做内容验证，再进行仓库发行物校验。
+
+## 实机复测
+
+只连接目标盒子的控制台，关闭其他预览与串口监视器。先检查同一台板的地址和 USB 串口，保留完整备份。普通升级不要覆盖 NVS、留言、用户音频或玩法库。以下命令会临时切换玩法，结束后尝试切回原玩法。实机测试会重置自动轮换计时，不会刷写固件。
+
+~~~powershell
+$address = Read-Host '盒子控制台 IPv4 地址，如 192.168.4.1'
+$port = Read-Host '同一台盒子的原生 USB 串口'
+python -B "$checks/s3-benchmark.py" --url "http://$address/" --port $port --modes 5,0 --out "$root\plain"
+~~~
+
+测叠加时先记下原设置，在「全局 → 屏幕信息」打开时间，分别给星海、鱼缸选择相同的点缀和提示，再用新的输出前缀重测。测试后还原所有选择。自动事件、温馨提示实际出现的时段、Wi-Fi 质量和浏览器刷新率会影响结果。
+
+- 实屏从 `-usb.txt` 中取稳定时段的串口帧率。丢弃横跨切换过程的首段，明确是否开启预览。
+- 网页从 JSON 中看 `web` 和 `gaps`。前者按相邻画面去重，后者列出中位数、P95 和最长间隔。`requests` 可以区分位姿、玩法状态与实屏传输。网页帧数包含浏览器插值，传输次数和屏幕刷新率另计。
+- 每轮检查 `sram`、`psram` 的当前空闲、最低空闲和最大连续块。比较时保留同样的玩法背景、画风、元素组合、自动事件、亮度与组件。
+
+[星海和鱼缸叠加实测](星海鱼缸叠加优化.md) · [九玩法与组件基线](农场星海与组件实测.md) · [烟花与鱼缸预览](烟花与鱼缸预览实测.md) · [首次拆包](CBR1实机对比.md) · [早期开发记录](开发记录.md)

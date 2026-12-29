@@ -4,15 +4,25 @@
 
 ## 已有盒子
 
-打开盒子的控制台，进入「全局 → 玩法主题」。从下面挑一个玩法，下载对应 ZIP 后在控制台里添加或更新。删除玩法会释放它的运行包，已有的固定素材还留在盒子里。更新需要临时可用空间，留意控制台的余量和回滚记录。
+在「全局 → 玩法主题」点「＋ 添加主题」，选中下表里的一个 ZIP，无需解压。已安装的玩法可展开后点「更新」。单包上限 1 MiB，更新时要为回滚留出空间。无声版和扬声器版共用下面九个运行包。
 
-| 玩法 | 可直接装入控制台的 ZIP | 玩法 | 可直接装入控制台的 ZIP |
-| --- | --- | --- | --- |
-| 赛博鱼缸 | [aquarium.zip](aquarium.zip) | 赛博烟花 | [fireworks.zip](fireworks.zip) |
-| 赛博农场 | [farm.zip](farm.zip) | 赛博星海 | [space.zip](space.zip) |
-| 赛博萌宠 | [pets.zip](pets.zip) | 赛博草原 | [grassland.zip](grassland.zip) |
-| 赛博夜市 | [market.zip](market.zip) | 赛博之城 | [city.zip](city.zip) |
-| 信仰之光 | [faith.zip](faith.zip) | | |
+| 玩法 | 下载 v2.0.0 | 字节 | 画面来源 |
+| --- | --- | ---: | --- |
+| 赛博鱼缸 | [aquarium.zip](https://github.com/bigsinger/cyber-fish/raw/refs/heads/main/packages/aquarium.zip) | 346 | 使用共享美术或程序绘制 |
+| 赛博烟花 | [fireworks.zip](https://github.com/bigsinger/cyber-fish/raw/refs/heads/main/packages/fireworks.zip) | 352 | 使用共享美术或程序绘制 |
+| 赛博农场 | [farm.zip](https://github.com/bigsinger/cyber-fish/raw/refs/heads/main/packages/farm.zip) | 339 | 使用共享美术或程序绘制 |
+| 赛博萌宠 | [pets.zip](https://github.com/bigsinger/cyber-fish/raw/refs/heads/main/packages/pets.zip) | 410,281 | 6 张包内底图 |
+| 赛博草原 | [grassland.zip](https://github.com/bigsinger/cyber-fish/raw/refs/heads/main/packages/grassland.zip) | 197,530 | 3 张包内底图 |
+| 赛博星海 | [space.zip](https://github.com/bigsinger/cyber-fish/raw/refs/heads/main/packages/space.zip) | 340 | 使用共享美术或程序绘制 |
+| 赛博夜市 | [market.zip](https://github.com/bigsinger/cyber-fish/raw/refs/heads/main/packages/market.zip) | 244,463 | 3 张包内底图 |
+| 赛博之城 | [city.zip](https://github.com/bigsinger/cyber-fish/raw/refs/heads/main/packages/city.zip) | 228,963 | 4 张包内底图 |
+| 信仰之光 | [faith.zip](https://github.com/bigsinger/cyber-fish/raw/refs/heads/main/packages/faith.zip) | 822,775 | 10 张包内底图 |
+
+[校验下载文件](SHA256SUMS) · [自制玩法包](../engine/docs/development/玩法包规范.md) · [查看操作步骤](https://bigsinger.github.io/cyber-fish/guide/#bundles)
+
+每个运行包指定渲染器、初始元素和八项互动的时长。鱼缸、烟花、农场、星海复用已装好的图集或程序绘图，其余五个玩法共带 26 张底图。官方玩法有 9 个固定位置，自定义玩法有 7 个位置，实际可装数量取决于剩余空间。
+
+更新仅保留全机最近一次回滚记录。删除前可导出 ZIP，删除会释放运行包占用的空间，固定资源仍保留在设备上。
 
 ## 空板按空间组合
 
@@ -24,7 +34,7 @@
 | 带兼容 I²S 功放，使用音效、MP3 和闹钟 | [engine-speaker.zip](engine-speaker.zip) 和 [audio.zip](audio.zip) | `--audio` 默认预装全部九个玩法，无需下载无声引擎 |
 
 - **引擎**包含引导、分区表、应用、控制台和浏览器绘图模块。两种小智使用不同的应用和固定映射布局。请勿单独替换其中一段。
-- **公共底座**包含无声的固定映射、基础图块及鱼缸图集。按类别查看源素材请到[扬声器版构建目录](../bundles/universal/esp32-s3/)。两处同名 ZIP 的内容和用途不同。
+- **公共底座**包含无声的固定映射、基础图块及鱼缸图集。按类别查看源素材请到[扬声器版构建目录](../assets/bundles/)。两处同名 ZIP 的内容和用途不同。
 - **可选音频**包含 2 段背景音频和 11 段声效，保留原始 WAV。电脑将声音与公共底座重新链接，核对结果与有声原厂镜像的校验值。无声组合不读取这两个可选 ZIP。
 - **玩法**按 4 KiB 一页分配，鱼缸和星海两款共占 8,192 B，九款全装占 1,929,216 B。上述数字都不含 8,192 B 双目录。少装玩法能给自定义包留空间。
 
@@ -32,7 +42,7 @@
 
 ### 查询大小和生成镜像
 
-在仓库根目录安装[构建依赖](../esp32-s3/requirements.txt)。只运行选包工具需要 Python、Pillow 和 zopfli。下载的 ZIP 放在本目录，或通过 `--packages 目录` 指定。省略 `--out` 时只校验并显示预算。
+在仓库根目录安装[构建依赖](../engine/requirements.txt)。只运行选包工具需要 Python、Pillow 和 zopfli。下载的 ZIP 放在本目录，或通过 `--packages 目录` 指定。省略 `--out` 时只校验并显示预算。
 
 ~~~powershell
 python -B engine/pack.py --flash 16
@@ -47,4 +57,4 @@ python -B engine/pack.py --flash 16 --include aquarium space --audio --out E:\te
 
 空板按文件名中的十六进制偏移逐段写入，只写输出中实际存在的 BIN。请勿填充段间空洞或用出厂目录覆盖已有玩法和个人资源。已有设备先看[迁移限制](../engine/README.md)。
 
-要自行构建两种配置，参阅[开发指南](../esp32-s3/docs/development/README.md)。离线回归用 `python -B engine/tests/test_packages.py`，脚本不连接开发板。
+要自行构建两种配置，参阅[开发指南](../engine/docs/development/README.md)。离线回归用 `python -B engine/tests/test_packages.py`，脚本不连接开发板。

@@ -9,7 +9,11 @@ static const Palette palettes[]={
  {0xff50,0x0840,0xfbc4,0xfd07,0xfffb},{0x9ff3,0x0020,0x4d09,0x4eea,0xeeea},
  {0x97ff,0x0025,0x2d5f,0xa53f,0xfeac},{0xfd79,0x1002,0xc237,0xdc1a,0xffda}
 };
+#ifdef CYBER_FISH_MODULE
+static const Palette *pal; // 独立模块在当前帧选择调色板，避免绝对地址。
+#else
 static const Palette *pal=palettes;
+#endif
 // tail, spine, eye, number of segments. Zero uses each species' own body.
 static int design=0;
 static float whale=-1,shake=0,sleep=0;

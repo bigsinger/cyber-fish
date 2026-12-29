@@ -14,9 +14,11 @@ function fixtures(){
  const raw=JSON.parse(data);
  return Object.fromEntries(Object.entries(raw).map(([key,encoded])=>[key,Buffer.from(encoded,'base64')]))
 }
-module.exports=(s,modes,switchGame)=>{
+module.exports=(s,modes,switchGame,fishApi=false)=>{
  const files=fixtures();
  const bank=process.argv.includes('--bank');
+ // 模块版鱼缸包含签名的 play.bin、预览和界面数据。按工作目录中的独立包逐字节校验上传。
+ if(fishApi)files.aquarium=require('node:fs').readFileSync(require('node:path').resolve(process.argv[2],'bundles/aquarium.zip'));
  if(bank){
   const read=n=>require('node:fs').readFileSync(require('node:path').resolve(process.argv[2],'resources',n));
   const {layout}=JSON.parse(read('plan.json'));
@@ -24,8 +26,11 @@ module.exports=(s,modes,switchGame)=>{
   files.bankCommon=read('common.zip');
   files.bankRaw=read('aquarium.zip');
   files.bankMismatch=Buffer.from(files.bankRaw);
-  const pos=files.bankMismatch.indexOf(layout);
-  assert.ok(pos>0);files.bankMismatch[pos]^=1
+  // 多布局鱼缸包可能在 layout 和 layouts 中同时列出当前布局。
+  const end=files.bankMismatch.indexOf('play.zip');
+  let pos=files.bankMismatch.indexOf(layout);
+  assert.ok(pos>0&&pos<end);
+  while(pos>0&&pos<end){files.bankMismatch[pos]^=1;pos=files.bankMismatch.indexOf(layout,pos+layout.length)}
  }
  const names=['aquarium','fireworks','farm','pets','grassland','space','market','city','faith'];
  const manifest=(key,slot)=>{
@@ -49,6 +54,7 @@ module.exports=(s,modes,switchGame)=>{
  }
  function rebuild(){
   list.revision++;
+  if(fishApi)Object.assign(list,{fishApi:1,fishReady:+!!installed[0],playAbi:1});
   list.items=installed.map((name,i)=>name&&manifest(name,i)).filter(Boolean);
   list.undo=backup?.slot??-1;list.reserved=backup?files[backup.name].length:0;
   const size=n=>4096*Math.ceil(n/4096);
@@ -120,6 +126,7 @@ module.exports=(s,modes,switchGame)=>{
   const hit=async q=>{if(touch)await $(q).tap();else await $(q).click();await p.waitForFunction(()=>online&&!busy)};
   const go=async slot=>{
    await hit('#play');await hit('#modes button[data-slot="'+slot+'"]');
+   await p.waitForFunction(slot=>S.game.bundle===slot&&nativeViews.ready(S.game.mode),slot);
    assert.equal(s.game.bundle,slot);assert.equal(await $('#modes').isVisible(),false);
    assert.equal(await $('#play b').textContent(),list.items.find(i=>i.slot===slot).name);
    assert.equal(await $('#modes [aria-selected=true]').getAttribute('data-slot'),String(slot))
@@ -245,7 +252,7 @@ module.exports=(s,modes,switchGame)=>{
    assert.equal(await $('#modes button').count(),9)
   }
   installed=[];rebuild();await p.evaluate(()=>refresh());assert.ok(await $('#play').isDisabled());
-  assert.ok(await $('#references').evaluate(el=>el.hidden));assert.equal(await $('#play b').textContent(),'基础鱼缸');
+  assert.ok(await $('#references').evaluate(el=>el.hidden));assert.equal(await $('#play b').textContent(),fishApi?'请先安装玩法':'基础鱼缸');
   await upload('garden');await expectText('安装完成');assert.equal(await $('#play b').textContent(),'测试小花园');
   assert.equal(await $('#modes button').count(),1);assert.ok(await $('#play').isEnabled());
   list.ready=0;list.items=[];s.game.bundle=255;await p.evaluate(()=>refresh());

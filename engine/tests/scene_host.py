@@ -122,15 +122,15 @@ def run(library, preview):
         with ZipFile(BytesIO(raw)) as z, ZipFile(base) as old:
             files = {k: z.read(k) for k in z.namelist()}
             for k in old.namelist():
-                if k != "manifest.json" and k not in native_pack.bp.MODULE_NAMES and files[k] != old.read(k):
+                if k != "manifest.json" and k not in native_pack.bp.module_names(native_pack.bp.IDS.index(name)) and files[k] != old.read(k):
                     raise AssertionError(f"{name} 迁移改变了 {k}")
         if not test(upgraded, len(upgraded), 0, inflate, None):
             raise AssertionError(f"{name} 追加策略模块后解析失败")
         with ZipFile(BytesIO(upgraded)) as z:
             if any(z.read(k) != v for k, v in files.items()):
                 raise AssertionError(f"{name} 追加模块改变已有策略或素材")
-            for key in native_pack.bp.MODULE_NAMES:
-                if name != "aquarium" and z.read(key) != (root / "themes/modules" / name / key).read_bytes():
+            for key in native_pack.bp.module_names(native_pack.bp.IDS.index(name)):
+                if z.read(key) != (root / "themes/modules" / name / key).read_bytes():
                     raise AssertionError(f"{name} 模块与源码目录不符")
         if name == "farm":
             policy = files["policy.bin"]

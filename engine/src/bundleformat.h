@@ -76,7 +76,7 @@ struct Meta {
     char id[32],name[46],version[16];
     uint8_t mode,api;
     SceneInfo scene;
-    File policy,play,preview;
+    File policy,play,preview,fishUI;
     uint16_t autoMs;
     uint8_t spread,autoBits,taps[8];
     uint32_t elements,artCrc[10];
@@ -178,8 +178,11 @@ inline bool parse(const uint8_t *z,unsigned length,Meta &m,bool verifyImages){
             if(have||!manifest(z+local,len,m))return false;
             have=true;
         }else if(!strcmp(k,"play.bin")){
-            if(m.play.bytes||len<105||len>35000)return false;
+            if(m.play.bytes||len<105||len>57545)return false;
             m.play=f;
+        }else if(!strcmp(k,"fish-ui.json")){
+            if(m.fishUI.bytes||len>8192)return false;
+            m.fishUI=f;
         }else if(!strcmp(k,"view.bin")){
             if(m.preview.bytes||len>98304)return false;
             m.preview=f;
@@ -226,12 +229,15 @@ inline bool parse(const uint8_t *z,unsigned length,Meta &m,bool verifyImages){
     }
     if(!have||pos!=tail||local!=stop)return false;
     if(bool(m.play.bytes)!=bool(m.preview.bytes))return false;
+    if(bool(m.fishUI.bytes)!=(!m.mode&&m.play.bytes))return false;
     if(m.play.bytes){
-        if(!m.mode||m.mode>=sceneMode)return false;
+        if(m.mode>=sceneMode||(m.mode&&m.play.bytes>35000)||
+           (!m.mode&&strcmp(m.id,"cyber.aquarium")))return false;
 #ifdef CYBER_PLAY_ABI
         playabi::Header h;
         if(!playabi::authenticate(z+m.play.pos,m.play.bytes,m.mode,h)||
-           !playabi::matchesView(z+m.play.pos,m.play.bytes,z+m.preview.pos,m.preview.bytes))return false;
+           !playabi::matchesView(z+m.play.pos,m.play.bytes,z+m.preview.pos,m.preview.bytes)||
+           (!m.mode&&!playabi::matchesMenu(z+m.play.pos,m.play.bytes,z+m.fishUI.pos,m.fishUI.bytes)))return false;
 #endif
     }
     if(((m.resources.local&1)&&!m.sound.bytes)||((m.resources.local&2)&&!m.prop.bytes))return false;

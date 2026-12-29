@@ -143,8 +143,15 @@ def generate(root: Path, temp: Path, env, command, check):
     short, full = menus(root)
     base = compile_view(root, temp, env, command, 0)
     index = index_base(base)
+    # 固定已发布的 3.2 公共 WASM。只有声明新能力的通用场景使用这份增量。
+    extra = temp / 'scene'
+    extra.mkdir()
+    scene = compile_view(root, extra, env, [*command, '-DSCENE_EXTENSIONS=1'], 0)
+    patch = delta(base, index, scene)
+    scene_view = dict(size=len(scene), wasm=hashlib.sha256(scene).hexdigest(), delta=b64(patch))
+    print(f'扩展场景 WASM {len(scene)} B，预览增量 {len(patch)} B')
     public = {'menu': short, 'hash': [None], 'wasm': [hashlib.sha256(base).hexdigest()]}
-    files, hashes = {}, [bytes(32)]
+    files, hashes = {root/'web/scenepatch.js': b'const scenePatch='+encode(scene_view)+b';\n'}, [bytes(32)]
     total = 0
     for i, name in enumerate(IDS[1:], 1):
         target = compile_view(root, temp, env, command, i)

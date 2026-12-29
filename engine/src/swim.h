@@ -4,19 +4,24 @@
 #pragma GCC optimize ("O3")
 #endif
 #include "pond.h"
-#ifdef CYBERBOX_S3
+#if defined(CYBERBOX_S3) && !defined(CYBER_FISH_MODULE)
 #include "frameprep.h"
 #endif
+#ifndef CYBER_FISH_ABI
 #include "encounters.h"
+#endif
+#ifndef CYBER_FISH_MODULE
 #include "notes.h"
+#endif
 #include "celebrate.h"
-#ifdef CYBERBOX_S3
+#if defined(CYBERBOX_S3) && !defined(CYBER_FISH_MODULE)
 namespace boxgame { static void fishOverlay(float); }
 #elif defined(FISH_VIEWER)
 namespace fishDecor { static void overlay(); }
 #endif
 
 namespace pond {
+#ifndef CYBER_FISH_ABI
 void onLine(Body &f,float dt) {
     float r=actionTime-reelT;
     if(r<swimBackAt) {
@@ -301,7 +306,11 @@ void POND_FAST step(float dt){
     for(int i=0;i<care::data.count;i++) swim(i,dt);
     for(Burst &b:wake)b.age=limit(b.age+dt,0,1.5f);
 }
+#endif
 inline void drawFish(int k,float x,float y,float length,float dir,float pitch,float phase,int alpha){
+#ifdef CYBER_FISH_MODULE
+    fishabi::api->visitor(k,x,y,length,dir,pitch,phase,alpha);
+#else
     y=surfaceY(y);
 #ifdef FISH_C3
     drawResident(k,k,style,x,y,length,dir,pitch,phase,alpha,-1,50,false);
@@ -316,7 +325,9 @@ inline void drawFish(int k,float x,float y,float length,float dir,float pitch,fl
     else if(!style)paintFish(k,x,y,length,dir,pitch,phase,alpha);
     else paintPet(k,k,style,x,y,length,dir,pitch,phase,alpha);
 #endif
+#endif
 }
+#ifndef CYBER_FISH_ABI
 void POND_FAST visitors() {
 #ifndef FISH_C3
     if(school.count>1){
@@ -379,7 +390,11 @@ inline void whalePass(){
 #ifdef __wasm__
         SpritePass pass(x,y,size);
 #endif
+#ifdef CYBER_FISH_MODULE
+        fishabi::api->animal(17,0,x,y,size,-1,pitch,beat,246,-1,style);
+#else
         shoal::animal(17,0,x,y,size,-1,pitch,beat,246,-1,style);
+#endif
     }
     // 尾涡气泡按尾拍逐个脱落，离开鲸尾后上升并消散。
     for(int i=0;i<22;i++){
@@ -560,7 +575,9 @@ void POND_FAST tackle(){
 }
 // A short, read-only exhibit can run even when the tank and storage are full.
 // The actual tank and its event clock are paused, never replaced or serialized.
+#endif
 constexpr float demoDuration=30.f;
+#ifndef CYBER_FISH_ABI
 inline void exhibit(float t){
 #if defined(FISH_C3) && !FISH_EXTRA
     const int species[]={0,4,2,8,5,7};
@@ -580,7 +597,12 @@ inline void exhibit(float t){
                      t*(2.7f+.82f*i)+i,255,-1,40,false);
     }
 }
+#endif
 inline void paintWater(uint16_t *target,float t){
+#ifdef CYBER_FISH_MODULE
+    ascii::pal=ascii::palettes+(classic()?scene-19:0);
+    fishabi::api->plate(target,t,fade,ascii::shake);
+#else
 #ifdef __wasm__
     // 仿真背景仅在换景时解码一次。水面光斑仍按逻辑坐标叠加在高清底图上。
     if(retina::enabled && scene==retina::photoScene && (scene<3 || (scene>=13 && scene<19))){
@@ -666,8 +688,10 @@ inline void paintWater(uint16_t *target,float t){
         }
     }
 #endif
+#endif
 }
 
+#ifndef CYBER_FISH_MODULE
 // RGB565 只有 32 + 64 + 32 个分量值。提前计算亮度，精确保留 mix565 的舍入规则。
 inline void dimPixels(uint16_t *target,int count,int percent){
     uint16_t red[32],green[64],blue[32];
@@ -698,6 +722,11 @@ inline void finishFrame(uint16_t *target){
     if(brightness<100)dimFrame(target,brightness);
 #endif
 }
+#endif
+#ifdef CYBER_FISH_ABI
+// frame 由 fishhost.h 派发给当前安装的签名模块。
+void frame(uint16_t *target,float elapsed);
+#else
 void POND_FAST frame(uint16_t *target,float elapsed) {
     canvas=target;
 #ifdef __wasm__
@@ -757,13 +786,16 @@ void POND_FAST frame(uint16_t *target,float elapsed) {
     signals();
     celebrate::draw();
     }
+#ifndef CYBER_FISH_MODULE
 #ifdef CYBERBOX_S3
     boxgame::fishOverlay(elapsed);
 #elif defined(FISH_VIEWER)
     fishDecor::overlay();
 #endif
     finishFrame(canvas);
+#endif
 }
+#endif
 } // namespace pond
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
 #pragma GCC pop_options

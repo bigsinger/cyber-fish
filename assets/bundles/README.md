@@ -1,6 +1,6 @@
 # 小智 S3 扬声器版资源库
 
-3.2 保留 CBR1 固定资源，八个主题里的 `play.zip` 含设备和网页模块。先看[引擎与运行包兼容性](../../engine/docs/development/3.2独立玩法与实测.md)。
+3.4 保留 CBR1 固定资源，九个原生主题的 `play.zip` 都含设备和网页模块。升级前请核对[鱼缸兼容性](../../engine/docs/development/3.4独立鱼缸.md)和[其余八个原生模块的迁移说明](../../engine/docs/development/3.2独立玩法与实测.md)。
 
 [框架与容量](../../engine/README.md) · [控制台使用说明](https://bigsinger.github.io/cyber-fish/guide/#bank) · [源素材说明](../README.md)
 

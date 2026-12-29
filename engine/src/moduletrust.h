@@ -22,11 +22,11 @@ struct Header {
 static_assert(sizeof(Header)==32,"CBM1");
 constexpr unsigned maxCode=24576,maxData=8192;
 inline bool authenticate(const uint8_t *p,unsigned size,unsigned mode,Header &h){
-    if(!mode||mode>=9||size<sizeof(h)+73||size>35000)return false;
+    if(mode>=9||size<sizeof(h)+73||size>(mode?35000u:57545u))return false;
     memcpy(&h,p,sizeof(h));
-    if(h.magic!=0x314d4243||h.abi!=1||h.mode!=mode||!h.packed||h.packed>34000||
-       h.text>maxCode||h.total>maxData||h.data>h.total||h.entry>=h.text||
-       ((h.text|h.entry|h.data)&3)||!h.count||h.count>256||
+    if(h.magic!=0x314d4243||h.abi!=1||h.mode!=mode||!h.packed||h.packed>(mode?34000u:57344u)||
+       h.text>(mode?maxCode:49152u)||h.total>maxData||h.data>h.total||h.entry>=h.text||
+       ((h.text|h.entry|h.data)&3)||!h.count||h.count>(mode?256u:1024u)||
        sizeof(h)+h.packed+96+73!=size)return false;
     uint8_t hash[32];
     if(!digest(p,size,hash))return false;
@@ -47,5 +47,9 @@ inline bool authenticate(const uint8_t *p,unsigned size,unsigned mode,Header &h)
 inline bool matchesView(const uint8_t *play,unsigned size,const uint8_t *view,unsigned length){
     uint8_t hash[32];
     return size>=169&&length&&length<=98304&&digest(view,length,hash)&&!memcmp(hash,play+size-169,32);
+}
+inline bool matchesMenu(const uint8_t *play,unsigned size,const uint8_t *menu,unsigned length){
+    uint8_t hash[32];
+    return size>=169&&length&&length<=8192&&digest(menu,length,hash)&&!memcmp(hash,play+size-137,32);
 }
 } // playabi

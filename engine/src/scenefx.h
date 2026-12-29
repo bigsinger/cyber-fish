@@ -38,10 +38,21 @@ inline int keyframe(const uint8_t *track,unsigned age,int &x,int &y){
 
 inline uint16_t blend565(uint16_t dst,uint16_t src,int alpha){
     const unsigned a=unsigned(alpha),b=255-a;
+#ifndef __wasm__
+    // 两个 16 位通道并行算红蓝。每通道分子 <= 16192，(n+1+(n>>8))>>8 精确等于 n/255。
+    // 位移前屏蔽高通道的低字节，保持原有 RGB565 舍入。
+    const unsigned d=((unsigned(dst)&0xf800u)<<5)|(dst&31u);
+    const unsigned s=((unsigned(src)&0xf800u)<<5)|(src&31u);
+    const unsigned rb=d*b+s*a+0x007f007fu;
+    const unsigned t=rb+0x00010001u+((rb>>8)&0x00ff00ffu);
+    const unsigned g=((dst>>5)&63u)*b+((src>>5)&63u)*a+127u;
+    return uint16_t(((t>>13)&0xf800u)|(((g+1+(g>>8))>>3)&0x07e0u)|((t>>8)&31u));
+#else
     unsigned r=((dst>>11)*b+(src>>11)*a+127)/255;
     unsigned g=(((dst>>5)&63)*b+((src>>5)&63)*a+127)/255;
     unsigned blue=((dst&31)*b+(src&31)*a+127)/255;
     return uint16_t((r<<11)|(g<<5)|blue);
+#endif
 }
 
 inline int scatter(uint32_t &state,unsigned radius){

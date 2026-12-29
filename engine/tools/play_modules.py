@@ -1,7 +1,8 @@
-"""构建小智 S3 的八个独立玩法。仅对本地源码的构建结果签名，不接收外部 ELF。"""
+"""构建小智 S3 的九个独立玩法。仅对本地源码的构建结果签名，不接收外部 ELF。"""
 from pathlib import Path
 import argparse
 import hashlib
+import gzip
 import json
 import zlib
 import struct
@@ -24,7 +25,7 @@ def compile_mode(i, compiler, tmp):
            '-mlongcalls','-fno-exceptions','-fno-rtti','-ffunction-sections','-fdata-sections',
            '-fno-jump-tables','-fno-tree-switch-conversion','-nostdlib','-fno-builtin-memcpy',
            '-fno-builtin-memset','-Isrc',f'-DPLAY_ID={i}',
-           '-Wl,--gc-sections,--emit-relocs,-Tmodules/module.ld','modules/play.cpp',
+           '-Wl,--gc-sections,--emit-relocs,-Tmodules/module.ld','modules/play.cpp' if i else 'modules/fish.cpp',
            '-lgcc','-o',str(path)]
     subprocess.run(cmd, cwd=ROOT, check=True)
     with path.open('rb') as f:
@@ -35,7 +36,7 @@ def compile_mode(i, compiler, tmp):
         bss = section('.bss')
         total = bss['sh_addr'] + bss['sh_size'] - DATA
         entry = elf.header.e_entry - TEXT
-        if not (0 <= entry < len(text) <= 24576 and len(data) <= total <= 8192 and
+        if not (0 <= entry < len(text) <= (24576 if i else 49152) and len(data) <= total <= 8192 and
                 (len(text)|len(data)|entry) % 4 == 0):
             raise ValueError('模块超过当前 ABI 预算')
         if any(s['sh_flags'] & 2 and s.data_size and s.name not in ('.text','.data','.bss')
@@ -51,11 +52,12 @@ def compile_mode(i, compiler, tmp):
                     not DATA<=struct.unpack_from('<I',text,pos)[0]<DATA+total):
                 raise ValueError('模块依赖不在 ABI 之内')
             offsets.append(pos)
-        if len(set(offsets))!=len(offsets) or not 0<len(offsets)<=256:
+        if len(set(offsets))!=len(offsets) or not 0<len(offsets)<=(256 if i else 1024):
             raise ValueError('重定位表无效')
         content=text+data+struct.pack('<%dI'%len(offsets),*sorted(offsets))
         # 锁定 DEFLATE 块格式，输出由固定工具链构建并在设备端验签。
         body=zlib.compress(content,9)
+        if len(body)>(34000 if i else 57344):raise ValueError('压缩后的模块超限')
         header=struct.pack('<4sHHIIIIII',MAGIC,ABI,i,entry,len(text),len(data),total,len(offsets),len(body))
         return header+body
 
@@ -89,17 +91,24 @@ def build(args):
         key=ser.load_pem_private_key(args.key.read_bytes(),password=None)
         if key.public_key()!=pub:
             raise ValueError('签名密钥与构建信任根不匹配')
-    digests=[bytes(32)]
+    digests=[]
     updates={}
     with tempfile.TemporaryDirectory() as folder:
-        for i,name in enumerate(MODES[1:],1):
+        for i,name in enumerate(MODES):
             path=OUT/name/'play.bin'
             catalog=json.loads((ROOT/'web/worldbase.js').read_text('utf8').split('const viewCatalog=',1)[1].rstrip().rstrip(';'))
             view=(path.parent/'view.bin').read_bytes()
-            body=hashlib.sha256(zlib.decompress(view)).digest()
-            if body.hex()!=catalog['hash'][i]:
-                raise ValueError('预览输入与模块目录不一致')
-            proof=hashlib.sha256(view).digest()+body+bytes.fromhex(catalog['wasm'][i])
+            if i:
+                body=hashlib.sha256(zlib.decompress(view)).digest()
+                if body.hex()!=catalog['hash'][i]:
+                    raise ValueError('预览输入与模块目录不一致')
+                proof=hashlib.sha256(view).digest()+body+bytes.fromhex(catalog['wasm'][i])
+            else:
+                ui=(path.parent/'fish-ui.json').read_bytes()
+                wasm=gzip.decompress(view)
+                if not wasm.startswith(b'\0asm') or hashlib.sha256(wasm).hexdigest().encode() not in ui:
+                    raise ValueError('鱼缸预览界面与绘图程序不匹配')
+                proof=hashlib.sha256(view).digest()+hashlib.sha256(ui).digest()+hashlib.sha256(wasm).digest()
             payload=compile_mode(i,args.cxx,Path(folder))+proof
             if args.check:
                 raw=path.read_bytes()

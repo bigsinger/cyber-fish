@@ -13,10 +13,11 @@ struct Player {
     int vars[12]={};
 #ifdef CYBER_SCENE_LUA
     Script script;
+    int lastWall=-1;
 #endif
     void release(){
 #ifdef CYBER_SCENE_LUA
-        script.close();
+        script.close();lastWall=-1;
 #endif
         free(program);program=nullptr;
         free(atlas);atlas=nullptr;
@@ -36,7 +37,7 @@ struct Player {
             if(r[5]==3)v=esp_random()%(unsigned(r[6])+1);
         }
 #ifdef CYBER_SCENE_LUA
-        if(info->script.bytes&&!fault&&!script.run(event,x,y,int(ms/1000),vars,&feedback)){
+        if(info->script.bytes&&!fault&&!script.run(event,x,y,int(ms/1000),vars,&feedback,ms,info->features&1?&wall:nullptr)){
             script.close();fault=1;
         }
 #endif
@@ -44,6 +45,18 @@ struct Player {
     }
     void advance(unsigned dt){
         ms+=dt;
+#ifdef CYBER_SCENE_LUA
+        if(info&&(info->features&1)){
+            const int stamp=wall.year?((wall.day*24+wall.hour)*60+wall.minute)*60+wall.second:-1;
+            if(stamp!=lastWall||stamp>=0){
+                if(stamp!=lastWall){
+                    ms=(second+1)*1000+wall.phase;lastWall=stamp;
+                    second=ms/1000;emit(8,120,120);
+                }else ms=second*1000+wall.phase;
+                return;
+            }
+        }
+#endif
         if(ms/1000!=second){second=ms/1000;emit(8,120,120);}
     }
     void sprites(uint16_t *dst,unsigned mask,unsigned bg,unsigned style,int op,unsigned elapsed,unsigned duration)const{

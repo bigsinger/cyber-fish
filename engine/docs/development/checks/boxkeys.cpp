@@ -22,9 +22,10 @@ static remote::Reply handle(const remote::Request&){return remote::INVALID;}
 }
 namespace boxgame {
 enum Mode {Fish,Fireworks,Farm,Pets,Grass,Space,Market,City,Faith,ModeCount};
+constexpr unsigned Scene=ModeCount; // 独立主题共用这一逻辑模式，无需扩容旧存档。
 struct Plot {unsigned crop,age;};
 static struct {unsigned mode,tour;Plot plots[12];} data;
-static unsigned action[ModeCount];
+static unsigned action[Scene+1];
 static bool multiple=true,ready=true;
 static bool skyMultiple(){return multiple;}
 static void fishOverlay(float){}
@@ -39,6 +40,8 @@ namespace packages {
 // 只替换闪存和资源取用。保留真实协议、输入校验和互动分派。
 static unsigned pulses=0;
 static unsigned selected=12;
+struct Catalog {struct {uint32_t serial;} disk;};
+static Catalog catalog={{345}},*db=&catalog;
 static void dirty(){}
 static bool manage(unsigned action,unsigned slot,uint32_t rev){return !action&&slot==12&&rev==345;}
 static bool assign(unsigned slot,unsigned type,uint32_t mask){return slot==12&&type==2&&mask==0x3fffffffu;}
@@ -72,6 +75,12 @@ static void screenCommands(){
     assert(!parseWire("refs\n12\n2\n4294967296",q)&&!parseWire("bundle\n0\n12",q));
     assert(parseWire("@12\nrefs\n12\n2\n1073741823",q)&&applyControl(q)==remote::ACCEPT);
     assert(parseWire("@11\nrefs\n12\n2\n1073741823",q)&&applyControl(q)==remote::INVALID);
+    assert(parseWire("@12:345\nrefs\n12\n2\n1073741823",q)&&applyControl(q)==remote::ACCEPT);
+    ++packages::catalog.disk.serial;
+    assert(applyControl(q)==remote::INVALID); // 旧页面不能写到新包。
+    packages::db=nullptr;
+    assert(applyControl(q)==remote::INVALID);
+    packages::db=&packages::catalog;
     assert(!parseWire("@16\nfeed",q)&&!parseWire("@-1\nfeed",q)&&!parseWire("@\nfeed",q));
     assert(parseWire("@15\nrefs\n15\n2\n4294967295",q)&&q.c==UINT32_MAX);
     const uint8_t original=pond::brightness;
@@ -96,11 +105,11 @@ static void screenCommands(){
 int main(){
     using namespace boxgame;
     screenCommands();
-    static_assert(sizeof(boxKeys::Cycle)==ModeCount,"one byte per mode");
+    static_assert(sizeof(boxKeys::Cycle)==Scene+1,"one byte per mode");
     boxKeys::Cycle keys;
     // 轮换中途来回切换。两种含义不同的快捷操作不能互相推进进度。
     data.plots[0]={1,40};data.plots[1]={2,100};
-    for(unsigned i=0;i<16;++i)for(unsigned m=1;m<ModeCount;++m){
+    for(unsigned i=0;i<16;++i)for(unsigned m=1;m<=Scene;++m){
         data.mode=m;
         keys.twice();assert(action[m]==1&&keys.next[m]==i%8);
         keys.single();assert(action[m]==i%8);
@@ -150,5 +159,5 @@ int main(){
     assert(care::add(5,0,""));pond::syncPets();pond::school={};
     keys.next[Fish]=1;keys.single();assert(keys.next[Fish]==3); // 虾不能上钩
     keys.single();assert(keys.next[Fish]==5); // 单只宠物无法相遇
-    puts("PASS BOOT: 9 modes, independent rotation, double click, fish constraints, farm plots, sky and missing assets");
+    puts("PASS BOOT: 9 modes + dynamic scene, independent rotation, double click, fish constraints, farm plots, sky and missing assets");
 }

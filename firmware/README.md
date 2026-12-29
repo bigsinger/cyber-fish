@@ -1,10 +1,12 @@
 # 赛博盒子与浅湾固件下载
 
+[3.4 独立鱼缸、迁移和性能](../engine/docs/development/3.4独立鱼缸.md) · [Lua 接口与示例](../engine/docs/development/3.4Lua接口.md) · [四个新增场景](../engine/docs/development/3.3四个Lua玩法.md)
+
 [项目首页](../README.md) · [美术来源](../assets/README.md) · [发布包 SHA-256](SHA256SUMS)
 
 下方 2.0 稳定版沿用原有 BIN。3.2 模块版同时升级了应用和八个玩法，首次迁移见[旧机保留数据](../engine/docs/development/3.2独立玩法与实测.md)。旧版 ZIP 请用下载时同一版本的清单核对。
 
-**[小智 S3 赛博盒子 3.2](engine/)** 可上传[养花 ZIP](../packages/v3/garden.zip)，需要 16 MiB 闪存和 8 MiB PSRAM。下方 2.0 稳定版不具备 SCN3 接口。
+**[小智 S3 赛博盒子 3.4](engine/)** 可上传[养花 ZIP](../packages/v3/garden.zip)，需要 16 MiB 闪存和 8 MiB PSRAM。下方 2.0 稳定版不具备 SCN3 接口。
 
 先看芯片型号，再选玩法。每个 ZIP 含一份可单独安装的固件、中文使用说明和校验清单。S3 2.0 的小智扬声器版已完成[实机验证](../engine/docs/development/资源与帧率.md)。另两个 S3 版本已编译并校验发布包。C3 尚待上板测试。
 

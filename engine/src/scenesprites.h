@@ -22,6 +22,9 @@ template<bool Fade>
 inline void blitSprite(const uint8_t *p,const uint16_t *atlas,uint16_t *dst,
                        int x,int y,unsigned age,int alpha);
 #include "scenefx.h"
+#ifdef SCENE_EXTENDED_DRAW
+#include "sceneproject.h"
+#endif
 
 template<bool Fade>
 inline void blitSprite(const uint8_t *p,const uint16_t *atlas,uint16_t *dst,
@@ -63,6 +66,9 @@ inline void drawLayers(const uint8_t *p,const packages::SceneInfo &info,const ui
                        unsigned bg,unsigned style,int op,unsigned elapsed,unsigned duration){
     unsigned remaining=Effects?info.fxCount:0;
     const uint8_t *next=Effects?p+30*info.sprites+8*info.rules+5:nullptr;
+#ifdef SCENE_EXTENDED_DRAW
+    if(Effects)next+=info.extension;
+#endif
     const unsigned count=info.sprites;
     for(unsigned i=0;i<count;++i,p+=30){
         const uint8_t *track=nullptr;
@@ -92,6 +98,9 @@ template<class Value>
 inline void drawSprites(const uint8_t *p,const packages::SceneInfo &info,const uint16_t *atlas,
                         const Value *vars,uint32_t ms,uint16_t *dst,unsigned mask,
                         unsigned bg,unsigned style,int op,unsigned elapsed,unsigned duration){
+#ifdef SCENE_EXTENDED_DRAW
+    if(info.features&2)projection::draw(p+30*info.sprites+8*info.rules,vars,ms,dst,mask,style);
+#endif
     if(info.fxCount)drawLayers<true>(p,info,atlas,vars,ms,dst,mask,bg,style,op,elapsed,duration);
     else drawLayers<false>(p,info,atlas,vars,ms,dst,mask,bg,style,op,elapsed,duration);
 }

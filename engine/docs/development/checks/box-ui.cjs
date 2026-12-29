@@ -9,6 +9,7 @@ const html=readFileSync(entry,'utf8');
 const viewer=resolve(process.argv[3]&&!process.argv[3].startsWith('--')?process.argv[3]:process.argv[2],'viewer');
 const high=existsSync(resolve(viewer,'viewer.wasm'))&&existsSync(resolve(viewer,'sprites.gz'));
 const wasm=high&&readFileSync(resolve(viewer,'viewer.wasm'));
+const fishUI=html.includes('"externalFish":true')&&readFileSync(resolve(viewer,'fish-ui.json'));
 const sprites=high&&gunzipSync(readFileSync(resolve(viewer,'sprites.gz')));
 let stamp=0,worldTime=0,skipWorld=false;
 const worldPath=resolve(process.argv[2],'web/world.wasm');
@@ -52,7 +53,7 @@ assert.ok(html.includes('function boxFrame('));
   s.game=modes[i];Object.assign(s.game,shared,{step:1,total:i===5?3:i?18:243})
  }
  switchGame(0);let seq=0,delta=0;
- const packs=process.argv.includes('--bundles')&&require('./bundle-ui.cjs')(s,modes,switchGame);
+ const packs=process.argv.includes('--bundles')&&require('./bundle-ui.cjs')(s,modes,switchGame,!!fishUI);
  const reads={'/motion':0,'/screen':0,'/plate':0,'/viewer':0,'/sprites':0};
  const lib={rev:1,names,lists,defaults:lists.map((a,i)=>i>0&&i<16?a:[]),used:2,custom:lists.map(()=>[0])};
  function post(txt){
@@ -150,6 +151,11 @@ assert.ok(html.includes('function boxFrame('));
   if(path==='/')return body(html,'text/html; charset=utf-8');
   if(path==='/notes')return route.fulfill({json:lib});
   if(path==='/bundle'&&u.searchParams.get('live')==='view')return body(require('../../../tests/web_views.cjs')(u,s));
+  if(path==='/bundle'&&u.searchParams.get('live')==='fish'){
+   assert.ok(fishUI&&s.bundles.fishReady);
+   assert.equal(u.search,'?slot=0&live=fish&rev='+s.bundles.revision);
+   return body(fishUI,'application/json')
+  }
   if(path==='/bundle')return packs.transfer(route,u);
   if(Object.hasOwn(reads,path))reads[path]++;
   if(path==='/world.wasm')return body(readFileSync(worldPath),'application/wasm');
@@ -213,7 +219,7 @@ assert.ok(html.includes('function boxFrame('));
  };
  const mode=async n=>{await click('#play');await click($('#modes button').nth(n));await p.waitForFunction(i=>S.game.mode===i&&(typeof nativeViews==='undefined'||nativeViews.ready(i)),n)};
  await p.goto('http://box.invalid/');
- await p.waitForFunction(()=>online&&!!library);
+ await p.waitForFunction(()=>online&&!!library&&nativeViews.ready(S.game.mode));
  if(packs){await packs.run(p,!!ipad);assert.deepEqual(errors,[]);return}
  if(high&&existsSync(worldPath)){
   // 老版状态不含 dynamic，以下只在支持此协议的“固件”中启用共享前景。

@@ -49,7 +49,7 @@ def check_play(mode,data,modules=False,app=None):
     if not 100<=len(data)<=bundlepack.MAX_SIZE:
         raise ValueError("运行包大小异常")
     names=["manifest.json"]+[f"scenes/{i}.rgbz" for i in range(len(bundlepack.IMAGES[mode]))]
-    extra=list(bundlepack.MODULE_NAMES) if modules and mode else []
+    extra=list(bundlepack.module_names(mode)) if modules else []
     with ZipFile(BytesIO(data)) as z:
         if z.namelist()!=names+extra or any(f.file_size>len(data) or f.compress_type!=ZIP_STORED
                                     for f in z.infolist()):
@@ -80,10 +80,10 @@ def assemble(folder,install=None,*,app=None):
         raise ValueError("基础图集越过玩法区")
     active={name:parts[name]["play.zip"] for name in bank.IDS}
     bases=plan.get("basePlays",{})
-    if bases and set(bases)!=set(bank.IDS[1:]):
+    if bases and set(bases) not in (set(bank.IDS[1:]),set(bank.IDS)):
         raise ValueError("独立玩法基础包数量不符")
     for mode,name in enumerate(bank.IDS):
-        plain=check_play(mode,active[name],modules=bool(bases),app=app)
+        plain=check_play(mode,active[name],modules=name in bases,app=app)
         if name in bases and bank.file_record(name,"play.zip",plain)!=bases[name]:
             raise ValueError(name+" 运行包基础内容与原版不一致")
     a,b=bundlepack.seed_data(active,install)
@@ -97,7 +97,7 @@ def configure(work,variant,themes,art):
     if variant not in VARIANTS:
         raise ValueError("未知板型")
     ini=work/"platformio.ini"
-    flags=["CYBER_PLAY_ABI"]
+    flags=["CYBER_PLAY_ABI","CYBER_FISH_ABI"]
     if variant!="external":
         flags.append("CYBERBOX_XIAOZHI_154")
     if variant=="speaker":
@@ -119,8 +119,7 @@ def configure(work,variant,themes,art):
     for mode,name in enumerate(bank.IDS):
         data=(work/"bundles"/(name+".zip")).read_bytes()
         extra[name]["play.zip"]=data
-        if mode:
-            bases[name]=check_play(mode,data,modules=True)
+        bases[name]=check_play(mode,data,modules=True)
     files=extract(work,extra)
     plan=bank.build(work,"s3-"+variant,files,CAPACITY,LABEL,extra=extra,required=bank.IDS,base_plays=bases)
     linked=assemble(work/"resources")

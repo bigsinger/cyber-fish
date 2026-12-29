@@ -1,7 +1,21 @@
 // 在 Node 中模拟 worldsync 写入资源与状态，输出每一帧以供逐像素比较。
 const fs=require('node:fs'), assert=require('node:assert/strict');
 const src=fs.readFileSync(process.argv[2],'utf8').split("'")[1];
-const v=new WebAssembly.Instance(new WebAssembly.Module(Buffer.from(src,'base64')),{}).exports;
+let bytes=Buffer.from(src,'base64');
+if(process.argv[3]){
+  // 和实机控制台采用相同的 3.2 基础文件，独立复原 3.3 扩展，按摘要核对。
+  const {size,wasm,delta}=JSON.parse(fs.readFileSync(process.argv[3],'utf8').trim().slice('const scenePatch='.length,-1));
+  const patch=Buffer.from(delta,'base64'),parts=[];
+  for(let p=0;p<patch.length;){
+    const cmd=patch.readUInt16LE(p),n=cmd&32767;p+=2;
+    if(cmd&32768){const from=patch.readUIntLE(p,3);p+=3;parts.push(bytes.subarray(from,from+n))}
+    else{parts.push(patch.subarray(p,p+n));p+=n}
+  }
+  bytes=Buffer.concat(parts);
+  assert.equal(bytes.length,size);
+  assert.equal(require('node:crypto').createHash('sha256').update(bytes).digest('hex'),wasm)
+}
+const v=new WebAssembly.Instance(new WebAssembly.Module(bytes),{}).exports;
 const memory=Buffer.from(v.memory.buffer);
 const input=JSON.parse(fs.readFileSync(0,'utf8'));
 const program=Buffer.from(input.program,'base64');

@@ -113,12 +113,14 @@ inline esp_err_t plate(httpd_req_t *r){
 inline esp_err_t serve(httpd_req_t *r){
     if(!strncmp(r->uri,"/plate?",7))return plate(r);
     if(!strcmp(r->uri,"/motion"))return pose(r);
+#ifndef CYBER_FISH_ABI
     if(!strcmp(r->uri,"/viewer")||!strncmp(r->uri,"/viewer?",8)){
         httpd_resp_set_type(r,"application/wasm");
         httpd_resp_set_hdr(r,"Content-Encoding","gzip");
         httpd_resp_set_hdr(r,"Cache-Control",caching(r));
         return httpd_resp_send(r,(const char*)module,sizeof(module));
     }
+#endif
     if(strcmp(r->uri,"/sprites")&&strncmp(r->uri,"/sprites?",9))return httpd_resp_send_404(r);
     binary(r,true);
 #if defined(FISH_C3)

@@ -177,6 +177,34 @@ static void gardenTest(uint16_t *shots) {
 #else
 #define EXPORT extern "C"
 #endif
+// 驱动真实 Lua 入口和精灵合成路径，为扩展主题提供可复现的时钟和截图。
+EXPORT int sceneOpen(const uint8_t *data,unsigned size,Inflate inflate){
+    player.release();
+    inflateHost=inflate;
+    scene3::wall={};
+    packages::config={};
+    packages::db->data=data;
+    packages::db->size=size;
+    if(!packages::parse(data,size,packages::db->items[0],true))return 0;
+    scene3::enter(0);
+    return !player.fault;
+}
+EXPORT int sceneStep(int event,int timeOfDay,int dt,int x,int y,int *state){
+    if(timeOfDay>=0){
+        scene3::wall={timeOfDay/3600,timeOfDay/60%60,timeOfDay%60,12,25,5,2026,0};
+    }else scene3::wall={};
+    player.advance(dt);
+    int reply=event<0?-1:player.emit(event,x,y);
+    for(unsigned i=0;i<12;i++)state[i]=player.vars[i];
+    state[12]=player.ms;
+    return player.fault?-2:reply;
+}
+EXPORT void sceneShot(unsigned bg,unsigned style,int op,unsigned mask,unsigned elapsed,uint16_t *dst){
+    auto frame=draw(bg,style,op,mask,elapsed);
+    memcpy(dst,frame.data(),frame.size()*2);
+}
+EXPORT void sceneEnd(){ player.release(); }
+
 EXPORT int sceneTest(const uint8_t *data, unsigned size, unsigned mode, Inflate inflate, uint16_t *shots) {
     inflateHost = inflate;
     packages::config = {};

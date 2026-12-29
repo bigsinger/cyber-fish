@@ -26,6 +26,9 @@ static void packageList(Json &j){
 #ifdef CYBER_PLAY_ABI
     j.append("],\"viewApi\":1,\"playAbi\":1,\"module\":%u,\"moduleError\":%u,\"codeBytes\":%u,\"dataBytes\":%u,",
              boxgame::modules::loaded,boxgame::modules::failure,boxgame::modules::capacity,boxgame::modules::localBytes);
+#ifdef CYBER_FISH_ABI
+    j.append("\"fishApi\":1,\"fishReady\":%d,",valid&&packages::has(0)&&db->items[0].play.bytes?1:0);
+#endif
     j.append("\"scope\":2,");
 #else
     j.append("],\"scope\":2,");
@@ -37,6 +40,33 @@ static void packageList(Json &j){
     }
     j.append("]},");
 }
+#ifdef CYBER_FISH_ABI
+// 两个端点共用签名检查。只服务与当前代相符的只读副本，写入后强制重取。
+static esp_err_t fishResource(httpd_req_t *r,bool menu){
+    if(catalogBusy())return fail(r,"503 Service Unavailable","busy");
+    if(!packages::has(0))return fail(r,"404 Not Found","aquarium");
+    auto *db=packages::db;
+    const auto &m=db->items[0];
+    if(!m.play.bytes)return fail(r,"404 Not Found","module");
+    char query[96],rev[11],expected[11];snprintf(expected,sizeof(expected),"%u",unsigned(db->disk.serial));
+    if(httpd_req_get_url_query_str(r,query,sizeof(query))==ESP_OK&&
+       httpd_query_key_value(query,"rev",rev,sizeof(rev))==ESP_OK&&strcmp(rev,expected))
+        return fail(r,"409 Conflict","changed");
+    auto f=menu?m.fishUI:m.preview;
+    auto *code=db->load(0,m.play),*asset=db->load(0,f);
+    playabi::Header h;
+    bool ok=code&&asset&&playabi::authenticate(code,m.play.bytes,0,h)&&
+        (menu?playabi::matchesMenu(code,m.play.bytes,asset,f.bytes):
+              playabi::matchesView(code,m.play.bytes,asset,f.bytes));
+    free(code);
+    if(!ok){free(asset);return fail(r,"503 Service Unavailable","module");}
+    httpd_resp_set_type(r,menu?"application/json":"application/wasm");
+    if(!menu)httpd_resp_set_hdr(r,"Content-Encoding","gzip");
+    httpd_resp_set_hdr(r,"Cache-Control","no-store");
+    auto rc=httpd_resp_send(r,(const char*)asset,f.bytes);
+    free(asset);return rc;
+}
+#endif
 static esp_err_t downloadPackage(httpd_req_t *r){
     if(catalogBusy())return fail(r,"503 Service Unavailable","busy");
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");
@@ -68,6 +98,9 @@ static esp_err_t downloadPackage(httpd_req_t *r){
     }
     const esp_err_t asset=httpd_query_key_value(query,"live",kind,sizeof(kind));
 #ifdef CYBER_PLAY_ABI
+#ifdef CYBER_FISH_ABI
+    if(!slot&&asset==ESP_OK&&!strcmp(kind,"fish")&&version==ESP_OK)return fishResource(r,true);
+#endif
     const bool proof=asset==ESP_OK&&!strcmp(kind,"proof");
     if(asset==ESP_OK&&(proof||!strcmp(kind,"view"))&&(byMode||version==ESP_OK)){
         unsigned m=db->items[slot].mode;

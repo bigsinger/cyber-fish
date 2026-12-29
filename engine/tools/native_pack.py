@@ -52,7 +52,7 @@ def main():
     cli.add_argument("--base", type=Path, default=ROOT / "packages", help="原生底图包所在目录")
     cli.add_argument("--out", type=Path, required=True, help="输出目录，不能与原始包目录相同")
     cli.add_argument("--assets", type=Path, help="单份策略的 resources.json、element.png、effect.wav 所在目录")
-    cli.add_argument("--modules", action="store_true", help="为鱼缸以外的八个官方 ID 加入实机和网页模块")
+    cli.add_argument("--modules", action="store_true", help="为九个官方 ID 加入实机和网页模块")
     args = cli.parse_args()
     if args.assets is not None and (not args.source or not args.assets.is_dir()):
         cli.error("请为 --assets 指定现有目录，并用 --source 选择一份策略")

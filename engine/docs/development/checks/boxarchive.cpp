@@ -33,6 +33,16 @@ struct Preferences {
         assert(n<=sizeof(bytes));memcpy(bytes,src,n);length=n;key=name;return n;
     }
 };
+// 没有挂载 ZIP 时使用默认轮换间隔。动态场景只提供此次模拟包的规格。
+namespace packages {
+constexpr uint8_t sceneMode=9;
+static float interval(float fallback){return fallback;}
+}
+namespace scene3 {
+struct Spec {unsigned backgrounds,styles,elements;};
+static Spec spec(){return {2,3,5};}
+static struct {unsigned fault;} player;
+}
 namespace boxgame {
 static const void *art=&clockMs;
 static bool mount(){return true;}
@@ -152,10 +162,28 @@ static void tour(){
     assert(command(0,Faith,0)&&command(1,12,0)&&!command(1,13,0));
     assert(valid(current));
 }
+static void standalone(){
+    Preferences p={};
+    reboot(p);
+    assert(command(0,Grass,0)&&persist(p,clockMs+60000));
+    data.mode=Scene;
+    assert(backgrounds()==2&&styles()==3);
+    assert(command(1,1,0)&&!command(1,2,0));
+    assert(command(2,2,0)&&!command(2,3,0));
+    assert(command(3,31,0)&&!command(3,32,0));
+    assert(command(6,7,0)&&action[Scene]==7&&command(7,1,1));
+    scene3::player.fault=2;
+    assert(!command(6,0,0)&&!command(7,1,1));
+    scene3::player.fault=0;
+    // 动态槽位由独立档案管理。旧版 box5 存档必须仍然是九行原生玩法。
+    assert(persist(p,clockMs+60000)&&p.isKey("box5"));
+    reboot(p);
+    assert(data.mode==Fish);
+}
 int main(){
     static uint16_t base[W*H],night[W*H];
     care::init();pond::init(base,71,night);
     for(unsigned v=1;v<=4;++v)for(unsigned m=3;m<=4;++m)for(unsigned bg=0;bg<6;++bg)migrate(v,m,bg);
-    tour();
+    tour();standalone();
     puts("PASS box1..4 to box5, 48 migrations, 9 modes, 405 tour steps, selection limits and reboot");
 }

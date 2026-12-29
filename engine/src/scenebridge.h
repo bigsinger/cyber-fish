@@ -13,7 +13,7 @@ static void enter(unsigned slot){
     player.program=db.load(slot,v.program);
     packages::SceneInfo checked{};
     if(!player.program||!packages::sceneDefinition(player.program,v.program.bytes,checked)||
-       checked.fxCount!=v.fxCount||checked.sprites!=v.sprites||checked.rules!=v.rules||checked.backgrounds!=v.backgrounds||
+       checked.features!=v.features||checked.extension!=v.extension||checked.fxCount!=v.fxCount||checked.sprites!=v.sprites||checked.rules!=v.rules||checked.backgrounds!=v.backgrounds||
        checked.styles!=v.styles||checked.elements!=v.elements)return;
     auto *z=db.load(slot,v.atlas);
     if(!z)return;
@@ -47,7 +47,7 @@ template<class Json> static void controls(Json &j,unsigned slot,const uint8_t *v
     if(!labels)return;
     const char *keys[]={"bg","style","elements","actions","labels"};
     unsigned n[]={v.backgrounds,v.styles,v.elements,8,3};
-    j.append("\"scene\":{\"fault\":%u,\"values\":[%u,%u,%u]",unsigned(values[3]),
+    j.append("\"scene\":{\"fault\":%u,\"features\":%u,\"values\":[%u,%u,%u]",unsigned(values[3]),unsigned(v.features),
              unsigned(values[0]),unsigned(values[1]),unsigned(values[2]));
     unsigned k=0;
     for(unsigned i=0;i<5;i++){

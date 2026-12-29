@@ -62,7 +62,11 @@ if box_site:
     with ZipFile(here.parent/'bundles/fireworks.zip') as package:
         modules='view.bin' in package.namelist()
     index=here/'index.html'
-    html=enhance(index.read_text('utf-8'),modules)
+    raw=index.read_text('utf-8')
+    if modules:
+        from viewer.fishui import write_controls
+        write_controls(raw, here.parent/'viewer/fish-ui.json')
+    html=enhance(raw,modules)
     frame=(here/'boxframe.js').read_text('utf-8')
     html=html.replace('<script>', '<script>\n'+frame+'\n',1)
     if 'function boxFrame(' not in html:

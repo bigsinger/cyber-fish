@@ -1,9 +1,17 @@
 #pragma once
 // 本文件在 packages 中包含。读头部和各项都按字节处理，ZIP 内的文件没有对齐保证。
 constexpr uint8_t sceneMode=9;
+// 现有签名玩法的网页预览以旧版公共 WASM 为基准，保持其布局和字节不变。
+#if !defined(__wasm__) || !defined(WORLD_MODE) || defined(SCENE_EXTENSIONS)
+#define SCENE_EXTENDED_DRAW 1
+#endif
 struct SceneInfo {
     File program,atlas,script;
     uint8_t backgrounds,styles,elements,sprites,rules,click,automatic,fxCount;
+#ifdef SCENE_EXTENDED_DRAW
+    uint16_t extension;
+    uint8_t features;
+#endif
     unsigned names()const{return backgrounds+styles+elements+8+3;}
     unsigned offset()const{return 24+32*names();}
 };
@@ -42,5 +50,31 @@ inline bool sceneDefinition(const uint8_t *p,unsigned size,SceneInfo &info){
     }
     for(int i=0;i<info.rules;i++,p+=8)
         if(p[0]>10||(p[1]!=255&&p[1]>=12)||p[2]>p[3]||p[4]>=12||p[5]>3||!p[7]||p[7]>100)return false;
+#ifdef SCENE_EXTENDED_DRAW
+    info.extension=info.features=0;
+    if(size-base>=4&&!memcmp(p,"SCX1",4)){
+        if(size-base<10||!p[4]||p[4]>3)return false;
+        unsigned n=10;
+        if(p[4]&2){
+            const unsigned vertices=p[5],faces=p[6];
+            if(vertices<4||vertices>16||faces<4||faces>12||(p[7]!=255&&p[7]>=info.elements)||
+               p[8]>239||p[9]>239)return false;
+            n+=vertices*3+faces*4+2*info.styles*(faces+1);
+            if(n>size-base)return false;
+            const uint8_t *q=p+10;
+            for(unsigned k=0;k<3*vertices;k++)if(*q++>128)return false;
+            for(unsigned i=0;i<faces;++i,q+=4){
+                unsigned used=0;
+                for(unsigned j=0;j<4;++j){
+                    if(j==3&&q[j]==255)break;
+                    if(q[j]>=vertices||(used&(1u<<q[j])))return false;
+                    used|=1u<<q[j];
+                }
+            }
+        }else if(p[5]||p[6]||p[7]!=255||p[8]||p[9])return false;
+        info.extension=n;info.features=p[4];
+        return sceneEffects(sprites,p+n,size-base-n,info);
+    }
+#endif
     return sceneEffects(sprites,p,size-base,info);
 }

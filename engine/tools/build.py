@@ -51,7 +51,7 @@ def prepare(work, local, speaker=False, *, modules=False):
     paths = [Path(name) for name in ("platformio.ini", "partitions.csv", "src/main.cpp",
              "web/index.html", "web/pack.py", "web/pcyber.png", "web/meadow.png", "web/garden.png", "web/abyss.png", "web/lagoon.png", "web/ocean.png", "web/pond-atlas.png", "preview/preview.cpp")]
     paths += [Path("docs/prototype")/n for n in ("index.html","controls.js","space.js","icons.js","quiet.js","prototype.css")]
-    paths += [Path("web")/n for n in ("box.py","box.js","box.css","resources.js","bundle.js","bundle.css","box.webp","boxframe.js","worldbase.js","worldlive.js","view.js","worldsync.js","fishlayer.js")]
+    paths += [Path("web")/n for n in ("box.py","box.js","box.css","resources.js","bundle.js","bundle.css","box.webp","boxframe.js","worldbase.js","scenepatch.js","worldlive.js","view.js","worldsync.js","fishlayer.js")]
     if speaker:
         paths.append(Path("web/speaker.js"))
         paths.append(Path("third_party/minimp3/minimp3.h"))
@@ -110,6 +110,16 @@ def prepare(work, local, speaker=False, *, modules=False):
         "static constexpr unsigned originalArtCrc[9][10]={"+art_crc+"};\n",encoding="ascii")
     python(work / "web/pack.py", cwd=work)
     python(work / "web/viewer/build.py", cwd=work)
+    if modules:
+        # 固件只保存构建号。WASM 必须与签名随包发布，不能重复编入程序镜像。
+        import gzip
+        package = ROOT.parent / "themes/modules/aquarium"
+        if (gzip.decompress((package / "view.bin").read_bytes()) != (work / "viewer/viewer.wasm").read_bytes()
+                or (package / "fish-ui.json").read_bytes() != (work / "viewer/fish-ui.json").read_bytes()):
+            raise ValueError("鱼缸页面或预览已变更，请核对后重新签发鱼缸模块")
+        header_path = work / "src/viewerdata.h"
+        info = header_path.read_text("ascii").split("static const uint8_t module[]=", 1)[0]
+        header_path.write_bytes((info+"}\n").encode())
     header = (work / "src/webdata.h").read_text(encoding="ascii")
     if f"artCrc=0x{zlib.crc32(themes):08x}" not in header:
         raise ValueError("网页头文件与主题包的 CRC 不一致。")

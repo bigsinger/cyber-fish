@@ -18,6 +18,9 @@ struct Preferences {
 namespace clockservice {
 struct timeval { time_t tv_sec;int tv_usec; };
 static int ntpCalls;
+static const int SNTP_SYNC_STATUS_COMPLETED=1;
+static int synced;
+static int sntp_get_sync_status(){int result=synced;synced=0;return result;}
 static time_t utc;
 static time_t time(time_t*){return utc;}
 static int settimeofday(timeval *t,void*){utc=t->tv_sec;return 0;}
@@ -44,6 +47,15 @@ int main(){
     clockservice::tick(true);
     clockservice::tick(true);
     assert(clockservice::ntpCalls==1&&ascii::timeOfDay==3601);
+    // 收到首个 SNTP 响应前仍可由浏览器提供时间，之后只更新时区。
+    assert(clockservice::clock(1735689620,60)&&clockservice::utc==1735689620);
+    clockservice::utc=1735689630;
+    clockservice::synced=1;
+    assert(clockservice::clock(1735689625,120)&&clockservice::utc==1735689630);
+    assert(!clockservice::synced && ascii::timeOfDay==7230);
+    clockservice::tick(false);
+    assert(clockservice::clock(1735689626,60)&&clockservice::utc==1735689630);
+    assert(ascii::timeOfDay==3630);
     config.mask=available;
     assert(clockservice::save(prefs)&&prefs.writes==1&&prefs.old.mask==5);
     assert(!strcmp(prefs.old.place,"Beijing"));

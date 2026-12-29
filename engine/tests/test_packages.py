@@ -52,20 +52,19 @@ class Distribution(unittest.TestCase):
     def test_play_modules(self):
         legacy = pack.play.official()
         upgraded = pack.play.official(modules=True)
-        self.assertEqual(legacy["aquarium"], upgraded["aquarium"])
+        self.assertNotEqual(legacy["aquarium"], upgraded["aquarium"])
         for mode, name in enumerate(pack.play.IDS):
             with self.subTest(name=name):
                 plain = pack.adapter.check_play(mode, upgraded[name], modules=True)
                 self.assertEqual(plain, legacy[name])
                 self.assertEqual((SOURCE/(name+".zip")).read_bytes(),
                                  (upgraded if "playABI" in MANIFEST else legacy)[name])
-                if mode:
-                    with self.assertRaises(ValueError):
-                        pack.adapter.check_play(mode, legacy[name], modules=True)
-                    with self.assertRaises(ValueError):
-                        pack.adapter.check_play(mode, upgraded[name], modules=False)
-                    with self.assertRaises(ValueError):
-                        pack.adapter.check_play(mode, upgraded[name], modules=True, app=b"legacy")
+                with self.assertRaises(ValueError):
+                    pack.adapter.check_play(mode, legacy[name], modules=True)
+                with self.assertRaises(ValueError):
+                    pack.adapter.check_play(mode, upgraded[name], modules=False)
+                with self.assertRaises(ValueError):
+                    pack.adapter.check_play(mode, upgraded[name], modules=True, app=b"legacy")
         farm = dict(pack.play.manifest(2), id="test.farm")
         self.assertEqual(pack.play.build(farm, [], modules=True), pack.play.build(farm, []))
 
@@ -97,7 +96,7 @@ class Distribution(unittest.TestCase):
                 shutil.copyfile(SOURCE/name, d/name)
             plain, stats = pack.compose(d)
             self.assertEqual(stats["themes"],["aquarium"])
-            self.assertEqual(stats["occupied"],4096)
+            self.assertEqual(stats["occupied"],((d/"aquarium.zip").stat().st_size+4095)//4096*4096)
             self.assertEqual(stats["audio"],0)
             self.assertEqual((plain,stats),pack.compose(SOURCE,["aquarium"]))
         self.assertEqual(pack.compose(SOURCE,audio=True)[1]["themes"],list(pack.play.IDS))

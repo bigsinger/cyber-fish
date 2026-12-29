@@ -23,6 +23,9 @@ static constexpr uint8_t bootButton=0;
 static float fishEventDelay();
 #endif
 #include "swim.h"
+#ifdef CYBER_FISH_ABI
+#include "fishhost.h"
+#endif
 #include <esp_flash.h>
 #include <esp_rom_crc.h>
 
@@ -40,6 +43,30 @@ static volatile uint32_t panelFps10=0;
 #ifdef CYBERBOX_S3
 static volatile uint32_t renderUs,spiUs,gapUs;
 static uint32_t spiTotal,gapTotal,measured;
+// 按实屏完成时间分桶，1 ms 一个桶。溢出桶为 >= 250 ms，不在帧内分配内存。
+struct FrameStats {
+    uint16_t counts[251]={};
+    uint32_t late=0;
+    volatile uint32_t p95=0,p99=0,worstUs=0,samples=0,over40=0;
+    void observe(uint32_t us){
+        unsigned bucket=(us+999)/1000;
+        ++counts[bucket>250?250:bucket];
+        if(us>40000)++late;
+        if(us>high)high=us;
+    }
+    void publish(unsigned count){
+        unsigned sum=0,a=0,b=0;
+        for(unsigned i=0;i<251;++i){
+            sum+=counts[i];counts[i]=0;
+            if(!a&&sum*100>=count*95)a=i;
+            if(!b&&sum*100>=count*99)b=i;
+        }
+        p95=a;p99=b;worstUs=count?high:0;samples=count;over40=count?late:0;
+        late=high=0;
+    }
+    uint32_t high=0;
+};
+static FrameStats performance;
 static bool panelPaused();
 #endif
 static volatile bool panelDma=false;
@@ -567,6 +594,20 @@ void setup() {
     pond::rotationPlan.sceneAt=pond::rotationPlan.styleAt=millis();
     pond::fade=1;
 #ifdef CYBERBOX_S3
+#ifdef CYBER_SCENE_LUA
+    // 脚本只查询最新完整统计窗口。渲染任务在 Lua 事件执行期间等待，不跨事件保留指针。
+    scene3::systemSampler=[](scene3::SystemInfo &o){
+        o.fps=o.presentFps=panelFps10*.1f;
+        o.spiMs=spiUs*.001f;o.renderMs=renderUs*.001f;
+        o.spiHz=unsigned(requestedMHz)*1000000u;
+        o.freeDramKB=heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)/1024;
+        o.freePsramKB=heap_caps_get_free_size(MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT)/1024;
+        o.brightness=pond::brightness;o.brightnessSupported=true;
+        o.clockValid=ascii::timeOfDay>=0;
+        const auto *item=packages::meta();
+        if(item)o.appId=item->id;
+    };
+#endif
     boxgame::mountPackages(prefs,hasNvs);
     boxgame::resume(millis());
     if(boxgame::art)boxgame::beginEffects();
@@ -609,7 +650,7 @@ void loop() {
         if(frame.gapUs>gapHigh)gapHigh=frame.gapUs;
         if(frame.gapUs>40000)++lateFrames;
 #ifdef CYBERBOX_S3
-        if(frame.gapUs&&frame.brightness){spiTotal+=frame.spiUs;gapTotal+=frame.gapUs;++measured;}
+        if(frame.gapUs&&frame.brightness){spiTotal+=frame.spiUs;gapTotal+=frame.gapUs;performance.observe(frame.gapUs);++measured;}
 #endif
     }
 #endif
@@ -643,7 +684,7 @@ void loop() {
             frame.brightness=frame.prism=0;frame.reflect=false;
             memset(frame.pixels,0,W*H*sizeof(uint16_t));
             xQueueSend(finishedFrames,&frame,portMAX_DELAY);
-            panelFps10=renderUs=spiUs=gapUs=0;
+            panelFps10=renderUs=spiUs=gapUs=0;performance.publish(0);
             blankSent=true;holdSince=millis();
             packages::cue.pending=false;
         }
@@ -780,6 +821,7 @@ void loop() {
         renderUs=renderTotal/drawn;
         spiUs=measured?spiTotal/measured:0;
         gapUs=measured?gapTotal/measured:0;
+        performance.publish(measured);
         spiTotal=gapTotal=measured=0;
 #endif
 #ifdef FISH_C3

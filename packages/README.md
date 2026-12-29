@@ -2,9 +2,9 @@
 
 [返回首页](../README.md) · [在线使用说明](https://bigsinger.github.io/cyber-fish/guide/#bank) · [整套出厂包](../firmware/engine/) · [引擎与资源布局](../engine/README.md)
 
-## 3.2 扩展
+## 3.4 扩展
 
-[赛博养花及九份原生策略](v3/)供 3.2 设备网页安装。除鱼缸、养花外，八份新版 ZIP 含签名的设备代码和网页预览模块。旧引擎请先阅读[迁移说明](../engine/docs/development/3.2独立玩法与实测.md)。出厂镜像不预装养花，下载后可自行添加。[先核对硬件和布局](../firmware/engine/)
+[十四个主题](v3/)可在 3.4 上安装。九份原生 ZIP 含签名模块，养花、太阳系、壁炉、时钟和立方体是独立 Lua 包。鱼缸可选[含图集完整包](full/aquarium.zip)，首次升级请看[安装与恢复](../engine/docs/development/3.4独立鱼缸.md)。出厂镜像不预装五个 Lua 包。[先核对硬件和布局](../firmware/engine/)
 
 ## 已有盒子
 
@@ -12,7 +12,7 @@
 
 | 玩法 | 下载 v2.0.0 | 字节 | 画面来源 |
 | --- | --- | ---: | --- |
-| 赛博鱼缸 | [aquarium.zip](https://github.com/bigsinger/cyber-fish/raw/refs/heads/main/packages/aquarium.zip) | 346 | 使用共享美术或程序绘制 |
+| 赛博鱼缸 | [aquarium.zip](https://github.com/bigsinger/cyber-fish/raw/refs/heads/main/packages/aquarium.zip) | 88,842 | 独立签名模块、高清预览和菜单，复用固定图集 |
 | 赛博烟花 | [fireworks.zip](https://github.com/bigsinger/cyber-fish/raw/refs/heads/main/packages/fireworks.zip) | 9,359 | 使用共享美术或程序绘制 |
 | 赛博农场 | [farm.zip](https://github.com/bigsinger/cyber-fish/raw/refs/heads/main/packages/farm.zip) | 19,057 | 使用共享美术或程序绘制 |
 | 赛博萌宠 | [pets.zip](https://github.com/bigsinger/cyber-fish/raw/refs/heads/main/packages/pets.zip) | 459,521 | 6 张包内底图 |
@@ -24,7 +24,7 @@
 
 [校验下载文件](SHA256SUMS) · [自制玩法包](../engine/docs/development/玩法包规范.md) · [查看操作步骤](https://bigsinger.github.io/cyber-fish/guide/#bundles)
 
-每个运行包指定渲染器、初始元素和八项互动的时长。八个签名模块包还包含专属逻辑、网页控件资料与预览差分。鱼缸、烟花、农场、星海复用已装好的图集或程序绘图，其余五个玩法共带 26 张底图。官方玩法有 9 个固定位置，自定义玩法有 7 个位置，实际可装数量取决于剩余空间。
+每个运行包指定渲染器、初始元素和八项互动的时长。九个签名模块包还包含专属逻辑、网页控件资料与预览差分。鱼缸、烟花、农场、星海复用已装好的图集或程序绘图，其余五个玩法共带 26 张底图。官方玩法有 9 个固定位置，自定义玩法有 7 个位置，实际可装数量取决于剩余空间。
 
 更新仅保留全机最近一次回滚记录。删除前可导出 ZIP，删除会释放运行包占用的空间，固定资源仍保留在设备上。
 
@@ -40,7 +40,7 @@
 - **引擎**包含引导、分区表、应用、控制台和浏览器公共绘图模块。两种小智使用不同的应用和固定映射布局。请勿单独替换其中一段。
 - **公共底座**包含无声的固定映射、基础图块及鱼缸图集。按类别查看源素材请到[扬声器版构建目录](../assets/bundles/)。两处同名 ZIP 的内容和用途不同。
 - **可选音频**包含 2 段背景音频和 11 段声效，保留原始 WAV。电脑将声音与公共底座重新链接，核对结果与有声原厂镜像的校验值。无声组合不读取这两个可选 ZIP。
-- **玩法**按 4 KiB 一页分配，鱼缸和星海两款共占 32,768 B，九款全装占 2,183,168 B。上述数字都不含 8,192 B 双目录。少装玩法能给自定义包留空间。
+- **玩法**按 4 KiB 一页分配，鱼缸和星海两款共占 118,784 B，九款全装占 2,269,184 B。上述数字都不含 8,192 B 双目录。少装玩法能给自定义包留空间。
 
 已有扬声器版设备要上传自己的 MP3、WAV，请在「资源 → 语音声效」操作。引擎、公共底座及 `audio.zip` 仅供电脑离线组合，不能上传到控制台。
 
@@ -57,7 +57,7 @@ python -B engine/pack.py --flash 16 --include aquarium space --audio --out E:\te
 
 第一条只选无声鱼缸，第二条选有声九玩法。第三、四条用 `--include` 指定鱼缸与星海，分别核算无声版、输出有声版分段。要只装无声鱼缸并生成镜像，可给第一条命令加 `--out` 和一个空目录。
 
-[直接下载无声单鱼缸初装 ZIP](../firmware/engine/esp32-s3-bank-aquarium.zip)。只预装鱼缸时，无声版总写入 2,924,500 B，扬声器版总写入 4,448,660 B。**两种配置都需要 16 MiB 分区布局和 8 MiB PSRAM。** 即使分段之和小于 4 MiB，固定映射和图集地址也超出 4 MiB 闪存范围。[查看分区和内存分析](../engine/README.md)
+[直接下载无声单鱼缸初装 ZIP](../firmware/engine/esp32-s3-bank-aquarium.zip)。只预装鱼缸时，无声版总写入 2,932,068 B，扬声器版总写入 4,455,476 B。**两种配置都需要 16 MiB 分区布局和 8 MiB PSRAM。** 即使分段之和小于 4 MiB，固定映射和图集地址也超出 4 MiB 闪存范围。[查看分区和内存分析](../engine/README.md)
 
 空板按文件名中的十六进制偏移逐段写入，只写输出中实际存在的 BIN。请勿填充段间空洞或用出厂目录覆盖已有玩法和个人资源。已有设备先看[迁移限制](../engine/README.md)。
 

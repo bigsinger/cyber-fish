@@ -12,6 +12,9 @@ static unsigned failure;
 static unsigned revision;
 
 static void release(){
+#ifdef CYBER_FISH_ABI
+    fishhost::install(0);
+#endif
     entry=nullptr;loaded=255;
     if(code)heap_caps_free(code);
     if(locals)heap_caps_free(locals);
@@ -51,7 +54,11 @@ static const playabi::Host services={
 static bool prepare(unsigned slot){
     using namespace packages;
     failure=0;
-    if(!has(slot)||!db->items[slot].mode||db->items[slot].mode==Scene){
+    if(!has(slot)||db->items[slot].mode==Scene
+#ifndef CYBER_FISH_ABI
+       ||!db->items[slot].mode
+#endif
+    ){
         release();return true;
     }
     unsigned id=db->items[slot].mode;
@@ -84,6 +91,9 @@ static bool prepare(unsigned slot){
     }
     auto *next=capacity>=h.text?code:(uint32_t*)heap_caps_malloc(h.text+16,MALLOC_CAP_EXEC|MALLOC_CAP_INTERNAL);
     if(!next){free(raw);heap_caps_free(memory);failure=6;return false;}
+#ifdef CYBER_FISH_ABI
+    fishhost::install(0);
+#endif
     // 到这里才替换已运行的模块。确保对指令 RAM 只做对齐的 32 位访问。
     volatile uint32_t *dst=next;
     for(unsigned i=0;i<h.text/4;++i)dst[i]=text[i];
@@ -95,10 +105,13 @@ static bool prepare(unsigned slot){
     locals=memory;localBytes=h.total;
     loaded=provider;revision=db->disk.serial;
     entry=reinterpret_cast<playabi::Entry>(code+h.entry/4);
+#ifdef CYBER_FISH_ABI
+    if(!id)fishhost::install(reinterpret_cast<uintptr_t>(entry));
+#endif
     return true;
 }
 static int call(int event,int a,int b,float dt){
-    if(!entry)return -1;
+    if(!entry||!data.mode)return -1;
     const int m=data.mode;
     auto &s=vars;
     auto &g=view();

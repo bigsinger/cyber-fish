@@ -421,7 +421,9 @@ def enhance(html, modules=True):
     data = between(source, 'function collectionHeading(', 'const fireCue=')
     # 仅保留通用控件。专属标题、图标、星表与背景缩略图随对应的 view.bin 下发。
     if modules:
-        catalog = (here/'worldbase.js').read_text('utf8').split('\n', 1)[1]
+        from viewer import fishui
+        catalog = fishui.short_catalog()
+        catalog += "\n" + (here/'scenepatch.js').read_text('utf8')
         view = (here/'view.js').read_text('utf8').replace('/* VIEW_CATALOG */', catalog)
     else:
         view = legacy_catalog(source)
@@ -455,7 +457,7 @@ def enhance(html, modules=True):
     script += (proto / 'quiet.js').read_text('utf8').split('// 仅试玩。',1)[0]
     script += "\nconst paintQuiet=window.createQuietPanel((...a)=>command('quiet',...a),message,mode=>command('screenMode',mode));\n"
     change(' box.paint(s);', " box.paint(s);paintQuiet(s.quiet,!!s.sound,'prism' in s,s.screenMode??0);")
-    change("||r.scene===25||(r.cycle", "||r.quiet?.enabled||r.scene===25||(r.cycle")
+    change("||r.scene===25||(r.cycle", "||r.quiet?.enabled||(!r.synced&&(r.game?.scene?.features&1))||r.scene===25||(r.cycle")
     icons = (proto / 'icons.js').read_text('utf8')
     if modules:
         icons = icons.replace(between(icons, 'const spark=', 'window.sceneAccents='), '')
@@ -477,4 +479,4 @@ def enhance(html, modules=True):
  });
 """)
     change('\nrefresh();\n</script>', '\n' + icons + '\n' + script + '\nrefresh();\n</script>')
-    return html
+    return fishui.detach(html) if modules else html

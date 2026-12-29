@@ -102,6 +102,9 @@ heights=re.findall(r'\{\s*\d+\s*,\s*(\d+)\s*\}', table)
 if len(heights)!=44 or heights[30:32]!=["32","32"]:
     raise ValueError('请核对动态点缀的纵向边界')
 data,compressed=compile_viewer(here, root, target, ['-DFISH_VIEWER=1','-DWORLD_PROP_HEIGHTS='+','.join(heights[9:])])
+if '"externalFish":true' in (here.parent/'index.html').read_text('utf8'):
+    from fishui import bind_viewer
+    bind_viewer(target/'fish-ui.json', data)
 # 版本只由静态资源决定，实时数据、用户内容和访问码不进入缓存键。
 version=hashlib.sha256(data+archive+(root/'art/themes.bin').read_bytes()+
                       (src/'meadowdata.h').read_bytes()+

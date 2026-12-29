@@ -219,8 +219,10 @@ static void mountPackages(Preferences &store,bool nv){
     selected=has(settings->selected)?settings->selected:nextSlot(none);
 #ifdef CYBER_PLAY_ABI
     if(!modules::prepare(selected)){
-        Serial.println("CBM1: unavailable module, holding aquarium");
-        selected=has(0)?0:none;
+        // 初次从 3.3 迁移时旧鱼缸还没有签名模块。保留选中项，允许从网页原位更新。
+        Serial.println("CBM1: install the matching module in the console");
+        if(selected!=0&&has(0)&&modules::prepare(0))selected=0;
+        else if(!has(selected))selected=none;
     }
 #endif
     if(has(selected)){
@@ -257,7 +259,7 @@ static void packageChanged(unsigned slot,bool replaced){
         activate(next,true);
     }else if(slot==selected
 #ifdef CYBER_PLAY_ABI
-             ||(slot>0&&slot<Scene&&slot==data.mode&&!meta()->play.bytes)
+             ||(slot<Scene&&slot==data.mode&&!meta()->play.bytes)
 #endif
     ){
         // 旧自定义场景借用同类型的官方模块，更新提供方时也要同步。

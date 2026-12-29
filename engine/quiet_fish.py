@@ -8,7 +8,8 @@ import pack
 
 def single(folder, guide):
     parts, stats = pack.compose(folder, hardware="s3-xiaozhi", flash=16)
-    if stats["themes"] != ["aquarium"] or stats["audio"] or stats["occupied"] != 4096:
+    fish_bytes=(Path(folder)/"aquarium.zip").stat().st_size
+    if stats["themes"] != ["aquarium"] or stats["audio"] or stats["occupied"] != ((fish_bytes+4095)//4096)*4096:
         raise ValueError("无声单鱼缸需要一个鱼缸运行包，不能含声音或其他玩法")
     if set(parts) != set(pack.CORE + pack.BASE + pack.SLOTS[:1]):
         raise ValueError("初装镜像段不符")

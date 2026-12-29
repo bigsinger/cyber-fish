@@ -4,6 +4,10 @@ const nativeViews=(()=>{
  const loaded=[],ids=Object.keys(viewCatalog.menu),short=ids.map(k=>({...viewCatalog.menu[k]}));
  let pending,common,problem='';
  const modeOf=n=>n>=1&&n<=8?n:0;
+ // 通用 WASM 始终使用 loaded[0]。鱼缸有自己的目录、高清渲染器和缓存键。
+ const detached=s=>s.game.mode===0&&viewCatalog.externalFish;
+ const unavailable=s=>!detached(s)?'':s.game.bundle>=16||!s.bundles?.items?.length?'请先安装玩法':
+   s.bundles.fishApi!==1||!s.bundles.fishReady?'请先更新鱼缸玩法包':'';
  // 热点用 HTTP，部分浏览器没有 SubtleCrypto。按 SHA-256 的 64 字节分组处理相同字节。
  function localDigest(bytes){
   const h=new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]);
@@ -88,12 +92,17 @@ const nativeViews=(()=>{
   return out
  }
  async function instance(mode,base){
-  const n=modeOf(mode),entry=loaded[n]||(n?null:(loaded[0]={}));
+  const n=mode===9&&typeof scenePatch!=='undefined'?9:modeOf(mode);
+  if(n===9&&!loaded[9]){
+   const bytes=Uint8Array.from(atob(scenePatch.delta),c=>c.charCodeAt(0));
+   loaded[9]={size:scenePatch.size,wasm:scenePatch.wasm,delta:bytes}
+  }
+  const entry=loaded[n]||(n?null:(loaded[0]={}));
   if(!entry)throw Error('等待玩法数据');
   if(!entry.module){
    const bytes=n?rebuild(base,entry):base;
    await verify(bytes,n?entry.wasm:viewCatalog.wasm[0]);
-   if(!n)common=bytes;
+   if(!n||n===9)common=base;
    entry.module=await WebAssembly.compile(bytes)
   }
   return WebAssembly.instantiate(entry.module,{})
@@ -106,19 +115,23 @@ const nativeViews=(()=>{
  }
  // 只锁定尚未到达的玩法控件。顶部菜单、资源管理、全局和设置可以继续使用。
  function select(s){
-  const n=modeOf(s.game.mode),key=n?url(s):'';
+  const n=modeOf(s.game.mode),fish=detached(s),notice=unavailable(s);
+  const key=fish&&!notice?aquariumUI.url(s):n?url(s):'';
   if(pending&&pending.key!==key){pending.controller.abort();pending=null}
-  if(!n||loaded[n]?.key===key)return true;
-  loaded[n]=null;
+  if(notice){aquariumUI.current=null;problem=notice;return false}
+  if(fish?aquariumUI.current?.key===key:!n||loaded[n]?.key===key)return true;
+  if(fish)aquariumUI.current=null;else loaded[n]=null;
+  problem='';
   if(!pending){
    const controller=new AbortController(),job={key,controller};
    pending=job;
-   get(key,null,controller,12000).then(a=>decode(n,new Uint8Array(a),job)).then(data=>{
-    if(pending!==job||!online||!S||S.game.mode!==n||url(S)!==key)return;
+   get(key,null,controller,12000).then(a=>fish?aquariumUI.decode(a,key):decode(n,new Uint8Array(a),job)).then(data=>{
+    if(pending!==job||!online||!S||S.game.mode!==n||unavailable(S)||(fish?aquariumUI.url(S):url(S))!==key)return;
     const item=viewCatalog.menu[ids[n]];
     for(const k of Object.keys(item))delete item[k];
-    Object.assign(item,short[n],data.ui);
-    loaded[n]=data;problem='';pending=null;
+    if(fish)aquariumUI.install(item,short[n],data);
+    else{Object.assign(item,short[n],data.ui);loaded[n]=data}
+    problem='';pending=null;
     paint(S);locks()
    }).catch(e=>{
     if(pending!==job)return;
@@ -130,5 +143,53 @@ const nativeViews=(()=>{
   return false
  }
  function cancel(){pending?.controller.abort();pending=null;problem=''}
- return {select,cancel,instance,modeOf,base:()=>common,version:n=>loaded[n]?.wasm,ready:n=>!modeOf(n)||!!loaded[n],status:()=>problem||'正在加载玩法数据'}
+ const ready=n=>n===0&&viewCatalog.externalFish?!!aquariumUI.current:!modeOf(n)||!!loaded[n];
+ const verifyViewer=bytes=>verify(bytes,aquariumUI.current?.viewer);
+ return {select,cancel,instance,modeOf,unavailable,verifyViewer,ready,base:()=>common,
+  version:n=>n===9?scenePatch.wasm:loaded[n]?.wasm,status:()=>problem||'正在加载玩法数据'}
 })();
+
+// 鱼缸控制数据只允许固定种类的图形和纯文字。网络路径、事件和元素名由控制台指定。
+const aquariumUI={
+ current:null,
+ url:s=>'/bundle?slot='+s.game.bundle+'&live=fish&rev='+s.bundles.revision,
+ query:()=>'?rev='+S.bundles.revision,
+ icon(shape){
+  const node=kind=>document.createElementNS('http://www.w3.org/2000/svg',kind);
+  if(!Array.isArray(shape)||shape.length<2||shape.length>10||![24,32].includes(shape[0]))throw Error();
+  const svg=node('svg'),side=shape[0];
+  svg.setAttribute('viewBox','0 0 '+side+' '+side);svg.setAttribute('aria-hidden','true');
+  for(const row of shape.slice(1)){
+   if(!Array.isArray(row))throw Error();
+   if(row.length===2&&typeof row[0]==='string'&&/^[MmLlHhVvAaCcSsQqTtZz0-9., +\-]{1,512}$/.test(row[0])&&[0,3].includes(row[1])){
+    const p=node('path');p.setAttribute('d',row[0]);if(row[1])p.setAttribute('stroke-width',row[1]);svg.append(p)
+   }else if(row.length===4&&row.every(k=>Number.isFinite(k)&&k>=0&&k<=side)){
+    const p=node('circle');p.setAttribute('cx',row[0]);p.setAttribute('cy',row[1]);p.setAttribute('r',row[2]);
+    if(row[3]){p.setAttribute('fill','currentColor');p.setAttribute('stroke','none')}svg.append(p)
+   }else throw Error()
+  }
+  return svg
+ },
+ decode(bytes,key){
+  if(!bytes.byteLength||bytes.byteLength>16384)throw Error();
+  const {api,ui,viewer}=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+  if(api!==1||typeof viewer!=='string'||!/^[a-f0-9]{64}$/.test(viewer))throw Error();
+  const text=v=>typeof v==='string'&&v.length<=160&&!/[\x00-\x1f]/.test(v);
+  const groups={kinds:24,colors:10,names:10,looks:9,meets:6,spectra:5,inks:5,extras:4,captions:5,act:8,groups:7,activity:5};
+  for(const [name,count] of Object.entries(groups)){
+   if(!Array.isArray(ui[name])||ui[name].length!==count||!ui[name].every(text))throw Error()
+  }
+  if(![ui.hint,ui.extra,ui.catch,ui.automatic,ui.tip].every(text)||!ui.inks.every(v=>/^#[a-f0-9]{6}$/i.test(v))||
+     !Array.isArray(ui.icons)||ui.icons.length!==9)throw Error();
+  return {...ui,key,viewer,icons:ui.icons.map(this.icon)}
+ },
+ install(item,short,data){
+  for(const [k,dest] of Object.entries({kinds,colors,names,looks,meets,spectra,inks,extras,captions})){
+   dest.splice(0,dest.length,...data[k])
+  }
+  Object.assign(item,short,{act:data.act,extra:data.extra,hint:data.hint,list:kinds,look:looks,
+   icons:data.icons,tip:data.tip,automatic:data.automatic});
+  this.current=data;
+  if(assets){assets.viewer=null;assets.plates.clear();assets.rawFish=null}
+ }
+};

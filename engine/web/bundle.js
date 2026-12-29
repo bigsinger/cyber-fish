@@ -39,7 +39,7 @@ window.bundles=(()=>{
   const scene=el('button'),label=el('div'),icon=el('i','tile sceneBadge');
   scene.type='button';scene.setAttribute('role','option');
   icon.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+sceneGlyph+'"/></svg>';
-  label.append(el('small','','3.0 · 自定义玩法'));scene.append(icon,label);
+  label.append(el('small','','独立场景包'));scene.append(icon,label);
   templates[sceneMode]=scene
  }
  function locks(){
@@ -94,7 +94,7 @@ window.bundles=(()=>{
   try{meta=JSON.parse(text.decode(first.data))}catch{throw 400}
   if(meta?.format!=='CBR1')throw 400;
   if(meta.owner==='common')throw 'common';
-  if(meta.layout!==bank.layout)throw 'layout';
+  if(meta.layout!==bank.layout&&!(meta.owner==='aquarium'&&Array.isArray(meta.layouts)&&meta.layouts.includes(bank.layout)))throw 'layout';
   const next=part(first.end);
   if(next.name!=='play.zip'||next.data.length<100)throw 400;
   if(next.data.length>1048576)throw 413;
@@ -126,7 +126,7 @@ window.bundles=(()=>{
    if(answer.reply)throw answer.reply===8?503:400;
    notify(item?'更新完成，可在列表底部回滚。':'安装完成，已同步到顶部玩法菜单。')
   }catch(e){
-   notify(({common:'公共资源需在电脑上生成固定资源镜像，不占玩法槽位。',layout:'资源与固件布局不同，请用同版镜像或独立的 3.0、2.0 玩法 ZIP。',400:'包无效或 ID 不匹配。已安装的主题请从对应条目的“更新”入口选择。',401:'请重新输入设备访问码。',409:'目录或剩余空间有变化，请重新选择。',413:'单包不能超过 1 MiB。',503:'存储或设备暂不可用，请刷新确认。'})[e]||'未收到确认，请刷新列表查看安装结果。',true)
+   notify(({common:'公共资源需在电脑上生成固定资源镜像，不占玩法槽位。',layout:'资源与固件布局不同，请用同版镜像或兼容当前引擎的独立玩法 ZIP。',400:'包无效或 ID 不匹配。已安装的主题请从对应条目的“更新”入口选择。',401:'请重新输入设备访问码。',409:'目录或剩余空间有变化，请重新选择。',413:'单包不能超过 1 MiB。',503:'存储或设备暂不可用，请刷新确认。'})[e]||'未收到确认，请刷新列表查看安装结果。',true)
   }finally{
    writing=false;
    if(token===tick){busy=false;locksPage();timer=setTimeout(()=>refresh(),600)}
@@ -145,7 +145,7 @@ window.bundles=(()=>{
   const c=s.bundles;
   const info=$('bankInfo');
   info.hidden=!s.bank;
-  $('packHelp').textContent=c.playAbi?'支持 3.2 模块包、鱼缸和 3.0 场景包（最大 1 MiB）。旧自定义玩法需先装同类官方模块。同版资源 ZIP 最大 4 MiB。':'可上传赛博盒子 3.0 玩法 ZIP，兼容 2.0 玩法 ZIP，单包最大 1 MiB。'+(s.bank?'也可选同版资源 ZIP（上限 4 MiB）。':'')+'展开一项可更新、导出或删除。';
+  $('packHelp').textContent=c.playAbi?'支持 3.2 模块包、3.4 独立鱼缸与 Lua 接口、3.0 场景包和 3.3 校时与三维投影（最大 1 MiB）。旧自定义玩法需先装同类官方模块。同版资源 ZIP 最大 4 MiB。':'可上传赛博盒子 3.0 玩法 ZIP，兼容 2.0 玩法 ZIP，单包最大 1 MiB。'+(s.bank?'也可选同版资源 ZIP（上限 4 MiB）。':'')+'展开一项可更新、导出或删除。';
   if(s.bank)info.textContent='固定素材 '+fmt(s.bank.bytes)+' / '+fmt(s.bank.capacity)+' · '+s.bank.layout+'。网页只更新玩法运行包。公共素材和固定图集随资源镜像更新。';
   count.textContent=c.ready?c.items.length+' 个':'存储不可用';
   capacity.textContent='可用 '+fmt(c.free)+' / '+fmt(c.total);
@@ -160,14 +160,15 @@ window.bundles=(()=>{
    const icon=templates[item.mode].querySelector('.tile')?.cloneNode(true);
    if(icon)head.append(icon);
    const name=el('div','packName'),tag=el('small','packNow','使用中');
-   name.append(el('b','',item.name),el('small','',(item.mode===sceneMode?'3.0 玩法 · ':'')+'v'+item.version+' · '+fmt(item.bytes)));
+   name.append(el('b','',item.name),el('small','',(item.mode===sceneMode?'独立场景 · ':'')+'v'+item.version+' · '+fmt(item.bytes)));
    head.append(name,tag);
+   if(item.mode===0&&c.fishApi&&!c.fishReady)name.append(el('small','packGuide','请更新到 3.4 独立鱼缸包'));
    const actions=el('div','packActions');
    actions.append(btn('切换',()=>control(0,item),'packSwitch'),btn('更新',()=>select(item)),btn('导出',()=>download(item)),btn('删除',()=>control(1,item),'packRemove'));
    row.append(head,actions);list.append(row)
   }
   if(!c.ready)notify('请检查基础美术和玩法包分区。为保护原数据，当前只读。',true);
-  else if(!c.items.length)list.append(el('small','packGuide','当前显示基础鱼缸。添加主题后即可切换。'));
+  else if(!c.items.length)list.append(el('small','packGuide',c.fishApi?'请先安装玩法。点「＋ 添加主题」选择玩法包。':'当前显示基础鱼缸。添加主题后即可切换。'));
   const old=c.items.find(i=>i.slot===c.undo);
   if(old){
    rollback.append(el('small','','上一版本 · '+old.name+' · '+fmt(c.reserved)),btn('回滚',()=>control(2,old)),btn('释放备份',()=>control(1,null)))
@@ -234,7 +235,7 @@ window.bundles=(()=>{
    row.querySelector('.packNow').hidden=!active;
    row.querySelector('.packSwitch').dataset.active=+active
   });
-  $('play').querySelector('b').textContent=c.items.find(i=>i.slot===current)?.name||'基础鱼缸';
+  $('play').querySelector('b').textContent=c.items.find(i=>i.slot===current)?.name||(c.fishApi?'请先安装玩法':'基础鱼缸');
   locks()
  }
  return {paint,locks}

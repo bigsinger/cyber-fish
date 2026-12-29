@@ -39,6 +39,10 @@ def image(src, side):
 MODULE_NAMES=("play.bin","view.bin")
 
 
+def module_names(mode):
+    return MODULE_NAMES if mode else MODULE_NAMES+("fish-ui.json",)
+
+
 def module_bytes(blob,limit):
     decoder=zlib.decompressobj()
     try:
@@ -53,17 +57,27 @@ def module_bytes(blob,limit):
 def validate_modules(mode,files):
     # 构建工具按模式检查封装。签名由模块构建器和设备端独立校验。
     play,view=(files[k] for k in MODULE_NAMES)
-    if (not 1<=mode<len(IDS) or not 201<=len(play)<=35000 or len(view)>98304 or
+    if (not 0<=mode<len(IDS) or not 201<=len(play)<=(35000 if mode else 57545) or len(view)>98304 or
             play[:8]!=struct.pack("<4sHH",b"CBM1",1,mode)):
         raise ValueError("原生模块版本或玩法不匹配")
     entry,text,init,total,count,packed=struct.unpack_from("<6I",play,8)
-    if (not 1<=packed<=34000 or not entry<text<=24576 or not init<=total<=8192 or (text|entry|init)&3 or
-            not 1<=count<=256 or len(play)!=32+packed+96+73 or
+    if (not 1<=packed<=(34000 if mode else 57344) or not entry<text<=(24576 if mode else 49152) or not init<=total<=8192 or (text|entry|init)&3 or
+            not 1<=count<=(256 if mode else 1024) or len(play)!=32+packed+96+73 or
             not 1<=play[-1]<=72 or any(play[-73+play[-1]:-1])):
         raise ValueError("CBM1 数据或签名长度错误")
     size=text+init+count*4
     if len(module_bytes(play[32:-169],size))!=size:
         raise ValueError("实机模块解压长度错误")
+    if not mode:
+        dc=zlib.decompressobj(31)
+        wasm=dc.decompress(view,MAX_SIZE+1)
+        ui=files.get("fish-ui.json",b"")
+        if (not 0<len(ui)<=8192 or not wasm.startswith(b"\x00asm") or len(wasm)>MAX_SIZE or
+                not dc.eof or dc.unused_data or hashlib.sha256(wasm).hexdigest().encode() not in ui or
+                b"".join(hashlib.sha256(b).digest() for b in (view,ui,wasm))!=play[-169:-73]):
+            raise ValueError("鱼缸菜单、预览与实机模块不匹配")
+        json.loads(ui)
+        return
     data=module_bytes(view,MAX_SIZE)
     if len(data)<16 or data[:8]!=struct.pack("<4sI",b"VWX1",mode):
         raise ValueError("预览模块版本或玩法不匹配")
@@ -97,9 +111,11 @@ def build(meta,scenes,extra=None,*,modules=False):
         entries[f"scenes/{k}.rgbz"]=packed
     if extra:
         entries.update(extra)
-    if modules and mode and meta["id"]=="cyber."+IDS[mode]:
+    if modules and meta["id"]=="cyber."+IDS[mode]:
         folder=ROOT.parent/"themes/modules"/IDS[mode]
-        entries.update({k:(folder/k).read_bytes() for k in MODULE_NAMES})
+        entries.update({k:(folder/k).read_bytes() for k in module_names(mode)})
+    if "fish-ui.json" in entries and (mode or "play.bin" not in entries):
+        raise ValueError("鱼缸菜单仅可随官方鱼缸模块发布")
     if any(k in entries for k in MODULE_NAMES):
         if not all(k in entries for k in MODULE_NAMES) or meta["id"]!="cyber."+IDS[mode]:
             raise ValueError("出厂玩法模块必须成对提供且对应原生 ID")

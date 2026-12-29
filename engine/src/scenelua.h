@@ -2,6 +2,7 @@
 
 #include <float.h>
 #include <limits.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,6 +29,26 @@ extern "C" {
 #endif
 
 namespace scene3 {
+// 系统时钟由主循环只读采样。脚本不读取设备配置，也不启动网络请求。
+struct WallTime {
+    int hour,minute,second,month,day,weekday,year;
+    unsigned phase;
+};
+static WallTime wall={};
+
+// 宿主在启动时绑定只读快照。脚本不获取设备指针，上传试运行不调用采样器。
+struct SystemInfo {
+    float fps=0,spiMs=0,renderMs=0,presentFps=0;
+    unsigned freeDramKB=0,freePsramKB=0,brightness=100,spiHz=0;
+    bool clockValid=false,brightnessSupported=false;
+    const char *appId="";
+};
+static void (*systemSampler)(SystemInfo &) = nullptr;
+
+struct ScriptStats {
+    unsigned usedBytes,peakBytes,lastUs,nextBudget;
+    const char *error;
+};
 
 struct Script {
     Script() = default;
@@ -35,22 +56,29 @@ struct Script {
     Script& operator=(const Script&) = delete;
     ~Script() { close(); }
 
+    ScriptStats stats() const {
+        return {unsigned(used), peak, lastUs, nextBudget, error};
+    }
+
     bool begin(const uint8_t *text, unsigned bytes) {
         close();
+        peak = lastUs = 0;
+        nextBudget = instructionLimit;
+        error = "source";
         if (!text || !bytes || bytes > 8192 || !plainText(text, bytes)) return false;
         if (bytes >= 3 && !memcmp(text, "\xef\xbb\xbf", 3)) {
             text += 3;
             bytes -= 3;
         }
-        Request r = {this, text, bytes, {}, nullptr, -1};
+        Request r = {this, text, bytes, {}, nullptr, -1, 0, nullptr};
         return submit(r);
     }
 
-    bool run(int event, int x, int y, int tick, int *vars, int *cue=nullptr) {
+    bool run(int event, int x, int y, int tick, int *vars, int *cue=nullptr, unsigned ms=0, const WallTime *clock=nullptr) {
         if (!vm || !vars || event < 0 || event > 10) return false;
         int next[12];
         memcpy(next, vars, sizeof next);
-        Request r = {this, nullptr, 0, {event, x, y, tick}, next, -1};
+        Request r = {this, nullptr, 0, {event, x, y, tick}, next, -1, ms, clock};
         if (!submit(r)) return false;
         memcpy(vars, next, sizeof next);
         if (cue) *cue = r.cue;
@@ -71,6 +99,8 @@ private:
         int args[4];
         int *vars;
         int cue;
+        unsigned ms;
+        const WallTime *clock;
     };
 
     static constexpr unsigned heapLimit = 96 * 1024;
@@ -81,6 +111,9 @@ private:
     int64_t deadline = 0;
     unsigned remaining = 0;
     uint64_t seed = 0;
+    bool named = false;
+    unsigned peak = 0, lastUs = 0, nextBudget = instructionLimit;
+    const char *error = "none";
 
     static int64_t microsNow() {
 #ifdef ESP_PLATFORM
@@ -129,7 +162,10 @@ private:
 #else
         void *block = realloc(ptr, size);
 #endif
-        if (block) s.used = base + size;
+        if (block) {
+            s.used = base + size;
+            if (s.used > s.peak) s.peak = unsigned(s.used);
+        }
         return block;
     }
 
@@ -144,15 +180,27 @@ private:
 
     static void guard(lua_State *L, lua_Debug *) {
         Script &s = *request(L).script;
-        if (--s.remaining == 0 || microsNow() >= s.deadline) fail(L);
+        if (--s.remaining == 0) {
+            s.error = "instructions";
+            fail(L);
+        }
+        if (microsNow() >= s.deadline) fail(L);
     }
 
     static int slot(lua_State *L) {
-        int exact;
-        lua_Integer i = lua_tointegerx(L, 1, &exact);
-        if (!request(L).vars || lua_type(L, 1) != LUA_TNUMBER || !exact || i < 0 || i >= 12)
-            return fail(L);
-        return int(i);
+        if (!request(L).vars) return fail(L);
+        return int(whole(L, 1, 0, 11));
+    }
+
+    static int localTime(lua_State *L) {
+        const WallTime *a=request(L).clock;
+        if (!a || !a->year) { lua_pushnil(L); return 1; }
+        lua_pushinteger(L,a->hour);lua_pushinteger(L,a->minute);lua_pushinteger(L,a->second);
+        lua_pushinteger(L,a->month);lua_pushinteger(L,a->day);lua_pushinteger(L,a->weekday);
+        lua_pushinteger(L,a->year);return 7;
+    }
+    static int elapsedMs(lua_State *L) {
+        lua_pushinteger(L,request(L).ms);return 1;
     }
 
     static int readVar(lua_State *L) {
@@ -161,31 +209,71 @@ private:
         return 1;
     }
 
+    static int byteValue(lua_Number v) {
+        return v <= 0 ? 0 : v >= 255 ? 255 : int(v);
+    }
+
     static int writeVar(lua_State *L) {
         int i = slot(L);
-        lua_Number v = lua_tonumber(L, 2);
-        if (lua_type(L, 2) != LUA_TNUMBER || !(v >= -DBL_MAX && v <= DBL_MAX)) return fail(L);
-        request(L).vars[i] = v <= 0 ? 0 : v >= 255 ? 255 : int(v);
+        request(L).vars[i] = byteValue(number(L, 2));
         return 0;
     }
 
-    static int randomBelow(lua_State *L) {
-        int exact;
-        lua_Integer limit = lua_tointegerx(L, 1, &exact);
-        if (lua_type(L, 1) != LUA_TNUMBER || !exact || limit <= 0) return fail(L);
+    static lua_Integer drawBelow(lua_State *L, lua_Integer limit) {
         uint64_t &v = request(L).script->seed;
         v ^= v << 13;
         v ^= v >> 7;
         v ^= v << 17;
-        lua_pushinteger(L, lua_Integer(v % uint64_t(limit)));
-        return 1;
+        return lua_Integer(v % uint64_t(limit));
     }
+
+    static int randomBelow(lua_State *L) {
+        return pushInt(L, drawBelow(L, whole(L, 1, 1, LUA_MAXINTEGER)));
+    }
+
+#include "sceneluaapi.h"
 
     static const char *source(lua_State *, void *data, size_t *bytes) {
         Request &r = *static_cast<Request*>(data);
         *bytes = r.bytes;
         r.bytes = 0;
         return *bytes ? reinterpret_cast<const char*>(r.text) : nullptr;
+    }
+
+    // 已有 on 的包只走原入口，允许它们自由使用 on_tick 等全局名字。
+    static const char *callback(int event) {
+        switch (event) {
+        case 8: return "on_tick";
+        case 9: return "on_enter";
+        case 10: return "on_tap";
+        default: return "on_action";
+        }
+    }
+
+    static bool handler(lua_State *L, const char *name) {
+        const int type = lua_getglobal(L, name);
+        if (type == LUA_TNIL) {
+            lua_pop(L, 1);
+            return false;
+        }
+        if (type != LUA_TFUNCTION || lua_iscfunction(L, -1)) fail(L);
+        return true; // 供调用方执行或弹出
+    }
+
+    static int validateCallbacks(lua_State *L, Script &s) {
+        s.named = !handler(L, "on");
+        if (!s.named) {
+            lua_pop(L, 1);
+            return 0;
+        }
+        bool found = false;
+        for (int i = 7; i <= 10; ++i) {
+            if (handler(L, callback(i))) {
+                lua_pop(L, 1);
+                found = true;
+            }
+        }
+        return found ? 0 : fail(L);
     }
 
     // 注册、解析、查询全局表也可能分配失败，全部放在宿主保护调用内。
@@ -195,31 +283,50 @@ private:
             lua_register(L, "get", readVar);
             lua_register(L, "set", writeVar);
             lua_register(L, "rand", randomBelow);
-            if (lua_load(L, source, &r, "=scene", "t") != LUA_OK) return lua_error(L);
-            lua_call(L, 0, 0);
-        }
-        if (lua_getglobal(L, "on") != LUA_TFUNCTION || lua_iscfunction(L, -1)) return fail(L);
-        if (r.vars) {
-            for (int arg : r.args) lua_pushinteger(L, arg);
-            lua_call(L, 4, 1);
-            // 点击脚本可指定已完成的动作，只回传提示，不重复执行规则。
-            if (r.args[0] == 10 && lua_isinteger(L, -1)) {
-                lua_Integer n = lua_tointeger(L, -1);
-                if (n >= 0 && n < 8) r.cue = int(n);
+            lua_register(L, "walltime", localTime);
+            lua_register(L, "elapsed_ms", elapsedMs);
+            registerScene(L);
+            const int loadStatus = lua_load(L, source, &r, "=scene", "t");
+            if (loadStatus != LUA_OK) {
+                r.script->error = loadStatus == LUA_ERRMEM ? "memory" : "syntax";
+                return lua_error(L);
             }
-            lua_pop(L, 1);
+            lua_call(L, 0, 0);
+            r.script->error = "callback";
+            return validateCallbacks(L, *r.script);
         }
+        const int e = r.args[0];
+        int first = 0;
+        if (r.script->named) {
+            if (!handler(L, callback(e))) return 0;
+            // 分别传入 tick、空参数、x/y/tick、动作编号/x/y/tick。
+            first = e == 8 ? 3 : e == 9 ? 4 : e == 10 ? 1 : 0;
+        } else if (!handler(L, "on")) return fail(L);
+        for (int i = first; i < 4; ++i) lua_pushinteger(L, r.args[i]);
+        // 无对应入口的事件不消耗预约。回调内设置的预算留给下一次。
+        r.script->nextBudget = instructionLimit;
+        lua_call(L, 4 - first, 1);
+        // 点击脚本可指定已完成的动作，只回传提示，不重复执行规则。
+        if (e == 10 && lua_isinteger(L, -1)) {
+            lua_Integer n = lua_tointeger(L, -1);
+            if (n >= 0 && n < 8) r.cue = int(n);
+        }
+        lua_pop(L, 1);
         return 0;
     }
 
     bool execute(Request &r) {
         const int64_t start = microsNow();
         deadline = start + (r.text ? 100000 : 20000);
-        remaining = instructionLimit / step;
+        remaining = (r.text ? instructionLimit : nextBudget) / step;
+        error = "runtime";
         if (r.text) {
             seed = uint64_t(start) | 1;
             vm = lua_newstate(allocate, this);
-            if (!vm) return false;
+            if (!vm) {
+                error = microsNow() >= deadline ? "timeout" : "memory";
+                return false;
+            }
         }
         auto **current = static_cast<Request**>(lua_getextraspace(vm));
         *current = &r;
@@ -227,7 +334,15 @@ private:
         lua_pushcfunction(vm, invoke);
         int status = lua_pcall(vm, 0, 0, 0);
         *current = nullptr;
-        return status == LUA_OK && microsNow() < deadline;
+        const int64_t end = microsNow();
+        if (!r.text) lastUs = unsigned(end - start);
+        if (end >= deadline) error = "timeout";
+        else if (status == LUA_ERRMEM) error = "memory";
+        else if (status == LUA_OK) {
+            error = "none";
+            return true;
+        }
+        return false;
     }
 
 #ifdef ESP_PLATFORM
@@ -269,6 +384,7 @@ private:
 #endif
 
     bool submit(Request &r) {
+        error = "worker";
 #ifdef ESP_PLATFORM
         static Worker worker = {};
         bool ok = worker.process(r);

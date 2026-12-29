@@ -146,9 +146,50 @@ def rule(row):
         ("value", 0, 255), ("probability", 1, 100, 100)]))
 
 
+def extensions(scene):
+    """SCX1 紧随规则，长度由顶点数、面数及画风数唯一确定。"""
+    clock = scene.get("wallClock", False)
+    if type(clock) is not bool:
+        raise ValueError("wallClock 应为布尔值")
+    if "mesh" not in scene:
+        return b"SCX1" + bytes([1, 0, 0, 255, 0, 0]) if clock else b""
+    m = scene["mesh"]
+    if not isinstance(m, dict) or set(m) != {"vertices", "faces", "colors", "element", "x", "y"}:
+        raise ValueError("mesh 字段无效")
+    v, f, colors = m["vertices"], m["faces"], m["colors"]
+    if (not isinstance(v, list) or not 4 <= len(v) <= 16 or
+            not isinstance(f, list) or not 4 <= len(f) <= 12 or
+            not isinstance(colors, list) or len(colors) != len(scene["styles"])):
+        raise ValueError("请检查 mesh 的顶点、面和配色数")
+    data = bytearray(b"SCX1")
+    data.extend([2 + int(clock), len(v), len(f), integer("element", m["element"], 0,
+                 len(scene["elements"])-1, optional=True), integer("x", m["x"], 0, 239),
+                 integer("y", m["y"], 0, 239)])
+    for point in v:
+        if not isinstance(point, list) or len(point) != 3:
+            raise ValueError("需要三维整数坐标")
+        data.extend(integer("坐标", a, -64, 64) + 64 for a in point)
+    for face in f:
+        if not isinstance(face, list) or len(face) not in (3, 4):
+            raise ValueError("仅支持三角面或四边形")
+        indices = [integer("顶点", i, 0, len(v)-1) for i in face]
+        if len(set(indices)) != len(indices):
+            raise ValueError("顶点索引重复")
+        data.extend(indices + [255] * (4-len(indices)))
+    for palette in colors:
+        if not isinstance(palette, list) or len(palette) != len(f)+1:
+            raise ValueError("每面一种颜色，末尾增加描边颜色")
+        for c in palette:
+            if not isinstance(c, str) or not re.fullmatch("#[0-9a-fA-F]{6}", c):
+                raise ValueError("颜色示例 #45DAFC")
+            r, g, b = bytes.fromhex(c[1:])
+            data.extend(struct.pack("<H", (r & 248) << 8 | (g & 252) << 3 | b >> 3))
+    return bytes(data)
+
+
 def scene_bin(scene):
     if not isinstance(scene, dict) or set(scene) - GROUPS.keys() - {
-            "initial", "clickOp", "autoMask", "sprites", "rules"}:
+            "initial", "clickOp", "autoMask", "sprites", "rules", "mesh", "wallClock"}:
         raise ValueError("scene.json 字段无效")
     names = bytearray()
     for field, (low, high) in GROUPS.items():
@@ -179,6 +220,7 @@ def scene_bin(scene):
                 data.extend(encode(row))
             except ValueError as exc:
                 raise ValueError(f"{field}[{i}] {exc}") from exc
+    data.extend(extensions(scene))
     data.extend(effects(sprites))
     if len(data) > 8192:
         raise ValueError("scene.bin 超过 8192 字节")

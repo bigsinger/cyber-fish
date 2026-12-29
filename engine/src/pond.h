@@ -1,6 +1,11 @@
 #pragma once
 #include "pixels.h"
 #include "water.h"
+#ifdef CYBER_FISH_MODULE
+#include "care.h"
+#include "ascii.h"
+#include "fishbody.h"
+#else
 #ifndef FISH_C3
 #include "natural.h"
 #include "cyber.h"
@@ -26,6 +31,7 @@
 #include "habitats.h"
 #include "life.h"
 #include "themes.h"
+#endif
 
 namespace pond {
 constexpr float pi=3.14159265f;
@@ -109,6 +115,9 @@ inline bool inValley(){return scene==valley;}
 inline float surfaceY(float y){return inValley()?56.f+y*.75f:scene==27&&widgets::config.mask?26.f+y*.88f:y;}
 inline void drawResident(int k,int color,int look,float x,float y,float len,float facing,
                          float pitch,float phase,int alpha,float bite,int hunger,bool asleep,bool turningLeft=false){
+#ifdef CYBER_FISH_MODULE
+    fishabi::api->resident(k,color,look,x,y,len,facing,pitch,phase,alpha,bite,hunger,asleep,turningLeft);
+#else
     if(look==4){
         ascii::fish(k,color,x,y,len,facing,pitch,phase,alpha,bite,hunger,asleep);
         return;
@@ -137,11 +146,13 @@ inline void drawResident(int k,int color,int look,float x,float y,float len,floa
 #endif
     }
     if(asleep)ascii::row(x+6,y-21,"zZ",0xffff);
+#endif
 }
 static float feedX=-1, nextSurprise=17;
 inline bool classic(){return isAscii(scene);}
 inline int themeId(int i){return i<3?i:i<=12?i-4:i-10;}
 inline int themeType(int i){return i>=4&&i<=12?0:1;}
+#ifndef CYBER_FISH_MODULE
 #if !defined(FISH_C3) || defined(__wasm__)
 static uint16_t *back;
 #endif
@@ -190,6 +201,7 @@ inline uint16_t backdropAt(int id,const uint16_t *data,int offset){
     if(id>=25){const auto &p=habitat::plates[id-25];return p.rgb[p.ink[offset]];}
     return isAscii(id)?ascii::palettes[id-19].back:data[offset];
 }
+#endif
 #endif
 static int currentBurst;
 static float reelT;
@@ -308,6 +320,12 @@ struct Rotation {
     }
 };
 static Rotation rotationPlan;
+#ifdef CYBER_FISH_ABI
+bool nap();
+void scare();
+void start(Action what);
+void visit(bool summoned=true);
+#else
 bool nap(){
     if(action!=CRUISE)return false;
     int i=pickFish();
@@ -402,6 +420,7 @@ void visit(bool summoned=true){
 #endif
     visits++;
 }
+#endif
 inline float petSize(const care::Pet& p){
     const uint8_t sizes[]={54,44,30,54,43,41,46,51,38,36,34,45,53,34,31,60,72,77,42,61
 #ifndef FISH_C3
@@ -508,6 +527,7 @@ inline bool selectElements(uint32_t mask){
     return true;
 }
 #endif
+#ifndef CYBER_FISH_MODULE
 void init(uint16_t *bg,uint32_t seed,uint16_t *neonBackground){
     showcase=0;
 #if defined(FISH_C3)
@@ -535,6 +555,8 @@ void init(uint16_t *bg,uint32_t seed,uint16_t *neonBackground){
     syncPets();
 }
 
+#endif
+#ifndef CYBER_FISH_ABI
 void resolveCast(float r){
     fight.resolved=true;
     fight.resultTime=r;
@@ -660,4 +682,5 @@ void POND_FAST updateEvent(float dt){
     nextAction=range(15,29);
 #endif
 }
+#endif
 } // namespace pond

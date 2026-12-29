@@ -1,0 +1,11 @@
+{
+  "api": 3,
+  "id": "studio.hearth",
+  "name": "赛博壁炉",
+  "version": "1.0.0",
+  "renderer": "scene",
+  "width": 240,
+  "height": 240,
+  "elements": 255,
+  "durations": "3100,3700,2900,3500,9000,8300,11000,5600"
+}

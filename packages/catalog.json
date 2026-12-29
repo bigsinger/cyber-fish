@@ -326,16 +326,16 @@
   },
   "packages": {
     "engine.zip": {
-      "bytes": 1059094,
-      "sha256": "4c955dd617c8933c22b68a5acf6577254fbac321e12bbbb6c771fe22730e013e"
+      "bytes": 983565,
+      "sha256": "36448bb9e854203701d11fcfe6b640a622755b24dea82672ee55bc5ac1ea7ecf"
     },
     "common.zip": {
       "bytes": 1399955,
       "sha256": "daecf22b80dde07d8be2bd4cb0f1ce89b588d27e87346d8ba56525b644dd6fb3"
     },
     "aquarium.zip": {
-      "bytes": 346,
-      "sha256": "44dac2e8a83dc292029659bd90d84d5d12e0987d6c6eed0d49d84ba0655c9ad2"
+      "bytes": 88842,
+      "sha256": "30d3cd34a36012898f2a9408fa7d6d9672c82a2932dee2fd8c89e51d2eabe27e"
     },
     "fireworks.zip": {
       "bytes": 9359,
@@ -370,8 +370,8 @@
       "sha256": "ae85469289640064a10aca998e10b54ea53b28668d5eb14750438457ee66f2e4"
     },
     "engine-speaker.zip": {
-      "bytes": 1112462,
-      "sha256": "03952b2561fae1010f6be031f62518cdea0afe52eb2f48dc8e016226618e0be6"
+      "bytes": 1036576,
+      "sha256": "452fc7b4c16ea3dc52a7c531b4d7786458104c0ebd39f613f5c41bee96d773e3"
     },
     "audio.zip": {
       "bytes": 1197626,

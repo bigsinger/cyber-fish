@@ -235,9 +235,18 @@ int main(){
         assert(s.remove(i));reboot(s);assert(!s.disk.bytes[i]);
         add(s,zips[i],i);
     }
+    // 3.4 鱼缸含独立实机与预览模块，16 槽全满时可能放不下第二份最大包。
+    // 先确认拒绝不会动旧包，再让出萌宠所占的页，覆盖更新和回滚空间回收。
+    const bool crowded=s.freeBytes()<zips[8].size();
+    if(crowded){
+        assert(!s.begin(zips[8].data(),unsigned(zips[8].size()),8,s.disk.serial));
+        reboot(s);equal(s,8,zips[8]);
+        assert(s.remove(3));
+    }
     add(s,zips[8],8,8);
     assert(s.freeBytes()<zips[8].size()&&!s.begin(zips[8].data(),unsigned(zips[8].size()),8,s.disk.serial));
     assert(s.rollbackSlot()==8&&s.remove(undo)&&s.rollbackSlot()<0);
+    if(crowded)add(s,zips[3],3);
     reboot(s);for(unsigned i=0;i<9;++i)equal(s,i,zips[i]);
     // 最新包数据错误时应挂载旧目录。两个目录都不可用或未知数据时不要写入。
     flash=seed;reboot(s);add(s,garden,9);

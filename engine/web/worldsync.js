@@ -36,7 +36,9 @@ const worldSync=(()=>{
   s.raf=requestAnimationFrame(n=>tick(s,n));
  }
  async function load(s){
-  const split=typeof nativeViews!=='undefined',kind=split?nativeViews.modeOf(S.game.mode):0;
+  const split=typeof nativeViews!=='undefined';
+  const ext=split&&typeof scenePatch!=='undefined'&&S.game.mode===9&&S.game.scene?.features;
+  const kind=ext?9:split?nativeViews.modeOf(S.game.mode):0;
   const version=split?nativeViews.version?.(kind):undefined;
   if(assets.world?.kind===kind&&assets.world.version===version)return assets.world;
   const bytes=assets.commonWorld||(split&&nativeViews.base?.())||await binary(s,'/world.wasm?id=WORLDHASH',6000,true);

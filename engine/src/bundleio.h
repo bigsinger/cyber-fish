@@ -159,7 +159,7 @@ struct Store {
         if(!ready||upload||s>slots||!disk.bytes[s])return false;
         next=disk;
 #ifdef CYBER_PLAY_ABI
-        if(s&&s<sceneMode)for(unsigned i=9;i<slots;i++)
+        if(s<sceneMode)for(unsigned i=9;i<slots;i++)
             if(disk.bytes[i]&&items[i].mode==s&&!items[i].play.bytes)return false;
 #endif
         bool both=int(s)==rollbackSlot();
@@ -172,7 +172,7 @@ struct Store {
     bool rollback(unsigned s){
         if(!ready||upload||s>=slots||int(s)!=rollbackSlot())return false;
 #ifdef CYBER_PLAY_ABI
-        if(s&&s<sceneMode&&!items[undo].play.bytes)return false;
+        if(s<sceneMode&&!items[undo].play.bytes)return false;
 #endif
         next=disk;
         for(auto &v:next.owner)if(v==s+1||v==undo+1)v=v==s+1?undo+1:s+1;
@@ -186,7 +186,7 @@ struct Store {
     bool begin(uint8_t *body,unsigned bytes,unsigned expected,uint32_t revision){
         if(!ready||upload||revision!=disk.serial||bytes>freeBytes()||!parse(body,bytes,incoming,true))return false;
 #ifdef CYBER_PLAY_ABI
-        if(incoming.mode&&incoming.mode<sceneMode&&!incoming.play.bytes&&
+        if(incoming.mode<sceneMode&&!incoming.play.bytes&&
            (!strncmp(incoming.id,"cyber.",6)||!items[incoming.mode].play.bytes))return false;
 #endif
         int id=locate(incoming.id);

@@ -164,6 +164,14 @@ function post(body){
   assert.ok(await $('#noteFollowRow').isHidden());assert.equal(await $('#noteGroups .match').count(),0);
   assert.deepEqual(await $('#sceneMeters meter').evaluateAll(a=>a.map(b=>[b.max,b.value])),[[255,128],[255,255],[255,0]]);
   await shot('interact');
+  // 同一包版本的 SCX1 能力固定。这里只在纯控件测试中模拟尚未校时的状态。
+  if(!live){
+   scene.features=1;scene.values=[255,255,255];await refresh();
+   assert.deepEqual(await $('#sceneMeters b').allTextContents(),['--','--','--']);
+   assert.equal(await $('#sceneMeters meter:visible').count(),0);
+   scene.features=0;scene.values=[128,255,0];await refresh();
+   assert.equal(await $('#sceneMeters meter:visible').count(),3);
+  }
   const meter=await $('#sceneMeters meter').first().elementHandle();
   scene.values[0]=99;await refresh();assert.equal(await meter.evaluate(el=>el.isConnected&&el.value),99);
   await click('#air');assert.equal(old.extra,0);

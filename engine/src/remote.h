@@ -21,6 +21,9 @@ namespace remote {
 struct State {
 #ifdef CYBERBOX_S3
     boxgame::Snapshot game;
+#ifdef CYBER_SCENE_LUA
+    scene3::ScriptStats script;
+#endif
     union {boxgame::FirePacket fire; FarmFrame farm; SpaceFrame sky; SceneFrame sceneLive;};
     DecorFrame decor;
     boxgame::FirePacket global;
@@ -145,6 +148,11 @@ static void capture(const uint16_t* p
 static void live(State& s){
 #ifdef CYBERBOX_S3
     boxgame::capture(s.game);
+#ifdef CYBER_SCENE_LUA
+    const auto &player=scene3::player;
+    s.script=s.game.mode==boxgame::Scene&&player.info&&player.info->script.bytes?
+        player.script.stats():scene3::ScriptStats{};
+#endif
     s.paused=panelPaused();
     if(s.game.mode)s.game.dynamic=!s.game.localActive;
     if(s.game.mode==boxgame::Scene&&(!packages::has(s.game.bundle)||scene3::player.fault))s.game.dynamic=false;
@@ -301,6 +309,9 @@ struct Json {
 // 镜像长度校验只在启动时做一次。动态堆信息只在 HTTP 状态请求采样，不进入渲染热路径。
 static uint32_t appBytes,slotBytes;
 static void resources(Json &j){
+    j.append("\"frameStats\":{\"samples\":%u,\"p95Ms\":%u,\"p99Ms\":%u,\"maxUs\":%u,\"over40\":%u,\"spiMHz\":%u},",
+        unsigned(performance.samples),unsigned(performance.p95),unsigned(performance.p99),
+        unsigned(performance.worstUs),unsigned(performance.over40),unsigned(requestedMHz));
     j.append("\"resources\":{\"app\":%u,\"slot\":%u,\"themes\":%u,\"box\":%u",
         unsigned(appBytes),unsigned(slotBytes),sceneStorage::book?unsigned(sceneStorage::book->bytes+16):0u,
         boxgame::art?unsigned(boxgame::art->size):0u);
@@ -342,6 +353,14 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
     j.append("\"build\":\"%s\",\"live\":%d,\"dma\":%d,\"fps10\":%u,",::live::build,int(motionAvailable),int(panelDma),fps);
 #ifdef CYBERBOX_S3
     boxgame::json(j,s.game);
+#ifdef CYBER_SCENE_LUA
+    j.append("\"luaApi\":304,");
+    if(s.script.error){
+        j.append("\"lua\":{\"usedBytes\":%u,\"peakBytes\":%u,\"lastUs\":%u,\"nextBudget\":%u,\"error\":",
+            s.script.usedBytes,s.script.peakBytes,s.script.lastUs,s.script.nextBudget);
+        j.string(s.script.error);j.append("},");
+    }
+#endif
     packageList(j);
     j.append("\"clockMs\":%u,\"dynamic\":%d,",unsigned(s.game.seconds*1000.f),int(s.game.dynamic));
 #endif
@@ -828,6 +847,9 @@ static esp_err_t animation(httpd_req_t *r){
 #ifdef CYBERBOX_C3
     if(work->http.state.game.mode!=c3modes::Fish&&!strncmp(r->uri,"/motion",7))
         return fail(r,"409 Conflict","screen");
+#endif
+#ifdef CYBER_FISH_ABI
+    if(!strcmp(r->uri,"/viewer")||!strncmp(r->uri,"/viewer?",8))return fishResource(r,false);
 #endif
     return ::live::serve(r);
 }

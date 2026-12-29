@@ -25,3 +25,15 @@
 #voiceBox #voiceIdle{width:88px;min-height:38px;padding:5px 9px;margin:4px 0;text-align:center}
 #voiceFooter.pending{position:sticky;bottom:0;z-index:1;background:#0d2433;border-radius:12px;padding:5px}
 #voiceFooter.pending button{margin-top:0}
+#voicePower{padding:7px 10px;border-radius:11px;background:#18394a}
+#voicePower span,#voiceRules #voiceRuleResult,#voiceRules #voiceRuleNotice,#voiceRules.pending #voiceRuleKind{color:var(--glow)}
+#voiceRules #voiceRuleNotice.warn,#voiceRules #voiceRuleSize.warn{color:#ffb6a2}
+#voiceRules .assetItems{padding:12px;gap:9px}
+#voiceRules small{margin:0;line-height:1.55}
+#voiceRules code{color:#b9ddde;font:13px/1.65 ui-monospace,monospace;overflow-wrap:anywhere}
+#voiceRuleText{display:block;box-sizing:border-box;width:100%;min-width:0;min-height:132px;max-height:40vh;resize:vertical;padding:8px 10px;border-radius:9px;border:1px solid #4b6876;background:#071b27;color:inherit;font:16px/1.6 ui-monospace,monospace;tab-size:2}
+#voiceRuleText:focus{outline:2px solid var(--glow)}
+#voiceRules .voiceRuleTools,#voiceRules .voiceRuleTry{display:grid;gap:7px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#voiceRules .voiceRuleTry{grid-template-columns:minmax(0,1fr) auto;border-top:1px solid var(--rim);padding-top:12px;margin-top:3px}
+#voiceRules button{padding:7px 5px;font-size:14px;min-height:42px}
+#voiceRuleSize{font-variant-numeric:tabular-nums}

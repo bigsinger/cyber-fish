@@ -1,5 +1,9 @@
 <div id="voiceBox">
 <div class="row"><h2>智能语音</h2><small id="voiceState" role="status">对话与待机</small></div>
+<div id="voicePower" hidden>
+<div class="row"><span>已软关机 · 黑屏静音</span><button type="button" class="primary" id="voicePowerOn" disabled>恢复开机</button></div>
+<small>也可按机身 BOOT 键恢复。</small>
+</div>
 <div class="row"><h3>启用语音对话</h3><button type="button" class="wSwitch" id="voiceEnabled" role="switch" aria-label="启用语音对话" aria-checked="false"></button></div>
 <small>按住盒子按键约 1 秒说话，松开结束。回答时短按可打断。对话语音会发送到所选服务。</small>
 <div class="grid" id="voiceProviders" role="group" aria-label="语音服务"><button type="button" class="choice sel" id="voiceOfficial" aria-pressed="true">小智官方</button><button type="button" class="choice" id="voiceCustom" aria-pressed="false">自定义</button></div>
@@ -37,8 +41,29 @@
 <small>自检时对着盒子说话，只看电平，不上传录音。</small>
 <div class="row div"><h3>离线唤醒</h3><button type="button" class="wSwitch" id="voiceWake" role="switch" aria-label="离线唤醒" aria-checked="false"></button></div>
 <small id="voiceWakeHint"></small>
-<div class="row"><h3>语音切换玩法</h3><button type="button" class="wSwitch" id="voiceControl" role="switch" aria-label="语音切换玩法" aria-checked="false"></button></div>
-<small>试说「切换到赛博鱼缸」。服务返回识别文字后，盒子切换到对应玩法。切换成功只看画面，不播报。</small>
+<div class="row"><h3>语音控制</h3><button type="button" class="wSwitch" id="voiceControl" role="switch" aria-label="语音控制" aria-describedby="voiceControlHint" aria-checked="false"></button></div>
+<small id="voiceControlHint">试说“切换到赛博鱼缸”“音量调到 30%”“亮度调到 60%”。互动跟随当前玩法，例如在鱼缸里说“喂食”。说“关机”后立即软关机，屏幕熄灭，声音静音。按 BOOT 或在本组顶部点“恢复开机”。</small>
+<details class="assetGroup" id="voiceRules">
+<summary>指令映射表<small id="voiceRuleKind"></small></summary>
+<div class="assetItems">
+<small id="voiceRuleGuide">每行一条，等号左侧为动作，右侧用 | 分隔说法。整行注释以 # 开头。更新固件前建议先导出 TXT 备份。</small>
+<code>主题/赛博鱼缸 = 水族箱|渔缸<br>互动/赛博鱼缸/1 = 喂食|投喂<br>音量/0 = 关声音|静音<br>直达/赛博壁炉 = 暖和一下</code>
+<textarea id="voiceRuleText" aria-label="编辑指令映射" aria-describedby="voiceRuleGuide voiceRuleSize" rows="8" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" disabled></textarea>
+<small id="voiceRuleSize"></small>
+<div class="voiceRuleTools">
+<button type="button" id="voiceRuleImport" disabled>导入 TXT</button>
+<input id="voiceRuleFile" type="file" accept=".txt,text/plain" hidden>
+<button type="button" id="voiceRuleExport" disabled>导出 TXT</button>
+<button type="button" id="voiceRuleReset" disabled>恢复默认</button>
+<button type="button" id="voiceRuleSave" class="primary" disabled>保存映射</button>
+</div>
+<small id="voiceRuleNotice" role="status"></small>
+<button type="button" id="voiceRuleRetry" hidden>重新读取</button>
+<div class="voiceRuleTry"><input id="voiceRuleQuery" type="text" placeholder="输入一句话" aria-label="要匹配的短句" aria-describedby="voiceRuleTryHint" autocomplete="off" enterkeyhint="go"><button type="button" id="voiceRuleTest" disabled>预览匹配</button></div>
+<small id="voiceRuleTryHint">只匹配已保存的指令，不执行动作。</small>
+<small id="voiceRuleResult" role="status"></small>
+</div>
+</details>
 <div id="voiceSayGroup" hidden>
 <div class="row"><h3>允许玩法播报</h3><button type="button" class="wSwitch" id="voiceSay" role="switch" aria-label="允许玩法播报" aria-describedby="voiceSayHint" aria-checked="false"></button></div>
 <small id="voiceSayHint">开启后，玩法可用 voice.say(text) 将文字发给自定义服务朗读。服务需支持 TTS 扩展。</small>

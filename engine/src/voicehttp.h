@@ -51,6 +51,59 @@ static int voiceConfig(const char *data){
     cancel.store(true);dirty=true;issue.store("");stamp.store(millis());
     return 0;
 }
+// 与其他 HTTP 请求在同一任务内串行运行。仅交换已完整校验、写入成功的规则表。
+static esp_err_t voiceRules(httpd_req_t *r,const char *op){
+    namespace cmd=voicecommands;
+    if(!cmd::book)return fail(r,"503 Service Unavailable","rules unavailable");
+    Json j;
+    httpd_resp_set_type(r,"application/json");
+    httpd_resp_set_hdr(r,"Cache-Control","no-store");
+    if(!strcmp(op,"rules")||!strcmp(op,"rules-default")){
+        bool local=cmd::custom&&!strcmp(op,"rules");
+        const char *src=local?cmd::book->raw:voiceDefaults;
+        j.limit=2*strlen(src)+64;
+        std::unique_ptr<char,decltype(&free)> reply((char*)ps_malloc(j.limit),free);
+        if(!reply)return fail(r,"503 Service Unavailable","busy");
+        j.buffer=reply.get();
+        j.append("{\"custom\":%s,\"fallback\":%s,\"rules\":\"",local?"true":"false",cmd::fallback?"true":"false");
+        // Json::string 会把换行替成空格。此处要保留文本文件中的换行和缩进。
+        for(;*src;src++){
+            if(*src=='\n'||*src=='\t'||*src=='\r'){
+                j.byte('\\');j.byte(*src=='\n'?'n':*src=='\t'?'t':'r');
+            }else{
+                if(*src=='"'||*src=='\\')j.byte('\\');
+                j.byte(*src);
+            }
+        }
+        j.append("\"}");
+        return httpd_resp_send(r,j.buffer,j.n);
+    }
+    if(!strncmp(op,"rules-test\n",11)){
+        if(!op[11]||strlen(op+11)>191)return fail(r,"400 Bad Request","phrase");
+        char msg[180];
+        {boxVoice::Lock lock;cmd::preview(op+11,msg,sizeof msg);}
+        j.append("{\"result\":");j.string(msg);j.append("}");
+    }else if(!strncmp(op,"rules-save\n",11)){
+        if(boxVoice::active())return fail(r,"409 Conflict","busy");
+        const char *text=op+11;
+        if(!strcmp(text,voiceDefaults))text="";
+        const char *input=*text?text:voiceDefaults;
+        std::unique_ptr<voiceintent::Book,decltype(&free)> next(cmd::allocate(),free);
+        if(!next)return fail(r,"503 Service Unavailable","busy");
+        voiceintent::Error error{};
+        if(!next->parse(input,error)){
+            j.append("{\"ok\":false,\"line\":%u,\"error\":",error.line);j.string(error.reason);j.append("}");
+        }else if(!cmd::persist(text)){
+            j.append("{\"ok\":false,\"line\":0,\"error\":\"配置存储不足或写入失败，原规则未变。请缩小改动后重试。\"}");
+        }else{
+            auto *old=cmd::book;
+            {boxVoice::Lock lock;cmd::book=next.release();cmd::custom=bool(*text);cmd::fallback=false;}
+            free(old);
+            j.append("{\"ok\":true,\"custom\":%s",cmd::custom?"true":"false");j.byte('}');
+        }
+    }else return fail(r,"400 Bad Request","rules");
+    return httpd_resp_send(r,j.buffer,j.n);
+}
 static esp_err_t voiceHttp(httpd_req_t *r){
     namespace v=boxVoice;
     if(!v::guard||catalogBusy())return fail(r,"503 Service Unavailable","busy");
@@ -58,9 +111,13 @@ static esp_err_t voiceHttp(httpd_req_t *r){
     if(r->method==HTTP_POST){
         if(!lan::localRequest(r))return fail(r,"403 Forbidden","local controls only");
         char *b=work->payload;
-        if(!readBody(r,b,1220))return fail(r,"400 Bad Request","invalid");
+        static_assert(sizeof(work->payload)>voiceintent::maxBytes+11,"voice rule request size");
+        if(!readBody(r,b,voiceintent::maxBytes+12))return fail(r,"400 Bad Request","invalid");
+        if(!strncmp(b,"rules",5))return voiceRules(r,b);
+        if(r->content_len>=1220)return fail(r,"400 Bad Request","invalid");
         int rc=0;
         if(*b=='{')rc=voiceConfig(b);
+        else if(!strcmp(b,"power-on"))v::powerOff.store(false);
         else if(!strcmp(b,"stop"))v::stop.store(true);
         else if(!strcmp(b,"abort"))v::interrupt();
         else if(!strcmp(b,"read")){if(!v::sample(true))rc=409;}
@@ -83,7 +140,7 @@ static esp_err_t voiceHttp(httpd_req_t *r){
         const char *status=phase?names[phase]:v::standby.load()?"standby":s.enabled?"idle":"off";
         j.append("{\"enabled\":%s,\"official\":%s,\"wake\":%s,\"control\":%s,\"idle\":%u,\"theme\":",
             yes(s.enabled),yes(s.official),yes(s.wake),yes(s.control),s.idle);
-        j.string(s.theme);j.append(",\"say\":%s,\"url\":",yes(s.say));j.string(s.url);
+        j.string(s.theme);j.append(",\"powerOff\":%s",yes(v::powerOff.load()));j.append(",\"say\":%s,\"url\":",yes(s.say));j.string(s.url);
         j.append(",\"hasToken\":%s,\"wakeAvailable\":%s,\"online\":%s,\"detecting\":%s,\"pairing\":%s,\"paired\":%s,\"code\":",
             yes(*s.token),yes(voicewake::available()),yes(v::online.load()),yes(v::detecting.load()),yes(v::pairing.load()),yes(v::paired.load()));
         j.string(v::code);

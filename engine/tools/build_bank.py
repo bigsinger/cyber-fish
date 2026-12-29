@@ -162,6 +162,12 @@ def prepare(work,variant,local):
     themes=build.prepare(work,local,variant=="speaker")
     configure(work,variant,themes,archive(themes))
     if variant=="speaker":
+        # 原样嵌入 UTF-8 默认映射，只有带语音的固件才占用这部分空间。
+        rules=(ROOT/"config/voice-commands.txt").read_text("utf-8-sig")
+        if not 0<len(rules.encode())<=12288 or ')CBVR"' in rules or "\0" in rules:
+            raise ValueError("语音映射表超出 12 KiB 或包含非法内容")
+        (work/"src/voicecommands_default.h").write_bytes(
+            ('static constexpr char voiceDefaults[]=R"CBVR('+rules+')CBVR";\n').encode())
         import voicewire, voicewake
         voicewire.prepare(work)
         voicewake.prepare(work)

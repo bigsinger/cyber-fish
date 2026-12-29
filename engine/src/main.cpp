@@ -219,17 +219,54 @@ static void note(const char *s) {
 #include "actions.h"
 #ifdef CYBERBOX_S3
 #include "boxkeys.h"
+#ifdef CYBERBOX_VOICE
+// 所有变更与网页、按键共用主循环校验和保存逻辑。软关机只改变运行态。
+bool boxVoice::applyVoice(const voiceintent::Action &a){
+    remote::Request q={};
+    switch(a.kind){
+    case voiceintent::Theme:
+        return packages::has(a.value)&&boxgame::activate(a.value);
+    case voiceintent::Effect:{
+        const unsigned mode=boxgame::data.mode;
+        return unsigned(a.value)<boxKeys::slots&&boxKeys::available(mode,a.value)&&boxKeys::perform(mode,a.value);
+    }
+    case voiceintent::Volume:
+        q.op=remote::SOUND_CMD;q.a=boxSound::Volume;
+        q.b=a.value==101?lastVolume:a.value;
+        if(applyControl(q)!=remote::ACCEPT)return false;
+        gain=boxSound::plan.volume;
+        return true;
+    case voiceintent::Brightness:
+        q.op=remote::BRIGHT;q.a=a.value;
+        if(applyControl(q)!=remote::ACCEPT)return false;
+        if(!a.value)interrupt();
+        return true;
+    case voiceintent::Off:
+        powerOff.store(true);
+        interrupt();
+        boxSound::stop();
+        return true;
+    default:return false;
+    }
+}
+#endif
 #endif
 #include "layoutsave.h"
 #if defined(CYBERBOX_S3)
 static uint32_t quietReveal;
 static void updateQuiet(){
     quiet::tick(quiet::localMinute(time(nullptr),widgets::config.offset));
+#ifdef CYBERBOX_VOICE
+    if(boxVoice::powerOff.load())quiet::state.mute=quiet::state.blockAlarm=true;
+#endif
 }
 #endif
 #ifdef CYBERBOX_S3
 // 以实际输出为准。长按临时显示地址期间仍要刷新，10% 背光模式也正常播放。
 static bool panelPaused(){
+#ifdef CYBERBOX_VOICE
+    if(boxVoice::powerOff.load())return true;
+#endif
     if(quietReveal&&(quiet::display()==quiet::Normal||int32_t(millis()-quietReveal)>=0))quietReveal=0;
     return quiet::display()==quiet::Off&&!quietReveal;
 }
@@ -700,7 +737,7 @@ void loop() {
         ascii::timeOfDay=fmod(ascii::timeOfDay+elapsed,86400.);
     }
 #ifdef CYBERBOX_S3
-    const bool paused=panelPaused();
+    bool paused=panelPaused();
     if(!paused){
 #ifdef CYBERBOX_VOICE
         boxgame::tick(millis(),boxVoice::active()||boxVoice::standby.load());
@@ -714,6 +751,7 @@ void loop() {
     boxSound::tick(millis());
 #ifdef CYBERBOX_VOICE
     boxVoice::tick(millis(),paused,lan::current.ip!=0);
+    paused=panelPaused(); // 同一帧生效，关机不再提交旧画面。
 #endif
 #endif
     if(paused){

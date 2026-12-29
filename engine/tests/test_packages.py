@@ -60,6 +60,34 @@ class Distribution(unittest.TestCase):
         with self.assertRaises(ValueError):
             pack.unpack(pack.compress({**files, pack.CORE[2]:b"silent"}), engine=True)
 
+    def test_voice_commands(self):
+        commands = {}
+        for line in (ROOT/"engine/config/voice-commands.txt").read_text("utf8").splitlines():
+            key, _, value = line.partition("=")
+            if key.strip().startswith(("主题/", "互动/")):
+                self.assertNotIn(key.strip(), commands)
+                commands[key.strip()] = value.partition("|")[0].strip()
+
+        # 只约束已有默认语音配置的十四包。单目标旧目录缺少策略表，出厂组合不含独立 Lua 包。
+        native = "aquarium fireworks farm pets grassland space market city faith".split()
+        for name in native + "garden solar hearth clock cube".split():
+            base = SOURCE if name in native and "playABI" in MANIFEST else ROOT/"packages"
+            with self.subTest(name=name), ZipFile(base/"themes"/(name+".zip")) as z:
+                title = json.loads(z.read("manifest.json"))["name"]
+                self.assertTrue(commands.get("主题/"+title), title)
+                if name in native:
+                    data = z.read("policy.bin")
+                    self.assertEqual(data[:4], b"PLY3")
+                    start = 16
+                else:
+                    data = z.read("scene.bin")
+                    self.assertEqual((data[:4], data[7]), (b"SCN3", 8))
+                    start = 24 + 32*sum(data[4:7])  # 跳过背景、画风、元素
+                for i in range(8):
+                    pos = start + 32*i
+                    key = f"互动/{title}/{i+1}"
+                    self.assertEqual(commands.get(key), data[pos:pos+32].rstrip(b"\0").decode("utf8"), key)
+
     @unittest.skipUnless(PAIRED, "单目标旧目录")
     def test_quiet_license(self):
         archive = quiet_fish.single(SOURCE, ROOT/"docs/赛博鱼缸使用说明.html")

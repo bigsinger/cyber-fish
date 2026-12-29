@@ -1,7 +1,7 @@
 // 将实屏状态的短中文标签预排成 22 像素点阵。无需在板端加载整套字体。
 const {chromium}=require('playwright-core');
 const fs=require('node:fs'),path=require('node:path');
-const labels=['请说话','请稍候','正在回答','正在聆听','连接服务','请再说一次','已切换','麦克风自检','切换失败','未匹配玩法'];
+const labels=['请说话','请稍候','正在回答','正在聆听','连接服务','请再说一次','已切换','麦克风自检','暂不可用','未匹配玩法','已执行'];
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH});
  try {

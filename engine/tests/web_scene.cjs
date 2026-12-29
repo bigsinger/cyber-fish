@@ -52,15 +52,33 @@ function worldPacket(){
 }
 const posts=[],errors=[],requests=[];
 const voice={official:true,paired:false,pairing:false,code:'',enabled:false,wake:false,control:false,say:false,barge:true,interruptions:0,idle:60,theme:'',url:'',hasToken:false,
- wakeAvailable:true,state:'off',level:0,peak:0,error:'',online:true,wakes:0,follow:6,remaining:0,turns:0,recognized:0,switched:0};
-let voiceReads=0;
+ powerOff:false,wakeAvailable:true,state:'off',level:0,peak:0,error:'',online:true,wakes:0,follow:6,remaining:0,turns:0,recognized:0,switched:0};
+const voiceDefaults='# 默认\n主题/赛博鱼缸 = 水族箱|渔缸\n互动/赛博鱼缸/1 = 喂食|投喂\n音量/0 = 关声音|静音';
+let voiceReads=0,voiceCustom='',failFirstRead=true;
 const voicePosts=[];
 async function talk(route,req){
  if(req.method()==='GET')voiceReads++;
  else{
   assert.equal(req.headers()['x-lagoon'],'1');
   const op=req.postData();voicePosts.push(op);
-  if(op==='pair')voice.code='014521';
+  if(op==='rules'||op==='rules-default'){
+   if(failFirstRead){failFirstRead=false;return route.fulfill({json:{error:'读取失败'}})}
+   const custom=op==='rules'&&!!voiceCustom;
+   return route.fulfill({json:{custom,rules:custom?voiceCustom:voiceDefaults}})
+  }
+  if(op.startsWith('rules-save\n')){
+   const text=op.slice('rules-save\n'.length);
+   assert.ok(Buffer.byteLength(text)<=12288);
+   if(text.includes('错误行'))return route.fulfill({json:{ok:false,line:2,error:'未识别的动作'}});
+   voiceCustom=text;
+   return route.fulfill({json:{ok:true}})
+  }
+  if(op.startsWith('rules-test\n')){
+   const query=op.slice('rules-test\n'.length);
+   return route.fulfill({json:{result:(voiceCustom||voiceDefaults).includes(query)?'匹配到赛博鱼缸':'未匹配'}})
+  }
+  if(op==='power-on'){assert.ok(voice.powerOff);voice.powerOff=false}
+  else if(op==='pair')voice.code='014521';
   else if(op==='sample'||op==='read'){
    if(op==='read')assert.ok(!voice.official&&voice.say);
    voice.state='speaking'
@@ -291,6 +309,53 @@ function post(body){
    assert.ok(await $('#voiceRead').isDisabled());
    assert.equal(JSON.parse(voicePosts.at(-2)).say,false);assert.equal(voice.barge,true);
    assert.ok(await $('#voiceSample').isEnabled());assert.ok(await $('#voiceTalk').isEnabled());
+   assert.equal(await $('#voiceControl').getAttribute('aria-label'),'语音控制');
+   assert.match(await $('#voiceControlHint').textContent(),/鱼缸.*音量.*亮度.*喂食.*立即软关机.*BOOT/);
+   assert.ok(!voicePosts.includes('rules'));
+   const fold='#voiceRules summary',editor=$('#voiceRuleText'),apply=$('#voiceRuleSave'),kind=$('#voiceRuleKind');
+   const preview=async text=>{
+    await $('#voiceRuleQuery').fill(text);await click('#voiceRuleTest');await ready();
+    assert.equal(voicePosts.at(-1),'rules-test\n'+text);
+    return $('#voiceRuleResult').textContent()
+   };
+   await click(fold);await $('#voiceRuleRetry').waitFor();
+   assert.ok(await editor.isDisabled());await click('#voiceRuleRetry');await ready();
+   assert.equal(await editor.inputValue(),voiceDefaults);assert.ok(await apply.isDisabled());
+   await page.setViewportSize({width:320,height:800});await shot('voiceRules320');
+   await page.setViewportSize({width:390,height:800});
+   await editor.fill('#'+ '鱼'.repeat(4096));assert.ok(await apply.isDisabled());
+   assert.match(await $('#voiceRuleSize').textContent(),/12289.*12288/);
+   await editor.fill('# 草稿\n错误行');await click('#voiceRuleSave');await ready();
+   assert.match(await $('#voiceRuleNotice').textContent(),/第 2 行.*未识别的动作/);
+   assert.equal(voiceCustom,'');assert.equal(await kind.textContent(),'待保存');
+   const draft=voiceDefaults+'|静一静\n主题/赛博鱼缸 = 海洋馆';
+   await editor.fill(draft);await click(fold);await click(fold);
+   assert.equal(await editor.inputValue(),draft);
+   await $('#voiceRuleQuery').fill('鱼'.repeat(64));
+   assert.ok(await $('#voiceRuleTest').isDisabled());assert.match(await $('#voiceRuleResult').textContent(),/191/);
+   assert.equal(await preview('海洋馆'),'未匹配');assert.equal(voiceCustom,'');
+   await click('#voiceRuleSave');await ready();assert.equal(voiceCustom,draft);
+   assert.equal(await kind.textContent(),'自定义');
+   assert.equal(await preview('海洋馆'),'匹配到赛博鱼缸');
+   const [download]=await Promise.all([page.waitForEvent('download'),click('#voiceRuleExport')]);
+   assert.equal(download.suggestedFilename(),'voice-commands.txt');
+   const stream=await download.createReadStream(),chunks=[];
+   for await(const part of stream)chunks.push(part);
+   assert.equal(Buffer.concat(chunks).toString('utf8'),draft);
+   const upload=buffer=>$('#voiceRuleFile').setInputFiles({name:'voice-commands.txt',mimeType:'text/plain',buffer});
+   await upload(Buffer.alloc(12289));assert.match(await $('#voiceRuleNotice').textContent(),/文件过大/);
+   await upload(Buffer.from([255,254]));
+   await page.waitForFunction(()=>document.querySelector('#voiceRuleNotice').textContent.includes('无法导入'));
+   assert.equal(await editor.inputValue(),draft);
+   const imported='# 中文\n音量/0 = 静音';
+   await upload(Buffer.from('\ufeff'+imported.replace('\n','\r\n')));
+   await page.waitForFunction(text=>document.querySelector('#voiceRuleText').value===text,imported);
+   assert.equal(voiceCustom,draft);await click('#voiceRuleSave');await ready();assert.equal(voiceCustom,imported);
+   await click('#voiceRuleReset');await ready();assert.equal(voicePosts.at(-1),'rules-default');
+   assert.equal(await editor.inputValue(),voiceDefaults);assert.equal(voiceCustom,imported);
+   await click('#voiceRuleSave');await ready();assert.equal(voicePosts.at(-1),'rules-save\n');
+   assert.equal(voiceCustom,'');assert.equal(await kind.textContent(),'默认');
+   await click(fold);
    await click('#voiceSample');await page.waitForFunction(()=>document.querySelector('#voiceState').textContent==='正在回答');
    assert.equal(voicePosts.at(-1),'sample');await click('#voiceAbort');await ready();
    assert.equal(await $('#voiceCode').textContent(),'激活码 014521');
@@ -321,7 +386,7 @@ function post(body){
    Object.assign(voice,{state:'listening',remaining:9,turns:2,recognized:3,switched:1,interruptions:1});
    await page.waitForFunction(()=>document.querySelector('#voiceState').textContent==='请说话 · 9 秒');
    assert.match(await $('#voiceCounts').textContent(),/回答 2 次.*识别 3 次.*切换玩法 1 次.*唤醒词打断 1 次/);
-   assert.ok(await $('#voiceBarge').isDisabled());
+   assert.ok(await $('#voiceBarge').isDisabled());assert.ok(await editor.isDisabled());
    assert.ok(await $('#voiceAbort').isEnabled());assert.ok(await $('#voiceFollow').isDisabled());
    await click('#voiceAbort');await ready();
    assert.equal(voice.remaining,0);
@@ -329,8 +394,12 @@ function post(body){
    assert.equal(voice.follow,0);assert.equal(await $('#voiceFollow').inputValue(),'0');
    await $('#voiceUrl').fill('wss://second.invalid/v1/');await click('#voiceSave');await ready();
    assert.equal(voice.hasToken,false);
+   voice.powerOff=true;await $('#voicePowerOn').waitFor();
+   assert.ok(await $('#voiceTalk').isDisabled()&&await $('#voiceSample').isDisabled());
+   await click('#voicePowerOn');await ready();
+   assert.equal(voicePosts.at(-1),'power-on');assert.ok(await $('#voicePower').isHidden()&&!voice.powerOff);
    await click('#voiceBox .panelFold');
-   console.log('智能语音控制台通过 · 本地自检、独立待机、按住与松手、唤醒词打断、自定义朗读、换址清除令牌')
+   console.log('智能语音控制台通过 · 本地自检、独立待机、按住与松手、唤醒词打断、指令导入导出与预览、恢复开机、自定义朗读、换址清除令牌')
   }
   assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);
   if(live){

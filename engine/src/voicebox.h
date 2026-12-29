@@ -2,7 +2,7 @@
 #include <atomic>
 #include "voicemic.h"
 #include "voicewake.h"
-#include "voiceintent.h"
+#include "voicecommands.h"
 #include "voicebadge.h"
 #include "voicediscovery.h"
 #include <mbedtls/platform.h>
@@ -32,6 +32,10 @@ struct Lock {
 static std::atomic<unsigned> state{Idle},pending{None},wakes{0},level{0},peak{0};
 static std::atomic<unsigned> interruptions{0};
 static uint32_t changedAt,missedAt;
+static bool wasSwitch;
+static std::atomic<bool> powerOff{false};
+static uint8_t lastVolume=25;
+static bool applyVoice(const voiceintent::Action &action);
 static std::atomic<unsigned> listenUntil{0},turns{0},reused{0};
 static unsigned remaining(){
     const auto end=listenUntil.load();
@@ -48,7 +52,7 @@ static volatile uint8_t gain;
 static bool running=false,dirty=false;
 
 static bool active(){return state.load()!=Idle||pending.load()!=None;}
-static bool gated(){return alarm.load()||muted.load();}
+static bool gated(){return powerOff.load()||alarm.load()||muted.load();}
 static void meter(const int16_t *samples){
     unsigned hi=0;
     for(int i=0;i<voiceMic::samples;i++)hi=max(hi,unsigned(abs(int(samples[i]))));
@@ -449,7 +453,7 @@ static bool sample(bool scripted=false){
 static bool request(Command op){
     if(!guard)return false;
     Lock lock;
-    if(active()||alarm.load()||(op!=Check&&muted.load()))return false;
+    if(powerOff.load()||active()||alarm.load()||(op!=Check&&muted.load()))return false;
     if(op==Talk&&(!cfg.enabled||(!cfg.official&&!cfg.url[0])))return false;
     if(op==Pair&&(!cfg.enabled||!cfg.official||!uuid[0]))return false;
     if(!launch())return false;
@@ -474,6 +478,7 @@ static void init(Preferences &store,bool valid){
     guard=xSemaphoreCreateMutex();
     speakerDriver::detail::line=xSemaphoreCreateMutex();
     if(!guard||!speakerDriver::detail::line||!valid){fail("语音存储不可用");return;}
+    if(!voicecommands::init(store))fail("语音映射表不可用");
     Config saved;
     const size_t len=store.getBytesLength(key);
     if((len==sizeof(saved)||len==offsetof(Config,say))&&store.getBytes(key,&saved,len)==len
@@ -504,11 +509,11 @@ static bool identity(Preferences &store){
 }
 static char prior[32];
 static uint32_t lastAction;
-static unsigned findTheme(const char *id,bool spoken){
+static unsigned findTheme(const char *id){
     unsigned match=packages::none;
     for(unsigned i=0;i<packages::slots;i++)if(packages::has(i)){
         const auto &item=packages::db->items[i];
-        if(spoken?voiceintent::matches(id,item.name):!strcmp(id,item.id)){
+        if(!strcmp(id,item.id)){
             if(match!=packages::none)return packages::none;
             match=i;
         }
@@ -518,12 +523,13 @@ static unsigned findTheme(const char *id,bool spoken){
 static void touched(){
     lastAction=millis();
     if(!standby.exchange(false))return;
-    unsigned slot=findTheme(prior,false);
+    unsigned slot=findTheme(prior);
     if(packages::has(slot)&&!boxgame::activate(slot))fail("原玩法暂时无法恢复");
     prior[0]=0;
 }
 static bool keyDown(){
     touched();
+    if(powerOff.exchange(false))return true;
     if(!active())return false;
     interrupt();
     return true;
@@ -531,6 +537,7 @@ static bool keyDown(){
 static void tick(uint32_t now,bool sleep,bool wifi){
     if(!guard)return;
     gain=boxSound::plan.volume;
+    if(gain)lastVolume=gain;
     online.store(wifi);
     muted.store(sleep||quiet::state.mute);
     alarm.store(boxSound::isRinging());
@@ -555,7 +562,7 @@ static void tick(uint32_t now,bool sleep,bool wifi){
         strcpy(theme,cfg.theme);idle=uint32_t(cfg.idle)*1000;
         if(dirty){lastAction=now;dirty=false;}
     }
-    if(!lastAction)lastAction=now;
+    if(!lastAction||powerOff.load())lastAction=now;
     if(packages::db&&packages::db->upload){if(*phrase)route.store(Chat);return;}
     static uint32_t previous=0;
     uint32_t action=stamp.load();
@@ -564,25 +571,30 @@ static void tick(uint32_t now,bool sleep,bool wifi){
         if(!sleep)touched();
         else lastAction=now;
     }
+    voicecommands::sync<Lock>();
     if(*phrase){
-        unsigned i=findTheme(phrase,true);
-        if(packages::has(i)&&!interrupted()){
-            if(boxgame::activate(i)){
-                switched.fetch_add(1);changedAt=millis();
+        voiceintent::Action command;
+        {Lock lock;command=voicecommands::resolve(phrase);}
+        if(command.kind!=voiceintent::Ignore&&!interrupted()){
+            if(applyVoice(command)){
+                wasSwitch=command.kind==voiceintent::Theme;
+                if(wasSwitch)switched.fetch_add(1);
+                changedAt=millis();missedAt=0;
                 route.store(Changed);
             }else{
-                missedAt=millis();
+                missedAt=millis();changedAt=0;
                 route.store(Rejected);
             }
         }else{
             if(strstr(phrase,"打开")||strstr(phrase,"切换")||strstr(phrase,"换到"))missedAt=now;
             route.store(Chat);
         }
+        memset(phrase,0,sizeof phrase);
     }
     if(standby.load()&&!theme[0])touched();
     if(!theme[0]||sleep||active()||alarm.load()||standby.load()||int32_t(now-lastAction)<int32_t(idle))return;
     lastAction=now;
-    unsigned i=findTheme(theme,false);
+    unsigned i=findTheme(theme);
     const auto *current=packages::meta();
     if(!current||!packages::has(i))return;
     strcpy(prior,current->id);
@@ -597,7 +609,7 @@ static void overlay(uint16_t *pixels){
     const unsigned s=state.load(),now=millis();
     unsigned label=0;
     const unsigned seconds=remaining();
-    if(changedAt&&now-changedAt<1050)label=6;
+    if(changedAt&&now-changedAt<1050)label=wasSwitch?6:10;
     else if(seconds)label=0;
     else if(missedAt&&now-missedAt<2000)label=route.load()==Rejected?8:9;
     else if(s==Listening)label=0;

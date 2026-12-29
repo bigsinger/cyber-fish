@@ -4,6 +4,8 @@
 
 **按手里的设备选择入口。** 这里使用 ESP32-S3 N16R8 和 1.54 英寸 ST7789。其他板型请看 [ESP32-C3](../../esp32-c3/README.md)、[ESP8266 移植版](../../esp8266/portable/README.md)或[店家参考板恢复](../../esp8266/README.md)。
 
+[小智 S3 的 CBR1 实测](development/CBR1实机对比.md) · [九种玩法的详细数据](development/CBR1实测.csv)
+
 ## 第一次使用
 
 | 目前进度 | 接下来做什么 |

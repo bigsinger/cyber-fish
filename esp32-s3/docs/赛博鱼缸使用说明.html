@@ -259,6 +259,11 @@ footer{padding:14px 0 max(20px,env(safe-area-inset-bottom));color:var(--quiet);f
 #directory,#fixed,#fire-actions,#sky,#wiring,#access,#fishing,#home-network{scroll-margin-top:14px}
 @media(max-width:760px){.shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}.shortcuts a{font-size:14px;padding:10px 8px}.shortcuts span{margin-right:6px}}
 @media print{#directory,.case,.back-index{display:none}}
+#bank-result div{background:#fff;overflow-x:auto;margin:0 0 14px}
+#bank-result table{font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#bank-result table th,#bank-result table td{padding:8px 12px}
+#bank-result th:first-child{position:sticky;left:0;background:#eaf6f4;color:#005a52}
+#bank-result td:last-child{padding-right:16px}
 </style>
 </head>
 <body id="top">
@@ -531,6 +536,38 @@ ___V__________·________V__</em></span></pre>
 <p>例如只想换草原的底图，可在“赛博草原”点“更新”，选择同布局的 <code>grassland.zip</code> 并确认。想更换固定图集、预置语录或预置声音，需要用匹配源码生成整套固件与资源。个人录音、MP3、留言和网络设置均不包含在分发包内。</p>
 <p class="hint"><strong>切换版本前请注意</strong>　开发版另有分区表，空板首次初始化共八个 BIN。已安装 2.0 的盒子不要直接写入两段出厂玩法库，也不要只更新应用。请先备份并阅读<a href="https://github.com/bigsinger/cyber-fish/blob/main/engine/README.md">开发版布局、适用板型和限制</a>。下方普通升级步骤只适用于稳定版。</p>
 </section>
+<details id="bank-result" class="case"><summary>小智 S3 同机实测 · 资源拆包前后的九种玩法</summary>
+<p>九个玩法单独运行的实屏均值从 41.42 到 41.47 帧/秒，开启一个网页预览后从 39.89 到 39.71 帧/秒。两项变化均不到 0.5%。开预览时，九个玩法中有七个实屏达到 40 帧/秒，鱼缸与烟花低于 40 帧/秒。</p>
+<p>箭头左边为 2.0，右边为 CBR1。实屏统计小屏的送帧速度，网页统计画布内容变化的帧数。浏览器可在两次网络响应间重绘。P95 表示约 95% 的帧间隔不超过表内数值，越低通常越流畅。</p>
+<p><strong>帧率与网页帧间隔</strong>　小屏可横向滑动表格。</p>
+<div tabindex="0" role="region" aria-label="帧率与网页帧间隔"><table aria-label="帧率与网页帧间隔">
+<thead><tr><th scope="col">玩法</th><th scope="col">独立实屏 FPS</th><th scope="col">开预览实屏 FPS</th><th scope="col">网页变化帧/秒</th><th scope="col">P95 毫秒</th></tr></thead><tbody>
+<tr><th scope="row">赛博鱼缸</th><td>40.25 → 39.95</td><td>35.60 → 33.83</td><td>143.12 → 143.88</td><td>8 → 8</td></tr>
+<tr><th scope="row">赛博烟花</th><td>41.85 → 41.50</td><td>36.10 → 36.20</td><td>19.64 → 15.21</td><td>120 → 120</td></tr>
+<tr><th scope="row">赛博农场</th><td>41.43 → 41.87</td><td>40.60 → 40.60</td><td>26.26 → 25.75</td><td>78 → 85</td></tr>
+<tr><th scope="row">赛博萌宠</th><td>41.70 → 41.65</td><td>41.10 → 41.20</td><td>143.25 → 143.47</td><td>8 → 7</td></tr>
+<tr><th scope="row">赛博草原</th><td>41.70 → 41.75</td><td>41.25 → 41.20</td><td>143.58 → 143.76</td><td>8 → 8</td></tr>
+<tr><th scope="row">赛博星海</th><td>41.10 → 41.33</td><td>40.50 → 40.45</td><td>28.46 → 29.83</td><td>52 → 49</td></tr>
+<tr><th scope="row">赛博夜市</th><td>41.70 → 41.75</td><td>41.20 → 41.30</td><td>133.77 → 143.67</td><td>14 → 8</td></tr>
+<tr><th scope="row">赛博之城</th><td>41.75 → 41.75</td><td>41.47 → 41.43</td><td>131.95 → 133.17</td><td>14 → 14</td></tr>
+<tr><th scope="row">信仰之光</th><td>41.30 → 41.65</td><td>41.23 → 41.13</td><td>143.65 → 143.84</td><td>7 → 8</td></tr>
+</tbody></table></div>
+<p><strong>已用内存，按可分配堆统计</strong>　小屏可横向滑动表格。</p>
+<div tabindex="0" role="region" aria-label="已用内存，按可分配堆统计"><table aria-label="已用内存，按可分配堆统计">
+<thead><tr><th scope="col">玩法</th><th scope="col">独立 · 片内 KiB</th><th scope="col">独立 · PSRAM MiB</th><th scope="col">预览 · 片内 KiB</th><th scope="col">预览 · PSRAM MiB</th></tr></thead><tbody>
+<tr><th scope="row">赛博鱼缸</th><td>169.0 → 169.0</td><td>1.80 → 1.80</td><td>173.7 → 174.4</td><td>1.81 → 1.81</td></tr>
+<tr><th scope="row">赛博烟花</th><td>168.9 → 169.0</td><td>1.91 → 1.91</td><td>173.7 → 172.2</td><td>2.25 → 2.25</td></tr>
+<tr><th scope="row">赛博农场</th><td>168.9 → 169.0</td><td>1.93 → 1.93</td><td>173.7 → 173.7</td><td>2.38 → 2.38</td></tr>
+<tr><th scope="row">赛博萌宠</th><td>168.9 → 169.0</td><td>1.91 → 1.91</td><td>173.7 → 173.7</td><td>2.36 → 2.36</td></tr>
+<tr><th scope="row">赛博草原</th><td>168.9 → 169.0</td><td>1.91 → 1.91</td><td>172.1 → 172.2</td><td>2.36 → 2.36</td></tr>
+<tr><th scope="row">赛博星海</th><td>168.9 → 169.0</td><td>1.81 → 1.81</td><td>174.6 → 172.2</td><td>2.25 → 2.25</td></tr>
+<tr><th scope="row">赛博夜市</th><td>169.0 → 169.0</td><td>1.92 → 1.92</td><td>172.1 → 172.2</td><td>2.36 → 2.36</td></tr>
+<tr><th scope="row">赛博之城</th><td>169.0 → 169.0</td><td>1.92 → 1.92</td><td>172.1 → 172.2</td><td>2.36 → 2.36</td></tr>
+<tr><th scope="row">信仰之光</th><td>169.0 → 169.0</td><td>1.92 → 1.92</td><td>172.2 → 172.2</td><td>2.36 → 2.36</td></tr>
+</tbody></table></div>
+<p>鱼缸补测实屏为 25.35 和 33.15 帧/秒，较低的一轮恰逢投喂，两个完整窗口的平均绘制耗时分别为 39.1 和 38.0 毫秒。烟花网页两次补测的最长帧间隔为 656 和 508 毫秒，主测为 727 毫秒，三轮均出现超过半秒的画面间隔。仅凭这几次采样无法区分画面内容重复、局域网传输与绘制等待各占多少。</p>
+<p>使用 Chrome 模拟手机视口，每个玩法独立运行约 8.5 秒，预览预热 3 秒后采样约 9.2 秒。实际表现受场景动作、浏览器和无线网络影响。<a href="https://github.com/bigsinger/cyber-fish/blob/main/esp32-s3/docs/development/CBR1实机对比.md">查看完整数据和测试方法</a></p>
+</details>
 <details id="upgrade" class="case"><summary>首次从旧版升级到 2.0，需要写入哪些资源？</summary>
 <p>已经能在“全局 → 玩法主题”看到九个包时，直接使用控制台即可。新装或首次从旧版升级，按<a href="https://github.com/bigsinger/cyber-fish/blob/main/esp32-s3/docs/编译与烧录.md">S3 编译与烧录指南</a>选择匹配屏幕、扬声器和分区布局的同一套固件。除了应用、鱼缸背景和基础美术，还需写入下列两段初始玩法库。</p>
 <ul><li><code>bundles-a-0x860000.bin</code> 写到 <code>0x860000</code></li><li><code>bundles-b-0xba0000.bin</code> 写到 <code>0xBA0000</code></li></ul>

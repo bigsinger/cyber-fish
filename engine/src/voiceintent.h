@@ -217,6 +217,16 @@ struct Book {
         }
         return false;
     }
+    // PLY3/SCN3 包自带按钮名，旧版原生包只有动作编号，沿用映射表的首个说法。
+    const char *buttonName(const Catalog &cat,int index)const{
+        if(index<0||index>=8)return "";
+        if(*cat.buttons[index])return cat.buttons[index];
+        for(unsigned i=0;i<count;i++){
+            const auto &r=rules[i];
+            if(r.kind==Effect&&r.value==index&&!strcmp(scope(r),cat.title()))return word(r.begin);
+        }
+        return "";
+    }
     Action match(const char *text,const Catalog &cat)const{
         using namespace detail;
         const Action none={Ignore,-1};

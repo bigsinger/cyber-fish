@@ -131,6 +131,14 @@ int main(int argc,char **argv){
     int buttons=0;
     for(unsigned j=0;j<14;j++){
         catalog.current=j;
+        for(int k=0;k<8;k++){
+            const char *name=book.buttonName(catalog,k);
+            assert(*name);
+            expect(name,Effect,k);
+        }
+    }
+    for(unsigned j=0;j<14;j++){
+        catalog.current=j;
         for(unsigned i=0;i<book.count;i++){
             auto &r=book.rules[i];
             if(r.kind!=Effect||strcmp(book.scope(r),catalog.title()))continue;
@@ -151,6 +159,8 @@ int main(int argc,char **argv){
     catalog.current=14;
     snprintf(catalog.buttons[2],32,"登月");
     expect("登月",Effect,2);
+    assert(!strcmp(book.buttonName(catalog,2),"登月"));
+    assert(book.buttonName(catalog,9)[0]==0);
     assert(book.parse("切换=带我去\r\n直达/赛博月球=去看月亮\n主题/赛博月球=月宫\n互动/赛博月球/3=登上月球\n音量/36=轻点声\n亮度/80=阅读亮度\n",error));
     expect("带我去月宫",Theme,14);
     expect("去看月亮",Theme,14);

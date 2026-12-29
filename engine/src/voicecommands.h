@@ -81,7 +81,7 @@ static void preview(const char *text,char *out,size_t n){
     auto a=resolve(text);
     switch(a.kind){
     case Theme:snprintf(out,n,"切换到%s",catalog->names[a.value]);break;
-    case Effect:snprintf(out,n,"%s · 互动 %d · %s",catalog->title(),a.value+1,catalog->buttons[a.value]);break;
+    case Effect:snprintf(out,n,"%s · 互动 %d · %s",catalog->title(),a.value+1,book->buttonName(*catalog,a.value));break;
     case Volume:
         if(a.value==101)snprintf(out,n,"恢复上次的非零音量");
         else snprintf(out,n,"音量 %d%%",a.value);

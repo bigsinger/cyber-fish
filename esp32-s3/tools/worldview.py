@@ -38,9 +38,9 @@ WRAPPER = """// 由 tools/worldview.py 生成，绘图源码在 src/worlddraw.h�
  }
  function accent(c,k,x,y,t,tap=0){
   ready();engine.accent(k,t,tap);
-  const r=k>=21?100:50;
-  ctx.putImageData(frame,0,0,119-r,119-r,2*r+2,2*r+2);
-  c.drawImage(tile,120-r,120-r,2*r,2*r,x-2*r,y-2*r,4*r,4*r)
+  const rx=k>=40?112:k>=21?100:50,ry=k>=40?50:rx;
+  ctx.putImageData(frame,0,0,119-rx,119-ry,2*rx+2,2*ry+2);
+  c.drawImage(tile,120-rx,120-ry,2*rx,2*ry,x-2*rx,y-2*ry,4*rx,4*ry)
  }
  function hitPet(x,y){ready();return engine.hitPet(Math.round(x),Math.round(y))}
  shoal.worlds={draw,companion,accent,hitPet}
@@ -60,7 +60,7 @@ def main():
         table = source.split('constexpr PropBounds propBounds[]=', 1)[1].split(';', 1)[0]
         heights = re.findall(r'\{\s*\d+\s*,\s*(\d+)\s*\}', table)
         # 30、31 是用户上传的图片槽，固件直接回退到逐帧预览。
-        if len(heights) != 32:
+        if len(heights) != 44:
             raise ValueError('请核对动态点缀与固件边界表')
         extra = ['-DWORLDLIVE=1', '-Wl,-z,stack-size=16384',
                  '-DWORLD_PROP_RANGES=' + ''.join(table.split()),

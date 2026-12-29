@@ -31,6 +31,7 @@ const path=resolve(__dirname,'../../prototype/index.html');
  assert.equal(await p.evaluate(async()=>{const img=new Image();img.src=fishArt.atlas[4];await img.decode();return img.naturalWidth}),24*64);
  await $('#species').selectOption('3');await $('#name').fill('试验');await click('#save');assert.equal(await $('#tank .pet').count(),9);
  await tab('components');await click('#clock');await click('#calendar');await click('#weather');await $('#clock').evaluate(e=>e.parentNode.querySelector('select').value='3');await $('[aria-label="时间位置"]').selectOption('4');
+ await $('#propKinds button').nth(5).click();
  const effects=$('#fxList button.scene'),selectedFx=$('#fxList .sel[aria-pressed=true]');
  assert.equal(await effects.count(),15);assert.equal(await $('#fxList canvas').count(),15);
  assert.equal(await $('#fxBox input,#fxBox [role=switch]').count(),0);
@@ -41,6 +42,7 @@ const path=resolve(__dirname,'../../prototype/index.html');
  await effects.last().click();assert.equal(await selectedFx.count(),0);
  await p.reload();await tab('components');assert.equal(await selectedFx.count(),0);
  assert.ok(await $('#fxPlay').isDisabled()&&await $('#clearFx').isDisabled());
+ await $('#propKinds button').nth(5).click();
  await effects.first().click();await effects.last().click();assert.equal(await selectedFx.count(),2);
  assert.equal(await p.evaluate(()=>model.fxMask),0x4001);
  await click('#noteAdd');await $('#noteName').fill('试播');await $('#noteText').fill('第一句\n第二句');await click('#notePrimary');assert.match(await $('#noteGroups').innerText(),/试播/);
@@ -84,7 +86,7 @@ const path=resolve(__dirname,'../../prototype/index.html');
  await mode(1);
  assert.deepEqual(await p.evaluate(()=>[model.fxMask,V.items.length]),[0x4001,13]);
  assert.equal(await selectedFx.count(),2);
- await click('#fxPlay');await tab('global');
+ await $('#propKinds button').nth(5).click();await click('#fxPlay');await tab('global');
  assert.deepEqual(await p.evaluate(()=>[V.auto,model.mins,model.cycles,model.mirror,model.angle,model.bright]),[false,[2,3],[true,true],true,90,99]);
  assert.equal(await $('#auto').getAttribute('aria-checked'),'false');
  assert.deepEqual(await p.evaluate(()=>{lastChange=[now-121,now-181];tickRotation();return [V.bg,V.style]}),[1,2]);
@@ -159,12 +161,14 @@ const path=resolve(__dirname,'../../prototype/index.html');
   await $('#styles button').nth(1).click();
   await tab('components');assert.equal(await $('#clock').getAttribute('aria-checked'),'true');
   assert.equal(await $('#fests button').count(),6);
+  await $('#propKinds button').nth(5).click();
   await click('#fxPlay');assert.ok(await p.evaluate(()=>!!(model.fxMask&(1<<lastFx))));
   assert.equal(await p.evaluate(()=>model.fxMask),0x4001);
   if(i===8){await click('#clearFx');assert.equal(await selectedFx.count(),0)}
+  await $('#propKinds button').first().click();
   assert.equal(await $('#fests .sel').innerText(),i?'国庆':'原景');
   for(let j=0;j<6;j++)await $('#fests button').nth(j).click();
-  assert.equal(await $('#props button').count(),30);
+  assert.equal(await $('#props button').count(),42);
   assert.deepEqual((await $('#props button').allTextContents()).slice(6,9),['小号蛋糕','中号蛋糕','大号蛋糕']);
   await $('#props button').first().click();
   if(!i){
@@ -175,8 +179,8 @@ const path=resolve(__dirname,'../../prototype/index.html');
    assert.ok(await p.evaluate(()=>Math.abs(model.props[0].x-144)<2&&Math.abs(model.props[0].y-190)<2));
    await mode(0);assert.equal(await p.evaluate(()=>model.props.length),1)
   }
-  for(let k=1;k<=3;k++)await $('#props button').nth(k).click();
-  assert.equal(await $('#props .sel').count(),3);await click('#clearProps');assert.equal(await $('#props .sel').count(),0);
+  for(let k=1;k<=8;k++)await $('#props button').nth(k).click();
+  assert.equal(await $('#props .sel').count(),9);await click('#clearProps');assert.equal(await $('#props .sel').count(),0);
   await tab('settings');assert.equal(await $('#lock').getAttribute('aria-checked'),'true');
   assert.ok(await p.evaluate(()=>{const a=document.createElement('canvas');a.width=a.height=480;const ctx=a.getContext('2d',{willReadFrequently:true});ctx.drawImage(document.querySelector('#frame'),0,0);let d=ctx.getImageData(0,0,480,480);return new Set(new Uint32Array(d.data.buffer)).size>140}))
  }
@@ -245,17 +249,19 @@ const path=resolve(__dirname,'../../prototype/index.html');
  await touch.tap('#play');await touch.locator('#modes button').nth(1).tap();
  assert.equal(await touch.locator('#play b').innerText(),'赛博烟花');await touch.tap('#frame');
  await touch.tap('#tab-components');
+ await touch.locator('#propKinds button').nth(5).tap();
  const firstFx=touch.locator('#fxList button').first();
  await firstFx.tap();assert.equal(await firstFx.getAttribute('aria-pressed'),'true');
  await firstFx.tap();assert.equal(await firstFx.getAttribute('aria-pressed'),'false');
  assert.ok(await touch.locator('#fxPlay').isDisabled());
+ await touch.locator('#propKinds button').first().tap();
  await touch.locator('#fests button').nth(2).tap();
  assert.equal(await touch.locator('#fests .sel').innerText(),'圣诞');
  await touch.locator('#props button').first().tap();assert.equal(await touch.locator('#props .sel').count(),1);
  await touch.tap('#clearProps');
- // 三款蛋糕可同时摆放，达到上限不覆盖旧选择。切到星空时也要留在画幅内。
+ // 三款蛋糕可同时摆放。切到星空时也要留在画幅内。
  await touch.tap('#play');await touch.locator('#modes button').nth(5).tap();
- for(const k of [8,6,7,3])await touch.locator('#props button').nth(k).tap();
+ for(const k of [8,6,7])await touch.locator('#props button').nth(k).tap();
  const cakes=await touch.evaluate(()=>model.props);
  assert.deepEqual(cakes.map(p=>p.k),[8,6,7]);
  assert.equal(cakes[0].x,160);

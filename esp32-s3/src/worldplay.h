@@ -5,7 +5,9 @@ struct Tile {int w,h;uint16_t *pixels;};
 static struct {Tile images[147];} directory;
 static auto *art=&directory;
 static uint16_t *picture(unsigned id){return id<147?directory.images[id].pixels:nullptr;}
-static uint16_t atlas[farmPixels],festive[W*H],items[3][184*184],spark[22*18];
+// 同一类摆件只会摆放一次，按原图大小固定存放。调序不会覆盖其他图块。
+static uint16_t atlas[farmPixels],festive[W*H],spark[22*18];
+static uint16_t tree[184*184],friends[5][80*80],cakeS[114*114],cakeM[134*134],cakeL[178*178];
 OUT(farmAddress) void *farmAddress(){
     auto *p=atlas;
     for(auto tile:farmTiles){
@@ -15,12 +17,13 @@ OUT(farmAddress) void *farmAddress(){
     return atlas;
 }
 OUT(spriteAddress) void *spriteAddress(int id,unsigned slot,unsigned bytes){
-    if(slot>=3)return nullptr;
+    if(slot>=9)return nullptr;
     const int n=id==38?184:id>=39&&id<=43?80:id>=44&&id<=48?W:
                 id==144?114:id==145?134:id==146?178:0;
     int w=id==140?22:n,h=id==140?18:n;
     if(!w||bytes!=unsigned(w*h*2))return nullptr;
-    auto *p=id==140?spark:n==W?festive:items[slot];
+    auto *p=id==140?spark:n==W?festive:id==38?tree:id==144?cakeS:
+            id==145?cakeM:id==146?cakeL:friends[id-39];
     directory.images[id]={w,h,p};return p;
 }
 #include "boxsprite.h"
@@ -33,7 +36,7 @@ constexpr PropBounds propBounds[]=WORLD_PROP_RANGES;
 constexpr uint8_t propWidths[]=WORLD_PROP_WIDTHS;
 static int propCenter(int v,int r){return bounded(v,r,H-r);}
 struct Prop {uint8_t k,x,y;};
-static struct {int num;Prop props[3];} placed;
+static struct {int num;Prop props[9];} placed;
 static auto &decor(){return placed;}
 static float flashAt;
 static int lit=-1;
@@ -44,10 +47,12 @@ static bool burstActive;
 static FireStage overlay;
 static DecorFrame decorState;
 static float sampled;
+// 原先 3 个点缀留在固定头部。第 4 至 9 个随玩法状态传入，换场时清零。
+static uint32_t propsAt[9];
 static void drawProps(uint32_t a,uint32_t b,uint32_t c){
-    const uint32_t propsAt[]={a,b,c};
+    propsAt[0]=a;propsAt[1]=b;propsAt[2]=c;
     placed.num=0;
-    for(auto item:propsAt)if(item&&(item&255)<30){
+    for(auto item:propsAt)if(item&&(item&255)<sizeof(propWidths)&&((item&255)<30||(item&255)>=32)){
         placed.props[placed.num++]={uint8_t(item),uint8_t(item>>8),uint8_t(item>>16)};
     }
     if(burstActive){
@@ -79,7 +84,7 @@ static bool on(int i){return config.mask&(1<<i);}
 #include "boxsky.h"
 
 // 以字节为单位读入，避免不同平台对齐规则和越界读取。长度已经在 JS 检查。
-alignas(4) static uint8_t payload[sizeof(SpaceFrame)+sizeof(DecorFrame)+sizeof(FirePacket)];
+alignas(4) static uint8_t payload[sizeof(SpaceFrame)+sizeof(DecorFrame)+sizeof(FirePacket)+6*sizeof(uint32_t)];
 OUT(extrasAddress) void *extrasAddress(){return payload;}
 OUT(setExtras) int setExtras(int mode,unsigned flags,int ms){
     const uint8_t *p=payload;
@@ -109,9 +114,12 @@ OUT(setExtras) int setExtras(int mode,unsigned flags,int ms){
         data.fest=d.fest;lit=d.lit==255?-1:d.lit;flashAt=d.flash;sampled=ms*.001f;
         if(d.burst){
             FirePacket state;memcpy(&state,p,sizeof state);
+            p+=sizeof state;
             if(!state.unpack(overlay))return 0;
             burstActive=true;
         }
     }
+    if(flags&8)memcpy(propsAt+3,p,6*sizeof(uint32_t));
+    else memset(propsAt+3,0,6*sizeof(uint32_t));
     return 1;
 }

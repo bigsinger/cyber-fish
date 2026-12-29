@@ -160,7 +160,9 @@ function newProp(k){
  const cy=key==='farm'?63:key==='fireworks'?171:key==='space'?125:175;
  let score=Infinity,choice;
  const [w,h]=propBounds[k];
- const slots=k>=21?[[120,239],[0,239],[239,239]]:[...xs.map(x=>[x,cy]),[0,0],[239,0],[0,239],[239,239]];
+ const slots=k>=21&&k<30?[[120,239],[0,239],[239,239]]:[...xs.map(x=>[x,cy]),[0,0],[239,0],[0,239],[239,239]];
+ // 四个角和原先的三个候选点不够九种使用，补足上下中线和两侧。
+ slots.push([120,0],[120,239],[0,120],[239,120],[120,120]);
  for(const [x,y] of slots){
   const a=placeProp({k,x:2*x,y:2*y});
   let overlap=0;
@@ -177,15 +179,17 @@ function decorMenu(){
  for(const p of model.props)if(!p.k||p.k>=6)placeProp(p);
  $('props').replaceChildren();
  propNames.concat(window.sceneAccents.names).forEach((n,i)=>{
+  if(!n)return;
   const has=model.props.some(p=>p.k===i);
   const b=btn($('props'),n,()=>{
    if(has)model.props=model.props.filter(p=>p.k!==i);
    else{
-    if(model.props.length>=3)return toast('最多摆放三种，点已选的可以移除');
+    if(model.props.length>=9)return toast('最多摆放九种，点已选的可以移除');
     model.props.push(newProp(i));
    }
    persist();decorMenu()
   },'scene',has);
+  b.dataset.accent=i;
   if(i>=9){b.prepend(window.sceneAccents.icon(i));return}
   const a=document.createElement('canvas');a.width=a.height=84;b.prepend(a);
   const c=a.getContext('2d');c.translate(42,43);c.scale(.77,.77);propArt(c,i,0,false)

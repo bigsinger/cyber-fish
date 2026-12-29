@@ -90,7 +90,12 @@ struct Settings {
     uint32_t folders[6],uploads[20],pictures[decorCount];
 };
 constexpr unsigned legacyBytes=offsetof(Settings,play);
-static_assert(legacyBytes==1096&&sizeof(Settings)<=2048,"cbp2 legacy layout and NVS budget");
+// 前 1720 字节完全保留，只有出现第四件点缀才在同一笔 NVS 记录末尾增加坐标。
+// 目录和玩法压缩包的偏移均不变。旧版已保存的配置、农田和播放策略无需改写。
+struct ExtraProps {uint8_t items[6][3];};
+struct StoredSettings {Settings base;ExtraProps tail[slots];};
+static_assert(legacyBytes==1096&&sizeof(Settings)==1720&&sizeof(StoredSettings)==2008,
+              "cbp2 legacy layout and NVS budget");
 // 切换时暂停计时，切回再继续。定时进度不随每帧更新 NVS。
 struct Progress {
     uint32_t textLeft,seed,round,epoch,soundElapsed;
@@ -98,9 +103,13 @@ struct Progress {
     int8_t lastSound;
     bool saved;
 };
-struct Session {Settings stored;Progress queue[slots];};
+struct Session {StoredSettings stored;Progress queue[slots];};
+static StoredSettings *record;
 static Settings *settings;
 static Progress *queue;
+static uint8_t *propAt(unsigned slot,unsigned i){
+    return i<3?settings->play[slot].props[i]:record->tail[slot].items[i-3];
+}
 #ifdef CYBERBOX_SPEAKER
 static void rememberAudio(Interaction &p,Progress *q);
 static void useAudio(const Interaction &p,const Progress *q);
@@ -122,7 +131,7 @@ static void bind(unsigned s){
     unsigned hash=crc32(item.mode,item.id,strlen(item.id))|1u;
     if(profile.key!=hash){
         profile={};profile.key=hash;profile.mask=item.elements;profile.extra=1;
-        settings->play[s]={};queue[s]={};
+        settings->play[s]={};record->tail[s]={};queue[s]={};
         settings->play[s].minutes=settings->play[s].interval=5;
         settings->play[s].direction=4;
         if(item.mode==1)profile.style=1;
@@ -159,14 +168,14 @@ static bool assign(unsigned slot,unsigned type,uint32_t mask){
     refs()[type]=mask;dirty();return true;
 }
 static void unlink(unsigned type,unsigned bit,bool shift){
-    if(!settings||bit>=32||type>=3)return;
+    if(!settings||type>=3||(bit>=32&&(type!=2||(!isFlock(bit)&&!isCloud(bit)))))return;
     auto remove=[&](uint32_t &v){
         uint32_t a=1u<<bit;
         auto next=shift?((v&(a-1))|((v>>1)&~(a-1))):(v&~a);
         if(next!=v){v=next;dirty();}
     };
     for(unsigned i=0;i<slots;++i){
-        remove(settings->row[i].refs[type]);
+        if(bit<32)remove(settings->row[i].refs[type]);
         auto &p=settings->play[i];
         if(!type){
             uint32_t mask=p.notes&~notes::followBit;
@@ -176,10 +185,10 @@ static void unlink(unsigned type,unsigned bit,bool shift){
             if(!p.sounds)p.timer=0;
             if(queue[i].lastSound==int(bit))queue[i].lastSound=-1;
         }else if(type==2){
-            for(unsigned j=0;j<p.num&&j<3;++j)if(p.props[j][0]==bit){
-                if(p.num>3)p.num=3;
-                --p.num;memmove(p.props+j,p.props+j+1,(p.num-j)*sizeof(p.props[0]));
-                memset(p.props[p.num],0,sizeof(p.props[0]));
+            for(unsigned j=0;j<p.num;++j)if(propAt(i,j)[0]==bit){
+                --p.num;
+                for(;j<p.num;++j)memcpy(propAt(i,j),propAt(i,j+1),3);
+                memset(propAt(i,p.num),0,3);
                 dirty();break;
             }
         }

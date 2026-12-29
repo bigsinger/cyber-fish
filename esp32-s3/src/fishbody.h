@@ -104,7 +104,8 @@ static portMUX_TYPE guard=portMUX_INITIALIZER_UNLOCKED;
 static const void *context;
 static void (*paint)(const void*,int,int);
 static int lo,hi;
-static bool busy,waiting;
+// 所有类型的绘制任务复用同一对句柄。不同闭包实例化不能重复创建工作线程。
+static bool busy,waiting,attempted;
 constexpr int step=4;
 static void worker(void*){
     for(;;){
@@ -128,7 +129,6 @@ static void worker(void*){
 }
 template<class Draw>
 inline void run(const Draw& draw,int start,int end){
-    static bool attempted=false;
     if(!attempted){
         attempted=true;
         done=xSemaphoreCreateBinary();

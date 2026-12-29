@@ -76,7 +76,7 @@ static int worldId(int m,int bg){
 constexpr unsigned sizes[]={0,15,6,18,6,24,12,8,6};
 // 图集保留透明边距。圣诞树的可见高度为 160，三款蛋糕的可见宽度分别为 80、120、160。
 // 绘制使用整张图的宽度，摆放与触摸只使用可见区域。
-constexpr uint8_t propWidths[]={184,45,39,42,45,42,114,134,178,56,72,76,36,47,62,54,72,87,38,56,78,96,144,192,96,144,192,96,144,192,64,64};
+constexpr uint8_t propWidths[]={184,45,39,42,45,42,114,134,178,56,72,76,36,47,62,54,72,87,38,56,78,96,144,192,96,144,192,96,144,192,64,64,130,122,114,104,104,120,108,98,208,186,164,212};
 constexpr unsigned propCount=sizeof(propWidths)/sizeof(propWidths[0]);
 constexpr unsigned firstCake=6;
 struct Prop {uint8_t k,x,y;};
@@ -84,8 +84,10 @@ struct PropBounds {uint8_t x,y;};
 constexpr PropBounds propBounds[]={{72,81},{21,21},{21,21},{21,21},{21,21},{21,21},{40,52},{60,61},{80,82},
     {28,28},{36,36},{38,38},{18,18},{24,24},{31,31},{27,16},{36,20},{44,23},
     {19,18},{28,22},{39,26},{48,40},{72,60},{96,80},
-    {48,40},{72,60},{96,80},{48,40},{72,60},{96,80},{32,32},{32,32}};
-static_assert(sizeof(propBounds)/sizeof(propBounds[0])==propCount&&propCount<=32,"prop hit map");
+    {48,40},{72,60},{96,80},{48,40},{72,60},{96,80},{32,32},{32,32},
+    {65,42},{61,40},{57,40},{52,38},{52,38},{60,43},{54,39},{49,46},
+    {104,30},{93,29},{82,37},{106,26}};
+static_assert(sizeof(propBounds)/sizeof(propBounds[0])==propCount&&propCount<=64,"prop hit map");
 static_assert(sizeof(propBounds)/sizeof(propBounds[0])==propCount,"prop geometry");
 static uint8_t propCenter(int v,int r){
     return uint8_t(v<r?r:v>W-r?W-r:v);
@@ -105,17 +107,22 @@ static bool propHit(const Prop &p,int x,int y){
     if(p.k==8&&dy<6)return dx<=50;
     return true;
 }
-struct Selection {
+// box1 至 box5 的每个玩法都只留三个位置。完整摆放跟随 cbp2 的玩法档。
+constexpr unsigned placementLimit=9;
+template<unsigned N> struct Placement {
     uint32_t mask;
     uint8_t bg,style,extra,num;
-    Prop props[3];
+    Prop props[N];
     uint8_t pad[3];
 };
+using SavedSelection=Placement<3>;
+using Selection=Placement<placementLimit>;
+static_assert(sizeof(SavedSelection)==20,"box1..5 compatible slots");
 struct Plot {uint8_t crop,age;};
 template<unsigned N> struct SaveData {
     uint16_t version;
     uint8_t mode,fest;
-    Selection game[N];
+    SavedSelection game[N];
     uint32_t pats[2],harvest;
     Plot plots[12];
     uint8_t star,tour,pad[2];
@@ -144,8 +151,9 @@ static int action[ModeCount],focus[ModeCount],aimX[ModeCount],aimY[ModeCount],li
 static unsigned rnd(unsigned n){return n?esp_random()%n:0;}
 static unsigned choices(unsigned i){return (1u<<sizes[i])-1;}
 // 第 0 组保留旧版点缀的存档位置。运行时只放当前玩法实际摆放的道具。
-static Selection &decor(){return data.game[Fish];}
-static Selection &view(){return data.game[data.mode];}
+static Selection activeDecor;
+static Selection &decor(){return activeDecor;}
+static SavedSelection &view(){return data.game[data.mode];}
 static float t(){return clockAt[data.mode];}
 static int pick(uint32_t mask){
     if(!mask)return 0;
@@ -179,11 +187,11 @@ static bool valid(const Record &r){
     if(v.version>=2){
         const auto &d=v.game[Fish];
         if(v.tour>1||d.num>3||d.extra>1||d.mask>choices(Fireworks))return false;
-        unsigned seen=0;
+        uint64_t seen=0;
         for(unsigned j=0;j<d.num;++j){
             const auto &p=d.props[j];
-            if(p.k>=(v.version<4?firstCake:v.version<5?9:propCount)||p.x>=W||p.y>=H||(seen&(1u<<p.k)))return false;
-            seen|=1u<<p.k;
+            if(p.k>=(v.version<4?firstCake:v.version<5?9:propCount)||p.x>=W||p.y>=H||(seen&(uint64_t(1)<<p.k)))return false;
+            seen|=uint64_t(1)<<p.k;
         }
     }
     for(int i=1;i<(v.version<5?6:ModeCount);i++){
@@ -244,14 +252,14 @@ static void begin(Preferences &prefs,bool nvs){
            prefs.getBytes("box1",&old,sizeof(old))==sizeof(old)&&old.version==1&&(importState(saved.state,old),valid(saved))){
             data=saved.state;data.version=2;data.tour=1;writable=true;
             // 当前主题已摆放的优先，其他主题依次补齐，保留坐标并按种类去重。
-            decor()={};
-            unsigned used=0;
+            auto &legacy=data.game[Fish];legacy={};
+            uint64_t used=0;
             for(unsigned i=0;i<=Space;++i){
                 const auto &g=old.game[i?i:old.mode];
-                for(unsigned j=0;j<g.num&&decor().num<3;++j){
+                for(unsigned j=0;j<g.num&&legacy.num<3;++j){
                     const auto &p=g.props[j];
-                    if(!(used&(1u<<p.k)))decor().props[decor().num++]=p;
-                    used|=1u<<p.k;
+                    if(!(used&(uint64_t(1)<<p.k)))legacy.props[legacy.num++]=p;
+                    used|=uint64_t(1)<<p.k;
                 }
             }
             for(unsigned i=1;i<=Space;++i)data.game[i].num=0;
@@ -260,13 +268,17 @@ static void begin(Preferences &prefs,bool nvs){
     if(data.version<3){
         setSky(SkySet::upgrade(data.game[Space].mask));
     }
+    const auto &savedDecor=data.game[Fish];
+    decor()={};decor().mask=savedDecor.mask;decor().extra=savedDecor.extra;
+    decor().num=savedDecor.num;
+    memcpy(decor().props,savedDecor.props,sizeof(savedDecor.props));
     // 保留旧存档的摆放顺序和有效坐标，仅将放大后会超出屏幕的道具移回边界。
     for(unsigned i=0;i<decor().num;++i){
         auto &p=decor().props[i];
         if(!p.k||p.k>=firstCake)p=placed(p.k,p.x,p.y);
     }
     if(data.version<5){
-        auto &pets=data.game[Pets];const Selection dogs=data.game[Grass];
+        auto &pets=data.game[Pets];const auto dogs=data.game[Grass];
         pets.mask|=dogs.mask<<6;
         data.pats[0]+=data.pats[1];data.pats[1]=0;
         if(data.mode==Grass){
@@ -288,6 +300,10 @@ static void begin(Preferences &prefs,bool nvs){
 static void change(){if(!dirty)saveAfter=millis()+2400;dirty=true;}
 static bool persist(Preferences &p,uint32_t now){
     if(!dirty||int32_t(now-saveAfter)<0)return true;
+    auto &legacy=data.game[Fish];
+    legacy.mask=decor().mask;legacy.extra=decor().extra;
+    legacy.num=decor().num>3?3:decor().num;
+    memcpy(legacy.props,decor().props,sizeof(legacy.props));
     if(!memcmp(&current,&previous,sizeof(current))){dirty=false;return true;}
     if(writable&&p.putBytes("box5",&current,sizeof(current))==sizeof(current)){previous=current;dirty=false;return true;}
     saveAfter=now+60000;return false;
@@ -356,7 +372,9 @@ struct Snapshot {
 #endif
 };
 static void capture(Snapshot &s){
-    s.sel=view();s.sky=skySet(current);s.mode=data.mode;s.fest=data.fest;
+    const auto &v=view();
+    s.sel.mask=v.mask;s.sel.style=v.style;s.sel.bg=v.bg;s.sel.extra=v.extra;
+    s.sky=skySet(current);s.mode=data.mode;s.fest=data.fest;
     s.remain=s.mode==Fireworks&&showAction>=0&&showEnd>t()?uint16_t((showEnd-t())*1000):0;
     s.show=s.remain?showAction:-1;
 #ifdef CYBER_NATIVE_PACKS
@@ -558,17 +576,20 @@ static bool command(unsigned op,unsigned a,unsigned b){
             }else if(b==0&&j<g.num){
                 dropProp(a);
                 --g.num;for(;j<g.num;j++)g.props[j]=g.props[j+1];
-            }else if(b==1&&j==g.num&&j<3){
-                // 优先使用原有三个落点。大件挡住彼此时，再尝试四角并挑重叠最少的位置。
+            }else if(b==1&&j==g.num&&j<int(placementLimit)){
+                // 原有落点优先，再在九宫格内挑选遮挡最少的位置。大云团从天空向下排列。
                 int cy=m==Farm?63:m==Fireworks?171:m==Space?125:175;
                 int xs[]={m==Space?26:120,m==Space?211:47,m==Space?119:193,0,239,0,239};
                 int best=1000000;Prop chosen{};
                 auto r=propBounds[a];
                 // 木柴与炭火初始落在底边，先居中，再尝试两端减小遮挡。摆放后允许自由拖动。
                 const bool hearth=a>=21&&a<30;
-                for(int slot=0;slot<(hearth?3:7)&&best;++slot){
+                const bool clouds=a>=40&&a<44;
+                for(int slot=0;slot<(hearth?3:clouds?7:16)&&best;++slot){
                     auto p=hearth?placed(a,slot==0?120:slot==1?0:239,239)
-                                 :placed(a,xs[slot],slot<3?cy:slot<5?0:239);
+                          :clouds?placed(a,120,34+slot*29)
+                          :slot<7?placed(a,xs[slot],slot<3?cy:slot<5?0:239)
+                          :placed(a,40+(slot-7)%3*80,40+(slot-7)/3*80);
                     int score=0;
                     for(int k=0;k<g.num;k++){
                         auto q=g.props[k];auto s=propBounds[q.k];
@@ -577,7 +598,7 @@ static bool command(unsigned op,unsigned a,unsigned b){
                     if(score<best){best=score;chosen=p;}
                 }
                 g.props[g.num++]=chosen;
-            }else if(b>1||(b==1&&j>=3))return false;
+            }else if(b>1||(b==1&&j>=int(placementLimit)))return false;
             break;
         }
         case 10:{

@@ -62,9 +62,9 @@ module.exports=(s,modes,switchGame)=>{
   if(!action){assert.ok(installed[slot]);return select(slot)}
   if(action>=3){
    if(action===3){decor[slot-30]=null;list.decor[slot-30]=''}
-   else if(action===4)list.hidden|=1<<slot;
-   else{assert.equal(action,5);list.hidden&=~(1<<slot)}
-   for(const g of modes){g.refs[2]=(g.refs[2]&~(1<<slot))>>>0;g.props=g.props.filter(x=>x[0]!==slot)}
+   else if(action===4)list.hidden+=2**slot;
+   else{assert.equal(action,5);list.hidden-=2**slot}
+   for(const g of modes){if(slot<32)g.refs[2]=(g.refs[2]&~(1<<slot))>>>0;g.props=g.props.filter(x=>x[0]!==slot)}
    list.revision++;return
   }
   if(action===1){
@@ -80,7 +80,7 @@ module.exports=(s,modes,switchGame)=>{
   const req=route.request();
   if(req.method()==='GET'){
    const slot=+url.searchParams.get('slot');
-   if(slot>=30)return route.fulfill({body:decor[slot-30],contentType:'application/octet-stream'});
+   if(slot===30||slot===31)return route.fulfill({body:decor[slot-30],contentType:'application/octet-stream'});
    assert.ok(installed[slot]);
    if(url.searchParams.has('bg')){
     assert.equal(slot,4);assert.equal(url.searchParams.get('bg'),'0');
@@ -159,7 +159,15 @@ module.exports=(s,modes,switchGame)=>{
   ok();await hit('#propStock [data-accent="30"] button');
   await hit('#stockKinds button:first-child');ok();await hit('#propStock [data-accent="2"] button');
   assert.equal(list.hidden,4);assert.ok(await $('#props [data-accent="2"]').evaluate(b=>b.hidden));
-  await hit('#propRestore summary');await hit('#propRestore button');assert.equal(list.hidden,0);
+  // 位 34 和 2 的低五位都等于 2。高位不能误删低位，恢复时也要独立。
+  await hit('#stockKinds button:nth-child(5)');ok();await hit('#propStock [data-accent="34"] button');
+  assert.equal(list.hidden,4+2**34);
+  await hit('#propRestore summary');await hit('#propRestore button:first-child');
+  assert.equal(list.hidden,2**34);
+  await hit('#stockKinds button:first-child');assert.ok(await $('#propStock [data-accent="2"]').isVisible());
+  await hit('#stockKinds button:nth-child(5)');assert.ok(await $('#propStock [data-accent="34"]').isHidden());
+  await hit('#propRestore button');assert.equal(list.hidden,0);
+  await hit('#stockKinds button:first-child');
   await hit('#tab-layout');
   for(const slot of [1,2,3,4,5,6,7,8,0]){
    if(slot===4)list.items[4].custom=1;

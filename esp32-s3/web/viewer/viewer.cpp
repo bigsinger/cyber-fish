@@ -32,22 +32,25 @@ static void line(int x,int y,int X,int Y,uint16_t c,int a=255){
 #include "worlddraw.h"
 #undef WORLDVIEW
 static float now;
-static unsigned slots[3];
+static unsigned slots[9];
 static void overlay(){
     static constexpr uint8_t radius[]={WORLD_PROP_HEIGHTS};
-    static_assert(sizeof(radius)==21,"invalid decoration bounds");
-    for(int i=0;i<3;++i){
+    static_assert(sizeof(radius)==35,"invalid decoration bounds");
+    for(int i=0;i<9;++i){
         const unsigned item=slots[i],k=item&255;
-        if(k<9||k>=9+int(sizeof(radius)))continue;
+        if(k<9||k==30||k==31||k>=9+int(sizeof(radius)))continue;
         const int x=(item>>8)&255,y=(item>>16)&255,r=radius[k-9];
         const int cy=bounded(k>=21?y:y+int(1.7f*sinf(now*2+i)),r,H-r);
         livingProp(k,x,cy,now,0);
     }
 }
 }
-API(decor) void decor(float time,unsigned prop0,unsigned prop1,unsigned prop2){
+API(decor) void decor(float time,unsigned prop0,unsigned prop1,unsigned prop2,
+                      unsigned prop3=0,unsigned prop4=0,unsigned prop5=0,
+                      unsigned prop6=0,unsigned prop7=0,unsigned prop8=0){
     fishDecor::now=time;
-    fishDecor::slots[0]=prop0;fishDecor::slots[1]=prop1;fishDecor::slots[2]=prop2;
+    const unsigned props[]={prop0,prop1,prop2,prop3,prop4,prop5,prop6,prop7,prop8};
+    memcpy(fishDecor::slots,props,sizeof(props));
 }
 #endif
 API(sprites) void *sprites(){return &bundle;}

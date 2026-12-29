@@ -27,6 +27,7 @@ def main():
     parser.add_argument('--port', required=True, help='S3 原生 USB 串口')
     parser.add_argument('--out', required=True, type=Path, help='结果文件前缀，请指定新路径')
     parser.add_argument('--modes', default='0,1,2,3,4,5,6,7,8', help='玩法编号，逗号分隔')
+    parser.add_argument('--seconds', type=float, help='预览采样秒数，默认 9.2，允许 6 至 120')
     phase = parser.add_mutually_exclusive_group()
     phase.add_argument('--solo', action='store_true')
     phase.add_argument('--preview', action='store_true')
@@ -48,6 +49,10 @@ def main():
     log.parent.mkdir(parents=True, exist_ok=True)
     cmd = ['node', str(Path(__file__).with_suffix('.cjs')), '--url', args.url,
            '--out', prefix, '--modes', args.modes]
+    if args.seconds is not None:
+        if args.solo or not 6 <= args.seconds <= 120:
+            parser.error('--seconds 仅用于预览，范围为 6 至 120 秒')
+        cmd.extend(['--seconds', str(args.seconds)])
     if args.solo:
         cmd.append('--solo')
     if args.preview:

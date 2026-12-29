@@ -4,6 +4,9 @@
 #pragma GCC optimize ("O3")
 #endif
 #include "pond.h"
+#ifdef CYBERBOX_S3
+#include "frameprep.h"
+#endif
 #include "encounters.h"
 #include "notes.h"
 #include "celebrate.h"
@@ -47,7 +50,7 @@ void onLine(Body &f,float dt) {
     f.y=limit(fight.drawY,0,239);
     if(f.phase>50.f*pi) f.phase-=50.f*pi;
 }
-void swim(int i,float dt) {
+void POND_FAST swim(int i,float dt) {
     Body &f=group[i];
     f.length=petSize(care::data.tank[i]);
     if(f.bite>=0){f.bite+=dt*1.25f;if(f.bite>1)f.bite=-1;}
@@ -267,7 +270,7 @@ void swim(int i,float dt) {
     if(f.phase>50.f*pi) f.phase-=50.f*pi;
 }
 
-void step(float dt){
+void POND_FAST step(float dt){
     seconds+=dt; if(seconds>7200)seconds-=7200;
     care::step(dt);ascii::tick(dt);
     if(autoPlay && (classic()||style==4)
@@ -314,7 +317,7 @@ inline void drawFish(int k,float x,float y,float length,float dir,float pitch,fl
     else paintPet(k,k,style,x,y,length,dir,pitch,phase,alpha);
 #endif
 }
-void visitors() {
+void POND_FAST visitors() {
 #ifndef FISH_C3
     if(school.count>1){
         // 前导鱼、两翼和尾队共享一条弯曲的泳道。每列延迟转向，各条鱼的相位不完全一致。
@@ -485,7 +488,7 @@ void prizeSplash(float age){
         blend(x-1,y-1,0xffff,alpha);
     }
 }
-void effects() {
+void POND_FAST effects() {
     if(action==FISHING && fight.resolved && fight.land)
         prizeSplash(actionTime-reelT-fight.resultTime);
     for(const Burst &b:wake) if(b.age<1.1f){
@@ -529,7 +532,7 @@ void line(float x0,float y0,float x1,float y1,uint16_t ink,int alpha){
         suspended(x0+a*dx,y0+a*dy,ink,alpha);
     }
 }
-void tackle(){
+void POND_FAST tackle(){
     if(action!=FISHING)return;
     float x=hookX-3*sinf(2.2f*actionTime), y=surfaceY(topY);
     const float hookY=surfaceY(pond::hookY);
@@ -630,7 +633,11 @@ inline void paintWater(uint16_t *target,float t){
             target[i]=mix565(backdropAt(previous,from,i),backdropAt(scene,to,i),a);
     }else{
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
-        memcpy(target,background(scene),W*H*2);
+        const auto *plate=background(scene);
+#ifdef CYBERBOX_S3
+        if(!frameprep::current||!frameprep::current->water(scene,plate,W*H*2))
+#endif
+            memcpy(target,plate,W*H*2);
         previous=scene;
 #else
         if(previous!=scene){
@@ -691,7 +698,7 @@ inline void finishFrame(uint16_t *target){
     if(brightness<100)dimFrame(target,brightness);
 #endif
 }
-void frame(uint16_t *target,float elapsed) {
+void POND_FAST frame(uint16_t *target,float elapsed) {
     canvas=target;
 #ifdef __wasm__
     retina::hi=false;

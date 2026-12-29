@@ -3,6 +3,14 @@
 #include <math.h>
 #include <string.h>
 
+// 运动积分和逐帧合成复用同一组热函数。放到片内指令 RAM，避免读 PSRAM
+// 的同时反复从闪存取整段指令。桌面验证、浏览器与其他目标沿用原代码。
+#if defined(CYBERBOX_S3) && defined(CONFIG_IDF_TARGET_ESP32S3) && defined(__XTENSA__) && defined(IRAM_ATTR)
+#define POND_FAST IRAM_ATTR
+#else
+#define POND_FAST
+#endif
+
 // ESP8266 IROM 只保证 4 字节对齐的整字读取。索引、字形和跨字高位单独取用。
 #if defined(FISH_8266) && defined(__XTENSA__)
 #include <sys/pgmspace.h>

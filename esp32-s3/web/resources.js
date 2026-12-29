@@ -1,6 +1,6 @@
 // S3 资源目录只管素材。每个主题分别保存常驻 / 播放列表和互动触发的选择。
 const resourceUI=(()=>{
- const {groups,starts}=window.sceneAccents;
+ const {groups,custom:isCustom,kind}=window.sceneAccents;
  const audio={groups:['节日庆典','自然与动物','星空','佛教禅音','代码合成','自定义音频'],group:[0,0,1,1,1,1,2,0,0,3,4]};
  const gallery=[],uses=[],images=new Map();
  let art,propKey,refKey,refs=[],uploading=false;
@@ -13,8 +13,9 @@ const resourceUI=(()=>{
  function button(title,fn,cls){
   const b=el('button',cls,title);b.type='button';b.onclick=fn;return b
  }
- function nameAt(k){return k<30?art.props[k]:S.bundles?.decor?.[k-30]||''}
- function hidden(k){return k<30&&!!(S.bundles?.hidden&(1<<k))}
+ function nameAt(k){return isCustom(k)?S.bundles?.decor?.[k-30]||'':art.props[k]}
+ // 位掩码已超过 32 位。先按位权除，再检查低位，避免 32 号误隐藏 0 号。
+ function hidden(k){return !isCustom(k)&&!!(Math.floor((S.bundles?.hidden||0)/2**k)&1)}
  // 各列表分别记住折叠位置，即使素材更新后重建列表也不打断阅读。
  const expanded=new Map();
  function category(root,title){
@@ -87,7 +88,7 @@ const resourceUI=(()=>{
    let count=0;
    const tabs=[...nav.children],used=new Set();
    for(const card of grid.children){
-    const k=+card.dataset.accent,category=k>=30?7:starts.findIndex((start,j)=>k>=start&&k<starts[j+1]);
+    const k=+card.dataset.accent,category=kind(k);
     card.hidden=category!==active||hidden(k);
     if(!card.hidden)count++;
     if(card.classList.contains('sel'))used.add(category)
@@ -199,7 +200,7 @@ const resourceUI=(()=>{
   finally{uploading=false;locks()}
  }
  async function modify(k,restore){
-  const name=nameAt(k),custom=k>=30;
+  const name=nameAt(k),custom=isCustom(k);
   if(!restore&&!confirm((custom?'永久删除':'移除')+'「'+name+'」？所有玩法将取消对它的引用。'+(custom?'':'可在下方恢复预置点缀。')))return;
   const rev=S.bundles.revision;
   const ok=await command('bundle',restore?5:custom?3:4,k,rev);
@@ -215,13 +216,13 @@ const resourceUI=(()=>{
    $('propFree').textContent='自定义 '+(c?.decor?.filter(Boolean).length||0)+' / 2 · 自动缩放至 64 × 64';
    recycle.replaceChildren();$('props').replaceChildren();$('propStock').replaceChildren();
    let count=0;
-   for(let k=0;k<32;k++){
+   for(let k=0;k<art.props.length;k++){
     const name=nameAt(k);
     if(!name)continue;
     const item=el('div','accentCard');
     item.dataset.accent=k;item.append(art.propIcon(k),el('span','',name));
     if(writable&&!hidden(k)){
-     const remove=button(k<30?'移除':'删除',()=>modify(k,false),'remove');
+     const remove=button(isCustom(k)?'删除':'移除',()=>modify(k,false),'remove');
      remove.setAttribute('aria-label',remove.textContent+name);item.append(remove)
     }
     $('propStock').append(item);
@@ -239,7 +240,7 @@ const resourceUI=(()=>{
    const selected=S.game.props.some(p=>p[0]===+b.dataset.accent);
    if(b.getAttribute('aria-pressed')!==String(selected))choose(b,selected)
   }
-  $('clearProps').textContent='清空 '+S.game.props.length+'/3';
+  $('clearProps').textContent='清空 '+S.game.props.length+'/9';
   gallery[0].show()
  }
  function refRow(parent,type,i,name,extra){

@@ -10,12 +10,18 @@ constexpr unsigned page=4096,limit=1024*1024,slots=16,undo=slots,none=255;
 constexpr unsigned first=0x1a0000/page, pages=first+0x160000/page-2;
 // 2.0 的目录预留区全部为零。使用其中的 104 字节，不移动任何已安装的主题页。
 constexpr unsigned decorFirst=30,decorCount=2,decorSize=64*64*2;
+// 用户上传图始终占 30、31，内置群组接在后面。CBP2 目录大小和校验位置不变。
+constexpr unsigned flockFirst=decorFirst+decorCount,flockCount=8;
+constexpr unsigned cloudFirst=flockFirst+flockCount,cloudCount=4;
+constexpr bool isPicture(unsigned id){return id>=decorFirst&&id<flockFirst;}
+constexpr bool isFlock(unsigned id){return id>=flockFirst&&id<flockFirst+flockCount;}
+constexpr bool isCloud(unsigned id){return id>=cloudFirst&&id<cloudFirst+cloudCount;}
 struct Picture {char name[46];uint8_t checksum[4];};
 struct Directory {
     uint32_t magic,api,serial,bytes[slots+1],crc[slots+1];
     uint8_t owner[pages];
     Picture picture[decorCount];
-    uint8_t removed[4],pad[2];
+    uint8_t removed[4],hiddenFlocks,hiddenClouds;
     uint32_t check;
 };
 static_assert(sizeof(Directory)==1024,"CBP2 catalog");
@@ -33,6 +39,10 @@ struct Meta {
 };
 inline uint16_t u16(const uint8_t *p){return p[0]|(p[1]<<8);}
 inline uint32_t u32(const uint8_t *p){return u16(p)|(uint32_t(u16(p+2))<<16);}
+inline uint64_t hiddenDecor(const Directory &d){
+    return u32(d.removed)|(uint64_t(d.hiddenFlocks)<<flockFirst)|
+           (uint64_t(d.hiddenClouds&15u)<<cloudFirst);
+}
 inline bool valid(const Directory &d){
     if(d.magic!=signature||d.api!=2||crc32(0,&d,sizeof(d)-4)!=d.check)return false;
     unsigned n[slots+1+decorCount]={};

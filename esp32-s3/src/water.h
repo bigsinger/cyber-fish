@@ -1,4 +1,8 @@
 #pragma once
+// 此头也可由提供自定义 blend 的独立绘图器引入。
+#ifndef POND_FAST
+#define POND_FAST
+#endif
 #include <stdint.h>
 #include <math.h>
 
@@ -11,7 +15,7 @@ inline int wave(unsigned phase) {
 }
 
 // Bilinear highlights keep the smallest particles moving between pixels.
-inline void glint(int x, int y, uint16_t color, int a) {
+inline void POND_FAST glint(int x, int y, uint16_t color, int a) {
     int u = x & 15, v = y & 15;
     x >>= 4;
     y >>= 4;
@@ -106,7 +110,7 @@ inline void light(float t, int scene) {
 
 // Coordinates and radii are in sixteenths of a pixel. Leave the water in
 // the center clear and light just the curved interface of each air sphere.
-inline void bead(int cx, int cy, int r, int alpha, uint16_t c) {
+inline void POND_FAST bead(int cx, int cy, int r, int alpha, uint16_t c) {
     if (r<14) {
         glint(cx,cy,c,alpha*3/5);
         return;
@@ -141,7 +145,7 @@ inline void bead(int cx, int cy, int r, int alpha, uint16_t c) {
     }
 }
 
-inline void bubbles(float t, int scene) {
+inline void POND_FAST bubbles(float t, int scene) {
     static const uint8_t vents[3][4] = {{57,194,186,204},{68,181,202,179},{39,197,184,216}};
     static const uint8_t radius[] = {19,12,41,15,27,59,13,30,17,50,11,24};
     unsigned clock = (unsigned)(t*256.f);

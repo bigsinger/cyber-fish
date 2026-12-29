@@ -99,9 +99,9 @@ from compile_wasm import compile_viewer
 table=(src/'boxgame.h').read_text('utf8').split('constexpr PropBounds propBounds[]=',1)[1].split(';',1)[0]
 heights=re.findall(r'\{\s*\d+\s*,\s*(\d+)\s*\}', table)
 # 30、31 为用户图像，由实屏路径提供像素，WASM 只绘制内置动态点缀。
-if len(heights)!=32 or heights[30:]!=["32","32"]:
+if len(heights)!=44 or heights[30:32]!=["32","32"]:
     raise ValueError('请核对动态点缀的纵向边界')
-data,compressed=compile_viewer(here, root, target, ['-DFISH_VIEWER=1','-DWORLD_PROP_HEIGHTS='+','.join(heights[9:30])])
+data,compressed=compile_viewer(here, root, target, ['-DFISH_VIEWER=1','-DWORLD_PROP_HEIGHTS='+','.join(heights[9:])])
 # 版本只由静态资源决定，实时数据、用户内容和访问码不进入缓存键。
 version=hashlib.sha256(data+archive+(root/'art/themes.bin').read_bytes()+
                       (src/'meadowdata.h').read_bytes()+

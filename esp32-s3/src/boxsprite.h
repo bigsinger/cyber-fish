@@ -1,4 +1,7 @@
 #pragma once
+#if defined(CYBERBOX_S3) && !defined(WORLDLIVE)
+#include "boxspans.h"
+#endif
 // 静态底图直接整帧拷贝。角色采用定点采样，点阵风、粉彩风共用动作图。
 static void sprite(unsigned id,int cx,int cy,int w=0,int h=0,int style=0,bool flip=false,int turn=0,int alpha=255,int reveal=100){
     auto *src=picture(id);if(!src)return;
@@ -10,6 +13,10 @@ static void sprite(unsigned id,int cx,int cy,int w=0,int h=0,int style=0,bool fl
     const int xs=im.w*65536/w,ys=im.h*65536/h;
     const int stride=a*xs,step=a*ys;
     const int left=cx-w/2,top=cy-h/2;
+#if defined(CYBERBOX_S3) && !defined(WORLDLIVE)
+    if(!turn&&!flip&&!style&&reveal==100&&w==im.w&&h==im.h&&
+       DecorRuns::paint(id,src,left,top,w,h,alpha))return;
+#endif
     // 普通缩放点缀直接写不透明像素，保留旋转、镜像和半透明的通用路径。
     if(!turn&&!flip&&!style&&alpha==255&&reveal==100){
         int x0=max(0,-left),x1=min(w,W-left);

@@ -1,4 +1,5 @@
 #pragma once
+#include "pixels.h"
 namespace pond {
 // Positions are reached through the same velocity integrator as free swimming.
 // Types: greeting, cleaning, orbit, touch, sideways pass.
@@ -52,7 +53,7 @@ void heart(int x,int y,int a){
         blend(x+i-4,y+j+1,0x702c,a);blend(x+i-4,y+j,j==1&&i==2?0xffdf:0xfa8f,a);
     }
 }
-void signals(){
+void POND_FAST signals(){
     for(int i=0;i<care::data.count;i++){
         Body &f=group[i];
         if(f.reaction>0)heart(rnd(f.x),rnd(surfaceY(f.y)-f.length*.38f-23+f.reaction*13),rnd(255*ease(f.reaction*4)));

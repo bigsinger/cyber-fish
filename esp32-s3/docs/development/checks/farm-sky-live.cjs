@@ -33,7 +33,7 @@ const env={
 const sync=vm.runInNewContext(read('web/worldsync.js').toString()+'\nworldSync',env);
 function state(mode,bg=0,style=0,flags=0,hud=false){
  S.game.mode=mode;
- const core=mode===2?104:mode===5?312:64,end=core+(flags&2?16:0)+(flags&4?112:0);
+ const core=mode===2?104:mode===5?312:64,end=core+(flags&2?16:0)+(flags&4?112:0)+(flags&8?24:0);
  packet=Buffer.alloc(end+(hud?56:0));
  const head=new Int32Array(packet.buffer,packet.byteOffset,16);
  head.set([mode,bg,style,mode===5?1:0,63,11000,5,750,80,90,100,flags,0,0,0,
@@ -101,6 +101,30 @@ async function reject(){
   // 左上角时钟后叠加，不应随镜像移到右侧。
   for(const frame of [first,mirrored])assert.equal(frame.readUInt16LE(2*(240*9+17)),0x775f);
   packet[packet.length-56]=0;await reject();
+ }
+ // 扩展段在烟花的可选数据后、HUD 前。切回三项时不能遗留高位点缀。
+ for(const mode of [0,2,5,6]){
+  const baseline=state(mode,0,0,6,true);baseline[12]=packed(0,100,110);
+  const before=await show();
+  const head=state(mode,0,0,14,true);
+  head[12]=packed(0,100,110);head[13]=packed(1,60,90);head[14]=packed(2,110,75);
+  const at=packet.length-56-24;
+  for(let i=0;i<6;i++)packet.writeUInt32LE(packed(i+3,90+8*i,110),at+i*4);
+  const nine=await show();
+  assert.ok(!nine.equals(before));
+  // 四种大云使用真实绘制模块。第九个点缀必须对画面有影响。
+  packet.writeUInt32LE(0,at+20);
+  const eight=await show();
+  for(let k=40;k<=43;k++){
+   packet.writeUInt32LE(packed(k,120,60),at+20);
+   const cloud=await show();assert.ok(!cloud.equals(eight));
+   assert.equal(cloud.readUInt16LE(2*(240*9+17)),0x775f)
+  }
+  packet.writeUInt32LE(packed(30,120,60),at+20);await reject();
+  packet.writeUInt32LE(packed(44,120,60),at+20);await reject();
+  const reset=state(mode,0,0,6,true);reset[12]=packed(0,100,110);
+  assert.ok((await show()).equals(before));
+  state(mode,0,0,8);packet=packet.subarray(0,packet.length-4);await reject()
  }
  assert.ok(fish>0);
  state(0);stream.live=true;await reject();stream.live=false;

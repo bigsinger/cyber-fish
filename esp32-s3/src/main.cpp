@@ -97,6 +97,8 @@ struct Packet {
     uint32_t spiUs,gapUs;
     uint8_t brightness,prism;
     bool reflect;
+    frameprep::Plate plate;
+    uint32_t queued;
 };
 
 // Only this task touches the display after startup. The renderer has exclusive
@@ -118,11 +120,12 @@ static void displayTask(void *) {
         xQueueReceive(finishedFrames,&msg,portMAX_DELAY);
         const int r=rotation,mhz=requestedMHz;
         uint32_t start=micros();
+        msg.queued=start-msg.queued;
 #ifdef CYBERBOX_XIAOZHI_154
         // 仅一体机能控制 BL。先灭背光再发黑帧，退出时待正常首帧到达后再亮起。
         if(lit&&!msg.brightness){digitalWrite(panel::backlight,LOW);lit=false;}
 #endif
-        if(panelDma && !panel::draw(msg.pixels,r,mhz,msg.brightness,msg.prism,msg.reflect)){
+        if(panelDma && !panel::draw(msg.pixels,r,mhz,msg.brightness,msg.prism,msg.reflect,msg.plate)){
             if(!panel::end()){delay(2500);ESP.restart();}
             panelDma=false;
 #ifdef CYBERBOX_XIAOZHI_154
@@ -130,6 +133,13 @@ static void displayTask(void *) {
 #endif
             vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+2);
             rot=speed=-1;
+        }
+        msg.plate.finish(panelDma);
+        // 若传输在中途失败，已恢复的行不能当作原帧重发。归还后由普通 SPI 显示下一完整帧。
+        if(!panelDma&&msg.plate.requested&&msg.brightness){
+            msg.gapUs=msg.spiUs=0;
+            xQueueSend(availableFrames,&msg,portMAX_DELAY);
+            continue;
         }
         if(!panelDma){
             if(msg.brightness<100||msg.prism||msg.reflect){
@@ -508,23 +518,32 @@ void setup() {
     if(!petatlas::prepare())note("compact pet atlas");
 #endif
     loadArt();
-    availableFrames=xQueueCreate(2,sizeof(Packet));
-    finishedFrames=xQueueCreate(2,sizeof(Packet));
+    int buffers=2;
+#ifdef CYBERBOX_S3
+    // 留出足够的 PSRAM 给图集、上传和解码，余量允许时多准备一帧。
+    if(ESP.getFreePsram()>4*1024*1024)buffers=3;
+#endif
+    availableFrames=xQueueCreate(buffers,sizeof(Packet));
+    finishedFrames=xQueueCreate(buffers,sizeof(Packet));
     auto background=(uint16_t*)ps_malloc(bytes);
     auto city=(uint16_t*)ps_malloc(bytes);
     if(!background || !city || !availableFrames || !finishedFrames){note("memory error");delay(2500);ESP.restart();}
 #ifdef CYBERBOX_S3
-    // 两张渲染帧常驻外部 RAM，给 Wi-Fi 和音频留出 115200 字节片内堆。
+    // 等待送屏的帧也只使用外部 RAM。遇到复杂互动时屏幕仍可发送前一张完整帧。
     // 一次分配并按缓存行对齐。送屏时只有片内的分行传输块交给 DMA。
     constexpr size_t line=CONFIG_ESP32S3_DATA_CACHE_LINE_SIZE;
     static_assert(bytes%line==0,"unaligned frame size");
-    size_t space=2*bytes+line-1;
+    size_t space=buffers*bytes+line-1;
     void *frames=ps_malloc(space);
-    if(frames)std::align(line,2*bytes,frames,space);
+    if(!frames&&buffers>2){
+        buffers=2;space=buffers*bytes+line-1;
+        frames=ps_malloc(space);
+    }
+    if(frames)std::align(line,buffers*bytes,frames,space);
     // 没有足够的连续外部 RAM 时，退回原来的分配方式。
     else internalFrame=(uint16_t*)heap_caps_malloc(bytes,MALLOC_CAP_8BIT|MALLOC_CAP_INTERNAL);
 #endif
-    for(int i=0;i<2;++i) {
+    for(int i=0;i<buffers;++i) {
         Packet frame={i?nullptr:internalFrame,0,0,100,0,false};
 #ifdef CYBERBOX_S3
         if(frames)frame.pixels=static_cast<uint16_t*>(frames)+i*W*H;
@@ -559,7 +578,9 @@ void loop() {
     uint16_t *pixels=internalFrame;
 #else
     Packet frame;
+    static uint32_t queuedUs,received;
 #ifdef CYBERBOX_S3
+    static uint32_t yielded;
     static bool blankSent=false;
     static uint32_t holdSince;
     if(blankSent){
@@ -568,7 +589,14 @@ void loop() {
     }else
 #endif
     {
+#ifdef CYBERBOX_S3
+        const auto waited=micros();
+#endif
         if(xQueueReceive(availableFrames,&frame,pdMS_TO_TICKS(400))!=pdTRUE){note("panel timeout");return;}
+#ifdef CYBERBOX_S3
+        if(micros()-waited>=1000)yielded=millis();
+#endif
+        if(frame.gapUs&&frame.brightness){queuedUs+=frame.queued;++received;}
         if(frame.spiUs>spiHigh)spiHigh=frame.spiUs;
         if(frame.gapUs>gapHigh)gapHigh=frame.gapUs;
         if(frame.gapUs>40000)++lateFrames;
@@ -602,6 +630,8 @@ void loop() {
     if(paused){
         if(!blankSent){
             // 直连 3V3 的外接屏也必须清空显存。仅入队一次，随后显示任务阻塞等候唤醒。
+            frame.queued=micros();
+            frame.plate.begin();
             frame.brightness=frame.prism=0;frame.reflect=false;
             memset(frame.pixels,0,W*H*sizeof(uint16_t));
             xQueueSend(finishedFrames,&frame,portMAX_DELAY);
@@ -681,10 +711,17 @@ void loop() {
 #else
     uint16_t *pixels=frame.pixels;
 #ifdef CYBERBOX_S3
+    frame.plate.begin();
+    frameprep::current=panelDma?&frame.plate:nullptr;
+    if(!boxgame::data.mode&&panelDma&&!frame.plate.copy)
+        frame.plate.copy=static_cast<uint16_t*>(ps_malloc(W*H*2));
     if(boxgame::data.mode)boxgame::draw(pixels,elapsed);
     else
 #endif
     pond::frame(pixels,elapsed);
+#ifdef CYBERBOX_S3
+    frameprep::current=nullptr;
+#endif
 #ifdef CYBERBOX_S3
     if(!boxgame::data.mode)boxgame::fishSignal();
     // 本地地址、访问码保留最高亮度，不进入截图。串口导出也保留原字节序。
@@ -724,6 +761,7 @@ void loop() {
         for(int i=0;i<240;i++)if(Serial.write((uint8_t*)(pixels+240*i),480)!=480)break;
         Serial.println();
     }
+    frame.queued=micros();
     xQueueSend(finishedFrames,&frame,portMAX_DELAY);
 #endif
     uint32_t span=millis()-lastReport;
@@ -743,19 +781,19 @@ void loop() {
 #else
         if(Serial)Serial.printf("Lagoon S3 | fps=%.1f frame=%u render=%u/%uus SPI=%u us %dMHz heap=%u dma=%d "
             "scene=%d event=%d visits=%u feed=%u bites=%u cast=%u caught=%u escaped=%u last=%d kind=%d auto=%d style=%d clients=%d "
-            "ramUs=%u psUs=%u spiMax=%u gapMax=%u over40=%u stack=%u\n",
+            "ramUs=%u psUs=%u spiMax=%u gapMax=%u over40=%u stack=%u queueUs=%u\n",
             (n-lastCount)*1000.f/span,n,renderTotal/drawn,renderHigh,frame.spiUs,(int)requestedMHz,ESP.getFreeHeap(),(int)panelDma,
             pond::scene+1,(int)pond::action,pond::visits,pond::feeds,pond::meals,pond::casts,
             pond::caught,pond::escaped,pond::lastResult,pond::lastKind,(int)pond::autoPlay,pond::style,WiFi.softAPgetStationNum(),
             internalCount?internalTotal/internalCount:0,drawn>internalCount?(renderTotal-internalTotal)/(drawn-internalCount):0,
-            spiHigh,gapHigh,lateFrames,unsigned(uxTaskGetStackHighWaterMark(nullptr)));
+            spiHigh,gapHigh,lateFrames,unsigned(uxTaskGetStackHighWaterMark(nullptr)),received?queuedUs/received:0);
+        queuedUs=received=0;
 #endif
         internalTotal=internalCount=spiHigh=gapHigh=lateFrames=0;
         renderHigh=renderTotal=drawn=0; lastCount=n;lastReport=millis();
     }
 #ifdef CYBERBOX_S3
-    // 双缓冲耗尽时下一轮会自然阻塞。重场景连续有可用帧才需额外给空闲任务让时。
-    static uint32_t yielded;
+    // 等待空闲帧时已经让出 CPU。持续忙碌时仍定期让空闲任务执行。
     if(millis()-yielded>=50u){delay(1);yielded=millis();}
 #else
     delay(1);

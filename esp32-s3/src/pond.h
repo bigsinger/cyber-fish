@@ -608,7 +608,7 @@ bool fishOnLine(float t,float dt){
     return u>=2.f;
 }
 
-void updateEvent(float dt){
+void POND_FAST updateEvent(float dt){
     if(!school.count){
         nextSwim-=dt;
         if(nextSwim<=0 && autoPlay

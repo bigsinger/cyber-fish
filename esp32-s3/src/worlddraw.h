@@ -1247,9 +1247,229 @@ static void worldDraw(float dt){
 #ifndef CYBERBOX_C3
 #include "hearth.h"
 
-// 9–29 为动态点缀。位置、长宽与控制台的可拖动边界一一对应，按下时加快摆动。
+// 32–39 是群体点缀。由共同时钟和触摸进度推导每只个体的位置，
+// 不占用角色槽、随机数或逐帧状态。实屏、浏览器和试玩共用同一队形。
+namespace worldink {
+namespace flock {
+// 雁的长颈、鸥的黑翼尖、燕的剪尾。翼腕先动，外侧飞羽稍后收拢。
+static void flyer(int x,int y,int size,int kind,float phase,int tilt,bool flip){
+    const bool goose=kind==0,gull=kind==1;
+    const Ink top=goose?0xb59b7b:gull?0xf5ffff:0x304f82;
+    const Ink rear=goose?0x533c38:gull?0x93b9d9:0x122248;
+    const Ink edge=goose?0xffdda1:gull?white:0x82cedc;
+    Mark m(x,y,size,0,flip);m.tilt=tilt;
+    const int wrist=ir(4*sinf(phase))-3,tip=ir((gull?4:7)*sinf(phase-.82f))-2;
+    for(int s=-1;s<=1;s+=2){
+        int j=s*6,end=s*(gull?14:12);
+        for(int n=3;n>=0;--n){
+            m.bar(0,n-1,j,wrist+n,n==3?rear:top);
+            m.bar(j,wrist+n,end-s*n,tip+n*2,n==3?rear:top);
+        }
+        m.bar(s,-2,j,wrist,edge);m.bar(j,wrist,end,tip,edge);
+        if(gull){m.bar(s*11,tip+1,end,tip,coal);m.pin(s*12,tip+2,coal);}
+        else if(goose)m.bar(j,wrist+2,s*10,tip+2,0x85634c);
+    }
+    if(!gull&&!goose){
+        m.bar(-1,1,-5,8,rear);m.bar(1,1,5,8,rear);
+        m.bar(-1,1,-3,5,top);m.bar(1,1,3,5,top);
+    }else m.fan(-1,1,2,-3,3,5,rear);
+    m.oval(0,0,2,4,rear);m.oval(0,1,1,2,gull?cream:edge);
+    int h=goose?-7:-3;
+    if(goose){m.bar(0,-2,1,h,coal);m.bar(-1,-2,0,h,cream);}
+    m.disk(1,h,2,gull?white:coal);m.pin(1,h+1,goose?cream:0xff7342);
+    m.bar(3,h,4,h-1,amber);m.pin(2,h-1,gull?coal:white);
+}
+static void birds(int k,int x,int y,float t,float kick){
+    int kind=k-32;
+    for(int i=kind?4:6;i>=0;--i){
+        float a=t*(.76f+kind*.21f)+i*(kind==2?tau/5:1.96f);
+        float wave=sinf(a),bank=cosf(a);
+        int s=i%2?1:-1,rank=(i+1)/2;
+        int u,v,size;
+        if(!kind){
+            u=s*rank*(14+ir(kick))+ir(2*wave+3*sinf(t*.81f));
+            v=-18+rank*12+ir(2*bank+kick*(rank*3-5));
+            size=282-rank*29;
+        }else if(kind==1){
+            // 两层海鸥在同一股上升气流中交错滑翔。
+            u=s*rank*18+ir(8*wave);
+            v=ir(7*bank)+(i==0?7:i<3?-11:13)+ir((rank-1)*kick*6);
+            size=264-rank*38;
+        }else{
+            // 同一条倾斜的回旋轨道上错开五只燕子，避免掠过时重叠成一团。
+            u=ir((34+6*kick)*wave);
+            v=ir((19+kick*4)*bank+6*wave);
+            size=202+ir(33*bank);
+        }
+        float beat=t*(kind==0?5.4f:kind==1?3.25f:8.8f)+i*1.42f+kick*2;
+        flyer(x+u,y+v,size,kind,beat,ir((kind==2?72:32)*bank),kind==2?bank<0:s>0);
+    }
+}
+// 前后翅分色。翅膀收起时仍保留触须、眼斑和细长的身体。
+static void butterfly(int x,int y,int size,int hue,float phase,int tilt){
+    static constexpr Ink shell[]={0xff921c,0x238bff,0xf34d91,0x65daa5,0xb780ff};
+    static constexpr Ink glaze[]={0xffdf51,0x62f5ff,0xffb6be,0xe6f98e,0xffc2ef};
+    Mark m(x,y,size);
+    m.tilt=tilt;
+    const int w=ir(3+7*fabsf(sinf(phase)));
+    for(int side=-1;side<=1;side+=2){
+        int mid=(w+1)/2,px=side*mid;
+        m.oval(px,3,mid,4,coal);m.oval(px,3,mid-1,3,shell[hue]);
+        m.disk(px,4,1,glaze[hue]);m.pin(px+side,5,white);
+        m.oval(px,-4,mid,5,coal);m.oval(px,-4,mid-1,4,shell[hue]);
+        m.oval(px,-5,mid/2,2,glaze[hue]);
+        m.bar(side,-1,side*(w-2),-6,coal,156);
+        m.pin(px+side,-8,white);m.pin(side*(2*mid-1),-4,white);
+        m.bar(0,-2,3*side,-6,coal);m.pin(3*side,-6,cream);
+    }
+    m.oval(0,1,1,5,coal);m.pin(0,-3,cream);
+}
+static void butterflies(int k,int x,int y,float t,float kick){
+    const int count=k==37?7:5;
+    // 一只近蝶，余下围绕它逐对舒展。金蝶侧重飘升，蓝蝶侧重盘旋。
+    for(int i=count-1;i>=0;--i){
+        float phase=t*(.89f+(i%3)*.13f)+i*2.36f;
+        float wing=t*(5.8f+i*.42f)+i*1.47f+kick*3;
+        float p=sinf(phase),q=cosf(phase);
+        int u=ir(8*p),v=ir(6*q-7*kick);
+        if(i){
+            float arc=t*(k==35?.27f:k==36?-.5f:.41f)+tau*(i-1)/(count-1);
+            u=ir(((k==37?38:31)+kick*6)*cosf(arc)+4*p);
+            v=ir(((k==37?24:19)+kick*4)*sinf(arc)+5*q);
+        }
+        int hue=k==37?(i+2)%5:k-35;
+        int size=i?168+(i*41)%64:278;
+        if(i&&p>.42f)glint(x+u-6,y+v+6,2,cream,ir(224*p));
+        butterfly(x+u,y+v,size,hue,wing,ir(58*p));
+    }
+}
+static void blossom(int x,int y,Ink face){
+    Mark m(x,y);
+    m.disk(0,-3,2,face);m.disk(-3,-1,2,face);m.disk(3,-1,2,face);
+    m.disk(-2,2,2,face);m.disk(2,2,2,face);
+    m.disk(0,0,2,0xee8126);m.disk(0,-1,1,0xffea6d);m.pin(-1,-2,white);
+}
+static void bee(int x,int y,int size,float phase,bool flip){
+    Mark m(x,y,size,0,flip);
+    int f=ir(2+3*fabsf(sinf(phase)));
+    m.oval(-4,-f,3,f,0x8ed8fb,166);
+    m.oval(0,-f-1,3,f,0xe5fbff,206);m.bar(0,-2,2,-f-2,white);
+    m.bar(-8,2,-5,1,coal);m.oval(-1,1,6,4,coal);
+    m.oval(-1,1,5,3,0xffbc25);m.bar(-4,-1,-4,3,coal);
+    m.box(-1,-2,0,4,coal);m.pin(-3,-1,cream);
+    m.disk(4,0,3,coal);m.pin(5,-1,white);m.pin(6,1,rose);
+    m.bar(4,-2,6,-5,coal);m.pin(6,-5,amber);m.disk(2,4,1,amber);
+}
+static void apiary(int k,int x,int y,float t,float kick){
+    const bool ring=k==39;
+    static constexpr Ink petals[]={0xffadc4,cream,0xc5abff,0xffca62};
+    Mark m(x,y);
+    if(ring){
+        for(int i=0;i<12;i++){
+            float a=t*.17f+tau*i/12;
+            int u=ir(20*cosf(a)),v=ir(19*sinf(a));
+            if(i%2)blossom(x+u,y+v,petals[(i/2)%4]);
+            else{m.oval(u,v,5,3,0x358a53);m.oval(u-1,v-1,3,1,0xa7e277);}
+        }
+        glint(x,y,ir(3+4*kick),0xffed86,ir(160+75*sinf(t*3)));
+    }else{
+        for(int i=-1;i<=1;i++){
+            int u=i*28,v=i?25:16,dx=ir(2*sinf(t*1.6f+i));
+            m.bar(u,33,u+dx,v,0x52ad64);m.oval(u-3,30,4,2,0x4c9e62);
+            m.oval(u+3,29,3,2,0x9ed863);
+            blossom(x+u+dx,y+v,petals[i+1]);
+        }
+    }
+    for(int i=0;i<(ring?6:5);++i){
+        float a=t*1.2f+i*2.04f,p=sinf(a),q=cosf(a);
+        int u,v;bool flip;
+        if(ring){
+            float arc=t*.76f+tau*i/6+kick*.48f;
+            u=ir((32+5*kick+2*p)*cosf(arc));v=ir((29+3*kick+2*p)*sinf(arc));
+            flip=v>0;
+        }else{
+            u=(i-2)*17+ir((7+kick*3)*p);
+            v=(i%2?-17:1)+ir(8*q-kick*5);
+            flip=q<0;
+        }
+        if(i%2==0)glint(x+u+(flip?8:-8),y+v+1,1,0xffe768,192);
+        bee(x+u,y+v,174+13*i,t*15+i*2.7f+kick*5,flip);
+    }
+}
+static void draw(int k,int x,int y,float time,float tap){
+    float kick=4*tap*(1-tap);
+    if(k<=34)birds(k,x,y,time,kick);
+    else if(k<=37)butterflies(k,x,y,time,kick);
+    else apiary(k,x,y,time,kick);
+}
+} // namespace flock
+// 大片积云由远、中、近三层错开移动。每朵云在同一行只算一次色阶，
+// 亮边向左上收，底部保留半透明的阴影。没有逐帧分配或外部位图。
+namespace cloudbank {
+struct Palette {Ink light,middle,shadow,edge;};
+static Ink gradient(Ink a,Ink b,unsigned f){
+    unsigned g=256-f;
+    return ((((a&0xff00ff)*g+(b&0xff00ff)*f)>>8)&0xff00ff)|
+           ((((a&0xff00)*g+(b&0xff00)*f)>>8)&0xff00);
+}
+static void billow(int x,int y,int a,int b,const Palette &p,int strength){
+    if(x+a<0||x-a>=W||y+b<0||y-b>=H)return;
+    const int a2=a*a,b2=b*b;
+    for(int d=b,w=0;d>=0;--d){
+        while(w<a&&(2*w+1)*(2*w+1)*b2<=4*a2*(b2-d*d))++w;
+        unsigned t=unsigned(d*256/b);
+        const int l=x-w,r=x+w;
+        // 云顶的暖边和透光的下沿在重叠处形成不同深度。
+        Ink tint=gradient(p.middle,p.light,t);
+        fill(l,r,y-d,color(tint,0),strength);
+        if(t>=96&&w>3){
+            int rim=1+(t-96)*w/480;
+            fill(l,l+rim,y-d,color(p.edge,0),strength*5/8);
+        }
+        if(d)fill(l,r,y+d,color(gradient(p.middle,p.shadow,t),0),strength-(t*strength>>10));
+    }
+}
+static void draw(int k,int x,int y,float time,float touch){
+    static constexpr Palette sky[]={
+        {0xf3ffff,0xc3e5f8,0x6a91c1,0xffffff},
+        {0xffe794,0xffa17e,0xab618b,0xfff3bc},
+        {0xffffff,0xe8f6ff,0x9fb6dc,0xfffdeb},
+        {0xf7bdeb,0xb198e7,0x5458ac,0xffdbc5}};
+    const int v=k-40;
+    const Palette &p=sky[v];
+    const float t=time*(.29f+.027f*v)+v*2.3f;
+    const int push=ir(4*sinf(t)+3*unit(touch)),bob=ir(2*cosf(t*.85f));
+    const int span=v==2?60:v==1?73:84;
+    Mark wind(x,y);
+    for(int i=0;i<5;i++){
+        int sign=i&1?1:-1;
+        int u=ir((span-24+i*2)*sinf(t*.64f+i*2.43f));
+        wind.oval(u,sign*(14+i*2)+bob,22+(i%3)*4,1+i%2,i==2?p.edge:p.middle,76+i*12);
+    }
+    struct Puff {int8_t dx,dy,rx,ry;};
+    static constexpr Puff forms[4][9]={
+        {{-67,-5,27,9},{46,-9,33,12},{-28,-9,26,16},{4,-4,28,17},{-44,4,31,13},{72,3,25,8},{29,5,30,12},{-3,10,39,12},{-70,12,26,6}},
+        {{62,-8,22,7},{29,-13,25,12},{-4,-7,25,12},{-61,0,22,7},{-32,2,25,14},{51,0,29,10},{12,4,30,14},{-12,11,33,9},{-58,13,28,6}},
+        {{-50,-6,20,12},{43,-10,19,14},{-12,-12,25,22},{15,-3,23,21},{-32,3,21,19},{-56,11,19,10},{47,9,24,15},{0,14,33,16},{-29,19,22,10}},
+        {{-68,-11,27,5},{-22,-10,33,9},{27,-5,26,8},{64,-5,31,6},{-53,0,40,9},{-3,4,36,12},{48,6,37,8},{-39,12,34,7},{67,14,29,4}}};
+    for(int i=0;i<9;i++){
+        auto a=forms[v][i];
+        int sx=x+a.dx+(i<3?-push:push)+ir(2*sinf(t+i*1.7f));
+        int sy=y+a.dy+ir(1.4f*cosf(t*1.35f+i*.6f));
+        billow(sx,sy,a.rx,a.ry,p,i<3?158:i<7?232:207);
+    }
+    wind.oval(-span/2+push,17+bob,span/2,2,p.light,123);
+    wind.oval(span/2-push,12-bob,span/2-7,1,p.edge,164);
+    wind.oval(span/3+push,21+bob,span/3,1,p.middle,112);
+}
+}
+} // namespace worldink
+
+// 9–29 及 32–43 为动态点缀。30、31 是自定义位图槽，不能当作火焰。
 static void livingProp(int k,int x,int y,float time,float tap){
     using namespace worldink;
+    if(k>=40&&k<44){cloudbank::draw(k,x,y,time,tap);return;}
+    if(k>=32&&k<40){flock::draw(k,x,y,time,tap);return;}
     if(k<9||k>=30)return;
     int kind=(k-9)/3,v=(k-9)%3;
     const float p=time*(1.45f+v*.25f)+k*.83f+tap*3;

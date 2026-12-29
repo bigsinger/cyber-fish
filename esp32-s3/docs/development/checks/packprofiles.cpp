@@ -361,6 +361,52 @@ static void profileTest(){
     printf("PASS per-package decor, text, sound, alarm isolation, cleanup, cbp2 %zu -> %zu bytes\n",
            size_t(pk::legacyBytes),sizeof(pk::Settings));
 }
+static void flockTest(){
+    const unsigned original=pk::selected;
+    for(unsigned slot:{9u,10u}){
+        selectSlot(slot);
+        CHECK(command(8,0,2)&&command(8,0,1)&&command(8,32,1)&&command(8,39,1));
+        CHECK(decor().num==3&&!command(8,44,1));
+    }
+    flush();reboot();
+    CHECK(decor().num==3&&decor().props[1].k==32&&decor().props[2].k==39);
+    CHECK(pk::manage(4,32,pk::db->disk.serial));
+    CHECK(!pk::hasDecoration(32)&&pk::hasDecoration(0)&&pk::hasDecoration(39));
+    CHECK(pk::manage(4,39,pk::db->disk.serial));
+    CHECK(pk::hiddenDecor(pk::db->disk)==(uint64_t(129)<<32));
+    flush();reboot();
+    for(unsigned slot:{9u,10u}){
+        selectSlot(slot);
+        CHECK(decor().num==1&&decor().props[0].k==0&&!command(8,39,1));
+        CHECK(command(8,0,2));
+    }
+    CHECK(pk::manage(5,32,pk::db->disk.serial)&&pk::manage(5,39,pk::db->disk.serial));
+    CHECK(!pk::hiddenDecor(pk::db->disk)&&command(8,39,1)&&command(8,39,0));
+    for(unsigned slot:{9u,10u}){
+        selectSlot(slot);
+        CHECK(command(8,0,2));
+        for(unsigned id:{32u,0u,40u,41u,42u,43u,7u,8u,39u})CHECK(command(8,id,1));
+        CHECK(!command(8,1,1)&&decor().num==9);
+        CHECK(command(9,43,(int(slot*10)<<8)|120));
+    }
+    flush();CHECK(prefs.nv.at("cbp2").size()==sizeof(pk::StoredSettings));reboot();
+    for(unsigned slot:{9u,10u}){
+        selectSlot(slot);
+        CHECK(decor().num==9&&decor().props[5].k==43&&decor().props[5].y==slot*10);
+    }
+    CHECK(pk::manage(4,40,pk::db->disk.serial)&&pk::manage(4,43,pk::db->disk.serial));
+    CHECK(pk::hiddenDecor(pk::db->disk)==(uint64_t(9)<<40));
+    flush();reboot();
+    for(unsigned slot:{9u,10u}){
+        selectSlot(slot);
+        CHECK(decor().num==7&&decor().props[2].k==41&&decor().props[3].k==42&&decor().props[6].k==39);
+        CHECK(!command(8,43,1)&&command(8,0,2));
+    }
+    CHECK(pk::manage(5,40,pk::db->disk.serial)&&pk::manage(5,43,pk::db->disk.serial));
+    flush();CHECK(prefs.nv.at("cbp2").size()==sizeof(pk::Settings));reboot();
+    CHECK(!pk::hiddenDecor(pk::db->disk)&&!decor().num);
+    selectSlot(original);
+}
 static void tourTest(){
     CHECK(data.mode==Space&&data.tour);
     CHECK(pk::nextSlot(5)==9&&pk::nextSlot(10)==0);
@@ -377,7 +423,7 @@ static void tourTest(){
     CHECK(pk::selected==pk::none&&!pk::meta()&&data.mode==Fish&&!data.tour);
 }
 int main(int argc,char**){
-    setup();fishTest();farmTest(argc>1);profileTest();tourTest();
+    setup();fishTest();farmTest(argc>1);profileTest();flockTest();tourTest();
     if(argc>1)puts("PASS mixed-age box5 / cbp2 restart after 1600 ms");
     puts("PASS S3 profile migration, two custom farms, NVS restart, refs, cue, rotation, removal");
 }

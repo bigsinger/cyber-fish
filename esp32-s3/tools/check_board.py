@@ -162,7 +162,7 @@ def main():
         elif mode and not 0 < game.get("mask", 0) < 1 << (0, 15, 6, 18, 6, 24, 12, 8, 6)[mode]:
             raise SystemExit("玩法角色选择不正确")
         props = game.get("props", [])
-        if (len(props) > 3 or any(len(p) != 3 or p[0] not in range(30) or
+        if (len(props) > 9 or any(len(p) != 3 or p[0] not in range(44) or
                 any(v not in range(240) for v in p[1:]) for p in props) or
                 len({p[0] for p in props}) != len(props)):
             raise SystemExit("全局点缀坐标或种类异常")

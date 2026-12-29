@@ -16,20 +16,35 @@
 
 ## 空板按空间组合
 
-本目录是一次构建的完整输出。保留 [catalog.json](catalog.json)、[engine.zip](engine.zip)、[common.zip](common.zip) 和要用的玩法即可。引擎、公共底座只用于电脑端组合，不能上传到玩法列表。
+适用于 **ESP32-S3 N16R8、1.54 英寸小智一体屏**。先核对引脚和布局，下载同一版的 [catalog.json](catalog.json)、[common.zip](common.zip) 以及上表中需要的玩法。再按设备选择一行。
 
-- 引擎含引导、分区表、应用、网页控制台和浏览器绘图程序。当前清单适配小智 1.54 英寸带扬声器的硬件，要求 ESP32-S3、16 MiB 闪存、8 MiB PSRAM。打包入口统一，硬件标识、引脚、指令集、分区要求仍然有效。
-- 公共底座包含链接后的只读映射、基础图块及鱼缸图集。启动仍需其中的固定资源，包括部分玩法专属素材。要查看图片、语录、音频和声效源包，请打开[按素材归类的目录](../bundles/universal/esp32-s3/)。两个目录中的同名 ZIP 用途不同，不能混搭。
-- 玩法按 4 KiB 页分配，保持官方槽位编号。仅预装农场和星海占 8,192 B，九个全部预装占 1,929,216 B。两个数字均不含 8,192 B 目录、引擎和公共底座。少装玩法可给自定义包留空间，当前引擎依然需要 16 MiB 布局。
+| 设备 | 还要下载 | 组合参数 |
+| --- | --- | --- |
+| 无喇叭或不需要声音 | [engine.zip](engine.zip) | 默认只预装[赛博鱼缸](aquarium.zip)，无需音频文件 |
+| 带兼容 I²S 功放，使用音效、MP3 和闹钟 | [engine-speaker.zip](engine-speaker.zip) 和 [audio.zip](audio.zip) | `--audio` 默认预装全部九个玩法，无需下载无声引擎 |
 
-在仓库根目录安装构建依赖，查看预算或生成空板所需的分段镜像。Python 需要 Pillow 和 zopfli。省略 `--include` 会选择全部玩法，省略 `--out` 只检查文件和打印预算。
+- **引擎**包含引导、分区表、应用、控制台和浏览器绘图模块。两种小智使用不同的应用和固定映射布局。请勿单独替换其中一段。
+- **公共底座**包含无声的固定映射、基础图块及鱼缸图集。按类别查看源素材请到[扬声器版构建目录](../bundles/universal/esp32-s3/)。两处同名 ZIP 的内容和用途不同。
+- **可选音频**包含 2 段背景音频和 11 段声效，保留原始 WAV。电脑将声音与公共底座重新链接，核对结果与有声原厂镜像的校验值。无声组合不读取这两个可选 ZIP。
+- **玩法**按 4 KiB 一页分配，鱼缸和星海两款共占 8,192 B，九款全装占 1,929,216 B。上述数字都不含 8,192 B 双目录。少装玩法能给自定义包留空间。
 
-```powershell
-python engine/pack.py --flash 16 --include farm space
-python engine/pack.py --flash 16 --include farm space --out E:\temp\cyberbox-first
-python engine/pack.py --flash 16
-```
+已有扬声器版设备要上传自己的 MP3、WAV，请在「资源 → 语音声效」操作。引擎、公共底座及 `audio.zip` 仅供电脑离线组合，不能上传到控制台。
 
-工具按清单逐个核对所选文件、硬件和布局。空板初始化时按文件名中的十六进制偏移逐段写入，只写输出中实际存在的 BIN。请勿把段间空洞填满后整片覆盖。已有设备应先看[迁移限制](../engine/README.md)，请勿用出厂目录覆盖自己的玩法和资源。
+### 查询大小和生成镜像
 
-完整构建会在仓库外的工作目录生成 `packages/`，供分发和重新组合。离线回归使用 `python engine/tests/test_packages.py`。脚本不连接开发板。
+在仓库根目录安装[构建依赖](../esp32-s3/requirements.txt)。只运行选包工具需要 Python、Pillow 和 zopfli。下载的 ZIP 放在本目录，或通过 `--packages 目录` 指定。省略 `--out` 时只校验并显示预算。
+
+~~~powershell
+python -B engine/pack.py --flash 16
+python -B engine/pack.py --flash 16 --audio
+python -B engine/pack.py --flash 16 --include aquarium space
+python -B engine/pack.py --flash 16 --include aquarium space --audio --out E:\temp\cyberbox-first
+~~~
+
+第一条只选无声鱼缸，第二条选有声九玩法。第三、四条用 `--include` 指定鱼缸与星海，分别核算无声版、输出有声版分段。要只装无声鱼缸并生成镜像，可给第一条命令加 `--out` 和一个空目录。
+
+[直接下载无声单鱼缸初装 ZIP](../firmware/engine/esp32-s3-bank-aquarium.zip)。只预装鱼缸时，无声版总写入 2,988,420 B，扬声器版总写入 4,510,340 B。**两种配置都需要 16 MiB 分区布局和 8 MiB PSRAM。** 即使分段之和小于 4 MiB，固定映射和图集地址也超出 4 MiB 闪存范围。[查看分区和内存分析](../engine/README.md)
+
+空板按文件名中的十六进制偏移逐段写入，只写输出中实际存在的 BIN。请勿填充段间空洞或用出厂目录覆盖已有玩法和个人资源。已有设备先看[迁移限制](../engine/README.md)。
+
+要自行构建两种配置，参阅[开发指南](../esp32-s3/docs/development/README.md)。离线回归用 `python -B engine/tests/test_packages.py`，脚本不连接开发板。

@@ -45,7 +45,7 @@ static void props(float time,bool sky){
         int y=k>=21?p.y:p.y-int(10*fabsf(sinf(u*tau)))+int(1.7f*sway);
         if(!k||k>=firstCake)y=propCenter(y,propBounds[k].y);
 #ifdef CYBER_NATIVE_PACKS
-        if(k>=int(packages::decorFirst)){
+        if(packages::isPicture(k)){
             if(!packages::hasDecoration(k))continue;
             auto *src=packages::db->pixels[k-packages::decorFirst];
             for(int py=0;py<64;++py){

@@ -46,6 +46,7 @@ def run():
         check("first-light", HERE.parent / "first-light/preview/preview.cpp",
               os.devnull, "240", defines=("_CRT_SECURE_NO_WARNINGS",))
         check("care", HERE / "care.cpp")
+        check("frameprep", HERE / "frameprep.cpp")
         check("workdays", HERE / "workdays.cpp")
         check("quiet", HERE / "quiet.cpp", defines=("_CRT_SECURE_NO_WARNINGS",))
         if args.basic:
@@ -91,6 +92,7 @@ def run():
         clock.write_bytes(mock.replace("// INSERT_CLOCK", source).encode("utf-8"))
         check("clockservice", clock, defines=("_CRT_SECURE_NO_WARNINGS",))
         check("noteart", HERE / "noteart.cpp")
+        check("noteart-fast", HERE / "noteart-fast.cpp")
         check("notestore", HERE / "notestore.cpp")
         check("notes", HERE / "notes.cpp")
         check("notes-s3", HERE / "notes.cpp", defines=("CYBERBOX_S3", "_CRT_SECURE_NO_WARNINGS"))

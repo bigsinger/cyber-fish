@@ -1,6 +1,9 @@
 #pragma once
 #include "pixels.h"
 #include "smallpet.h"
+#if defined(CYBERBOX_S3) && defined(CONFIG_IDF_TARGET_ESP32S3) && defined(__XTENSA__)
+#include "fishbody.h"
+#endif
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
 #include "packedart.h"
 #else
@@ -46,7 +49,7 @@ struct Town {
             }
         }
     }
-    void draw(int left,int top,int w,int h)const{
+    void POND_FAST draw(int left,int top,int w,int h)const{
         for(int j=0,n=0;j<h;++j){
             auto *row=canvas+(top+j)*W+left;
             for(int i=0;i<w;){
@@ -69,7 +72,7 @@ struct Town {
 // 先把每八列的有效高度映回目标画布，只限制循环上下界，不改原来的定点采样原点。
 struct GoldRows {
     uint8_t left[H],right[H]; // [left,right)
-    void bound(const uint8_t *skin,const Strip *strip,int top,int rows,
+    void POND_FAST bound(const uint8_t *skin,const Strip *strip,int top,int rows,
                int x0,int x1,int y0,int y1,int u0,int v0,int ux,int uy,int vx,int vy){
         // 侧面图集随固件启动解码一次，列范围只与遮罩有关，与体色和底图无关。
         static const uint8_t *source=nullptr;
@@ -238,10 +241,32 @@ inline void animalPass(int k,int color,float x,float y,float len,float facing,fl
     if(k==14&&sy<.64f)footprint.reduce(sx,sy);
     const auto *skin=marks+id*128*rows;
 #if defined(CYBERBOX_S3) && defined(CONFIG_IDF_TARGET_ESP32S3)
+#if defined(__XTENSA__)
+    // 索引图属于只读固定素材。两核重复读取四邻点，片内不足则沿用 PSRAM。
+    if(goldPass){
+        static uint8_t *fast=nullptr;
+        static const uint8_t *source=nullptr;
+        if(source!=skin){
+            if(!fast&&heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)>96000)
+                fast=static_cast<uint8_t*>(heap_caps_malloc(128*rows,MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT));
+            if(fast)memcpy(fast,skin,128*rows);
+            source=skin;
+        }
+        if(fast)skin=fast;
+    }
+#endif
     GoldRows area;
     if(goldPass)area.bound(skin,strips,top,rows,x0,x1,y0,y1,u0,v0,ux,uy,vx,vy);
 #endif
+    // 侧面图、色板和保守边界均已确定。按行分工，保留全图的定点起点和采样舍入。
+#if defined(CYBERBOX_S3) && defined(CONFIG_IDF_TARGET_ESP32S3)
+    const int baseU=u0,baseV=v0;
+    const auto drawRows=[&](int begin,int stop){
+    int u0=baseU+(begin-y0)*uy,v0=baseV+(begin-y0)*vy;
+    for(int j=begin;j<stop;j++,u0+=uy,v0+=vy){
+#else
     for(int j=y0;j<=y1;j++,u0+=uy,v0+=vy){
+#endif
         int start=x0,end=x1+1;
 #if defined(CYBERBOX_S3) && defined(CONFIG_IDF_TARGET_ESP32S3)
         if(goldPass){
@@ -256,11 +281,11 @@ inline void animalPass(int k,int color,float x,float y,float len,float facing,fl
             const auto &s=strips[u>>12];
             int tx=(u>>4)+s.x,ty=(s.bias+(v>>4)*s.gain)>>8;
             ty-=top*256;
-            if(look==2||look==5){
+            if(!goldPass&&(look==2||look==5)){
                 tx=(tx&~511)+128;ty=(ty&~511)+128;
             }
             unsigned sum,cover;
-            if(footprint.rx){
+            if(!goldPass&&footprint.rx){
                 if(!footprint.filter<128,rows,false>(skin,dyed,opacity,tx,ty,sum,cover))continue;
             }else{
                 tx-=124;ty-=124;
@@ -285,7 +310,7 @@ inline void animalPass(int k,int color,float x,float y,float len,float facing,fl
             sum&=0x7fffffffu;
             sum+=(16u<<21)|(16u<<10)|16u;
 #if defined(CYBERBOX_S3) && defined(CONFIG_IDF_TARGET_ESP32S3)
-            if(capture&&cover<32){
+            if(!goldPass&&capture&&cover<32){
                 const int index=(j-y0)*columns+i-x0;
                 capture->ink[index]=sum;
                 capture->weight[index]=32-cover;
@@ -294,7 +319,7 @@ inline void animalPass(int k,int color,float x,float y,float len,float facing,fl
             if(cover<32)sum+=spread(row[i])*(32-cover);
             row[i]=((sum>>15)&0xf800)|((sum>>10)&0x07e0)|((sum>>5)&31);
 #if defined(CYBERBOX_S3) && defined(CONFIG_IDF_TARGET_ESP32S3)
-            if(capture&&cover==32)capture->ink[(j-y0)*columns+i-x0]=0x80000000u|row[i];
+            if(!goldPass&&capture&&cover==32)capture->ink[(j-y0)*columns+i-x0]=0x80000000u|row[i];
 #endif
             if(gold&&cover==32&&sheen[u>>12]){
                 int height=9-abs((ty>>8)-39);
@@ -303,6 +328,12 @@ inline void animalPass(int k,int color,float x,float y,float len,float facing,fl
         }
     }
 #if defined(CYBERBOX_S3) && defined(CONFIG_IDF_TARGET_ESP32S3)
+    };
+#if defined(__XTENSA__)
+    if(goldPass&&columns>=84&&lines>=28)fishbody::bands::run(drawRows,y0,y1+1);
+    else
+#endif
+    drawRows(y0,y1+1);
     if(capture)capture->pack(columns,lines);
 #endif
 }

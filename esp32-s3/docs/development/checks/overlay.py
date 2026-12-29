@@ -32,6 +32,9 @@ struct Archive {Image images[180];} archive, *art=&archive;
 struct {int fest;} data;
 static uint16_t *picture(unsigned id){return art->images[id].pixels.data();}
 static bool allowCache=false;
+#define CYBERBOX_S3 1
+static void *ps_malloc(size_t bytes){return allowCache?malloc(bytes):nullptr;}
+#include "boxspans.h"
 static void *ps_calloc(size_t n,size_t size){
     static FestivalSpans cache{};
     assert(n==1 && size==sizeof(cache));
@@ -95,7 +98,14 @@ int main(){
     // 真实点缀指令，检查三款蛋糕的插入、互斥、上限、触摸命中和拖至角落。
     assert(!propCommand(8,propCount,1));
     for(int id:{8,6,7})assert(propCommand(8,id,1));
-    assert(decor().num==3 && !propCommand(8,0,1));
+    assert(decor().num==3);
+    for(int id:{0,32,40,41,42,43})assert(propCommand(8,id,1));
+    assert(decor().num==9&&!propCommand(8,1,1));
+    for(int i=5;i<9;++i){
+        const unsigned id=decor().props[i].k;
+        assert(propCommand(9,id,0));
+        assert(decor().props[i].x==propBounds[id].x&&decor().props[i].y==propBounds[id].y);
+    }
     assert(decor().props[0].x==propBounds[8].x); // 星空左边槽位不足时向内收
     assert(propCommand(8,0,2)&&!decor().num);
     for(int id:{6,7,8}){
@@ -159,7 +169,7 @@ int main(){
     const int centers[][2]={{120,120},{0,0},{239,239},{0,239},{239,0},{-21,67},{257,102},{110,-13},{78,273},{-400,500}};
     const int sizes[][2]={{0,0},{1,1},{13,0},{39,0},{42,0},{45,0},{78,0},{79,81},{241,177},{319,321}};
     for(int id:{0,38,39,40,41,42,43,44,50,134,140,144,145,146})for(auto &p:centers)for(auto &s:sizes)
-        for(int alpha:{255,125}){
+        for(int alpha:{255,125,174}){
             compare("sprite",++sprites,[&]{originalSprite(id,p[0],p[1],s[0],s[1],alpha);},
                 [&]{sprite(id,p[0],p[1],s[0],s[1],0,false,0,alpha);});
         }

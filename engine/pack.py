@@ -2,10 +2,11 @@
 import argparse
 import hashlib
 import json
+import struct
 import sys
 from io import BytesIO
 from pathlib import Path
-from zipfile import ZipFile, ZIP_DEFLATED, ZipInfo
+from zipfile import BadZipFile, ZipFile, ZIP_DEFLATED, ZipInfo
 
 # 现有硬件适配器提供分区校验、官方玩法格式和 CBP2 分页。选包逻辑不按芯片分叉。
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"esp32-s3/tools"))
@@ -40,39 +41,122 @@ def record(data):
     return dict(bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
 
 
-def publish(raw, resources, out):
-    """从同一次构建输出引擎、链接后的公共底座和可直接热装的独立玩法。"""
+def _factory(raw, resources):
+    if isinstance(raw, (str, Path)):
+        raw = Path(raw).read_bytes()
     plan, parts = adapter.bank.read(resources)
     files = unpack(raw)
     if files.pop("SHA256SUMS") != release.sums(files):
         raise ValueError("固件校验失败")
     release.validate_partitions(files[CORE[1]])
-    if (("CBR1-"+plan["layout"]).encode() not in files[CORE[2]] or
+    app = files[CORE[2]]
+    adapter.build.validate_app(files[CORE[0]], maximum=0x8000)
+    adapter.build.validate_app(app, maximum=adapter.MAXAPP)
+    if (("CBR1-"+plan["layout"]).encode() not in app or
+            (b"speaker-v1" in app) != (plan["target"] == "s3-speaker") or
+            (b"XiaoZhi 1.54 ST7789" in app) != (plan["target"] != "s3-external") or
             any(files[k] != b for k, b in adapter.assemble(resources).items())):
         raise ValueError("资源包与引擎不匹配")
+    return plan, parts, files
+
+
+def _publish(plan, parts, files, out, sound=None):
     groups = {"engine.zip": compress({k: files[k] for k in CORE}),
               "common.zip": compress({k: files[k] for k in BASE})}
     for name in play.IDS:
         groups[name+".zip"] = parts[name]["play.zip"]
-    meta = dict(format="CBR1+CBP2", hardware=plan["target"], flash=LIMIT, layout=plan["layout"],
-                packages={k: record(data) for k, data in groups.items()})
+    meta = dict(format="CBR1+CBP2", hardware=plan["target"], flash=LIMIT, layout=plan["layout"])
+    if sound:
+        extra, groups["engine-speaker.zip"], groups["audio.zip"] = sound
+        meta["audio"] = extra
+    meta["packages"] = {k: record(data) for k, data in groups.items()}
     groups["catalog.json"] = (json.dumps(meta, ensure_ascii=False, indent=2)+"\n").encode()
     release.write_new(out, groups)
     return meta
 
 
-def compose(folder, selected=None, flash=None, hardware=None):
+def publish(raw, resources, out):
+    """兼容单目标构建，按所给硬件原样发行。"""
+    return _publish(*_factory(raw, resources), out)
+
+
+def _link_audio(base, raw, spec):
+    """按发版顺序复用无声底座中的原始块，交给同一个 CBR1 链接器重建有声映射。"""
+    rows = spec["rows"]
+    if (not 32 <= len(base) <= adapter.CAPACITY or not isinstance(rows, list) or len(rows) > 4096 or
+            any(not isinstance(row, list) or len(row) != 3 or
+                not all(isinstance(v, str) and v for v in row) for row in rows)):
+        raise ValueError("固定资源目录无效")
+    count, = struct.unpack_from("<I", base, 12)
+    names = [path for key, owner, path in rows if key.startswith("RS_SND_")]
+    if (len(set(names)) != 13 or len(names) != 13 or count+len(names) != len(rows) or
+            32+count*8 > len(base) or
+            any(not adapter.bank.safe(p) or not p.endswith(".wav") for p in names)):
+        raise ValueError("音频包与固定资源数量或路径不匹配")
+    sounds = unpack(raw, names)
+    plan = dict(entries=[], themes=play.IDS, layout=spec["layout"], capacity=adapter.CAPACITY)
+    parts = {owner:{} for owner in ("common", *play.IDS)}
+    pos, end = 32, 32+count*8
+    for key, owner, path in rows:
+        if key.startswith("RS_SND_"):
+            data = sounds[path]
+            if data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+                raise ValueError("需要原始 WAV 文件")
+        else:
+            start, length = struct.unpack_from("<II", base, pos)
+            pos += 8
+            if start != (end+15)//16*16 or not length or start+length > len(base):
+                raise ValueError("无声底座映射越界或对齐不符")
+            end = start+length
+            data = base[start:end]
+        if owner not in parts or path in parts[owner]:
+            raise ValueError("资源归属错误或重复")
+        parts[owner][path] = data
+        plan["entries"].append(dict(key=key, owner=owner, path=path, size=len(data)))
+    result = adapter.bank.image(plan, parts)
+    if end != len(base) or record(result) != spec["bank"]:
+        raise ValueError("音频重组结果与扬声器原厂镜像不一致")
+    return result
+
+
+def publish_pair(silent_raw, silent_resources, speaker_raw, speaker_resources, out):
+    """同源双构建。只发行一份无声底座，另附有声引擎、原始 WAV 和映射顺序。"""
+    plan, parts, files = _factory(silent_raw, silent_resources)
+    voice, sources, full = _factory(speaker_raw, speaker_resources)
+    if (plan["target"], voice["target"]) != ("s3-xiaozhi", "s3-speaker"):
+        raise ValueError("需要同版小智无声和扬声器两套构建")
+    rows = adapter.bank.mapped(voice)
+    if ([r for r in rows if not r["key"].startswith("RS_SND_")] != adapter.bank.mapped(plan) or
+            any(files[k] != full[k] for k in BASE[1:]+SLOTS)):
+        raise ValueError("两套构建的公共素材或玩法不一致")
+    wav = compress({r["path"]: sources[r["owner"]][r["path"]] for r in rows
+                    if r["key"].startswith("RS_SND_")})
+    spec = dict(hardware=voice["target"], layout=voice["layout"], bank=record(full[BASE[0]]),
+                rows=[[r["key"], r["owner"], r["path"]] for r in rows])
+    if _link_audio(files[BASE[0]], wav, spec) != full[BASE[0]]:
+        raise ValueError("无法无损还原扬声器原厂镜像")
+    speaker = compress({k: full[k] for k in CORE})
+    return _publish(plan, parts, files, out, (spec, speaker, wav))
+
+
+def compose(folder, selected=None, flash=None, hardware=None, audio=False):
     folder = Path(folder)
     manifest = json.loads((folder/"catalog.json").read_bytes())
     if (manifest["format"] != "CBR1+CBP2" or manifest["flash"] != LIMIT or
             manifest["hardware"] not in ["s3-"+v for v in adapter.VARIANTS]):
         raise ValueError("不支持的引擎或布局")
-    if hardware is not None and hardware != manifest["hardware"]:
+    with_audio = audio and "audio" in manifest
+    target = manifest["audio"] if with_audio else manifest
+    if with_audio and (manifest["hardware"], target["hardware"]) != ("s3-xiaozhi", "s3-speaker"):
+        raise ValueError("音频扩展仅适用于匹配的小智引擎")
+    if audio and target["hardware"] != "s3-speaker":
+        raise ValueError("此发行目录没有匹配的扬声器引擎与音频包")
+    if hardware is not None and hardware != target["hardware"]:
         raise ValueError("目标硬件与引擎不匹配")
     if flash is not None and flash*1024*1024 < manifest["flash"]:
         raise ValueError("此引擎的分区表要求 16 MiB，减少玩法数量不能改变分区地址")
     if selected is None:
-        selected = play.IDS
+        selected = play.IDS if target["hardware"]=="s3-speaker" else ["aquarium"]
     if not selected or len(selected) != len(set(selected)) or set(selected)-set(play.IDS):
         raise ValueError("玩法列表为空、重复或含未知名称")
 
@@ -85,18 +169,25 @@ def compose(folder, selected=None, flash=None, hardware=None):
             raise ValueError(file.name+" 与发行清单不一致")
         return data
 
-    files = unpack(load("engine"), CORE)
-    files.update(unpack(load("common"), BASE))
+    files = unpack(load("engine-speaker" if with_audio else "engine"), CORE)
+    base = unpack(load("common"), BASE)
+    common_size = sum(map(len, base.values()))
+    files.update(base)
+    bank = files[BASE[0]]
+    if bank[:4] != b"CBR1" or int.from_bytes(bank[8:12], "little") != int(manifest["layout"], 16):
+        raise ValueError("公共包布局不匹配")
+    if with_audio:
+        files[BASE[0]] = _link_audio(bank, load("audio"), target)
     release.validate_partitions(files[CORE[1]])
     adapter.build.validate_app(files[CORE[0]], maximum=0x8000)
     app = files[CORE[2]]
     adapter.build.validate_app(app, maximum=adapter.MAXAPP)
-    layout = manifest["layout"]
+    layout = target["layout"]
     bank = files[BASE[0]]
     if (("CBR1-"+layout).encode() not in app or bank[:4] != b"CBR1" or
             int.from_bytes(bank[8:12], "little") != int(layout,16) or
-            (b"speaker-v1" in app) != (manifest["hardware"] == "s3-speaker") or
-            (b"XiaoZhi 1.54 ST7789" in app) != (manifest["hardware"] != "s3-external")):
+            (b"speaker-v1" in app) != (target["hardware"] == "s3-speaker") or
+            (b"XiaoZhi 1.54 ST7789" in app) != (target["hardware"] != "s3-external")):
         raise ValueError("引擎、硬件与公共包版本不匹配")
     packs = {}
     for mode, name in enumerate(play.IDS):
@@ -110,8 +201,9 @@ def compose(folder, selected=None, flash=None, hardware=None):
         start = int(k[:-4].split("-")[-1],16)
         if k in files and not 0 < len(files[k]) <= limit-start:
             raise ValueError(k+" 为空或将覆盖保留区")
-    stats = dict(hardware=manifest["hardware"], layout=layout, themes=list(packs),
-                 engine=sum(len(files[k]) for k in CORE), common=sum(len(files[k]) for k in BASE),
+    stats = dict(hardware=target["hardware"], layout=layout, themes=list(packs),
+                 engine=sum(len(files[k]) for k in CORE), common=common_size,
+                 audio=len(files[BASE[0]])-len(base[BASE[0]]),
                  directory=8192, occupied=sum(map(len,segments))-8192, capacity=play.PAGES*play.SECTOR)
     stats["free"] = stats["capacity"]-stats["occupied"]
     stats["total"] = sum(map(len,files.values()))
@@ -120,16 +212,28 @@ def compose(folder, selected=None, flash=None, hardware=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--publish-pair", type=Path, nargs=2, metavar=("XIAOZHI", "SPEAKER"),
+                        help="从两套原生构建目录生成可选声音的发行目录，须指定 --out")
     parser.add_argument("--packages", type=Path, default=Path(__file__).resolve().parents[1]/"packages")
-    parser.add_argument("--include", nargs="+", choices=play.IDS, help="玩法名，默认全选")
+    parser.add_argument("--include", nargs="+", choices=play.IDS, help="无声默认只装赛博鱼缸，带喇叭默认九个玩法。手动列出时只装所选玩法")
+    parser.add_argument("--audio", action="store_true", help="选用小智扬声器引擎并链接 13 个音频素材")
     parser.add_argument("--flash", type=int, help="核对板载闪存大小，单位 MiB")
     parser.add_argument("--hardware", help="可选，要求匹配指定的硬件标识")
     parser.add_argument("--out", type=Path, help="写入空板初始化文件，省略时只看预算")
     args = parser.parse_args()
     try:
-        files, s = compose(args.packages, args.include, args.flash, args.hardware)
+        if args.publish_pair:
+            if not args.out or args.audio or args.include or args.flash or args.hardware:
+                raise ValueError("--publish-pair 需要 --out，不能同时选择音频、玩法或硬件")
+            silent, speaker = args.publish_pair
+            meta = publish_pair(silent/"release/esp32-s3-bank-xiaozhi.zip", silent/"resources",
+                                speaker/"release/esp32-s3-bank-speaker.zip", speaker/"resources",
+                                args.out)
+            print("已生成无声底座和可选扬声器包", meta["layout"], meta["audio"]["layout"])
+            return
+        files, s = compose(args.packages, args.include, args.flash, args.hardware, args.audio)
         print(s["hardware"], s["layout"], " · ".join(s["themes"]))
-        print("引擎 {engine:,} B，公共底座 {common:,} B，目录 {directory:,} B，"
+        print("引擎 {engine:,} B，公共底座 {common:,} B，选装声音 {audio:,} B，目录 {directory:,} B，"
               "玩法占用 {occupied:,} B，玩法区剩余 {free:,} B，总写入 {total:,} B".format(**s))
         if args.out:
             if args.out.exists() and any(args.out.iterdir()):
@@ -138,7 +242,7 @@ def main():
             files["SHA256SUMS"] = release.sums(files)
             release.write_new(args.out, files)
             print("仅供空板初始化。文件名包含分段地址。已有个人数据的设备请从控制台增删玩法。")
-    except (OSError, ValueError, KeyError) as exc:
+    except (OSError, ValueError, KeyError, BadZipFile) as exc:
         parser.error(str(exc))
 
 

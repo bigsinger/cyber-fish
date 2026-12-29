@@ -5,9 +5,9 @@ const box=(()=>{
  const ids=Object.keys(modes),games=Object.values(modes);
  const holidays=split('原景 春节 圣诞 中秋 生日 国庆'),props=split('圣诞树 雪人 小企鹅 垂耳兔 小狐狸 水豚 小号蛋糕 中号蛋糕 大号蛋糕').concat(window.sceneAccents.names);
  // 原点缀的图块和编号保持不变，蛋糕追加在节日预览之后。
- const propIcon=k=>k>=30?resourceUI.thumb(k):k<9?tile(k<6?60+k:85+k-6):window.sceneAccents.icon(k);
+ const propIcon=k=>window.sceneAccents.custom(k)?resourceUI.thumb(k):k<9?tile(k<6?60+k:85+k-6):window.sceneAccents.icon(k);
  // 以 240 点屏幕为准，和固件共用可见边界与树冠、蜡烛上方的命中规则。
- const propBounds=[[72,81],[21,21],[21,21],[21,21],[21,21],[21,21],[40,52],[60,61],[80,82]].concat(window.sceneAccents.bounds,[[32,32],[32,32]]);
+ const propBounds=[[72,81],[21,21],[21,21],[21,21],[21,21],[21,21],[40,52],[60,61],[80,82]].concat(window.sceneAccents.bounds);
  function propHit(k,dx,dy){
   const [w,h]=propBounds[k];
   dx=Math.abs(dx);
@@ -55,7 +55,7 @@ const box=(()=>{
   return '当前动作未触发，布置可随时调整。'
  }
  const gameName=()=>S?.bundles?.items?.find(x=>x.slot===info()?.bundle)?.name||(info()?.bundle===255?'基础鱼缸':m.name);
- const direct=()=>{const g=info();return !!g&&!!(g.mode||g.localActive||g.fest||(g.props.length&&(!S.dynamic||g.props.some(p=>p[0]<9||p[0]>=30)))||g.fx||g.burst||S?.sound?.power?.enabled)};
+ const direct=()=>{const g=info();return !!g&&!!(g.mode||g.localActive||g.fest||(g.props.length&&(!S.dynamic||g.props.some(p=>p[0]<9||window.sceneAccents.custom(p[0]))))||g.fx||g.burst||S?.sound?.power?.enabled)};
  const svg=d=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+d+'"/></svg>';
  let n=-1,m,slot,bundleTitle,group=1,atlas,drag=null,skipTap=false;
  function tile(i,cls=''){
@@ -184,7 +184,7 @@ const box=(()=>{
  holidays.forEach((name,i)=>add($('fests'),name,()=>send(5,i),'scene',79+i));
  resourceUI.catalog({props,propIcon,place(i){
   const a=info().props,has=a.some(p=>p[0]===i);
-  if(!has&&a.length>=3)return message('最多摆放三种，点已选的可以移除');
+  if(!has&&a.length>=9)return message('最多摆放九种，点已选的可以移除');
   send(8,i,has?0:1)
  }});
  $('clearProps').onclick=()=>send(8,0,2);

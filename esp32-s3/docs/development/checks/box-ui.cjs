@@ -363,7 +363,16 @@ assert.ok(html.includes('function boxFrame('));
   await click(first.locator('summary'));
   assert.equal(await first.locator('.inventoryItem').first().isVisible(),open)
  }
- assert.equal(await $('#propStock .accentCard').count(),30);
+ assert.equal(await $('#propStock .accentCard').count(),42);
+ for(const [group,first,titles] of [[4,32,['雁阵','海鸥群','燕群']],[2,35,['金蝶群','蓝蝶群','彩蝶群','采蜜蜂群','蜜蜂花环']],[3,40,['层云海','夕照云霞','棉花云群','紫暮云带']]]){
+  await click($('#stockKinds button').nth(group));
+  const cards=$('#propStock .accentCard:visible');
+  assert.equal(await cards.count(),titles.length+3);
+  assert.deepEqual((await cards.locator('span').allTextContents()).slice(3),titles);
+  assert.equal(await cards.locator('.accentArt svg').count(),titles.length+3);
+  assert.deepEqual((await cards.evaluateAll(xs=>xs.map(x=>+x.dataset.accent))).slice(3),titles.map((_,i)=>first+i))
+ }
+ await click($('#stockKinds button').first());
  assert.ok(await $('#festCatalog').isVisible()&&await $('#fxCatalog').isHidden());
  await click($('#stockKinds button').nth(5));
  assert.ok(await $('#festCatalog').isHidden()&&await $('#fxCatalog').isVisible());
@@ -650,6 +659,25 @@ assert.ok(html.includes('function boxFrame('));
  assert.equal(await $('#fests .sel').innerText(),'中秋');
  assert.equal(await $('#props .sel').innerText(),'圣诞树');
  await click('#clearProps');
+ // 群体仍使用原来的点缀坐标协议和命中框，30、31 继续分配给上传图片。
+ for(const [k,group,r,h] of [[32,4,65,42],[35,2,52,38],[39,2,49,46],[40,3,104,30],[41,3,93,29],[42,3,82,37],[43,3,106,26]]){
+  await click($('#propKinds button').nth(group));
+  await click($('#props [data-accent="'+k+'"]'));
+  assert.equal(s.game.props[0][0],k);
+  const {x,y,width}=await $('#frame').boundingBox(),z=width/240;
+  await p.mouse.move(x+(120+r-3)*z,y+175*z);await p.mouse.down();
+  await p.mouse.move(x+z,y+z,{steps:5});await p.mouse.up();
+  await p.waitForFunction(r=>S.game.props[0]?.[1]===r,r);
+  assert.deepEqual(s.game.props,[[k,r,h]]);
+  await click('#clearProps')
+ }
+ await click($('#propKinds button').first());
+ for(let k=0;k<9;k++)await click($('#props [data-accent="'+k+'"]'));
+ assert.equal(await $('#clearProps').innerText(),'清空 9/9');
+ await click($('#propKinds button').nth(3));
+ await click($('#props [data-accent="43"]'));
+ assert.deepEqual(s.game.props.map(p=>p[0]),[0,1,2,3,4,5,6,7,8]);
+ await click('#clearProps');await click($('#propKinds button').first());
  // 三款蛋糕追加在旧图块后，检查 ID、实际尺寸命中和边缘坐标。
  assert.deepEqual((await $('#props button').allTextContents()).slice(6,9),['小号蛋糕','中号蛋糕','大号蛋糕']);
  for(const [i,r] of [40,60,80].entries()){

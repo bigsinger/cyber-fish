@@ -1,5 +1,6 @@
 // 按实屏时钟重放九种玩法。同一帧的场景、点缀、组件只校时一次。
 const worldSync=(()=>{
+ const unavailable=k=>k===30||k===31||k>43;
  function stop(s){
   if(!s.world)return;
   cancelAnimationFrame(s.raf);s.raf=0;s.world=null;s.baseId=0;
@@ -57,8 +58,9 @@ const worldSync=(()=>{
    const packet=await binary(s,'/world',1100);
    if(packet.byteLength<core||S.game.mode!==mode||pack!==key())return false;
    const head=new Int32Array(packet.buffer,packet.byteOffset,16),flags=head[11];
-   const length=core+((flags&2)?16:0)+((flags&4)?112:0);
-   if(head[0]!==mode||flags&~7||(flags&4)&&!(flags&2)||head[2]<0||head[2]>2||
+   const tail=core+((flags&2)?16:0)+((flags&4)?112:0);
+   const length=tail+((flags&8)?24:0);
+   if(head[0]!==mode||flags&~15||(flags&4)&&!(flags&2)||head[2]<0||head[2]>2||
       packet.byteLength<length||packet.byteLength>length+3328)return false;
    const p=new Int32Array(packet.buffer,packet.byteOffset,length/4),id=p[15];
    if((mode===0)!==(id===-4)||id< -4||id>31)return false;
@@ -96,23 +98,26 @@ const worldSync=(()=>{
     }
     chart(a,star);
    }
-   // 三个摆件、节日图、触摸星光分别有独立的工作槽，首次切换才传输。
+   // 前三个点缀在固定头，后六个只在需要时追加到 HUD 前。节日图和星光独立缓存。
    const pics=[];
-   for(let i=0;i<3;i++)if(p[12+i]){
-    const k=p[12+i]&255;
-    if(k>=30)return false;
+   for(let i=0;i<(flags&8?9:3);i++){
+    const packed=p[i<3?12+i:(tail/4)+i-3];
+    if(!packed)continue;
+    if(packed>>>24||((packed>>>8)&255)>=240||((packed>>>16)&255)>=240)return false;
+    const k=packed&255;
+    if(unavailable(k))return false;
     if(k<9)pics[i]=k<6?38+k:144+k-6;
    }
    if(flags&2){
-    if(packet[core+4])pics[3]=43+packet[core+4];
-    if(packet[core+5]!==255&&!a.farm)pics[4]=140;
+    if(packet[core+4])pics[9]=43+packet[core+4];
+    if(packet[core+5]!==255&&!a.farm)pics[10]=140;
    }
    for(let i=0;i<pics.length;i++){
     const pic=pics[i];
     if(!pic||a.slots[i]===pic)continue;
     if(!a.sprites.has(pic))a.sprites.set(pic,await tile(200+pic));
     const bytes=a.sprites.get(pic);
-    copy(a,v.spriteAddress(pic,i<3?i:0,bytes.length),bytes);a.slots[i]=pic;
+    copy(a,v.spriteAddress(pic,i<9?i:0,bytes.length),bytes);a.slots[i]=pic;
    }
    // 大图首次加载可能跨过一次互动，更新事件时钟和队列。
    if(fresh)continue;
@@ -142,7 +147,7 @@ const worldSync=(()=>{
   const mode=S.game.mode;
   const enabled=mode===0?!s.live&&S.live===1&&typeof fishLayer!=='undefined':S.dynamic&&mode>=1&&mode<=8;
   // 当前引擎无法在浏览器重绘的私有点缀直接走实屏，避免每帧额外请求两次。
-  if(enabled&&!S.game.localActive&&!S.game.props?.some(p=>p[0]>=30)&&(typeof worldHud!=='undefined'||!S.widgetMask&&!(S.notes?.playing>=0)&&!S.sound?.power?.enabled)&&
+  if(enabled&&!S.game.localActive&&!S.game.props?.some(p=>unavailable(p[0]))&&(typeof worldHud!=='undefined'||!S.widgetMask&&!(S.notes?.playing>=0)&&!S.sound?.power?.enabled)&&
       typeof WebAssembly==='object'&&!(performance.now()<s.worldRetry)){
    try{if(await sync(s))return true}
    catch(e){
@@ -154,7 +159,7 @@ const worldSync=(()=>{
  }
  function fish(v,now){
   const props=S.game.props,pack=i=>{const a=props[i];return a?a[0]|a[1]<<8|a[2]<<16:0};
-  v.decor(((S.clockMs||0)+Math.max(0,now-stateAt))*.001,pack(0),pack(1),pack(2));
+  v.decor(((S.clockMs||0)+Math.max(0,now-stateAt))*.001,pack(0),pack(1),pack(2),pack(3),pack(4),pack(5),pack(6),pack(7),pack(8));
  }
  return {paint,fish};
 })();

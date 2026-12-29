@@ -6,7 +6,7 @@
 // 其余生物保留各自的结构与关节动画，使用同一组环境配色和材质。
 namespace life {
 struct Slice {int8_t shift,radius,fin,tail,notch;};
-inline void paint(int k,int color,int style,float x,float y,float len,float facing,
+inline void POND_FAST paint(int k,int color,int style,float x,float y,float len,float facing,
                   float pitch,float phase,int alpha,float bite){
     using namespace meadowpets;
     if((unsigned)k>=20||alpha<=0||!(len>=1&&len<=1024))return;

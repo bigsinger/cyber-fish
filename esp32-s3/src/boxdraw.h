@@ -54,7 +54,11 @@ static void background(){
         if(p&&art->images[id].w==W&&art->images[id].h==H){memcpy(canvas,p,W*H*2);return;}
     }
     const uint16_t c=m==Space||g.bg==total+2?0:g.bg==total+1?65535:rgb(9,35,52);
-    for(int i=0;i<W*H;i++)canvas[i]=c;
+#if defined(CYBERBOX_S3) && defined(CONFIG_IDF_TARGET_ESP32S3) && defined(__XTENSA__)
+    if(m==Space&&!c&&frameprep::current&&frameprep::current->black())return;
+#endif
+    if(!c||c==65535)memset(canvas,c&255,W*H*2);
+    else for(int i=0;i<W*H;i++)canvas[i]=c;
     if(m==Farm)for(int i=0;i<12;i++)sprite(134,49+i%4*46,138+i/4*32);
 }
 // 装饰共享同一套位置。与网页拖动使用相同的未镜像场景坐标，后绘制的点缀优先命中。

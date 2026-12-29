@@ -147,7 +147,7 @@ static void live(State& s){
     boxgame::capture(s.game);
     s.paused=panelPaused();
     if(s.game.mode)s.game.dynamic=!s.game.localActive;
-    for(int i=0;i<s.game.sel.num;i++)if(s.game.sel.props[i].k>=30)s.game.dynamic=false;
+    for(int i=0;i<s.game.sel.num;i++)if(packages::isPicture(s.game.sel.props[i].k))s.game.dynamic=false;
     if(s.paused)s.game.dynamic=false;
     if(s.game.dynamic||!s.game.mode){
         const auto &g=s.game;
@@ -753,20 +753,26 @@ static esp_err_t world(httpd_req_t *r){
     const auto &s=work->http.state;
     const auto &g=s.game;
     if(s.paused||(g.mode&&!g.dynamic)||g.localActive)return httpd_resp_send(r,"",0);
-    for(int i=0;i<g.sel.num;i++)if(g.sel.props[i].k>=30)return httpd_resp_send(r,"",0);
+    for(int i=0;i<g.sel.num;i++)if(packages::isPicture(g.sel.props[i].k))return httpd_resp_send(r,"",0);
     const bool fire=g.mode==boxgame::Fireworks,farm=g.mode==boxgame::Farm;
     const bool deco=g.fest||g.burst||(g.sel.num&&s.decor.lit!=255);
     const auto &v=g.sel;
     int32_t p[16]={g.mode,v.bg,v.style,v.extra,int32_t(v.mask),int32_t(g.seconds*1000.f),
         g.action,int32_t((g.seconds-g.effect)*1000.f),g.aimX,g.aimY,s.brightness,s.mirror};
+    // 头部仍含前三个位置。第 4–9 个用可选尾部传送，底图编号固定在 p[15]。
+    static_assert(boxgame::placementLimit==9,"world extra prop count");
+    uint32_t tail[6]={};
     for(int i=0;i<v.num;i++){
-        const auto &a=v.props[i];p[12+i]=a.k|(a.x<<8)|(a.y<<16);
+        const auto &a=v.props[i];
+        uint32_t packed=a.k|(a.x<<8)|(a.y<<16);
+        if(i<3)p[12+i]=packed;
+        else tail[i-3]=packed;
     }
     // 低位是场景开关，高位保留实屏命中的伙伴编号。0 表示全体。
     if(g.mode==boxgame::Pets)p[3]|=(g.petTarget+1)<<1;
-    p[11]|=(deco?2:0)|(g.burst?4:0);
+    p[11]|=(deco?2:0)|(g.burst?4:0)|(v.num>3?8:0);
     p[15]=!g.mode?-4:(fire||farm)?(v.bg<3?26+3*(g.mode-1)+v.bg:2-v.bg):boxgame::worldId(g.mode,v.bg);
-    uint16_t packet[(boxdelta::headroom+sizeof(p)+sizeof(s.sky)+sizeof(s.decor)+sizeof(s.global))/2];
+    uint16_t packet[(boxdelta::headroom+sizeof(p)+sizeof(s.sky)+sizeof(s.decor)+sizeof(s.global)+sizeof(tail))/2];
     auto *body=packet+boxdelta::headroom/2;
     unsigned n=0;
     auto append=[&](const void *src,unsigned size){memcpy(body+n/2,src,size);n+=size;};
@@ -776,6 +782,7 @@ static esp_err_t world(httpd_req_t *r){
     if(g.mode==boxgame::Space)append(&s.sky,sizeof s.sky);
     if(deco)append(&s.decor,sizeof s.decor);
     if(g.burst)append(&s.global,sizeof s.global);
+    if(v.num>3)append(tail,sizeof tail);
     return worldhud::reply(r,body,n,g.mode);
 }
 #endif

@@ -61,6 +61,12 @@ struct Store {
             if(!next.picture[i].name[0])return false;
             next.picture[i]={};
             for(auto &v:next.owner)if(v==slots+2+i)v=0;
+        }else if((op==4||op==5)&&(isFlock(id)||isCloud(id))){
+            auto &bits=isCloud(id)?next.hiddenClouds:next.hiddenFlocks;
+            const uint8_t bit=uint8_t(1u<<(id-(isCloud(id)?cloudFirst:flockFirst)));
+            const uint8_t old=bits;
+            bits=op==4?old|bit:old&~bit;
+            if(bits==old)return false;
         }else if((op==4||op==5)&&id<decorFirst){
             uint32_t old=u32(disk.removed),bit=1u<<id;
             uint32_t mask=op==4?old|bit:old&~bit;

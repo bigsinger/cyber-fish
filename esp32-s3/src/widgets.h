@@ -1,4 +1,5 @@
 #pragma once
+#include "pixels.h"
 #include "widgetart.h"
 #include "care.h"
 #include <time.h>
@@ -68,7 +69,7 @@ inline int localSeconds(time_t utc){
     weekday=t.tm_wday;
     return t.tm_hour*3600+t.tm_min*60+t.tm_sec;
 }
-inline void draw(int seconds){
+inline void POND_FAST draw(int seconds){
     if(on(Clock))widgetart::draw(Clock,config.pos[Clock],seconds,0);
     if(on(Calendar))widgetart::draw(Calendar,config.pos[Calendar],date,weekday);
 }

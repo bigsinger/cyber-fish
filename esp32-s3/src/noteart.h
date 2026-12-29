@@ -98,6 +98,23 @@ inline void dot(int x,int y,uint16_t ink,int a=255) {
     if(y>=top&&y<=bottom)blend(x,y,ink,a);
 }
 
+#if defined(CYBERBOX_S3) && !defined(__wasm__)
+// 内部底色每行相同，透明度固定为 210。预先取出蓝色整数部分，
+// 剩下的蓝色和舍入偏置至多 31*46+255，装得进红色以下的 11 位。
+// 这样能直接用原 RGB565 的红蓝两段同时乘 46，舍入与 mix565 相同。
+inline void shade(uint16_t *dst,int n,uint16_t fill) {
+    const uint32_t blue=(fill&31u)*210+128;
+    const uint32_t rb=(fill&0xf800u)*210+(128u<<11)+(blue&255);
+    const uint32_t green=(fill&0x07e0u)*210+(128u<<5);
+    for(int i=0;i<n;++i){
+        const uint32_t c=dst[i];
+        const uint32_t a=((c&0xf81fu)*46+rb)>>8;
+        const uint32_t b=((c&0x07e0u)*46+green)>>8;
+        dst[i]=((a&0xf807u)|(b&0x07e0u))+(blue>>8);
+    }
+}
+#endif
+
 inline void surface(int x,int y,int w,int h,uint16_t accent) {
     static constexpr uint8_t rim[]={8,5,4,3,2,1,1,1,0};
     int first=y<top?top-y:0,last=y+h+2>bottom?bottom-y:h+2;
@@ -122,10 +139,22 @@ inline void surface(int x,int y,int w,int h,uint16_t accent) {
         uint16_t fill=mix565(rgb(4,19,42),rgb(17,52,74),150-136*j/h);
         if(l<0)l=0;
         if(r>W)r=W;
+#if defined(CYBERBOX_S3) && !defined(__wasm__)
+        if(l>=r)continue;
+        auto *row=canvas+(y+j-frameTop)*W;
+        if(d==0){
+            for(int i=l;i<r;++i)row[i]=mix565(row[i],edge,a+85);
+            continue;
+        }
+        if(l==x+pad){row[l]=mix565(row[l],edge,a+85);++l;}
+        if(r==x+w-pad&&r>l){--r;row[r]=mix565(row[r],edge,a+85);}
+        shade(row+l,r-l,fill);
+#else
         for(int i=l;i<r;++i){
             bool border=d==0||i==x+pad||i==x+w-pad-1;
             blend(i,y+j,border?edge:fill,border?a+85:210);
         }
+#endif
     }
 }
 
@@ -158,12 +187,58 @@ inline void ornament(int x,int y,int category,uint16_t accent,uint32_t ms) {
     }
 }
 
+#if defined(CYBERBOX_S3) && !defined(__wasm__)
+// 只走有墨迹的位。Xtensa 的 NSAU 可直接给出最高有效位到左边缘的距离。
+inline unsigned columnOf(uint32_t bits){
+#ifdef __GNUC__
+    return __builtin_clz(bits);
+#else
+    unsigned col=0;while(!(bits&(0x80000000u>>col)))++col;
+    return col;
+#endif
+}
+inline void inkGlyph(const Glyph &g,int x,int y){
+    const int left=x<0?-x:0,right=x+g.width>W?W-x:g.width;
+    if(right<=left||right>20)return;
+    const uint32_t visible=(~0u>>left)&(~0u<<(32-right));
+    uint32_t previous=0;
+    for(int j=0;j<=20&&y+j<=bottom;++j){
+        if(y+j<top)continue;
+        uint32_t ink=0;
+        if(j<20){
+            const auto *p=g.bits+20*j/8;
+            // 一个 20 位字形行恰好跨三字节，末行读取 [47,49]。
+            ink=((uint32_t(p[0])<<24)|(uint32_t(p[1])<<16)|(uint32_t(p[2])<<8));
+            ink=(ink<<((j&1)*4))&visible;
+        }
+        // 下一行的实心笔画会覆盖前一行的阴影，跳过这部分混色和回写。
+        uint32_t shadeBits=previous&~ink;
+        previous=ink;
+        if(!inBand(y+j))continue;
+        auto *row=canvas+(y+j-frameTop)*W;
+        while(shadeBits){
+            const unsigned i=columnOf(shadeBits);
+            auto &d=row[x+int(i)];
+            d=mix565(d,rgb(0,9,23),195);
+            shadeBits^=0x80000000u>>i;
+        }
+        while(ink){
+            const unsigned i=columnOf(ink);
+            row[x+int(i)]=rgb(255,249,226);
+            ink^=0x80000000u>>i;
+        }
+    }
+}
+#endif
 inline void textLine(const Card &c,const Line &line,int x,int y) {
     if(y>bottom||y+20<top)return;
     if(frameRows!=H&&(y>=frameTop+frameRows||y+20<frameTop))return;
     for(int k=line.first;k<line.limit;++k){
         const Glyph &g=c.glyphs[k];
         if(x<W&&x+g.width>0){
+#if defined(CYBERBOX_S3) && !defined(__wasm__)
+            inkGlyph(g,x,y);
+#else
             for(int j=0;j<20;++j){
                 if(y+j<top||y+j>bottom)continue;
                 if(frameRows!=H&&(y+j>=frameTop+frameRows||y+j+1<frameTop))continue;
@@ -174,6 +249,7 @@ inline void textLine(const Card &c,const Line &line,int x,int y) {
                     dot(x+i,y+j,rgb(255,249,226));
                 }
             }
+#endif
         }
         x+=g.width;
     }

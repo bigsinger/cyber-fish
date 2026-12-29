@@ -9,9 +9,12 @@ static void rememberInteraction(unsigned slot,bool migrating=false){
     p.autoText=c.enabled;p.mixText=c.shuffle;
     const auto &d=decor();
     p.fire=d.mask;p.fest=data.fest;p.num=d.num;
-    static_assert(sizeof(Prop)==3,"portable decoration coordinates");
+    static_assert(sizeof(Prop)==3&&placementLimit==9,"portable decoration coordinates");
+    auto &tail=packages::record->tail[slot];
+    const auto oldTail=tail;
     memset(p.props,0,sizeof(p.props));
-    memcpy(p.props,d.props,p.num*sizeof(Prop));
+    tail={};
+    for(unsigned i=0;i<p.num;++i)memcpy(propAt(slot,i),d.props+i,sizeof(Prop));
     Progress *progress=migrating?nullptr:&packages::queue[slot];
     if(progress){
         progress->saved=true;progress->textLeft=notes::remaining;
@@ -21,7 +24,7 @@ static void rememberInteraction(unsigned slot,bool migrating=false){
 #ifdef CYBERBOX_SPEAKER
     rememberAudio(p,progress);
 #endif
-    if(memcmp(&before,&p,sizeof(p)))packages::dirty();
+    if(memcmp(&before,&p,sizeof(p))||memcmp(&oldTail,&tail,sizeof(tail)))packages::dirty();
 }
 static void useInteraction(unsigned slot,bool boot=false){
     using namespace packages;
@@ -33,11 +36,11 @@ static void useInteraction(unsigned slot,bool boot=false){
     auto &d=decor();
     d={};d.mask=p.fire&choices(Fireworks);d.extra=d.mask!=0;
     data.fest=p.fest<=5?p.fest:0;
-    unsigned seen=0;
-    for(unsigned i=0;i<p.num&&i<3;++i){
-        const auto *a=p.props[i];
-        if(a[0]>=propCount||!hasDecoration(a[0])||(seen&(1u<<a[0])))continue;
-        seen|=1u<<a[0];
+    uint64_t seen=0;
+    for(unsigned i=0;i<p.num&&i<placementLimit;++i){
+        const auto *a=propAt(slot,i);
+        if(a[0]>=propCount||!hasDecoration(a[0])||(seen&(uint64_t(1)<<a[0])))continue;
+        seen|=uint64_t(1)<<a[0];
         d.props[d.num++]=placed(a[0],a[1],a[2]);
     }
     // 只继承资源库的版本号。切换主题时停止点播，分别记住各自的定时进度。
@@ -170,14 +173,17 @@ static void mountPackages(Preferences &store,bool nv){
     }
     auto *session=(Session*)ps_calloc(1,sizeof(Session));
     if(!session){data.mode=Fish;data.tour=0;db->ready=false;notes::setMode(0);return;}
-    settings=&session->stored;packages::queue=session->queue;
+    packages::record=&session->stored;
+    settings=&packages::record->base;packages::queue=session->queue;
     const size_t bytes=nv?store.getBytesLength("cbp2"):0;
-    const bool validSettings=(bytes==sizeof(Settings)||bytes==legacyBytes)&&
-        store.getBytes("cbp2",settings,bytes)==bytes&&settings->magic==signature;
+    const bool validSettings=(bytes==sizeof(StoredSettings)||bytes==sizeof(Settings)||bytes==legacyBytes)&&
+        store.getBytes("cbp2",packages::record,bytes)==bytes&&settings->magic==signature;
     const bool migrate=!validSettings||bytes==legacyBytes;
     if(!validSettings){
-        *settings={};settings->magic=signature;settings->selected=data.mode;
+        *packages::record={};settings->magic=signature;settings->selected=data.mode;
     }
+    const uint8_t maxSaved=bytes==sizeof(StoredSettings)?placementLimit:3;
+    for(auto &p:settings->play)if(p.num>maxSaved)p.num=maxSaved;
     // 旧存档中的原生选择、农田、星座和鱼缸按原值迁移；自定义玩法只继承渲染器。
     unsigned old=data.mode;
     for(unsigned i=0;i<slots;++i)if(has(i)){
@@ -214,7 +220,9 @@ static bool savePackages(Preferences &store,uint32_t now,bool checkpoint=false){
     if(!saveAt)return true;
     catalogLinks(false);
     saveAt=0;
-    if(store.putBytes("cbp2",settings,sizeof(Settings))==sizeof(Settings))return true;
+    size_t bytes=sizeof(Settings);
+    for(const auto &p:settings->play)if(p.num>3){bytes=sizeof(StoredSettings);break;}
+    if(store.putBytes("cbp2",packages::record,bytes)==bytes)return true;
     saveAt=(now+60000u)|1u;return false;
 }
 static void packageChanged(unsigned slot,bool replaced){

@@ -2,6 +2,8 @@
 
 [框架与容量](../../../engine/README.md) · [控制台使用说明](https://bigsinger.github.io/cyber-fish/guide/#bank) · [源素材说明](../../../assets/README.md)
 
+本目录保存**供重新链接的源素材**。为了安装单个玩法或为新板预装几个玩法，请改用[统一选包目录](../../../packages/)。这里的 common.zip 供检查和链接源素材，统一目录的同名文件是链接后的无声底座。统一发行时，公共包与草原、夜市、之城的 13 个 WAV 会单独归入 [audio.zip](../../../packages/audio.zip)，加 `--audio` 才会在组包时写入。请分别按各自目录的清单校验。
+
 本组适用于布局 `88b6bf4e` 的 CBR1 开发版。重组镜像请将 [plan.json](plan.json)、[公共包](common.zip) 和九个主题 ZIP 放在同一目录，用 [SHA256SUMS](SHA256SUMS) 核对。
 
 | 资源包 | 主要内容 |

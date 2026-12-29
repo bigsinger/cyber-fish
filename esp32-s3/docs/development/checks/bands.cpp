@@ -62,7 +62,8 @@ int main(){
                 assert(old==0);
             }
         };
-        bands::run(draw,first,end);
+        if(frame%2)bands::run(draw,first,end);
+        else bands::run([&](int a,int b){draw(a,b);},first,end);
         for(int j=first;j<end;++j)assert(lines[j].exchange(0)==frame);
     }
     {

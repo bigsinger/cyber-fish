@@ -1,6 +1,7 @@
 #pragma once
 #include <driver/spi_master.h>
 #include "paneltone.h"
+#include "frameprep.h"
 
 // ST7789 240 × 240。初始化交给 Adafruit，随后由 displayTask 独占 SPI2。
 namespace panel {
@@ -21,9 +22,9 @@ constexpr bool reflect=false;
 constexpr int sck=4,mosi=5,dc=7,cs=15,rst=6;
 inline void enableBacklight(bool=true){} // 外接屏的 BL 固定接 3V3。
 #endif
-// 首块先发 8 行，后续每块 20 行，40 MHz 时连续传输 1.92 ms。
+// 首块先发 4 行，后续每块 20 行，40 MHz 时连续传输 1.92 ms。
 // 三块轮转，尾块按剩余行数发送。比四块 16 行少占 1920 字节片内 DMA 堆。
-constexpr int width=240, rows=20, firstRows=8, block=width*rows, depth=3;
+constexpr int width=240, rows=20, firstRows=4, block=width*rows, depth=3;
 static_assert(firstRows>0 && firstRows<=rows && width%2==0,"aligned strips");
 static spi_transaction_t jobs[depth];
 static uint16_t *data[depth];
@@ -134,11 +135,21 @@ inline void pack(uint16_t *out,const uint16_t *pixels,int n){
 }
 
 // 每次只读一次外部 RAM 中的一对像素。镜像时逆序写入片内行，不在 PSRAM 两端来回取数。
+// 亮度补偿和字节序都已确定，可把同一对红绿分量折叠进 4 KiB 的表。
+// 每个像素只需两次片内读，结果与 Tone::color 逐位相同。
+struct OutputTone : Tone {
+    uint16_t rg[2048];
+    void update(int brightness,uint8_t level){
+        prepare(brightness,true,level);
+        for(int i=0;i<2048;++i)rg[i]=red[i>>6]|green[i&63];
+    }
+    uint16_t pixel(unsigned value)const{return rg[value>>5]|blue[value&31];}
+};
 template<bool flip>
 #if defined(__GNUC__) && defined(__XTENSA__)
 __attribute__((optimize("O3")))
 #endif
-inline void adjusted(uint16_t *out,const uint16_t *pixels,int lines,const Tone &tone){
+inline void adjusted(uint16_t *out,const uint16_t *pixels,int lines,const OutputTone &tone){
 #if defined(__GNUC__)
     pixels=(const uint16_t*)__builtin_assume_aligned(pixels,4);
     out=(uint16_t*)__builtin_assume_aligned(out,4);
@@ -147,19 +158,19 @@ inline void adjusted(uint16_t *out,const uint16_t *pixels,int lines,const Tone &
         for(int x=0;x<width;x+=2){
             uint32_t pair;
             memcpy(&pair,pixels+x,sizeof(pair));
-            const uint32_t a=tone.color(uint16_t(pair)),b=tone.color(pair>>16);
+            const uint32_t a=tone.pixel(uint16_t(pair)),b=tone.pixel(pair>>16);
             pair=flip?(a<<16)|b:(b<<16)|a;
             memcpy(out+(flip?width-2-x:x),&pair,sizeof(pair));
         }
     }
 }
 
-inline bool transfer(const uint16_t *pixels,int brightness,uint8_t level,bool flip){
-    static Tone tone;
+static bool IRAM_ATTR __attribute__((optimize("O3"))) transfer(uint16_t *pixels,int brightness,uint8_t level,bool flip,const frameprep::Plate &next){
+    static OutputTone tone;
     static int lastBrightness=-1,lastLevel=-1;
     const bool adjust=brightness<100||level||flip;
     if(adjust&&(lastBrightness!=brightness||lastLevel!=level)){
-        tone.prepare(brightness,true,level);
+        tone.update(brightness,level);
         lastBrightness=brightness;lastLevel=level;
     }
     int pending=0;
@@ -182,6 +193,8 @@ inline bool transfer(const uint16_t *pixels,int brightness,uint8_t level,bool fl
         jobs[slot].length=n*16;
         if(spi_device_queue_trans(device,jobs+slot,portMAX_DELAY)!=ESP_OK){ok=false;break;}
         ++pending;
+        // DMA 已独占片内转换块，读取过的外部帧行可立即预填下次的底图。
+        next.restore(pixels-n, (top-lines)*width,n);
     }
     while(pending--){
         spi_transaction_t *done;
@@ -190,10 +203,10 @@ inline bool transfer(const uint16_t *pixels,int brightness,uint8_t level,bool fl
     return ok;
 }
 
-inline bool draw(const uint16_t *pixels,int rot,int mhz,int brightness=100,uint8_t level=0,bool flip=false){
+inline bool draw(uint16_t *pixels,int rot,int mhz,int brightness,uint8_t level,bool flip,const frameprep::Plate &next){
     if(!speed(mhz)||spi_device_acquire_bus(device,portMAX_DELAY)!=ESP_OK)return false;
     digitalWrite(cs,LOW);
-    bool ok=window(rot)&&transfer(pixels,brightness,level,flip);
+    bool ok=window(rot)&&transfer(pixels,brightness,level,flip,next);
     digitalWrite(cs,HIGH);
     spi_device_release_bus(device);
     return ok;

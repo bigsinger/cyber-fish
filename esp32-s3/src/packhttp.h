@@ -23,7 +23,7 @@ static void packageList(Json &j){
         j.append(",\"version\":");j.string(m.version);j.append(",\"custom\":%u}",custom);
         comma=true;
     }
-    j.append("],\"scope\":1,\"hidden\":%u,\"decor\":[",valid?unsigned(packages::u32(db->disk.removed)):0u);
+    j.append("],\"scope\":1,\"hidden\":%llu,\"decor\":[",valid?(unsigned long long)packages::hiddenDecor(db->disk):0ull);
     for(unsigned i=0;i<packages::decorCount;i++){
         if(i)j.append(",");
         j.string(valid?db->disk.picture[i].name:"");
@@ -36,7 +36,7 @@ static esp_err_t downloadPackage(httpd_req_t *r){
     if(httpd_req_get_url_query_str(r,query,sizeof(query))!=ESP_OK||
        httpd_query_key_value(query,"slot",id,sizeof(id))!=ESP_OK)return fail(r,"400 Bad Request","slot");
     char *e=nullptr;unsigned long slot=strtoul(id,&e,10);
-    if(e!=id&&!*e&&slot>=packages::decorFirst&&packages::hasDecoration(slot)){
+    if(e!=id&&!*e&&packages::isPicture(slot)&&packages::hasDecoration(slot)){
         httpd_resp_set_type(r,"application/octet-stream");
         httpd_resp_set_hdr(r,"Cache-Control","no-store");
         return httpd_resp_send(r,(const char*)packages::db->pixels[slot-packages::decorFirst],packages::decorSize);

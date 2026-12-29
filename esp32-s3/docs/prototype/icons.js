@@ -69,8 +69,13 @@ paths.faith=[spark,'M8 12h8v9H8ZM12 2q-6 8 0 8t0-8',wing,star,sun,'M6 18a4 4 0 1
 // 两端共用一个分类栏和一套点缀边界。节日里的烟花和快捷入口共用同一份选择。
 window.sceneAccents=(()=>{
  const names='暖阳 雷雨 飞雪 金斑蝶 蓝闪蝶 紫粉蝶 白云 夕照云 紫霞云 小雀 白鸽 鸽群 小号壁炉火 中号壁炉火 大号壁炉火 炭火微燃·小 炭火微燃·中 炭火微燃·大 炭火旺燃·小 炭火旺燃·中 炭火旺燃·大'.split(' ');
+ // 预留 30、31 给用户导入的图片。既有 ID 不随分类和新素材的顺序改变。
+ names.push('','','雁阵','海鸥群','燕群','金蝶群','蓝蝶群','彩蝶群','采蜜蜂群','蜜蜂花环','层云海','夕照云霞','棉花云群','紫暮云带');
  const bounds=[[28,28],[36,36],[38,38],[18,18],[24,24],[31,31],[27,16],[36,20],[44,23],[19,18],[28,22],[39,26],[48,40],[72,60],[96,80],[48,40],[72,60],[96,80],[48,40],[72,60],[96,80]];
- const groups='节日 天气 蝴蝶 云彩 飞鸟 烟花 火焰'.split(' '),starts=[0,9,12,15,18,21,21,9+names.length];
+ bounds.push([32,32],[32,32],[65,42],[61,40],[57,40],[52,38],[52,38],[60,43],[54,39],[49,46],[104,30],[93,29],[82,37],[106,26]);
+ const groups='节日 天气 蝴蝶 云彩 飞鸟 烟花 火焰'.split(' '),starts=[0,9,12,15,18,21,21,30];
+ const custom=k=>k===30||k===31;
+ const kind=k=>custom(k)?7:k>=40?3:k>=35?2:k>=32?4:starts.findIndex((start,j)=>k>=start&&k<starts[j+1]);
  const el=id=>document.getElementById(id);
  function icon(k){
   const i=document.createElement('i'),v=(k-9)%3;
@@ -79,7 +84,51 @@ window.sceneAccents=(()=>{
   const bird='<path d="M5 26l12-1Q19 19 26 22Q45 5 56 10L39 29L59 40L45 41L50 48Q30 48 21 33Z"/><path d="M22 28Q31 27 47 17L32 36L45 43Z" fill="#6da2cd"/><circle cx="19" cy="26" r="2" fill="#1b2440"/>';
   const body=['#fca539','#53dcf6','#f07aca'][v];
   let color='#f9ebcf',art;
-  if(k===9){
+  if(k>=40){
+   // 叠云以天空、光晕及不同轮廓区分，同一缩略图用于拖动定位。
+   const [sun,far,mid,near]=[
+    ['#fff8ce','#4784ae','#9bc7e9','#f1fbff'],['#fff495','#c3657c','#f49667','#ffe0a1'],
+    ['#ffdc7d','#77b3db','#abd9f5','#ffffff'],['#ffd4f9','#6e5da3','#b998eb','#efcaff']
+   ][k-40];
+   const puff=(x,y,s,fill)=>'<g transform="translate('+x+' '+y+') scale('+s+')" fill="'+fill+'">'+cloud+'</g>';
+   color=near;
+   art='<circle cx="'+(k===41?33:46)+'" cy="22" r="12" fill="'+sun+'"/>'+
+    '<path d="M5 31Q9 19 21 24Q29 11 40 25Q51 20 59 31L57 39H7Z" fill="'+far+'"/>';
+   if(k===42){
+    art+=puff(-3,7,.88,mid)+puff(26,6,.67,near)+puff(13,26,.62,near)
+   }else{
+    art+='<path d="M1 41Q5 32 19 33Q28 24 40 33Q50 26 63 38Q31 47 1 41Z" fill="'+mid+'"/>'+
+     (k===40?puff(13,27,.61,near)+puff(-2,27,.46,near)+puff(38,25,.48,near):
+      '<path d="M4 47Q14 38 35 41Q51 35 60 40Q42 47 4 47ZM19 53Q37 46 54 48Q44 53 19 53Z"/>')
+   }
+  }else if(k>=32){
+   // 同一枚 SVG 既用于素材库，也用于选用、拖动时的浮动预览。
+   const at=(x,y,s,r,shape)=>'<g transform="translate('+x+' '+y+') rotate('+r+') scale('+s+')">'+shape+'</g>';
+   if(k===32){
+    const goose='<path d="M-11-5Q-4-6 0 0Q5-6 11-5Q4-1 1 4L0 7L-1 4Z"/><path d="M-3 0L0 4L3 0L0 1Z" fill="#cc8743"/>';
+    color='#ffd491';
+    art=[[31,14,1.02],[18,28,.9],[46,28,.89],[10,43,.75],[55,43,.75],[31,50,.7]].map(([x,y,s])=>at(x,y,s,0,goose)).join('')
+   }else if(k===33){
+    const gull='<path d="M-18-5Q-6-7 0 1Q12-10 19-4Q9-3 2 5L-1 9L-3 4Z"/><path d="M-18-5L-11-3L-7 1Z M19-4L13-4L8-1Z" fill="#7ba4cb"/>';
+    color='#f7ffff';
+    art=at(20,20,1,-12,gull)+at(44,32,.85,9,gull)+at(21,46,.7,12,gull)+'<path d="M6 55q12-5 24 0t27-2" stroke="#77d4f2" stroke-width="2.5" fill="none"/>'
+   }else if(k===34){
+    const swift='<path d="M-4-3L-18-11L-11 0L-5 2L-8 14L0 7L6 14L4 2L14-2L19-13L5-4L2-7L-2-6Z"/><path fill="#ff9e7c" d="M-3-3L2-4L1 2Z"/><path fill="white" d="M-4 0L1 2L4 0L1 6Z"/>';
+    color='#91b8ff';
+    art=at(22,23,1,-28,swift)+at(48,34,.74,-14,swift)+at(27,49,.64,20,swift)
+   }else if(k<38){
+    const wing=(color)=>'<path fill="'+color+'" d="M0-3C-8-18-22-18-15-3Q-15 0-10 1C-18 10-7 16 0 5C7 16 18 10 10 1Q15 0 15-3C22-18 8-18 0-3Z"/><path fill="none" stroke="#352558" stroke-width="2" d="M0 7V-4L-4-10M0-4L4-10"/><path d="M-12-8L-4-2L-10-3ZM12-8L4-2L10-3Z" fill="#fffbef"/>';
+    const colors=k===35?['#ffc854','#f39739','#ffe094']:k===36?['#7defff','#6698ff','#4cc2ec']:['#f587ef','#63e6fd','#ffcd5d'];
+    art=at(20,20,1,-24,wing(colors[0]))+at(48,31,.82,23,wing(colors[1]))+at(23,47,.71,-12,wing(colors[2]))
+   }else{
+    const bee='<path d="M-9 0Q-18-15-6-13Q-2-13 0-6Q4-17 12-12Q15-5 8 0" fill="#a8f3ff"/><ellipse rx="14" ry="8" fill="#ffcc40"/><path d="M-7-6v12M1-8V8" stroke="#452545" stroke-width="4"/><circle cx="9" cy="-2" r="2" fill="#281a35"/>';
+    if(k===38)art='<path stroke="#ffcf78" stroke-width="2" stroke-dasharray="3 4" fill="none" d="M7 31Q28 18 50 43Q32 58 14 45"/>'+at(19,19,1,-15,bee)+at(49,32,.83,26,bee)+at(22,49,.69,10,bee);
+    else{
+     const flower='<path d="M0-2C-9-12 10-12 2-2C14-9 14 10 3 1C9 14-9 14-2 2C-15 9-13-9 0-2" fill="#ff97bb"/><circle r="3" fill="#ffe592"/>';
+     art='<circle cx="32" cy="32" r="21" fill="none" stroke="#62c796" stroke-width="4"/>'+[[32,11],[51,22],[51,42],[32,53],[12,42],[12,22]].map(([x,y])=>at(x,y,.91,20,flower)).join('')+at(32,34,.93,-21,bee)
+    }
+   }
+  }else if(k===9){
    art='<circle cx="32" cy="32" r="16" fill="#ffcf48"/><circle cx="28" cy="28" r="9" fill="#fff486"/><path stroke="#ffb740" stroke-linecap="round" stroke-width="3" d="M32 4v6m0 44v6M4 32h6m44 0h6M12 12l4 4m32 32l4 4m0-40l-4 4M16 48l-4 4"/>';
   }else if(k<12){
    color=v===1?'#93bae5':'#ecf7ff';
@@ -121,19 +170,21 @@ window.sceneAccents=(()=>{
   const list=el('props');
   let count=0;
   const buttons=[...list.children];
-  buttons.forEach((b,k)=>{
-   b.hidden=k<starts[active]||k>=starts[active+1];
-   if(b.classList.contains('sel'))count++;
+  const selected=new Set();
+  buttons.forEach(b=>{
+   const category=kind(+b.dataset.accent);
+   b.hidden=category!==active;
+   if(b.classList.contains('sel')){count++;selected.add(category)}
   });
   [...bar.children].forEach((b,j)=>{
    const on=j===active;
    b.classList.toggle('sel',on);b.setAttribute('aria-pressed',String(on));
-   b.classList.toggle('hasProp',buttons.slice(starts[j],starts[j+1]).some(c=>c.classList.contains('sel')))
+   b.classList.toggle('hasProp',selected.has(j))
   });
   list.hidden=list.nextElementSibling.hidden=el('clearProps').hidden=active===5;
-  el('clearProps').textContent='清空 '+count+'/3';
+  el('clearProps').textContent='清空 '+count+'/9';
   el('festBox').hidden=active!==0;
-  el('fxBox').hidden=active!==0&&active!==5;
+  el('fxBox').hidden=active!==5;
  }
  function bind(){
   const panel=el('friends');
@@ -147,7 +198,7 @@ window.sceneAccents=(()=>{
   });
   apply()
  }
- return {names,bounds,icon,bind,apply}
+ return {names,bounds,icon,bind,apply,groups,custom,kind}
 })();
 const foldPaths={
  quietBox:'M20.6 15.3A9 9 0 0 1 8.7 3.4a9 9 0 1 0 11.9 11.9ZM15 4h5l-5 6h5',

@@ -84,19 +84,23 @@ const {resolve}=require('node:path');
   assert.equal(await $('#friends #fxBox,#friends #festBox').count(),2);
   const groups=$('#propKinds button');
   assert.deepEqual(await groups.allTextContents(),['节日','天气','蝴蝶','云彩','飞鸟','烟花','火焰']);
-  assert.equal(await $('#props button').count(),30);
-  for(const [j,count] of [9,3,3,3,3,0,9].entries()){
+  assert.equal(await $('#props button').count(),42);
+  for(const [j,count] of [9,3,8,7,6,0,9].entries()){
    await groups.nth(j).tap();
    assert.equal(await $('#props button:visible').count(),count);
-   assert.equal(await $('#fxList').isVisible(),j===0||j===5);
+   assert.equal(await $('#fxList').isVisible(),j===5);
    assert.equal(await $('#fests').isVisible(),j===0);
    if(j&&count)await $('#props button:visible').first().tap()
    if(j===3||j===6)await p.tap('#clearProps')
   }
   await groups.first().tap();
-  await $('#props button').first().tap();await p.tap('#clearProps');
+  for(const b of await $('#props button:visible').all())await b.tap();
+  assert.equal(await $('#clearProps').innerText(),'清空 9/9');
+  await groups.nth(3).tap();await $('#props [data-accent="43"]').tap();
+  assert.deepEqual(await p.evaluate(()=>model.props.map(p=>p.k)),[0,1,2,3,4,5,6,7,8]);
+  await p.tap('#clearProps');
   assert.ok(await $('#props').isVisible());assert.equal(await $('#props .sel').count(),0);
-  await $('#fxList button').first().tap();await p.tap('#fxPlay');await p.tap('#clearFx');
+  await groups.nth(5).tap();await $('#fxList button').first().tap();await p.tap('#fxPlay');await p.tap('#clearFx');
   assert.ok(await $('#fxList').isVisible());assert.equal(await $('#fxList .sel').count(),0);
   await p.tap('#notePlay');
   for(let i=0;i<3;i++){
@@ -117,6 +121,22 @@ const {resolve}=require('node:path');
   await p.tap('#noteNone');assert.ok(await $('#notePlay').isDisabled());
   await p.tap('#noteAll');await p.tap('#notePlay');await p.tap('#noteNext');await p.tap('#notePlay');
   assert.equal(await p.evaluate(()=>continuous),false);
+  // 旧火焰、旧飞鸟和新群体共存。试玩不显示硬件上自定义的保留编号。
+  const migrated=await p.evaluate(()=>{
+   const old=init();old.props=[20,29,30,31,39,40,41,42,43,12,13,14].map(k=>({k,x:238,y:240}));
+   localStorage.setItem(storeKey+'s3',JSON.stringify(old));restore('s3');switchMode(model.key);
+   const restored=model.props.map(p=>[p.k,p.x,p.y]);
+   const art=document.createElement('canvas');art.width=art.height=480;
+   const c=art.getContext('2d',{willReadFrequently:true});
+   for(let k=32;k<=43;k++){
+    c.clearRect(0,0,480,480);
+    window.shoal.worlds.accent(c,k,240,240,1.25,0);
+    if(!new Uint32Array(c.getImageData(0,0,480,480).data.buffer).some(n=>n>>>24))
+     throw Error('空白群体 '+k)
+   }
+   return restored
+  });
+  assert.deepEqual(migrated,[20,29,39,40,41,42,43,12,13].map(k=>[k,238,240]));
   await p.tap('#help');await $('#hardware').selectOption('8266');await tab();
   assert.equal(await $('#components .panelFold:visible').count(),2);
   assert.ok(await $('#player').isVisible());assert.deepEqual(errors,[]);

@@ -6,16 +6,32 @@
 
 ## 统一选包入口
 
-构建一次，生成 [packages](../packages/) 下的引擎、公共底座、玩法 ZIP 和校验清单。使用 [pack.py](pack.py) 在仓库根目录组合，默认只核算空间。选哪些玩法就只需准备哪些运行包。
+[packages](../packages/) 默认提供**无声单鱼缸**。带喇叭的小智可选装声音和九个玩法。最少下载 `catalog.json`、`engine.zip`、`common.zip` 和一个玩法 ZIP 即可在电脑上组合。无喇叭的设备不用下载 `audio.zip` 或 `engine-speaker.zip`，工具默认也不读取它们。
 
-    python engine/pack.py --include farm space --flash 16
-    python engine/pack.py --include farm space --flash 16 --out E:\temp\cyberbox-first
+| 使用方式 | 引擎 | 固定资源 | 玩法 |
+| --- | --- | --- | --- |
+| 无声，默认 | `engine.zip` | `common.zip` | 按需下载 |
+| 扬声器，加 `--audio` | `engine-speaker.zip` | `common.zip` 和 `audio.zip` | 与无声版通用 |
 
-第一行检查清单和容量。第二行输出空板用的独立 BIN，运行包只占两页。现有盒子通过控制台增删玩法。小智扬声器版的应用、引导、分区共 1,579,136 B，链接后的公共包为 2,889,700 B。前者与硬件匹配，后者包含当前启动所需的固定图集。删除可选运行包只释放玩法区的页面。
+请从同一份发行清单取包。以下命令在仓库根目录运行，默认只核算空间。最后一条给**空板**生成初始化分段。
+
+    python -B engine/pack.py --flash 16
+    python -B engine/quiet_fish.py --out E:\temp\cyberbox-quiet-release
+    python -B engine/pack.py --include farm space --flash 16 --audio
+    python -B engine/pack.py --audio --hardware s3-speaker --out E:\temp\cyberbox-first
+
+`--include` 省略时无声版只装赛博鱼缸，扬声器版预装全部九款玩法。可用 `--packages 路径` 指定另一份发行目录。`--hardware` 检查选中的引擎，无声用 `s3-xiaozhi`，有声用 `s3-speaker`。旧版单机型目录仍按清单的原始能力组合，已有声音的旧底座不会自动变小。
+
+### 声音包怎样复用底座
+
+- 默认底座只有 49 个只读映射项，布局号 `543b9e52`。无声应用编译时关闭扬声器支持。
+- `audio.zip` 按“音频”和“声效”分两类，收录 2 段背景音频、11 段声效，共 13 个原始 WAV，包含草原、夜市、之城专属声音。玩法运行包不重复存放这些文件。
+- 选择 `--audio` 后，工具按 `catalog.json` 中的顺序取出公共数据和 WAV，调用同一个 CBR1 链接器重建目录、对齐与校验值。生成的 62 项有声映射必须与扬声器出厂镜像的长度和 SHA-256 匹配，布局号为 `88b6bf4e`。图集和玩法库直接复用。
+- `audio.zip` 只供电脑离线组装，不能在“全局 → 玩法主题”里安装。无声和有声的应用与固定映射须成对保留。已有扬声器设备增删个人音频请使用“资源 → 语音声效”，增删玩法请使用“全局 → 玩法主题”，不要重写出厂目录。
 
 ## 构建用的素材包
 
-下文的十个 ZIP 位于 [bundles/universal](../bundles/universal/esp32-s3/)，包含用于重新链接的图片、字形和音频。这里的 common.zip 保留原始分类，packages/common.zip 则是链接好的底座，两套文件各有独立校验清单。
+下文的十个 ZIP 位于 [bundles/universal](../bundles/universal/esp32-s3/)，属于**扬声器构建的源资源**。其中 `common.zip` 和三个玩法各自保留原音频。统一发行时提取到 `packages/audio.zip`，与无声的 `packages/common.zip` 分开。两套文件的用途和校验清单不同。
 
 
 - `common.zip` 按 **图片、语录、音频、声效** 分目录。收录跨玩法的点缀、节日图、预览图、共用字模、六类通用文案、两段背景音频和八种共享声效。鱼缸用得到的气泡、其他玩法也能选用的烟花等都只存一份。
@@ -47,7 +63,7 @@
 1. 进入“全局 → 玩法主题”。看到“固定素材”和布局号，才可用对应版本的外层主题 ZIP。稳定版直接用[独立运行包](../bundles/esp32-s3/)。
 2. 选择“添加主题”，或在已有玩法中点“更新”。同布局的外层包最多 4 MiB，浏览器取出 `play.zip`，显示写入量并等待确认。也可以直接选择不超过 1 MiB 的独立运行包。
 3. 添加、删除、导出和回滚操作只影响运行包。公共包不能通过这个入口覆盖。网页显示的固定区用量只统计 `resources`，另两份基础图集按下表单列。
-4. 上传个人 MP3、WAV、点缀或编辑语录，继续用“资源”页。无需重编程序。更换底图或增加同类玩法可沿用[运行包规范](../esp32-s3/docs/development/玩法包规范.md)。
+4. 编辑语录或上传点缀，继续用“资源”页。扬声器版还支持上传个人 MP3 和 WAV。更换底图或增加同类玩法可沿用[运行包规范](../esp32-s3/docs/development/玩法包规范.md)。
 
 ## 数据怎样进固件
 
@@ -88,7 +104,24 @@ node esp32-s3/docs/development/checks/box-ui.cjs $work --bundles --bank
 node esp32-s3/docs/development/checks/box-ui.cjs $work --bundles --bank --ipad
 ~~~
 
-构建生成 `packages/`、`resources/`、`art/` 和 `release/`，仅 `--prepare-only` 时跳过编译和固件打包。每次变更后请选择新目录，防止误覆盖旧发行包。C++ 主机检查用开发者终端及 cl、g++ 或 clang++。网页检查需要 Playwright、Chromium 及 WebKit，采用模拟 HTTP。可换 `--variant external` 外接屏或 `--variant xiaozhi` 一体屏无声版。省略 `--local-art` 可用自绘素材。三种配置均已离线编译，仓库仅另外分发小智扬声器开发版。原有 `tools/build.py` 和稳定版下载保持独立。
+构建生成 `packages/`、`resources/`、`art/` 和 `release/`，仅 `--prepare-only` 时跳过编译和固件打包。每次变更后请选择新目录，防止误覆盖旧发行包。C++ 主机检查用开发者终端及 cl、g++ 或 clang++。网页检查需要 Playwright、Chromium 及 WebKit，采用模拟 HTTP。可用 `--variant external` 生成外接屏单目标版本。省略 `--local-art` 可用自绘素材。原有 `tools/build.py` 和稳定版下载保持独立。
+
+### 生成可选声音的发行目录
+
+上面只构建了扬声器版。再以同一份源码、相同美术参数构建无声版，使用双目标发行命令生成新目录。
+
+~~~powershell
+$silent = 'E:\temp\cyberbox-bank-silent'
+$out = 'E:\temp\cyberbox-paired'
+python -B esp32-s3/tools/build_bank.py --variant xiaozhi --local-art --work $silent
+python -B engine/pack.py --publish-pair $silent $work --out $out
+$env:CYBERBOX_TEST_PACKAGES = $out
+$env:CYBERBOX_SILENT_ZIP = "$silent\release\esp32-s3-bank-xiaozhi.zip"
+$env:CYBERBOX_SPEAKER_ZIP = "$work\release\esp32-s3-bank-speaker.zip"
+python -B engine/tests/test_packages.py -v
+~~~
+
+单独构建 `xiaozhi` 时，工作目录中的 `packages/` 可直接作为纯无声发行目录。双目标发行会核对两份出厂包、映射次序、固定美术和玩法库，拒绝混装。测试用两套原厂 ZIP 逐段比对八个 BIN，检查原始 WAV、选装缺件、校验失败及容量拦截。测试不连接串口。
 
 ## 小智 S3 容量
 
@@ -96,15 +129,15 @@ node esp32-s3/docs/development/checks/box-ui.cjs $work --bundles --bank --ipad
 
 | 项目 | 2.0 稳定版 | CBR1 开发版 |
 | --- | ---: | ---: |
-| 应用 BIN | 3,968,480 B | 1,562,032 B |
+| 应用 BIN | 3,968,480 B | 1,591,248 B |
 | 只读映射区 | 以上应用已含 | 2,256,602 B |
 | 基础 CBX1 | 628,247 B | 313,254 B |
 | 鱼缸 CFZ2 | 319,844 B | 319,844 B |
 | 两段玩法库 | 1,937,408 B | 1,937,408 B |
-| 含引导和分区的 BIN 合计 | 6,871,083 B | 6,406,244 B |
-| 逐段按扇区向上取整 | 6,881,280 B | 6,418,432 B |
+| 含引导和分区的 BIN 合计 | 6,871,083 B | 6,435,460 B |
+| 逐段按扇区向上取整 | 6,881,280 B | 6,447,104 B |
 
-应用缩小 60.64%，仍余 2,566,736 B，固定映射区仍余 1,937,702 B，两者不能合并计作应用余量。清掉 103 个已停用的美术槽，保留 42 个使用中的图块和旧编号。计入映射、目录和代码开销后，BIN 净减 464,839 B，按扇区少写 452 KiB。静态 RAM 报告为 75,336 / 327,680 B，运行堆、PSRAM、实屏帧率和网页预览见[本次同机复测](../esp32-s3/docs/development/农场星海与组件实测.md)和[初版拆包对比](../esp32-s3/docs/development/CBR1实机对比.md)。本轮没有测试声音和启动耗时。
+应用缩小 59.90%，仍余 2,537,520 B，固定映射区仍余 1,937,702 B，两者不能合并计作应用余量。清掉 103 个已停用的美术槽，保留 42 个使用中的图块和旧编号。计入映射、目录和代码开销后，BIN 净减 435,623 B，按扇区少写 424 KiB。静态 RAM 报告为 79,528 / 327,680 B，运行堆、PSRAM、实屏帧率和网页预览见[星海和鱼缸叠加复测](../esp32-s3/docs/development/星海鱼缸叠加优化.md)、[九玩法网页预览](../esp32-s3/docs/development/农场星海与组件实测.md)和[初版拆包对比](../esp32-s3/docs/development/CBR1实机对比.md)。本轮没有测试声音和启动耗时。
 
 ### 只适用于 S3 N16R8 的分区
 
@@ -122,6 +155,35 @@ node esp32-s3/docs/development/checks/box-ui.cjs $work --bundles --bank --ipad
 | `0xD00000` | 上传音频，3 MiB | 保留 |
 
 **现有设备请先备份，避免全片擦除、合并填洞写入或直接写出厂玩法库。** 空板首次使用八个 BIN。已有同款 2.0 设备需要核对旧分区、板型、引导、背景和数据情况，按同版分区表、应用、CBR1 及 CBX1 成套迁移。写入 bundles 两段会覆盖安装目录、回滚记录和自定义点缀。恢复旧版同样要求成套恢复。
+
+## 为什么无声版小于 4 MiB 仍不能直接刷到 4 MiB 板子
+
+**无声单鱼缸的分段净载荷已经小于 4 MiB，但当前镜像仍需 16 MiB 的分区表。** 现有固定映射从 `0x400000` 开始，恰好越过 4 MiB 闪存的末尾。直接刷入会缺少固定资源、图集和玩法库。`--flash 4` 会在输出前拒绝这两种配置。
+
+| 只装鱼缸，单位 B | 无声小智 | 小智扬声器 |
+| --- | ---: | ---: |
+| 引导、分区表、应用 | 1,539,792 | 1,608,352 |
+| CBR1 固定映射 | 803,242 | 2,256,602 |
+| 基础图块和鱼缸图集 | 633,098 | 633,098 |
+| 双目录 | 8,192 | 8,192 |
+| 鱼缸运行包占一页 | 4,096 | 4,096 |
+| 分段合计 | **2,988,420** | **4,510,340** |
+| 与 4,194,304 B 相比 | 少 1,205,884 | 多 316,036 |
+| 改为预装九玩法时的总量 | 4,913,540 | 6,435,460 |
+
+两套原生构建中，移除音频 604,888 B、声效 848,324 B 和对应目录及对齐 148 B，固定映射净减 1,453,360 B。无声引擎再减少 68,560 B，单鱼缸总共少写 1,521,920 B。净载荷未计入地址空隙、用户数据和擦除对齐，不能把差值当作实际剩余空间。复核命令如下。
+
+    python -B engine/pack.py --include aquarium
+    python -B engine/pack.py --include aquarium --audio
+    python -B engine/pack.py --include aquarium --flash 4
+
+要让 4 MiB 板子使用此框架，还要解决三件事。
+
+1. **调整分区**。把固定映射、图集和玩法库移入 4 MiB 范围，去掉无声设备用不到的上传音频预留，保留 NVS、留言和安全更新所需空间。应用和链接器都要支持这张新表。
+2. **减少固定依赖**。无声映射还有图片 759,514 B、语录 42,930 B 与目录和对齐 798 B，另有 633,098 B 固定图集。下一步可以让每款玩法只依赖它要用的图块和字形，按容量限制运行包数量。
+3. **适配内存和指令集**。现有引擎面向 S3 双核和外部 PSRAM。240 × 240 的 RGB565 双缓冲需要 230,400 B，PSRAM 充足时三帧合计 345,600 B，鱼缸另按需分配同等大小的底图缓存，还要给 Wi-Fi、图集与控制台留出运行内存。无 PSRAM 设备需要另行验证分带绘制、按需解码等方案，目标芯片、显示驱动与引脚配置也须匹配。
+
+下面的 C3 估算使用另一套精简美术，仅作历史预算参考。
 
 ## C3 的 4 MiB 理论估算
 

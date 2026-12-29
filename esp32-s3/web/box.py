@@ -435,7 +435,7 @@ def enhance(html):
     change("||r.scene===25||(r.cycle", "||r.quiet?.enabled||r.scene===25||(r.cycle")
     icons = (proto / 'icons.js').read_text('utf8')
     # 包装布局专属分组，保留共用的标题点击区域、图标及收起偏好。
-    icons = icons.replace(between(icons, ' let bar,active=0;', 'const foldPaths='), """ return {names,bounds,icon,groups,starts}
+    icons = icons.replace(between(icons, ' let bar,active=0;', 'const foldPaths='), """ return {names,bounds,icon,groups,custom,kind}
 })();
 """).replace(' window.sceneAccents.bind();', """
  Object.assign(foldPaths,{

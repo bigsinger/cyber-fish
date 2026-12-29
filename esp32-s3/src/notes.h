@@ -1,4 +1,5 @@
 #pragma once
+#include "pixels.h"
 #include "notepresets.h"
 #include <string.h>
 #if defined(FISH_8266_STORE)
@@ -329,7 +330,7 @@ inline void tick(uint32_t now,bool autoEvents){
     remaining=dt<remaining?remaining-dt:0;
     if(!remaining&&playing<0)advance(now,true);
 }
-inline void draw(){
+inline void POND_FAST draw(){
     if(playing>=0&&!noteart::draw(book->card,last-started)){
         if(noteart::nextPage(book->card)){started=last;return;}
         playing=indexNow=heading=-1;automaticCard=false;

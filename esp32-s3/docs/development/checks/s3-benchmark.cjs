@@ -15,12 +15,14 @@ const {isIPv4}=require('node:net');
 const {setTimeout:wait}=require('node:timers/promises');
 const {values:args}=parseArgs({options:{
  url:{type:'string'},out:{type:'string'},modes:{type:'string',default:'0,1,2,3,4,5,6,7,8'},
- solo:{type:'boolean'},preview:{type:'boolean'},trace:{type:'boolean'}
+ solo:{type:'boolean'},preview:{type:'boolean'},trace:{type:'boolean'},seconds:{type:'string'}
 }});
 const pin=process.env.CYBERBOX_PIN||'';
 const modes=args.modes.split(',').map(Number);
 let origin,host,interrupted=false;
 function validate(){
+ if(args.seconds!==undefined&&(!Number.isFinite(+args.seconds)||+args.seconds<6||+args.seconds>120||args.solo||args.trace))
+  throw Error('--seconds 允许指定 6 至 120 秒的预览采样时间，不能用于独立运行和烟花跟踪');
  if(!args.url||!args.out||!/^[0-8](,[0-8])*$/.test(args.modes)||args.solo&&args.preview)
   throw Error('请指定 --url、--out，玩法编号为 0 至 8。--solo 和 --preview 互斥');
  const u=new URL(args.url);
@@ -176,7 +178,7 @@ async function main(){
     await page.waitForFunction(m=>S?.game?.mode===m&&stream?.ready&&online&&!busy,m,{timeout:47000});
     await wait(3000);
     const start=await page.evaluate(()=>window.resetBench());
-    await wait(args.trace?24000:9200);
+    await wait(args.trace?24000:args.seconds===undefined?9200:1000*Number(args.seconds));
     const data=await page.evaluate(result),end=Date.now(),s=snapshot(check(await query(),m));
     save({phase:'web',...s,start,end,...data})
    }catch(e){

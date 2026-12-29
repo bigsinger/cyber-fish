@@ -251,13 +251,16 @@ function restore(id){
  if(!model.props){
   model.props=[];
   for(const g of [model.games[model.key],...Object.values(model.games)])
-   for(const p of g.props||[])if(model.props.length<3&&!model.props.some(item=>item.k===p.k))model.props.push(p)
+   for(const p of g.props||[])if(model.props.length<9&&!model.props.some(item=>item.k===p.k))model.props.push(p)
  }
  model.tour=id==='s3'&&(model.tour??true);
  model.fxMask=id==='s3'&&model.fx!==false?model.fxMask&0x7fff:0;
  delete model.fx;
  if(model.tour)model.cycles=[true,true];
  if(id!=='s3'){model.fest=0;model.props=[]}
+ // 试玩沿用旧存档中的点缀 ID 和坐标。30、31 号图像只保存在真实设备上。
+ model.props=(Array.isArray(model.props)?model.props:[]).filter(p=>Number.isInteger(p?.k)&&
+  p.k>=0&&p.k<propBounds.length&&!window.sceneAccents.custom(p.k)&&Number.isFinite(p.x)&&Number.isFinite(p.y)).slice(0,9);
  // 旧版小火焰沿用相同编号，加载即将木柴和火苗收进画面。
  for(const p of model.props)if(p.k>=21&&p.k<propBounds.length)placeProp(p);
  for(const v of Object.values(model.games)){

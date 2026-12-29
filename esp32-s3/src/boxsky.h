@@ -47,7 +47,8 @@ static int glow(int tier,int d2){
 using Profile=uint8_t[256];
 static const Profile *aura(){
 #if defined(CYBERBOX_C3) || defined(WORLDLIVE)
-    static Profile lut[6];
+    static Profile storage[6];
+    Profile *lut=storage;
 #else
     static auto *lut=(Profile*)ps_malloc(6*sizeof(Profile));
 #endif
@@ -61,6 +62,33 @@ static const Profile *aura(){
 static void lamp(int x,int y,int level,int spike,const Ink &ink,int alpha){
     if(alpha<=0)return;
     const int radius=5+level*2,core=5+level*3;
+#if defined(CYBERBOX_S3) && !defined(WORLDLIVE)
+    // 合成光晕、星核和白芯时保留每次 RGB565 舍入，只在最后写回外部帧。
+    const int extent=max(radius,spike);
+    if(x+extent<0||x-extent>=W||y+extent<0||y-extent>=H)return;
+    const auto *lut=aura();
+    const uint8_t *curve=lut?lut[level]:nullptr;
+    for(int j=max(-radius,-y);j<=min(radius,H-1-y);++j){
+        int rr=radius*radius-j*j,half=radius;
+        while(half*half>rr)--half;
+        const int left=max(-half,-x),right=min(half,W-1-x);
+        auto *row=canvas+(y+j)*W;
+        for(int i=left;i<=right;++i){
+            const int d2=i*i+j*j;
+            const int a=curve?curve[d2]:glow(level,d2);
+            if(a<=4&&d2>20)continue;
+            uint16_t c=row[x+i];
+            if(a>4)c=mix565(c,ink.halo,(a*alpha)>>8);
+            if(d2<=20){
+                const int tint=bounded(255+core*23-d2*48,0,255);
+                const int white=bounded((core*core+84-d2*64)*2,0,255);
+                if(tint)c=mix565(c,ink.core,(tint*alpha)>>8);
+                if(white)c=mix565(c,65535,(white*alpha)>>8);
+            }
+            row[x+i]=c;
+        }
+    }
+#else
 #ifdef CYBERBOX_C3
     const int extent=max(radius,spike);
     if(y+extent<frameTop||y-extent>=frameTop+frameRows)return;
@@ -77,6 +105,7 @@ static void lamp(int x,int y,int level,int spike,const Ink &ink,int alpha){
         int b=bounded((core*core+84-d2*64)*2,0,255);
         if(b>0)blend(x+i,y+j,65535,(b*alpha)>>8);
     }
+#endif
     // 衍射芒以两根长短不同的轴突出最亮的几颗星。
     if(spike>0)for(int j=2;j<spike;j++){
         int v=alpha*(spike-j)/spike,h=max(0,v*5/4-alpha/4);
@@ -89,9 +118,44 @@ static void lamp(int x,int y,int level,int spike,const Ink &ink,int alpha){
         }
     }
 }
+#if defined(CYBERBOX_S3) && !defined(WORLDLIVE)
+// 前 42 颗会闪烁，后 798 颗只随字幕位置改变亮度。稳定地按行分桶，
+// 既保留同像素的叠画顺序，又避免每帧随机读写跨越整幅画面的 PSRAM。
+struct Dust {uint8_t x,y,shade,alpha;};
+static Dust dustPoint(unsigned i){
+    uint32_t s=i*2654435769U;s^=s>>12;s*=16777619;
+    int x=s%240,y=(s>>16)%240,a=33+((s>>13)&127);
+    if(i>460){
+        y=166-x/2+((int(s>>9)&63)+(int(s>>17)&63)+(int(s>>25)&63)-94)/2;
+        a=24+((s>>6)&63);
+    }
+    return {uint8_t(x),uint8_t(y),uint8_t((s>>9)&3),uint8_t(a)};
+}
+static Dust *orderedDust(){
+    auto *points=(Dust*)ps_malloc((840-42)*sizeof(Dust));
+    if(!points)return nullptr;
+    uint16_t next[H+1]={};
+    for(unsigned i=43;i<=840;++i)++next[dustPoint(i).y+1];
+    for(unsigned y=1;y<H;++y)next[y]+=next[y-1];
+    for(unsigned i=43;i<=840;++i){
+        const Dust p=dustPoint(i);
+        points[next[p.y]++]=p;
+    }
+    return points;
+}
+#endif
 static void field(float now,Window w){
     // 稀疏冷暖星点与一带更暗的尘星。仅少数近星闪烁，静止星不产生预览差分。
     static constexpr uint16_t shades[]={rgb(160,191,255),rgb(186,230,255),rgb(246,208,169),rgb(205,191,255)};
+#if defined(CYBERBOX_S3) && !defined(WORLDLIVE)
+    static const Dust *points=orderedDust();
+    for(unsigned i=1;i<=42;++i){
+        const Dust p=dustPoint(i);
+        int x=p.x,y=p.y;
+        int a=bounded(p.alpha+int(79*sinf(i+now*(.88f+(i%7)*.22f))),18,222);
+        if(w.info&&abs(y-w.caption)<26)a/=4;
+        uint16_t color=shades[p.shade];
+#else
     for(unsigned i=1;i<=840;i++){
         uint32_t s=i*2654435769U;s^=s>>12;s*=16777619;
         int x=s%240,y=(s>>16)%240;
@@ -103,12 +167,21 @@ static void field(float now,Window w){
         if(i<43)a=bounded(a+int(79*sinf(i+now*(.88f+(i%7)*.22f))),18,222);
         if(w.info&&abs(y-w.caption)<26)a/=4;
         uint16_t color=shades[(s>>9)&3];
+#endif
         blend(x,y,color,a);
         if(i<19&&a>90){
             blend(x-1,y,color,(a-90)/2);blend(x+1,y,color,(a-90)/2);
             blend(x,y-1,color,(a-90)/2);blend(x,y+1,color,(a-90)/2);
         }
     }
+#if defined(CYBERBOX_S3) && !defined(WORLDLIVE)
+    for(unsigned i=0;i<840-42;++i){
+        const Dust p=points?points[i]:dustPoint(i+43);
+        const int a=w.info&&abs(p.y-w.caption)<26?p.alpha/4:p.alpha;
+        auto &pixel=canvas[p.y*W+p.x];
+        pixel=mix565(pixel,shades[p.shade],a);
+    }
+#endif
 }
 static void meteors(float now,const Ink &ink){
     for(const auto &b:trails){
@@ -149,7 +222,12 @@ static void edge(const Node &a,const Node &b,const Ink &ink,int alpha,int head,b
         int p=abs(head-j),light=max(0,24-p);
         uint16_t c=light?mix565(ink.thread,trace?ink.pen:65535,light*(trace?10:6)):ink.thread;
         int strength=min(255,alpha+alpha*light/100);
+#if defined(CYBERBOX_S3) && !defined(WORLDLIVE)
+        // 线芯最远 407/256 像素，外晕最远 455/256 像素。
+        for(int off=frac<200?-1:0;off<=(frac>56?2:1);++off){
+#else
         for(int off=-2;off<=3;off++){
+#endif
             int d=abs(off*256-frac);
             int coverage=bounded(311+wide-d,0,213)+max(0,57-(d>>3));
             if(!coverage)continue;
@@ -249,7 +327,19 @@ static void starText(){
     if(!skySet(current).count())return;
     auto w=nightsky::layout();
     if(!w.info)return;
-    if(hasDecor()||burstActive)for(int i=(w.caption-23)*W;i<(w.caption+23)*W;i++)canvas[i]=(canvas[i]&0xf7de)>>1;
+    if(hasDecor()||burstActive){
+#if defined(CYBERBOX_S3) && !defined(WORLDLIVE)
+        // 每次压暗两个像素。掩码清除每个分量的最低位，右移不会串色。
+        for(int i=(w.caption-23)*W;i<(w.caption+23)*W;i+=2){
+            uint32_t pair;
+            memcpy(&pair,canvas+i,sizeof(pair));
+            pair=(pair&0xf7def7deu)>>1;
+            memcpy(canvas+i,&pair,sizeof(pair));
+        }
+#else
+        for(int i=(w.caption-23)*W;i<(w.caption+23)*W;i++)canvas[i]=(canvas[i]&0xf7de)>>1;
+#endif
+    }
     drawSkyCaption(quiz?88:data.star,w.caption,view().style);
 }
 #endif

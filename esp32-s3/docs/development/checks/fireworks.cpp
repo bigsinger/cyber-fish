@@ -38,13 +38,27 @@ static void line(int x,int y,int X,int Y,uint16_t c,int a=255){
     int dx=X-x,dy=Y-y,n=max(abs(dx),abs(dy));if(n==0){blend(x,y,c,a);return;}
     for(int k=0;k<=n;k++)blend(x+k*dx/n,y+k*dy/n,c,a);
 }
+#define FIRE_PACKET_TEST 1
 #include "boxfire.h"
+static void verifyPacket(const FireStage &f){
+    FirePacket p;FireStage copy;
+    p.pack(f);assert(p.unpack(copy));
+    assert(copy.count==f.count&&copy.op==f.op&&copy.start==f.start&&copy.end==f.end);
+    for(unsigned i=0;i<f.count;i++){
+        const auto &a=copy.shells[i],&b=f.shells[i];
+        assert(a.born==b.born&&a.x==b.x&&a.y==b.y&&a.kind==b.kind&&a.radius==b.radius);
+        assert(a.seed==b.seed&&a.fast==b.fast&&p.shots[i].pad==0);
+    }
+    for(unsigned i=f.count;i<8;i++)assert(!p.shots[i].radius&&!p.shots[i].seed);
+    p.count=9;assert(!p.unpack(copy));
+}
 int main(){
  static uint16_t frame[W*H];canvas=frame;
  data.mode=Fireworks;int frames=0;
  for(int bg=0;bg<6;bg++)for(int kind=0;kind<15;kind++)for(int op=0;op<8;op++){
     g={bg,kind%3,op%2,unsigned(1<<kind)};tick+=10;float now=tick;
     showFire(op,120,85);
+    verifyPacket(feature);
     for(int j=0;j<300;j++){
       writes=0;tick=now+j/50.f;fireworks();
       if(j==3||j==24||j==59)assert(writes>0);
@@ -106,6 +120,7 @@ int main(){
         if(j==314)assert(!overlay.end&&!writes);
     }
     for(int i=0;i<10;i++)globalFire(kind,i%2?0:239,i%3?0:239);
+    verifyPacket(overlay);
     assert((programFor(kind)<0?overlay.count==8:overlay.op==programFor(kind))&&feature.count==before);
     for(int j=0;j<24;j++)drawGlobalFire(.1f);
     clearGlobalFire();writes=0;drawGlobalFire(.02f);

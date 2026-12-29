@@ -134,6 +134,20 @@ static void bind(unsigned s){
     if(!item.sound.bytes)profile.refs[3]=0;
     if(!item.prop.bytes)profile.refs[4]=0;
 }
+// 主题自带的点缀在勾选或切换时一次解码，持续显示，取消或离开后释放。
+// 旧版本保存的 refs[2] 只保留在档案中，普通点缀统一从 play.props 读取。
+static uint16_t *privateArt;
+static bool useBadge(bool enabled){
+    if(!enabled){free(privateArt);privateArt=nullptr;return true;}
+    if(privateArt)return true;
+    const auto *m=meta();
+    if(!m||!m->prop.bytes)return false;
+    auto *raw=db->load(selected,m->prop);
+    if(!raw)return false;
+    privateArt=(uint16_t*)sceneStorage::decode(raw,m->prop.bytes,8192,true);
+    free(raw);
+    return privateArt!=nullptr;
+}
 static bool assign(unsigned slot,unsigned type,uint32_t mask){
     constexpr uint32_t allowed[]={(1u<<22)-1,0x7fffffffu,0xffffffffu,1,1};
     if(!settings||!has(slot)||slot!=selected||type>=5||(mask&~allowed[type]))return false;
@@ -141,6 +155,7 @@ static bool assign(unsigned slot,unsigned type,uint32_t mask){
         if(!hasDecoration(__builtin_ctz(pending)))return false;
     auto &p=db->items[slot];
     if((type==3&&!p.sound.bytes)||(type==4&&!p.prop.bytes))return false;
+    if(type==4&&!useBadge(mask!=0))return false;
     refs()[type]=mask;dirty();return true;
 }
 static void unlink(unsigned type,unsigned bit,bool shift){
@@ -179,12 +194,9 @@ static int rotate(unsigned category,uint32_t mask){
 }
 struct Cue {uint32_t seq,start,duration;int action;bool pending;};
 static Cue cue={0,0,0,-1,false};
-static int accent=-1;
-static uint16_t *privateArt;
-static bool badge;
 static void resetEffects(){
     cue.pending=false;cue.duration=0;cue.action=-1;
-    accent=-1;badge=false;free(privateArt);privateArt=nullptr;
+    useBadge(false);
     memset(rotation,0,sizeof(rotation));memset(messageIndex,0,sizeof(messageIndex));
 }
 static unsigned remaining(uint32_t now){
@@ -192,7 +204,7 @@ static unsigned remaining(uint32_t now){
     return dt<cue.duration?cue.duration-dt:0;
 }
 static bool overlay(){
-    return (badge||accent>=0)&&remaining(millis())>0;
+    return privateArt!=nullptr;
 }
 static void trigger(unsigned action,unsigned duration=0){
     const auto *m=meta();
@@ -201,14 +213,6 @@ static void trigger(unsigned action,unsigned duration=0){
     cue={cue.seq+1,millis(),duration,int(action),true};
 }
 static void visual(){
-    accent=rotate(2,refs()[2]);
-    badge=refs()[4]&&meta()&&meta()->prop.bytes;
-    if(badge&&!privateArt){
-        auto f=meta()->prop;
-        auto raw=db->load(selected,f);
-        if(raw){privateArt=(uint16_t*)sceneStorage::decode(raw,f.bytes,8192,true);free(raw);}
-        if(!privateArt)badge=false;
-    }
     unsigned mask=refs()[0];
     if(!notes::book||notes::running)return;
     for(int i=0;i<22&&mask;i++){

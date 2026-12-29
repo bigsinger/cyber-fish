@@ -4,7 +4,6 @@ namespace packages {
 static void unlinkDecoration(uint8_t id){
     if(id>=boxgame::propCount)return;
     unlink(2,id,false);
-    if(accent==id)accent=-1;
     if(boxgame::lit==id)boxgame::lit=-1;
     auto &d=boxgame::decor();
     for(unsigned i=0;i<d.num;++i)if(d.props[i].k==id){

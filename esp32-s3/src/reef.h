@@ -23,23 +23,112 @@ struct Town {
     uint8_t weight[capacity];
     float x,y,len;
     int color,look,alpha;
+    // 同一行内的连续透明段和实色段共用一条指令。边缘仍保留完整的
+    // 32 位插值和 1..32 的背景权重，实色段紧排成 RGB565 以便整段复制。
+    enum {solid=64,empty=128};
+    void pack(int w,int h){
+        for(int base=0;base<w*h;base+=w){
+            int i=base;
+            while(i<base+w){
+                int start=i;
+                if(!ink[i]){
+                    while(i<base+w && i-start<127 && !ink[i])++i;
+                    weight[start]=empty+(i-start);
+                }else if(ink[i]&0x80000000u){
+                    auto *out=reinterpret_cast<uint8_t*>(ink+start);
+                    while(i<base+w && i-start<63 && (ink[i]&0x80000000u)){
+                        uint16_t color=uint16_t(ink[i++]);
+                        memcpy(out,&color,sizeof color);
+                        out+=sizeof color;
+                    }
+                    weight[start]=solid+(i-start);
+                }else ++i;
+            }
+        }
+    }
     void draw(int left,int top,int w,int h)const{
         for(int j=0,n=0;j<h;++j){
             auto *row=canvas+(top+j)*W+left;
-            for(int i=0;i<w;++i,++n){
-                const uint32_t v=ink[n];
-                if(v&0x80000000u)row[i]=uint16_t(v);
-                else if(v){
-                    uint32_t sum=v+spread(row[i])*weight[n];
+            for(int i=0;i<w;){
+                const unsigned op=weight[n];
+                int run=1;
+                if(op>=empty)run=op-empty;
+                else if(op>=solid){
+                    run=op-solid;
+                    memcpy(row+i,ink+n,run*sizeof(uint16_t));
+                }else{
+                    uint32_t sum=ink[n]+spread(row[i])*op;
                     row[i]=((sum>>15)&0xf800)|((sum>>10)&0x07e0)|((sum>>5)&31);
                 }
+                n+=run;i+=run;
+            }
+        }
+    }
+};
+// 大型金龙鱼的尾扇会弯曲，俯冲时整个外接框内有大量透明点。
+// 先把每八列的有效高度映回目标画布，只限制循环上下界，不改原来的定点采样原点。
+struct GoldRows {
+    uint8_t left[H],right[H]; // [left,right)
+    void bound(const uint8_t *skin,const Strip *strip,int top,int rows,
+               int x0,int x1,int y0,int y1,int u0,int v0,int ux,int uy,int vx,int vy){
+        // 侧面图集随固件启动解码一次，列范围只与遮罩有关，与体色和底图无关。
+        static const uint8_t *source=nullptr;
+        static uint8_t first[128],last[128];
+        if(source!=skin){
+            memset(first,255,sizeof first);
+            memset(last,0,sizeof last);
+            for(int y=0;y<rows;y++)for(int x=0;x<128;x++)if(skin[y*128+x]){
+                if(first[x]==255)first[x]=y;
+                last[x]=y;
+            }
+            source=skin;
+        }
+        memset(left,255,sizeof left);memset(right,0,sizeof right);
+        // 用实际取整后的逆变换求包围盒。边界多留一格，浮点只用于保守裁剪。
+        const float det=float(ux)*vy-float(uy)*vx;
+        const float xu=vy/det,xv=-uy/det,yu=-vx/det,yv=ux/det;
+        for(int block=0;block<128;block+=8){
+            int low=0x7fffffff,high=-0x7fffffff;
+            for(int i=block;i<block+8;i++){
+                const Strip &s=strip[i];
+                // 每列涵盖 256 个亚像素；再包含双线性采样的右侧和下侧邻点。
+                int l=i+((s.x-124)>>8),r=i+((s.x-124+255)>>8)+1;
+                int a=255,b=0;
+                for(int p=l;p<=r;p++)if(unsigned(p)<128){
+                    if(first[p]<a)a=first[p];
+                    if(last[p]>b)b=last[p];
+                }
+                if(a>b)continue;
+                // ty = ((bias + (v >> 4) * gain) >> 8) - top*256 - 124。
+                // 解出 a-1 <= (ty >> 8) <= b；除法向零取整，两端各扩一格。
+                int lo=(((a-1+top)*256+124)*256-s.bias)/s.gain-1;
+                int hi=(((b+1+top)*256+124)*256-s.bias)/s.gain+1;
+                if(lo<low)low=lo;
+                if(hi>high)high=hi;
+            }
+            if(low>high)continue;
+            const float u=(block+4)*4096-u0,v=(low+high)*8-v0;
+            const float x=x0+u*xu+v*xv,y=y0+u*yu+v*yv;
+            const float dx=16384*fabsf(xu)+(high-low)*8*fabsf(xv);
+            const float dy=16384*fabsf(yu)+(high-low)*8*fabsf(yv);
+            int l=int(x-dx)-1,r=int(x+dx)+2,t=int(y-dy)-1,b=int(y+dy)+1;
+            if(l<x0)l=x0;
+            if(r>x1+1)r=x1+1;
+            if(l>=r)continue;
+            if(t<y0)t=y0;
+            if(b>y1)b=y1;
+            for(int j=t;j<=b;j++){
+                if(l<left[j])left[j]=l;
+                if(r>right[j])right[j]=r;
             }
         }
     }
 };
 #endif
-inline void animal(int k,int color,float x,float y,float len,float facing,float pitch,float phase,
-                   int alpha,float bite,int look=0){
+template<bool goldPass>
+inline void animalPass(int k,int color,float x,float y,float len,float facing,float pitch,float phase,
+                       int alpha,float bite,int look){
+    if(goldPass){k=23;look=0;alpha=255;}
     if((k!=11&&(k<14||k>23))||len<1||alpha<=0)return;
     unsigned id=k==11?10:k-14;
     const bool fixed=k==20||k==22;
@@ -137,8 +226,10 @@ inline void animal(int k,int color,float x,float y,float len,float facing,float 
             if(water[look])c=mix565(c,water[look],look==1?100:look==7?74:39);
             if(look==2||look==5)c=(c&0xe71c)|0x0841;
         }
-        dyed[n]=spread(c);
         opacity[n]=((a>>16)*(alpha+1))>>8;
+        // 最高位标记非实色。32 级权重与 252..255 的透明度相乘再
+        // 四舍五入，始终得到原权重，实色区可省四次查表和乘加。
+        dyed[n]=spread(c)|(opacity[n]<252?0x80000000u:0u);
     }
     int ux=int(4096*cs*dir/sx),uy=int(4096*sn/sx),vx=int(-4096*dir*sn/sy),vy=int(4096*cs/sy);
     int u0=64*4096+int((x0+.5f-cx)*ux+(y0+.5f-cy)*uy);
@@ -146,10 +237,21 @@ inline void animal(int k,int color,float x,float y,float len,float facing,float 
     smallpet::Footprint footprint;
     if(k==14&&sy<.64f)footprint.reduce(sx,sy);
     const auto *skin=marks+id*128*rows;
+#if defined(CYBERBOX_S3) && defined(CONFIG_IDF_TARGET_ESP32S3)
+    GoldRows area;
+    if(goldPass)area.bound(skin,strips,top,rows,x0,x1,y0,y1,u0,v0,ux,uy,vx,vy);
+#endif
     for(int j=y0;j<=y1;j++,u0+=uy,v0+=vy){
-        int u=u0,v=v0;
+        int start=x0,end=x1+1;
+#if defined(CYBERBOX_S3) && defined(CONFIG_IDF_TARGET_ESP32S3)
+        if(goldPass){
+            start=area.left[j];end=area.right[j];
+            if(start>=end)continue;
+        }
+#endif
+        int u=u0+(start-x0)*ux,v=v0+(start-x0)*vx;
         auto *row=canvas+j*width;
-        for(int i=x0;i<=x1;i++,u+=ux,v+=vx){
+        for(int i=start;i<end;i++,u+=ux,v+=vx){
             if((unsigned)u>=128*4096u)continue;
             const auto &s=strips[u>>12];
             int tx=(u>>4)+s.x,ty=(s.bias+(v>>4)*s.gain)>>8;
@@ -170,12 +272,17 @@ inline void animal(int k,int color,float x,float y,float len,float facing,float 
                 if(!(a|b|c|d))continue;
                 unsigned fx=(tx>>3)&31,fy=(ty>>3)&31;
                 unsigned wd=(fx*fy+16)>>5,wb=fx-wd,wc=fy-wd,wa=32-fy-wb;
-                wa=(wa*opacity[a]+128)>>8;wb=(wb*opacity[b]+128)>>8;
-                wc=(wc*opacity[c]+128)>>8;wd=(wd*opacity[d]+128)>>8;
-                cover=wa+wb+wc+wd;
-                if(!cover)continue;
-                sum=dyed[a]*wa+dyed[b]*wb+dyed[c]*wc+dyed[d]*wd;
+                const uint32_t ca=dyed[a],cb=dyed[b],cc=dyed[c],cd=dyed[d];
+                cover=32;
+                if((ca|cb|cc|cd)&0x80000000u){
+                    wa=(wa*opacity[a]+128)>>8;wb=(wb*opacity[b]+128)>>8;
+                    wc=(wc*opacity[c]+128)>>8;wd=(wd*opacity[d]+128)>>8;
+                    cover=wa+wb+wc+wd;
+                    if(!cover)continue;
+                }
+                sum=ca*wa+cb*wb+cc*wc+cd*wd;
             }
+            sum&=0x7fffffffu;
             sum+=(16u<<21)|(16u<<10)|16u;
 #if defined(CYBERBOX_S3) && defined(CONFIG_IDF_TARGET_ESP32S3)
             if(capture&&cover<32){
@@ -195,5 +302,17 @@ inline void animal(int k,int color,float x,float y,float len,float facing,float 
             }
         }
     }
+#if defined(CYBERBOX_S3) && defined(CONFIG_IDF_TARGET_ESP32S3)
+    if(capture)capture->pack(columns,lines);
+#endif
+}
+inline void animal(int k,int color,float x,float y,float len,float facing,float pitch,float phase,
+                   int alpha,float bite,int look=0){
+#if defined(CYBERBOX_S3) && defined(CONFIG_IDF_TARGET_ESP32S3)
+    // 编译出单独的实色仿真循环。保留半透明鳞片、鱼鳍、摆尾与进食的原始插值。
+    if(k==23&&look==0&&alpha==255&&len>=32&&len<=W)
+        return animalPass<true>(k,color,x,y,len,facing,pitch,phase,alpha,bite,look);
+#endif
+    animalPass<false>(k,color,x,y,len,facing,pitch,phase,alpha,bite,look);
 }
 } // namespace shoal

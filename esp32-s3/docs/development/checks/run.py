@@ -37,6 +37,8 @@ def run():
                          "-o", str(binary)]
                 flags.extend("-D" + item for item in defines)
             flags.extend(("/I" if msvc else "-I") + str(path) for path in includes)
+            if name == "bands" and not msvc and os.name != "nt":
+                flags.append("-pthread")
             print(f"[{name}]", flush=True)
             subprocess.run([compiler, *flags, str(source)], cwd=scratch, check=True)
             subprocess.run([str(binary), *argv], cwd=root, check=True)
@@ -128,6 +130,14 @@ def run():
         check("themes", HERE / "themes.cpp", "art/themes.bin")
         check("glide", HERE / "glide.cpp")
         check("turns", HERE / "turns.cpp", defines=("_CRT_SECURE_NO_WARNINGS",))
+        fish = (root / "src/fishbody.h").read_text(encoding="utf-8")
+        if "namespace bands {" in fish:
+            start = fish.index("namespace bands {")
+            code = fish[start:fish.index("} // namespace bands", start) + 1]
+            bands = Path(scratch) / "bands.cpp"
+            mock = (HERE / "bands.cpp").read_text(encoding="utf-8")
+            bands.write_bytes(mock.replace("// INSERT_BANDS", code).encode("utf-8"))
+            check("bands", bands)
         check("habitats", HERE / "habitats.cpp", "art/themes.bin", defines=("_CRT_SECURE_NO_WARNINGS",))
         check("preview", root / "preview/preview.cpp", "--test", "art/themes.bin",
               defines=("_CRT_SECURE_NO_WARNINGS",))

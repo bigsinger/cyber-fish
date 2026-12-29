@@ -5,6 +5,8 @@
 // web 为相邻主画布内容抽样不同的帧数/秒，submitted 包括重复提交，不等于显示器刷新率。
 // gaps 为不同帧的间隔中位数、P95、最大值（毫秒）。rx 和 kb 分别是二进制响应数/秒和
 // 十进制 kB/s，requests 统计各路径发起的请求次数，responses 统计成功读取的数据包数。
+// 也可单独运行本文件，用 --preview --modes 1 --trace 对烟花逐像素统计 24 秒。
+// drawMax 是最长提交间隔。solidMax 和 activeMax 分别是纯色和非纯色画面最长停留时间，单位毫秒。
 // JSON 不记录网络地址、访问码、留言或宠物信息。只允许写入玩法切换，退出时尝试恢复。
 'use strict';
 const fs=require('node:fs');
@@ -13,7 +15,7 @@ const {isIPv4}=require('node:net');
 const {setTimeout:wait}=require('node:timers/promises');
 const {values:args}=parseArgs({options:{
  url:{type:'string'},out:{type:'string'},modes:{type:'string',default:'0,1,2,3,4,5,6,7,8'},
- solo:{type:'boolean'},preview:{type:'boolean'}
+ solo:{type:'boolean'},preview:{type:'boolean'},trace:{type:'boolean'}
 }});
 const pin=process.env.CYBERBOX_PIN||'';
 const modes=args.modes.split(',').map(Number);
@@ -60,7 +62,7 @@ function snapshot(s){
   quiet:s.quiet.active,fps:s.fps10/10,sram:s.resources.sram,psram:s.resources.psram}
 }
 // 注入到测试页，在浏览器内统计，不经 Playwright 路由逐包转发。
-function instrument(pin){
+function instrument({pin,trace}){
  const send=window.fetch,read=Response.prototype.arrayBuffer,put=CanvasRenderingContext2D.prototype.putImageData;
  const path=u=>new URL(u,location.href).pathname;
  const reset=()=>{
@@ -95,8 +97,12 @@ function instrument(pin){
   if(this.canvas.id==='frame'){
    const a=new Uint32Array(f.data.buffer,f.data.byteOffset,f.data.byteLength/4);
    let h=0;
-   for(let i=0;i<a.length;i+=7)h=Math.imul(h^a[i],16777619);
-   bench.pts.push([performance.now(),h])
+   for(let i=0;i<a.length;i+=trace?1:7)h=Math.imul(h^a[i],16777619);
+   if(trace){
+    let solid=true;
+    for(let j=1;j<a.length;j++)if(a[j]!==a[0]){solid=false;break}
+    bench.pts.push([performance.now(),h,solid])
+   }else bench.pts.push([performance.now(),h])
   }
   return r
  }
@@ -106,7 +112,19 @@ function result(){
  const real=pts.filter((a,i)=>!i||a[1]!==pts[i-1][1]).map(a=>a[0]);
  const gaps=real.slice(1).map((t,i)=>t-real[i]).sort((a,b)=>a-b);
  const fps=a=>+(a.length*1000/dur).toFixed(2);
- return {dur:+dur.toFixed(1),raf:bench.raf,web:fps(real),submitted:fps(pts),frames:real.length,
+ const detail={};
+ if(pts.length&&pts[0].length===3){
+  let at=0;
+  detail.drawMax=detail.solidMax=detail.activeMax=0;
+  for(let i=1;i<pts.length;i++){
+   detail.drawMax=Math.max(detail.drawMax,pts[i][0]-pts[i-1][0]);
+   if(pts[i][1]===pts[at][1]&&i+1<pts.length)continue;
+   const key=pts[at][2]?'solidMax':'activeMax';
+   detail[key]=Math.max(detail[key],pts[i][0]-pts[at][0]);
+   at=i
+  }
+ }
+ return {...detail,dur:+dur.toFixed(1),raf:bench.raf,web:fps(real),submitted:fps(pts),frames:real.length,
   gaps:[.5,.95,1].map(p=>Math.round(gaps[Math.floor((gaps.length-1)*p)]||0)),
   rx:fps(sizes),kb:+(sizes.reduce((a,b)=>a+b,0)/dur).toFixed(1),requests,responses,
   side:frame.width,live:!!stream?.live,world:!!stream?.world,errors:stream?.errors}
@@ -140,7 +158,7 @@ async function main(){
   const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2});
   let errors=0;
   page.on('pageerror',()=>errors++);
-  await page.addInitScript(instrument,pin);
+  await page.addInitScript(instrument,{pin,trace:!!args.trace});
   await page.goto(origin+'/',{timeout:70000,waitUntil:'domcontentloaded'});
   for(const m of modes){
    if(interrupted)return;
@@ -158,7 +176,7 @@ async function main(){
     await page.waitForFunction(m=>S?.game?.mode===m&&stream?.ready&&online&&!busy,m,{timeout:47000});
     await wait(3000);
     const start=await page.evaluate(()=>window.resetBench());
-    await wait(9200);
+    await wait(args.trace?24000:9200);
     const data=await page.evaluate(result),end=Date.now(),s=snapshot(check(await query(),m));
     save({phase:'web',...s,start,end,...data})
    }catch(e){

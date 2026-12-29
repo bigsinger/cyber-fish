@@ -20,6 +20,7 @@ struct FireStage {
     void clear(){
         count=next=0;op=-1;start=end=0;
     }
+#ifndef WORLDLIVE
     void add(float born,int x,int y,int kind,int size,int tint=-1){
         unsigned seed=rnd(4096);
         if(tint>=0)seed=(seed&~3u)|(tint&3);
@@ -71,7 +72,38 @@ struct FireStage {
         end=now+3.61f;
         return 3610;
     }
+#endif
 };
+#if defined(CYBERBOX_S3) || defined(WORLDLIVE) || defined(FIRE_PACKET_TEST)
+// FWR1 随 /world 快照同步。保留队列的绘制次序、未来发射时间与原始随机种子。
+// 字段逐个复制，填零未用槽位及保留字节，不传输 C++ 结构体的隐式填充。
+struct FirePacket {
+    uint32_t magic;
+    int16_t op;
+    uint16_t count;
+    float start,end;
+    struct Shot {float born;uint8_t x,y,kind,radius;uint16_t seed;uint8_t fast,pad;} shots[8];
+    void pack(const FireStage &stage){
+        *this={};magic=0x31525746;op=stage.op;count=stage.count;start=stage.start;end=stage.end;
+        for(unsigned i=0;i<count;++i){
+            const auto &q=stage.shells[i];
+            shots[i]={q.born,q.x,q.y,q.kind,q.radius,q.seed,q.fast,0};
+        }
+    }
+    bool unpack(FireStage &stage)const{
+        if(magic!=0x31525746||count>8||op< -1||op>7)return false;
+        stage.op=op;stage.count=count;stage.start=start;stage.end=end;
+        for(unsigned i=0;i<count;++i){
+            const auto &q=shots[i];
+            if(q.kind>=15||q.fast>1||q.radius>80||q.seed>=4096)return false;
+            stage.shells[i]={q.born,q.x,q.y,q.kind,q.radius,q.seed,q.fast};
+        }
+        return true;
+    }
+};
+static_assert(sizeof(FirePacket)==112,"FWR1 wire format");
+#endif
+#ifndef WORLDLIVE
 static FireStage feature,overlay;
 static void resetShow(){
     feature.clear();showAction=-1;showEnd=0;
@@ -97,6 +129,7 @@ static void showFire(int op,int x,int y){
     nextAuto[Fireworks]=showEnd+.12f;
 }
 
+#endif
 struct FireLight {
     uint16_t color,accent,core;
     bool white,water,mirror;
@@ -773,6 +806,7 @@ static void drawStage(const FireStage &stage,float now,bool white,bool water,boo
                     white,water,mirror,int(age*24)};
     specialShow(light,stage,age);
 }
+#ifndef WORLDLIVE
 static void fireworks(){
     const auto &g=view();
     drawStage(feature,t(),g.bg==4,g.bg<3,g.extra&&g.bg<3,g.style);
@@ -796,4 +830,5 @@ static void drawGlobalFire(float elapsed){
     bool water=data.mode==Fireworks&&view().bg<3;
     drawStage(overlay,globalTime,data.mode!=Fish&&view().bg==4,water,water&&view().extra,data.game[Fireworks].style);
 }
+#endif
 #endif

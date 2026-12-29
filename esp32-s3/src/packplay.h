@@ -26,6 +26,7 @@ static void rememberInteraction(unsigned slot,bool migrating=false){
 static void useInteraction(unsigned slot,bool boot=false){
     using namespace packages;
     const bool active=has(slot);
+    useBadge(active&&refs()[4]);
     const Interaction off={};
     const auto &p=active?settings->play[slot]:off;
     const Progress *progress=active&&packages::queue[slot].saved?&packages::queue[slot]:nullptr;
@@ -225,7 +226,7 @@ static void packageChanged(unsigned slot,bool replaced){
         activate(next,true);
     }else if(slot==selected){
         // 资源更新保持已有用户选择，弃用已解压的旧底图和上一版本的互动图。
-        forgetWorld();resetEffects();resetShow();change();
+        forgetWorld();resetEffects();useBadge(refs()[4]!=0);resetShow();change();
     }else if(!replaced&&has(slot)&&slot<9){
         // 新装同一渲染器时不影响当前播放。
         packages::dirty();

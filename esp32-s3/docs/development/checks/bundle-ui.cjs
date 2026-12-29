@@ -64,7 +64,7 @@ module.exports=(s,modes,switchGame)=>{
    if(action===3){decor[slot-30]=null;list.decor[slot-30]=''}
    else if(action===4)list.hidden|=1<<slot;
    else{assert.equal(action,5);list.hidden&=~(1<<slot)}
-   for(const g of modes)g.refs[2]=(g.refs[2]&~(1<<slot))>>>0;
+   for(const g of modes){g.refs[2]=(g.refs[2]&~(1<<slot))>>>0;g.props=g.props.filter(x=>x[0]!==slot)}
    list.revision++;return
   }
   if(action===1){
@@ -151,10 +151,11 @@ module.exports=(s,modes,switchGame)=>{
    assert.equal(s.game.refs[2],0);assert.equal(s.game.props.length,0)
   }
   assert.ok(await $('#propUpload').isDisabled());
-  await hit('#tab-interact');await hit('[aria-controls="refGroup2"]');await hit('#refKinds button:last-child');
-  await hit('#refGroup2 input[value="31"]');assert.equal(s.game.refs[2],0x80000000);
+  await hit('#tab-interact');await hit('#propKinds button:last-child');
+  await hit('#props [data-accent="31"]');assert.equal(s.game.props[0][0],31);
+  assert.equal(await $('#props [data-accent="31"]').getAttribute('aria-pressed'),'true');
   await hit('#tab-components');ok();await hit('#propStock [data-accent="31"] button');
-  assert.equal(list.decor[1],'');assert.equal(s.game.refs[2],0);
+  assert.equal(list.decor[1],'');assert.equal(s.game.props.length,0);
   ok();await hit('#propStock [data-accent="30"] button');
   await hit('#stockKinds button:first-child');ok();await hit('#propStock [data-accent="2"] button');
   assert.equal(list.hidden,4);assert.ok(await $('#props [data-accent="2"]').evaluate(b=>b.hidden));
@@ -194,16 +195,17 @@ module.exports=(s,modes,switchGame)=>{
   assert.ok(await option(0).isDisabled());assert.equal(s.game.mode,2);
   await hit('#tab-interact');
   const sound=!!s.sound;
-  for(const [id,type,index] of [[0,0,8],[0,0,1],[1,1,0],[1,3,0],[2,2,29],[2,4,0]]){
+  for(const [id,type,index] of [[0,0,8],[0,0,1],[1,1,0],[1,3,0]]){
    if(id===1&&!sound)continue;
    const selector='#refGroup'+id;
    if(!await $(selector).isVisible())await hit('[aria-controls="refGroup'+id+'"]');
-   if(type===2)await hit('#refKinds button:nth-child(7)');
+   const section=$(selector+' input[data-type="'+type+'"][value="'+index+'"]').locator('xpath=ancestor::details[not(@open)]');
+   if(await section.count())await hit(section.locator('summary'));
    await hit(selector+' input[data-type="'+type+'"][value="'+index+'"]')
   }
-  assert.deepEqual(s.game.refs,[258,+sound,1<<29,+sound,1]);
+  await hit('#localProp input');assert.deepEqual(s.game.refs,[258,+sound,0,+sound,1]);
   await go(2);assert.deepEqual(s.game.refs,[0,0,0,0,0]);assert.equal(await $('.triggerChoices input:checked').count(),0);
-  await go(custom);assert.equal(await $('.triggerChoices input:checked').count(),sound?6:4);
+  await go(custom);assert.equal(await $('.triggerChoices input:checked').count(),sound?4:2);assert.ok(await $('#localProp input').isChecked());
   await hit('#tab-global');
   if(!touch){
    const download=p.waitForEvent('download');await hit(option(2));
@@ -212,10 +214,10 @@ module.exports=(s,modes,switchGame)=>{
   await upload('wrong',false);await expectText('包无效');assert.equal(list.undo,-1);
   await upload('upgrade',false);await expectText('更新完成');assert.equal(list.undo,custom);
   assert.match(await $(card).textContent(),/1\.0\.1/);
-  assert.equal(await $('.triggerChoices input[data-type="4"]').count(),0);
+  assert.equal(await $('#localProp input[data-type="4"]').count(),0);
   assert.equal(await $('#modes button').count(),10);
   ok();await hit($('.packUndo button').first());assert.match(await $(card).textContent(),/1\.0\.0/);
-  assert.equal(await $('.triggerChoices input[data-type="4"]').count(),1);
+  assert.equal(await $('#localProp input[data-type="4"]').count(),1);
   for(const [width,height] of (touch?[[834,1194],[1194,834]]:[[320,640],[360,720],[430,860],[1440,880]])){
    await p.setViewportSize({width,height});
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&$('pane').scrollWidth<=$('pane').clientWidth+2),String(width));

@@ -219,12 +219,20 @@ static void cueTest(){
     Snapshot s={};capture(s);
     CHECK(s.show==2&&s.remain==3000&&s.duration==3000&&s.bundle==9&&s.refs[2]==9);
     const unsigned seq=s.pulse;
-    pk::dispatch();CHECK(!pk::cue.pending&&pk::overlay()&&pk::accent==0);
+    pk::dispatch();CHECK(!pk::cue.pending&&!pk::overlay()&&pk::refs()[2]==9);
     clockMs+=1200;capture(s);CHECK(s.remain==1800&&s.pulse==seq);
     pk::trigger(2,1500);pk::dispatch();capture(s);
-    CHECK(s.pulse==seq+1&&s.remain==1500&&pk::accent==3);
+    CHECK(s.pulse==seq+1&&s.remain==1500&&!pk::overlay()&&pk::refs()[2]==9);
     clockMs+=1500;capture(s);CHECK(!s.remain&&s.show==-1&&!pk::overlay());
-    pk::trigger(0);pk::dispatch();CHECK(pk::overlay());
+    pk::trigger(0);pk::dispatch();CHECK(!pk::overlay());
+    // 模拟已解码的主题点缀。触发、倒计时结束不应收起它。
+    auto &file=pk::db->items[9].prop;
+    file.bytes=1;pk::privateArt=(uint16_t*)malloc(8192);
+    CHECK(pk::assign(9,4,1)&&pk::overlay());
+    pk::trigger(2);pk::dispatch();clockMs+=5000;capture(s);
+    CHECK(!s.remain&&s.localActive&&!s.dynamic&&pk::overlay());
+    CHECK(pk::assign(9,4,0)&&!pk::overlay());
+    file.bytes=0;
 }
 static void farmTest(bool interrupted){
     selectSlot(9);CHECK(view().mask==3);
@@ -327,8 +335,8 @@ static void profileTest(){
     }
     flush();reboot();
     CHECK(decor().props[0].k==31&&pk::refs()[2]==(high|64));
-    pk::accent=31;CHECK(pk::manage(3,31,pk::db->disk.serial));
-    CHECK(pk::accent==-1&&decor().num==1&&decor().props[0].k==6);
+    CHECK(pk::manage(3,31,pk::db->disk.serial));
+    CHECK(!pk::overlay()&&decor().num==1&&decor().props[0].k==6);
     CHECK(pk::manage(4,6,pk::db->disk.serial)&&!decor().num&&!command(8,6,1));
     CHECK(!pk::assign(10,2,high)&&!pk::assign(10,2,64)&&!command(8,31,1));
     CHECK(pk::manage(5,6,pk::db->disk.serial)&&pk::hasDecoration(6));

@@ -61,6 +61,20 @@ static float clockTime,effectAt[9];
 static int focus[9],action[9],aimX[9],aimY[9];
 static float t(){return clockTime;}
 #include "worlddraw.h"
+#ifdef WORLDLIVE
+template<class T> static inline T max(T a,T b){return a>b?a:b;}
+template<class T> static inline T min(T a,T b){return a<b?a:b;}
+static float squareF(float x){return x*x;}
+static void dot(int x,int y,int radius,uint16_t color,int alpha=255){
+    for(int j=-radius;j<=radius;j++)for(int i=-radius;i<=radius;i++)
+        if(i*i+j*j<=radius*radius)blend(x+i,y+j,color,alpha);
+}
+#include "boxfire.h"
+static FirePacket fireData;
+static FireStage stage;
+OUT(fireAddress) void *fireAddress(){return &fireData;}
+OUT(setFire) int setFire(){return fireData.unpack(stage);}
+#endif
 static void render(int mode,int bg,int style,int extra,unsigned mask,float now,int op,float age,int x,int y){
     if(mode!=Pets&&mode!=Grass&&mode!=Market&&mode!=City&&mode!=Faith)return;
     // 在点按时确定目标。实机使用控制包，试玩使用最近一帧的命中结果。
@@ -77,7 +91,8 @@ OUT(draw) void draw(int mode,int bg,int style,int extra,unsigned mask,float now,
                     uint32_t prop0,uint32_t prop1,uint32_t prop2){
     canvas=frame;
     memcpy(frame,base,sizeof(frame));
-    render(mode,bg,style,extra,mask,now,op,age,x,y);
+    if(mode==1)drawStage(stage,now,bg==4,bg<3,extra&&bg<3,style);
+    else render(mode,bg,style,extra,mask,now,op,age,x,y);
     // 与 boxdraw.h 的 props() 共用事件时钟。只在无触摸反馈时走此路径。
     const uint32_t props[]={prop0,prop1,prop2};
     // 竖直边距由 tools/worldview.py 从 boxgame.h 中的 propBounds 读取。

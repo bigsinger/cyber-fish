@@ -1,4 +1,4 @@
-// 以板端时钟和交互状态驱动同一份 worlddraw.h。模块和最近三张底图按需加载。
+// 按实屏时钟重放 worlddraw.h 和 boxfire.h。模块和最近三张底图按需加载。
 const worldSync=(()=>{
  function stop(s){
   if(!s.world)return;
@@ -7,7 +7,8 @@ const worldSync=(()=>{
  function tick(s,now){
   if(s!==stream||!s.world)return;
   const {p,time,stamp}=s.world,dt=Math.max(0,now-stamp);
-  if(dt>480){pauseDraw(s,'等待场景同步');return}
+  // 发射队列已包含下一批烟花，容许无线网络短暂抖动。
+  if(dt>(p[0]===1?960:480)){pauseDraw(s,'等待场景同步');return}
   const {v,rgb}=assets.world;
   const t=time+dt*.001;
   v.draw(p[0],p[1],p[2],p[3],p[4],t,p[6],p[7]*.001+t-p[5]*.001,p[8],p[9],p[10],p[11],p[12],p[13],p[14]);
@@ -26,7 +27,8 @@ const worldSync=(()=>{
  async function sync(s){
   const a=await load(s);
   let packet=await binary(s,'/world',1100);
-  if(packet.byteLength!==64)return false;
+  const length=S.game.mode===1?176:64;
+  if(packet.byteLength!==length)return false;
   let p=new Int32Array(packet.buffer);
   if(p[0]!==S.game.mode)return false;
   const key=(S.bundles?.revision||0)+':'+(S.game.bundle??S.game.mode);
@@ -43,13 +45,19 @@ const worldSync=(()=>{
      a.tiles.set(id,new Uint16Array(bytes.buffer));
      // 首次传输大图可能跨过一次动作或换景。重新校时后再显示首帧。
      packet=await binary(s,'/world',1100);
-     if(packet.byteLength!==64)return false;
+     if(packet.byteLength!==length)return false;
      p=new Int32Array(packet.buffer);
      if(p[0]!==S.game.mode||p[15]!==id)return false;
     }
     a.base.set(a.tiles.get(id));
    }
    a.id=id;
+  }
+  if(p[0]===1){
+   if(!a.v.fireAddress||p[2]<0||p[2]>2||packet.byteLength!==176)return false;
+   if(!a.fire)a.fire=new Uint8Array(a.v.memory.buffer,a.v.fireAddress(),112);
+   a.fire.set(packet.subarray(64));
+   if(!a.v.setFire())return false;
   }
   const stamp=performance.now(),prev=s.world;
   let time=p[5]*.001;
@@ -63,7 +71,7 @@ const worldSync=(()=>{
   return true;
  }
  async function paint(s){
-  if(S.dynamic&&[3,4,6,7,8].includes(S.game.mode)&&!S.widgetMask&&!(S.notes?.playing>=0)&&
+  if(S.dynamic&&[1,3,4,6,7,8].includes(S.game.mode)&&!S.widgetMask&&!(S.notes?.playing>=0)&&
       !S.sound?.power?.enabled&&typeof WebAssembly==='object'&&!(performance.now()<s.worldRetry)){
    try{if(await sync(s))return true}
    catch(e){

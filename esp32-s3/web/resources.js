@@ -15,21 +15,43 @@ const resourceUI=(()=>{
  }
  function nameAt(k){return k<30?art.props[k]:S.bundles?.decor?.[k-30]||''}
  function hidden(k){return k<30&&!!(S.bundles?.hidden&(1<<k))}
+ // 各列表分别记住折叠位置，即使素材更新后重建列表也不打断阅读。
+ const expanded=new Map();
+ function category(root,title){
+  const key=root.id+'|'+title,group=el('details','assetGroup'),head=el('summary');
+  const items=el('div','assetItems');
+  head.append(el('span','',title),el('small'));
+  group.open=expanded.get(key)??!root.childElementCount;
+  group.ontoggle=()=>{if(group.isConnected)expanded.set(key,group.open)};
+  group.append(head,items);root.append(group);
+  return items
+ }
+ function totals(root){
+  if(!root)return;
+  for(const group of root.children){
+   const items=group.lastElementChild,count=group.firstElementChild.lastElementChild;
+   const n=items.querySelector('.sceneAuditions')?.childElementCount??items.childElementCount;
+   const selected=items.querySelectorAll('input:checked').length;
+   const text=selected?'已选 '+selected+' / '+n:n+' 项';
+   if(count.textContent!==text)count.textContent=text
+  }
+ }
  function noteHeading(root,i){
   const title=i===0?'通用':i===6?'玩法':i===15?'专题':i===16?'自定义':'';
-  if(title)root.append(el('h3','librarySub',title))
+  return title?category(root,title):root.lastElementChild.lastElementChild
  }
  function notes(lib){
   const list=$('noteInventory');list.replaceChildren();
   let total=0;
   lib.names.forEach((name,f)=>{
-   noteHeading(list,f);
+   const sub=noteHeading(list,f);
    const n=lib.lists[f].length;
    const row=button('',()=>openGroup(f),'inventoryItem');
    row.append(el('span','',name),el('small','',n+' 条'),el('span','editLabel','编辑'));
    row.setAttribute('aria-label','管理「'+name+'」共 '+n+' 条');
-   list.append(row);total+=n
+   sub.append(row);total+=n
   });
+  totals(list);
   $('noteTotal').textContent=lib.names.length+' 类 · '+total+' 条'
  }
  // 各分组内两个列表独立。换页签、刷新状态或换玩法时保留当前展开区域。
@@ -39,10 +61,10 @@ const resourceUI=(()=>{
   const nav=el('div','useNav'),body=el('div','playlist'),trigger=el('div','triggerChoices');
   trigger.id='refGroup'+kind;body.id='playlist'+kind;
   const hint=el('small','refHint'),count=el('small'),list=el('div','refList');
+  list.id='refList'+kind;
   const select=on=>{
    trigger.hidden=!on;body.hidden=on;
    choose(main,!on);choose(ref,on);
-   if(kind===2)$('clearProps').hidden=on||gallery[0].active===5
   };
   const main=button(label,()=>select(false)),ref=button('互动触发',()=>select(true));
   ref.append(count);nav.append(main,ref);
@@ -53,7 +75,7 @@ const resourceUI=(()=>{
   uses[kind]={nav,select,list,trigger,hint,count};
   select(false)
  }
- // 同一套点缀分类和缩略图。资源页仅提供导入、移除和恢复，另两处分别用于摆放和临时互动。
+ // 同一套点缀分类和缩略图。资源页仅提供导入、移除和恢复，互动页直接摆放选中的点缀。
  function galleryFor(root,grid,id){
   const nav=el('div','accentTabs');
   nav.id=id;nav.setAttribute('aria-label','点缀分类');nav.setAttribute('role','group');
@@ -77,9 +99,8 @@ const resourceUI=(()=>{
    grid.hidden=!count;
    panel.empty.hidden=!!count||active===5;
    panel.empty.textContent=active===7?'暂无自定义点缀。请在「资源」中导入图片。':'该分类下暂无可用点缀。可在「资源」中恢复已移除的点缀。';
-   if(root.id==='friends'){
-    $('clearProps').hidden=active===5||!uses[2]?.trigger.hidden;
-    $('propHint').hidden=active===5;
+   if(root.id==='friendsContent'){
+    $('clearProps').hidden=active===5;
     $('festBox').hidden=active!==0;$('fxBox').hidden=active!==0&&active!==5
    }else if(root.id==='propInventory'){
     $('festCatalog').hidden=active!==0;$('fxCatalog').hidden=active!==0&&active!==5;
@@ -87,16 +108,15 @@ const resourceUI=(()=>{
    }
   }
   panel.empty=el('small','emptyList');root.append(panel.empty);
-  [...groups,'我的'].forEach((name,i)=>{
-   if(i!==5||root.id)nav.append(button(name,()=>show(i)));
-   else{const b=button(name,()=>{});b.hidden=true;nav.append(b)}
-  });
+  [...groups,'我的'].forEach((name,i)=>nav.append(button(name,()=>show(i))));
   return panel
  }
  function bind(){
-  const panel=$('friends'),tip=$('props').nextElementSibling;tip.id='propHint';
+  const panel=$('friendsContent'),local=el('div','refList');
+  local.id='localProp';local.hidden=true;
+  $('props').nextElementSibling.remove();
   gallery.push(galleryFor(panel,$('props'),'propKinds'));
-  panel.append(tip,$('festBox'),$('fxBox'));
+  panel.append($('festBox'),$('fxBox'),local);
   const inventory=$('propInventory'),grid=el('div','grid');grid.id='propStock';
   const tools=el('div','row libraryTools'),file=el('input'),upload=button('＋ 导入图片',()=>file.click());
   file.type='file';file.hidden=true;file.accept='image/png,image/jpeg,image/webp';file.id='propFile';file.onchange=importProp;
@@ -115,7 +135,7 @@ const resourceUI=(()=>{
   }
   const reset=el('details');reset.id='propRestore';reset.hidden=true;
   reset.append(el('summary','','恢复已移除的点缀'),el('div'));inventory.append(reset);
-  useSection('friends',2,'常驻摆放');useSection('notes',0,'定时与轮播');useSection('soundBox',1,'定时与轮播')
+  useSection('notes',0,'定时与轮播');useSection('soundBox',1,'定时与轮播')
  }
  function thumb(k){
   const i=el('i','accentArt imported');
@@ -227,7 +247,7 @@ const resourceUI=(()=>{
  function refRow(parent,type,i,name,extra){
   const row=el('label'),check=el('input'),text=el('span','',name);
   check.type='checkbox';check.value=i;check.dataset.type=type;
-  check.setAttribute('aria-label','互动时使用'+name);
+  check.setAttribute('aria-label',(type===4?'摆放':'互动时使用')+name);
   check.onchange=async()=>{
    const g=S.game;
    if(!online||busy||!g?.refs||!row.isConnected)return updateRefs();
@@ -235,69 +255,56 @@ const resourceUI=(()=>{
    if(!await command('refs',g.bundle??g.mode,type,next))updateRefs()
   };
   if(extra)text.append(el('small','',extra));
-  if(type===2){
-   row.dataset.accent=i;row.className='accentCard';row.append(art.propIcon(i))
-  }
   row.append(check,text);parent.append(row);refs.push({type,i,row,check})
  }
  function drawRefs(lib,sound,g){
-  const {list:notes}=uses[0],{list:props}=uses[2];
-  const active=gallery[2]?.active??0;
-  refs=[];notes.replaceChildren();props.replaceChildren();
+  const {list:notes}=uses[0],local=$('localProp');
+  refs=[];notes.replaceChildren();local.replaceChildren();
   if(lib){
    lib.names.forEach((name,i)=>{
-    noteHeading(notes,i);
-    if(name)refRow(notes,0,i,name,lib.lists[i].length+' 条')
+    const sub=noteHeading(notes,i);
+    if(name)refRow(sub,0,i,name,lib.lists[i].length+' 条')
    })
   }
   if(sound&&uses[1]){
    const {list}=uses[1];list.replaceChildren();
    if(g.localAudio){
-    list.append(el('h3','librarySub','当前玩法包'));refRow(list,3,0,g.localAudio)
+    refRow(category(list,'当前玩法包'),3,0,g.localAudio)
    }
    audio.groups.forEach((label,n)=>{
-    let first=true;
+    let sub;
     sound.names.forEach((name,i)=>{
      if(!name||(audio.group[i]??5)!==n||sound.hidden&(1<<i))return;
-     if(first){list.append(el('h3','librarySub',label));first=false}
-     refRow(list,1,i,name)
+     if(!sub)sub=category(list,label);
+     refRow(sub,1,i,name)
     })
    })
   }
-  if(g.localProp){
-   props.append(el('h3','librarySub','当前玩法包'));refRow(props,4,0,g.localProp)
-  }
-  const grid=el('div','grid');
-  gallery[2]=galleryFor(props,grid,'refKinds');
-  for(let k=0;k<32;k++){
-   const name=nameAt(k);
-   if(name&&!hidden(k))refRow(grid,2,k,name)
-  }
-  gallery[2].show(active)
+  if(g.localProp)refRow(local,4,0,g.localProp,'当前玩法包')
  }
  function updateRefs(){
   const g=S?.game;
   if(!g?.refs)return;
-  const r=g.refs,counts=[0,0,0];
+  const r=g.refs,counts=[0,0];
   for(const {type,i,row,check} of refs){
    const selected=!!(r[type]&(1<<i));
-   if(selected)counts[type>=3?type-2:type]++;
+   if(selected&&type!==4)counts[type===3?1:type]++;
    if(check.checked!==selected)check.checked=selected;
    row.classList.toggle('sel',selected)
   }
-  uses.forEach(({count,hint},i)=>{
+  uses.forEach(({count,hint,list},i)=>{
+   totals(list);
    count.textContent=counts[i]?' · '+counts[i]:'';
    hint.textContent=i===0&&!library?'正在读取提示语…':
     i===1&&!S.sound?.enabled?'请先开启语音声效。选中后，每次互动轮流播放一条。':
     i===1&&S.quiet?.mute?'免打扰时段已静音。':
-    ['每次互动轮流播放一条提示，无需打开定时播放。','每次互动轮流播放一条。不选时按「跟随互动」设置播放。','每次互动轮流显示一种点缀，结束后自动收起，不影响常驻摆放。'][i]
+    ['每次互动轮流播放一条提示，无需打开定时播放。','每次互动轮流播放一条。不选时按「跟随互动」设置播放。'][i]
   });
-  gallery[2]?.show()
  }
  function paint(title){
   const g=S.game,c=S.bundles,sound=S.sound,lib=library?.rev===S.notes?.rev?library:null;
   const show=!!g.refs&&(!c||c.items.some(x=>x.slot===g.bundle));
-  $('references').hidden=!show;
+  $('references').hidden=!show;$('localProp').hidden=!show||!g.localProp;
   if($('refScope').textContent!==title)$('refScope').textContent=title;
   $('noteLibrary').hidden=!S.notes;$('propLibrary').hidden=!g.ready;
   props();
@@ -313,5 +320,5 @@ const resourceUI=(()=>{
   all('#propStock button,#propRestore button').forEach(b=>b.disabled=blocked);
   for(const {check} of refs)check.disabled=off;
  }
- return {catalog:data=>art=data,bind,thumb,paint,notes,noteHeading,audio,locks}
+ return {catalog:data=>art=data,bind,thumb,paint,notes,noteHeading,category,totals,audio,locks}
 })();

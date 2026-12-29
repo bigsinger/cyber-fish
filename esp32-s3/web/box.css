@@ -11,7 +11,6 @@
 #props .tile{width:94%;max-width:61px;margin:2px auto}
 #props button.sel .tile,#fxList button.sel .tile{box-shadow:0 0 0 1px #326766}
 #themes .solid:before{background:var(--base)}
-#pane .skyItem input{padding:0}
 #propDrag{width:18%;position:absolute;pointer-events:none;z-index:4;opacity:.85;transform:translate(-50%,-50%);border:2px solid var(--glow);border-radius:50%;box-shadow:0 0 16px #00162670}
 #air:disabled{opacity:.52}
 #play:disabled{opacity:.66}
@@ -43,8 +42,8 @@
 #elementBox{border-top:1px solid var(--rim)}
 #elementBox .row{gap:10px}
 #elementBox .row small{color:var(--quiet);margin-right:auto;font-variant-numeric:tabular-nums}
-#elementBox .row button{background:none;border:none;color:var(--glow);padding:0;min-height:36px;font-size:14px}
-#elementBox .row button:disabled{opacity:.48}
+#elementBox .elementTools button{background:none;border:none;color:var(--glow);padding:0;min-height:36px;font-size:14px}
+#elementBox .elementTools button:disabled{opacity:.48}
 #elementBox #tip{font-size:13px;margin:2px 0 10px;color:var(--quiet)}
 #elementBox #progress{display:block;font-size:13px;color:var(--quiet)}
 #pane #tank{gap:7px;margin-bottom:10px}
@@ -52,9 +51,6 @@
 #tank .elementCard .pet{cursor:pointer;position:relative;flex:1;min-width:0;color:inherit;margin:0;padding:10px 2px 7px;background:transparent;justify-content:center}
 #tank .elementCard.sel{background:#103e43;border-color:var(--glow)}
 #tank .elementCard.sel:after{content:none}
-#tank .elementCard:focus-within{outline:2px solid var(--glow);outline-offset:2px}
-#tank .elementCard .pet input{position:absolute;right:5px;top:5px;z-index:1}
-#tank .elementCard input,.triggerChoices input{margin:0;accent-color:var(--glow);height:17px;width:17px;min-height:0;padding:0;flex:none;cursor:pointer}
 #tank .elementCard .icon{width:min(100%,56px);height:auto;aspect-ratio:1}
 #tank .fishInfo{padding:4px 3px;min-height:31px;width:100%;border:0;border-top:1px solid #326767;border-radius:0;background:#0a2933;color:var(--glow);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #pane #skyTools{grid-template-columns:repeat(6,minmax(0,1fr))}
@@ -65,8 +61,7 @@
 @media(max-width:380px){
  #pane #tank:not(.skyList){gap:5px}
  #elementBox .row{gap:7px}
- #elementBox .row small,#elementBox .row button{font-size:13px}
- #tank .elementCard input{width:15px;height:15px}
+ #elementBox .row small,#elementBox .elementTools button{font-size:13px}
 }
 
 /* 资源只维护目录，互动按当前主题选用；共用标题、分组、网格和留白。 */
@@ -94,14 +89,14 @@
 #pane #interact #noteGroups{border:0}
 #pane #interact #soundHint{margin:5px 0 8px}
 #pane #interact #soundControls .timing{display:flex;gap:6px}
-#pane .refList>label,#pane .inventoryItem{padding:6px 2px;min-height:44px;display:flex;align-items:center;gap:10px;margin:0;width:100%;border:0;border-bottom:1px solid var(--rim);background:none;text-align:left;color:inherit;border-radius:0;font-size:14px;font-weight:500;overflow-wrap:anywhere}
-#pane .inventoryItem>span:first-child,#pane .refList>label>span{flex:1;min-width:0}
+#pane .refList label,#pane .inventoryItem{padding:6px 2px;min-height:44px;display:flex;align-items:center;gap:10px;margin:0;width:100%;border:0;border-bottom:1px solid var(--rim);background:none;text-align:left;color:inherit;border-radius:0;font-size:14px;font-weight:500;overflow-wrap:anywhere}
+#pane .inventoryItem>span:first-child,#pane .refList label>span{flex:1;min-width:0}
 #pane .inventoryItem .editLabel,#pane .libraryTools button{font-weight:500;color:var(--glow);font-size:14px;white-space:nowrap}
 #pane .inventoryItem .editLabel{font-size:13px}
 #pane .inventoryItem .editLabel:after{content:"›";font-size:17px;margin-left:5px}
-#pane button.inventoryItem:hover,#pane .refList>label.sel,#pane .accentGrid .sel{color:var(--glow)}
+#pane button.inventoryItem:hover,#pane .refList label.sel,#pane .accentGrid .sel{color:var(--glow)}
 #pane .refList label{cursor:pointer}
-#pane #interact .refList>label>span small{display:inline-block;font-size:12px;margin-left:8px}
+#pane #interact .refList label>span small{display:inline-block;font-size:12px;margin-left:8px}
 #pane .libraryTools{min-height:40px}
 #pane .libraryTools button{flex:none}
 #pane .libraryNotice,#pane #components #uploadState{display:block;overflow-wrap:anywhere;color:#ffd28d;font-size:13px;line-height:1.5}
@@ -123,7 +118,7 @@
 #pane .accentGrid .accentCard input{position:absolute;right:6px;top:6px}
 #pane .accentGrid .accentCard button{margin-top:auto;width:80%}
 #pane .accentGrid :is(.tile,.accentArt),#pane #props .tile,#pane #props .accentArt,.libraryTiles .tile{display:block;width:90%;height:auto;aspect-ratio:1;max-width:60px;margin:0 auto}
-#pane #props .scene.sel:after{content:"✓";position:absolute;right:5px;top:5px;width:17px;line-height:17px;border-radius:50%;color:#052b33;background:var(--glow);font-size:12px}
+
 .accentArt.imported{background:no-repeat center / contain}
 #fxCatalog .libraryTiles{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
 #fxCatalog .libraryTiles>div{font-size:12px;padding:3px}
@@ -137,3 +132,45 @@
  #pane #interact .useNav button{font-size:13px}
  #pane .accentGrid .accentCard,#pane #props.accentGrid button{font-size:12px}
 }
+/* 五个页签共用标题、选中态与键盘焦点。保留原生表单语义，点击整张卡片。 */
+#pane :is(.foldHead .panelFold,#bundleBox .packHead,#settings .panel h2){
+ font-size:16px;font-family:inherit;font-weight:600;letter-spacing:0;line-height:1.45;color:#dff3f6
+}
+#pane .assetGroup{margin:7px 0;border-radius:11px;overflow:hidden;border:1px solid var(--rim);background:#081f2c}
+#pane .assetGroup>summary{
+ cursor:pointer;display:flex;gap:8px;align-items:center;padding:8px 12px;min-height:42px;
+ list-style:none;font:inherit;font-weight:600;font-size:14px;color:#cee3eb;background:#143242;user-select:none
+}
+#pane .assetGroup>summary::-webkit-details-marker{display:none}
+#pane .assetGroup>summary:after{content:"";width:7px;height:7px;flex:none;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);margin:-3px 2px 0 3px}
+#pane .assetGroup[open]>summary:after{transform:rotate(225deg);margin-top:4px}
+#pane .assetGroup>summary small{margin:0 0 0 auto;font-size:12px;font-weight:400;color:#a4becb}
+#pane .assetGroup>summary:focus-visible{outline:2px solid var(--glow);outline-offset:-3px}
+#pane .assetItems{display:grid;gap:6px;padding:8px;grid-template-columns:minmax(0,1fr)}
+#pane .assetItems .inventoryItem:last-child{border:0}
+#pane #notes .noteGroup{border:0;gap:6px}
+#pane #notes .noteGroup button{flex:0 0 auto;gap:2px;color:var(--glow);font-size:13px}
+#pane #notes .noteGroup button.current{font-weight:700}
+#pane #interact :is(.noteGroup,.audioChoice,.refList) label{
+ flex:1;display:flex;align-items:center;padding:7px 10px;min-width:0;min-height:41px;gap:6px;position:relative;
+ font-weight:500;font-size:14px;margin:0;border-radius:9px;cursor:pointer
+}
+#pane #interact .noteGroup label small{flex:none;margin:0}
+#pane #interact #localProp label{margin-top:9px}
+#pane :is(.pet,.noteGroup,.refList,.audioChoice) input[type=checkbox]{
+ position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;padding:0;min-height:0;cursor:pointer;z-index:1
+}
+#pane .skyItem{padding:0;gap:3px;background:none;border:0}
+#pane .skyPick{border-radius:10px}
+#pane .starVisit{padding:1px 4px;font-size:19px;border:0;background:none;color:#8dacbe}
+#pane .skyItem:has(.current) .starVisit{color:var(--glow)}
+#pane :is(#layout,#interact,#global,#components,#settings) :is(button[aria-pressed],.elementCard,.refList label,.audioChoice label,.noteGroup label){
+ border:1px solid #355365;background-color:#102c3a;color:#d7e7ed;box-shadow:none;
+ transition:background-color .14s,color .14s,border-color .14s,box-shadow .14s
+}
+#pane :is(#layout,#interact,#global,#components,#settings) :is(button[aria-pressed],.elementCard,.refList label,.audioChoice label,.noteGroup label).sel{
+ background-color:#103f44;border-color:var(--glow);color:var(--glow);box-shadow:inset 0 0 0 1px var(--glow)
+}
+#pane :is(#layout,#interact,#global,#components,#settings) .sel:after{content:none}
+#pane :is(.pet,.noteGroup,.audioChoice,.refList) label:has(input:focus-visible),#pane .elementCard:has(input:focus-visible){outline:2px solid #f7e6ab;outline-offset:1px}
+@media(prefers-reduced-motion:reduce){#pane *{transition:none!important}}

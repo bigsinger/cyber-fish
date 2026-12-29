@@ -195,23 +195,10 @@ static void drawDecor(){
     if(data.fest)festival(t(),sky);
     if(decor().num)props(t(),sky);
     if(packages::overlay()){
-        if(packages::accent>=0){
-            unsigned k=packages::accent;
-            bool duplicate=false;
-            for(int i=0;i<decor().num;++i)if(decor().props[i].k==k)duplicate=true;
-            if(!duplicate){
-                // 临时点缀借用原有绘制和动画函数，不写入组件的三个固定落点。
-                Selection saved=decor();
-                decor().num=1;decor().props[0]=placed(k,120,k>=21&&k<30?239:150);
-                props(t(),sky);decor()=saved;
-            }
-        }
-        if(packages::badge&&packages::privateArt){
-            int y0=50+int(4*sinf(t()*3));
-            for(int y=0;y<64;y++)for(int x=0;x<64;x++){
-                uint16_t c=packages::privateArt[y*64+x];
-                if(c!=0xf81f)canvas[(y+y0)*W+x+88]=c;
-            }
+        int y0=50+int(4*sinf(t()*3));
+        for(int y=0;y<64;y++)for(int x=0;x<64;x++){
+            uint16_t c=packages::privateArt[y*64+x];
+            if(c!=0xf81f)canvas[(y+y0)*W+x+88]=c;
         }
     }
 }

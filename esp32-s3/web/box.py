@@ -72,8 +72,8 @@ def enhance(html):
 <div><span>可用 PSRAM</span><strong id="psramLeft"></strong></div>
 <small>最低值为本次启动以来的可用空间低点</small></section>
 <p>点顶部玩法名称切换。在「全局 → 玩法主题」管理主题包。「布置」中可勾选元素，支持全选和全不选。「互动」中可引用提示语、声音和场景点缀。点画面互动，右下角可截图、放大或临时收起预览。设置自动保存，请等 3 秒再断电。</p>
-<p>在「全局」开启自动切换主题，依次体验各玩法。关闭后可分别设置换景和换画风。「互动 → 场景点缀」可设常驻点缀。「节日」里可换节日背景、挑选烟花，也能从「烟花」直接进入花型选择。点选烟花花型即可燃放，可多选。点「放一朵」立即试放，清空后停止。</p>
-<p>「资源」管理所有玩法共用的素材。点提示类型可查看、编辑或批量导入。请在「互动」中选择常驻点缀、调整提示语和声效的播放方式，也可单独为互动触发时选择素材。闹钟和屏幕信息在「全局」。</p>""")
+<p>在「全局」开启自动切换主题，依次体验各玩法。关闭后可分别设置换景和换画风。「互动 → 场景点缀」可选择点缀。「节日」里可换节日背景、挑选烟花，也能从「烟花」直接进入花型选择。点选烟花花型即可燃放，可多选。点「放一朵」立即试放，清空后停止。</p>
+<p>「资源」管理所有玩法共用的素材。点提示类型可查看、编辑或批量导入。请在「互动」中选择点缀、调整提示语和声效的播放方式，也可分别设置互动时播放的提示与声音。闹钟和屏幕信息在「全局」。</p>""")
     speaker = (here.parent / '.cyber-fish-work').read_text().strip().endswith('-speaker-xiaozhi-154')
     css = (proto / 'prototype.css').read_text('utf8')
     # 在各自面板内共用播放器结构和图标，复用基础版的文字播放逻辑。
@@ -178,7 +178,6 @@ def enhance(html):
 #soundSelection button{padding:0;min-height:36px;min-width:44px;font-size:14px;color:var(--glow);border:0;background:transparent}
 #soundCount{flex:1}
 #soundPlayer{margin-top:12px}
-#soundSelection + #soundList h3:first-child{margin-top:0}
 #soundHint{overflow-wrap:anywhere}
 #soundHint{margin:4px 0 8px}
 #powerRow{order:2;min-height:42px}
@@ -223,9 +222,7 @@ def enhance(html):
 #soundRestore summary{padding:10px 0;cursor:pointer;color:var(--glow)}
 #soundRestore button{margin:4px 5px 0 0}
 #uploadState{margin-top:4px;color:#ffda99;overflow-wrap:anywhere}
-#soundList h3{font-size:14px;margin:13px 0 7px;color:var(--quiet);font-weight:500}
-#soundList>div,#soundList label{display:flex;align-items:center;gap:7px}
-#soundList>div{border-top:1px solid var(--rim)}
+#soundList .audioChoice,#soundList label{display:flex;align-items:center;gap:7px}
 #soundList label{flex:1;margin:0;min-height:45px;cursor:pointer;color:inherit;font-size:15px;overflow-wrap:anywhere}
 #soundList input{flex:none;accent-color:var(--glow);width:18px;height:18px;min-height:0;margin:0;padding:0}
 #soundList button{flex:none;min-height:35px;font-size:14px;padding:4px 13px;color:var(--glow);border-radius:10px}
@@ -347,8 +344,13 @@ def enhance(html):
     change(" $('noteGroups').replaceChildren();", " $('noteInventory').replaceChildren();$('noteGroups').replaceChildren();")
     change(" const parent=$('noteGroups');parent.replaceChildren();"," const parent=$('noteGroups');parent.replaceChildren();resourceUI.notes(library);")
     change("  const row=document.createElement('div'),label=document.createElement('label'),check=document.createElement('input');",
-           "  resourceUI.noteHeading(parent,f);\n  const row=document.createElement('div'),label=document.createElement('label'),check=document.createElement('input');")
+           "  const sub=resourceUI.noteHeading(parent,f);\n  const row=document.createElement('div'),label=document.createElement('label'),check=document.createElement('input');")
 
+    change("button.append(title,size);label.append(check);row.append(label,button);parent.append(row);",
+           "button.textContent='查看';button.setAttribute('aria-label',button.title);label.append(check,title,size);row.append(label,button);sub.append(row);")
+    change("el.parentNode.nextSibling.classList.toggle('current',active&&k===n.playing);",
+           "el.parentNode.classList.toggle('sel',el.checked);el.parentNode.nextSibling.classList.toggle('current',active&&k===n.playing);")
+    change(" $('noteCount').textContent='已选 '", " resourceUI.totals($('noteGroups'));\n $('noteCount').textContent='已选 '")
     change(" $('noteAuto').setAttribute", " box.followNotes(n);\n $('noteAuto').setAttribute")
     change("el.checked=!!(n.mask&", "el.checked=!!(n.effective&")
     change('library.names.length>=12', 'library.names.length>=22')
@@ -411,6 +413,14 @@ def enhance(html):
     data=data.replace("'星座图鉴　'+total", "'已选 '+total")
     data=data.replace("if(here<0)return notify(", "if(here===-2)return notify('请先勾选星座');if(here<0)return notify(")
     data=data.replace("locate.textContent=id<0?", "locate.textContent=id===-2?'未选星座':id<0?")
+    # 星座卡片整块切换轮播，独立的定位按钮保留立即查看能力。
+    data=data.replace("const b=button(row,'','skyPick',()=>pick(i));",
+                      "const b=button(row,'','skyPick',()=>request(bits^(1<<(i-start))));")
+    data=data.replace(between(data, "  const check=document.createElement('input');check.type='checkbox';check.setAttribute('aria-label','轮播'", "  row.append(check);tank.append(row);rows.push({b,check})"),
+                      "  const locateStar=button(row,'⌖','starVisit',()=>pick(i));locateStar.setAttribute('aria-label','查看'+name);\n")
+    data=data.replace("row.append(check);tank.append(row);rows.push({b,check})", "tank.append(row);rows.push({b})")
+    data=data.replace("rows.forEach(({check},j)=>check.checked=!!(bits&(1<<j)))",
+                      "rows.forEach(({b},j)=>{const on=!!(bits&(1<<j));if(b.getAttribute('aria-pressed')!==String(on))choose(b,on)})")
     script = (here / 'resources.js').read_text('utf8') + '\n' + (here / 'bundle.js').read_text('utf8') + '\n' + (here / 'box.js').read_text('utf8').replace(
         '/* PLAYLIST */', (here/'worldtiles.js').read_text('utf8') + 'const stars=' + json.dumps(stars, ensure_ascii=False)
         + ',charts=' + json.dumps(charts, separators=(',', ':')) + ';\n' + data)

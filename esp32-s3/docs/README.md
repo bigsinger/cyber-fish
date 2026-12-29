@@ -4,7 +4,7 @@
 
 **按手里的设备选择入口。** 这里使用 ESP32-S3 N16R8 和 1.54 英寸 ST7789。其他板型请看 [ESP32-C3](../../esp32-c3/README.md)、[ESP8266 移植版](../../esp8266/portable/README.md)或[店家参考板恢复](../../esp8266/README.md)。
 
-[小智 S3 的 CBR1 实测](development/CBR1实机对比.md) · [九种玩法的详细数据](development/CBR1实测.csv)
+[小智 S3 最新实测 · 烟花与鱼缸](development/烟花与鱼缸预览实测.md) · [九玩法明细](development/烟花与鱼缸预览实测.csv) · [首次拆包对比](development/CBR1实机对比.md)
 
 ## 第一次使用
 
@@ -30,7 +30,7 @@
 | 布置金龙鱼 | [布置和互动](https://bigsinger.github.io/cyber-fish/guide/#fish) | 先选「生态鱼缸」和「仿真」，在「布置 → 元素」勾选金龙鱼，观察游鱼转身 |
 | 让闹钟重响 | [闹钟重响与取消](https://bigsinger.github.io/cyber-fish/guide/#rerings) | 不操作会在首响后第 10、20 分钟各重响一次。按键或网页可以停止和取消重响 |
 | 用一个按键轮流互动 | [BOOT 快捷操作](https://bigsinger.github.io/cyber-fish/guide/#screen) | 短按依次执行下一项，双击固定执行第二项。播放声音或响铃时，短按优先停止 |
-| 让互动发声 | [小智扬声器版](https://bigsinger.github.io/cyber-fish/guide/#sound) | 先在「全局 → 扬声器音量」调低音量，打开「组件 → 语音声效」，在「互动」选择引用的音效，或沿用「跟随互动」 |
+| 让互动发声 | [小智扬声器版](https://bigsinger.github.io/cyber-fish/guide/#sound) | 先在「全局 → 扬声器音量」调低音量，打开「互动 → 语音声效」，展开分类选择引用的音效，或沿用「跟随互动」 |
 | 做生日贺卡 | [生日祝福](https://bigsinger.github.io/cyber-fish/guide/#birthday) | 30 种点缀最多同时摆三件。选小号、中号或大号蛋糕，搭配生日背景、爱心烟花和留言 |
 | 固定当前鱼缸或星空 | [轮换与固定](https://bigsinger.github.io/cyber-fish/guide/#global) | 「全局」先关自动切换主题，再按需关闭自动换景和自动换画风 |
 | 学认星座 | [全天 88 星座](https://bigsinger.github.io/cyber-fish/guide/#sky) | 「布置 → 元素」选择星座分组和卡片，「互动」描星或认星 |

@@ -157,8 +157,14 @@ assert.ok(html.includes('function boxFrame('));
    if(skipWorld)return body(Buffer.alloc(0));
    const g=s.game;
    worldTime+=95;
-   return body(Buffer.from(new Int32Array([g.mode,g.bg,g.style,g.extra,g.mask,worldTime,
-    -1,100000,120,120,70,0,12|120<<8|175<<16,0,0,[0,0,0,20,0,0,3,6,10][g.mode]]).buffer))
+   const packet=Buffer.alloc(g.mode===1?176:64);
+   Buffer.from(new Int32Array([g.mode,g.bg,g.style,g.extra,g.mask,worldTime,
+    -1,100000,120,120,70,0,12|120<<8|175<<16,0,0,[0,26,0,20,0,0,3,6,10][g.mode]]).buffer).copy(packet);
+   if(g.mode===1){
+    packet.writeUInt32LE(0x31525746,64);packet.writeInt16LE(4,68);
+    packet.writeFloatLE(worldTime*.001-.7,72);packet.writeFloatLE(worldTime*.001+2,76);
+   }
+   return body(packet)
   }
   if(path==='/viewer')return body(wasm,'application/wasm');
   if(path==='/sprites')return body(sprites);
@@ -198,7 +204,12 @@ assert.ok(html.includes('function boxFrame('));
   }
   return body(Buffer.from('R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=','base64'),'image/gif')
  });
- const $=q=>p.locator(q),click=async q=>{await (typeof q==='string'?$(q):q).click();await p.waitForFunction(()=>!busy&&online)};
+ const $=q=>p.locator(q),click=async q=>{
+  const el=typeof q==='string'?$(q):q;
+  const category=el.locator('xpath=ancestor::details[@class="assetGroup" and not(@open)]');
+  if(await category.count()&&!await el.isVisible())await category.locator('summary').click();
+  await el.click();await p.waitForFunction(()=>!busy&&online)
+ };
  const mode=async n=>{await click('#play');await click($('#modes button').nth(n));await p.waitForFunction(i=>S.game.mode===i,n)};
  await p.goto('http://box.invalid/');
  await p.waitForFunction(()=>online&&!!library);
@@ -206,7 +217,7 @@ assert.ok(html.includes('function boxFrame('));
  if(high&&existsSync(worldPath)){
   // 老版状态不含 dynamic，以下只在支持此协议的“固件”中启用共享前景。
   s.dynamic=1;
-  for(const m of [3,4,6,7,8]){
+  for(const m of [3,4,6,7,8,1]){
    await mode(m);
    await p.waitForFunction(n=>stream?.ready&&stream.world?.p[0]===n&&frame.width===240&&stream.frames>2,m);
   }
@@ -221,7 +232,7 @@ assert.ok(html.includes('function boxFrame('));
   await p.waitForFunction(()=>!stream?.live&&stream?.ready);
   s.game.localActive=0;await p.evaluate(()=>refresh());
   await p.waitForFunction(()=>stream?.live&&stream.ready);
-  console.log('五个场景共享前景、差分回退与恢复 OK')
+  console.log('六个场景共享前景、烟花队列、差分回退与恢复 OK')
  }
  await require('./preview-fold.cjs')(p,{touch:!!ipad});
  // 预览暂停时切到布置页并更换场景，控制和状态更新继续工作。
@@ -298,6 +309,12 @@ assert.ok(html.includes('function boxFrame('));
   assert.equal(s.sound.enabled,0);
  }
  await click('#tab-components');
+ const typefaces=await $('#pane .panelFold,#bundleBox .packHead,#settings .panel h2').evaluateAll(nodes=>nodes.map(el=>{
+  const css=getComputedStyle(el);return [css.fontFamily,css.fontSize,css.fontWeight,css.lineHeight].join('/')
+ }));
+ assert.equal(new Set(typefaces).size,1,JSON.stringify(typefaces));
+ assert.equal(await $('#friendsContent :is(#props,#propKinds,#fxBox,#festBox)').count(),4);
+ assert.equal(await $('#friends .useNav,#refGroup2').count(),0);
  const groupsByTab={
   layout:['背景','画风','元素'],
   interact:['互动动作','场景点缀','温馨提示',...(speaker?['语音声效']:[])],
@@ -309,11 +326,18 @@ assert.ok(html.includes('function boxFrame('));
   for(const fold of await $('#'+tab+' .panelFold').all()){
    const content=$('#'+await fold.getAttribute('aria-controls'));
    await click(fold);assert.ok(await content.isHidden());
+   if(await content.getAttribute('id')==='friendsContent')assert.equal(await $('#friends :is(#props,#propKinds,#fxBox,#festBox):visible').count(),0);
    await click(fold);assert.ok(await content.isVisible())
   }
  }
  assert.equal(await $('#components input[type=checkbox],#components [role=switch],#components .componentPlayer,#components .listen,#interact .remove,#interact input[type=file]').count(),0);
  assert.equal(await $('#noteInventory .inventoryItem').count(),names.length);
+ const first=$('#noteInventory .assetGroup').first();
+ assert.equal(await first.locator('summary span').textContent(),'通用');
+ for(const open of [false,true]){
+  await click(first.locator('summary'));
+  assert.equal(await first.locator('.inventoryItem').first().isVisible(),open)
+ }
  assert.equal(await $('#propStock .accentCard').count(),30);
  const allPanels=await $('.foldHead').count();
  assert.equal(await $('.foldHead').evaluateAll(a=>new Set(a.map(el=>getComputedStyle(el).backgroundColor)).size),1);
@@ -340,7 +364,7 @@ assert.ok(html.includes('function boxFrame('));
   const presetMask=0x7ff;
   assert.deepEqual(await $('#alarmClip option').evaluateAll(a=>a.map(el=>+el.value)),[0,1,7,8,2,3,4,5,6,9,10]);
   assert.deepEqual((await $('#alarmClip option').allTextContents()).slice(-2),['木鱼与寺钟','生日快乐']);
-  assert.deepEqual(await $('#soundList h3').allTextContents(),['节日庆典','自然与动物','星空','佛教禅音','代码合成','互动环境音 · 单独试听']);
+  assert.deepEqual(await $('#soundList .assetGroup>summary span').allTextContents(),['节日庆典','自然与动物','星空','佛教禅音','代码合成','互动环境音 · 单独试听']);
   assert.equal(await $('#soundList input').count(),11);
   assert.equal(await $('#soundRestore button').count(),0);
   await click('#soundAll');assert.equal(s.sound.mask,presetMask);
@@ -503,8 +527,9 @@ assert.ok(html.includes('function boxFrame('));
   await touch('#elementsNone');assert.equal(s.game.mask,0);
   await touch('#elementsAll');assert.equal(s.game.mask,0xffffff);
   await touch('#tank .elementCard:first-child label');assert.equal(s.game.mask,0xfffffe);
-  await touch('#tab-interact');await touch('[aria-controls="refGroup2"]');await touch('#refKinds button:nth-child(7)');
-  await touch('#refGroup2 input[value="29"]');assert.equal(s.game.refs[2],1<<29);
+  await touch('#tab-interact');await touch('#propKinds button:nth-child(7)');
+  await touch('#props [data-accent="29"]');assert.equal(s.game.props[0][0],29);
+  await touch('#props [data-accent="29"]');assert.equal(s.game.props.length,0);
   await touch('#feed');assert.equal(await $('#feed').getAttribute('aria-current'),'true');
   await ipad.check(p,posts);assert.deepEqual(errors,[]);await p.close();
   return await ipad.demo(b)
@@ -606,27 +631,27 @@ assert.ok(html.includes('function boxFrame('));
   await click('#tab-layout');
   if(n===5){
    assert.equal(await $('.skyPick').count(),12);
-   await click($('#skyTools button').first());await click($('.skyPick').nth(5));assert.equal(s.game.star,5);
-   await click($('.skyItem input').nth(4));assert.equal(s.game.mask,0xffffffff-16);
+   await click($('#skyTools button').first());await click($('.starVisit').nth(5));assert.equal(s.game.star,5);
+   await click($('.skyPick').nth(4));assert.equal(s.game.mask,0xffffffff-16);
    const groups=$('#skyTools .choice');
    assert.equal(await groups.count(),6);
    for(let k=2;k<=5;k++){
     await click(groups.nth(k));assert.equal(await $('.skyPick canvas').count(),16);
-    await click($('.skyItem input').nth(7));
+    await click($('.skyPick').nth(7));
     assert.equal(posts.at(-1),'box\n15\n'+k+'\n65407');
-    await click($('.skyItem input').nth(8));
+    await click($('.skyPick').nth(8));
     assert.equal(posts.at(-1),'box\n15\n'+k+'\n65151');
     await click('.groupLink');assert.equal(posts.at(-1),'box\n15\n'+k+'\n65535')
    }
    await click('.groupLink');assert.equal(posts.at(-1),'box\n15\n5\n0');
    assert.deepEqual(s.game.skyMasks,[0xffffffff-16,0xffffffff,255]);
-   await click($('.skyPick').last());assert.equal(s.game.star,87);
+   await click($('.starVisit').last());assert.equal(s.game.star,87);
    await click(groups.first());await click('.skyLocate');
    assert.equal(await $('.skyPick.current').getAttribute('data-star'),'87');
    await click('#elementsAll');assert.equal(posts.at(-1),'box\n15\n6\n1');
    assert.match(await $('#tcount').innerText(),/88 \/ 88/);
    for(let i=5;i>=0;i--){await click(groups.nth(i));await click('.groupLink')}
-   assert.deepEqual(s.game.skyMasks,[0,0,0]);assert.equal(await $('.skyItem input:checked').count(),0);
+   assert.deepEqual(s.game.skyMasks,[0,0,0]);assert.equal(await $('.skyPick.sel').count(),0);
    await click('#elementsAll')
   }else if(n){
    await click($('#tank .pet').nth(2));assert.equal(s.game.mask,7);
@@ -695,21 +720,20 @@ assert.ok(html.includes('function boxFrame('));
   assert.equal(await $('#references').isVisible(),true);
   // 自定义玩法可复用原生渲染器，引用应保存到安装槽而非渲染器编号。
   if(n===4){s.game.bundle=13;await p.evaluate(()=>refresh())}
-  for(const kind of speaker?[0,1,2]:[0,2]){
+  for(const kind of speaker?[0,1]:[0]){
    const id='#refGroup'+kind;
    await click('[aria-controls="refGroup'+kind+'"]');
-   if(kind===2)await click('#refKinds button:first-child');
    const picks=$(id+' input[data-type="'+kind+'"]');
    if(!kind)assert.equal(await picks.first().getAttribute('value'),'0');
    const idx=+(await picks.first().getAttribute('value'));
    await click(picks.first());assert.equal(s.game.refs[kind],1<<idx);
-   if(kind===2)await click('#refKinds button:nth-child(7)');
    await click(picks.last());assert.equal(await $(id+' input:checked').count(),2);
    if(n===4&&kind){
     await click(id+' input[data-type="'+(kind+2)+'"]');assert.equal(s.game.refs[kind+2],1)
    }
    await click('[aria-controls="playlist'+kind+'"]')
   }
+  if(n===4){await click('#localProp input');assert.equal(s.game.refs[4],1)}
   assert.deepEqual([s.notes.mask,s.sound?.mask,shared.props.length],before);
   if(n===4){delete s.game.bundle;await p.evaluate(()=>refresh())}
   if(n===5){await click('#tab-layout');assert.equal(await $('.skyPick.current').count(),0)}

@@ -3,6 +3,9 @@
 #include "packedart.h"
 #include "viewerdata.h"
 #include <lwip/tcp.h>
+#ifdef CYBERBOX_S3
+#include "boxdelta.h"
+#endif
 
 namespace live {
 // 只有显示循环写最新帧。HTTP 线程复制后马上释放锁，慢客户端不会阻塞动画。
@@ -16,7 +19,13 @@ inline bool begin(uint16_t *scratch){
     auto *p=static_cast<motion::Sample*>(calloc(1,sizeof(motion::Sample)));
 #else
 inline bool begin(){
+#ifdef CYBERBOX_S3
+    // 在 HTTP 的独立副本前预留响应头，避免每个姿态包拆成多次小写入。
+    static_assert(boxdelta::headroom%alignof(motion::Sample)==0,"aligned motion buffer");
+    auto *p=static_cast<motion::Sample*>(ps_calloc(1,2*sizeof(motion::Sample)+boxdelta::headroom));
+#else
     auto *p=static_cast<motion::Sample*>(ps_calloc(2,sizeof(motion::Sample)));
+#endif
 #endif
     if(!p)return false;
     lock=xSemaphoreCreateMutex();
@@ -24,6 +33,8 @@ inline bool begin(){
     latest=p;
 #if defined(FISH_C3)
     copy=reinterpret_cast<motion::Sample*>(scratch);
+#elif defined(CYBERBOX_S3)
+    copy=reinterpret_cast<motion::Sample*>(reinterpret_cast<uint8_t*>(p+1)+boxdelta::headroom);
 #else
     copy=p+1;
 #endif
@@ -52,8 +63,12 @@ inline esp_err_t pose(httpd_req_t *r){
     memcpy(copy,latest,n);
     xSemaphoreGive(lock);
     if(!n)return httpd_resp_send_500(r);
+#ifdef CYBERBOX_S3
+    return boxdelta::reply(r,reinterpret_cast<uint16_t*>(copy),n);
+#else
     binary(r);
     return httpd_resp_send(r,(const char*)copy,n);
+#endif
 }
 inline esp_err_t plate(httpd_req_t *r){
     char query[64],index[4];

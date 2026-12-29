@@ -59,10 +59,11 @@ def main():
         source = (ROOT/'src/boxgame.h').read_text('utf8')
         table = source.split('constexpr PropBounds propBounds[]=', 1)[1].split(';', 1)[0]
         heights = re.findall(r'\{\s*\d+\s*,\s*(\d+)\s*\}', table)
-        if len(heights) != 30:
+        # 30、31 是用户上传的图片槽，固件直接回退到逐帧预览。
+        if len(heights) != 32:
             raise ValueError('请核对动态点缀与固件边界表')
         extra = ['-DWORLDLIVE=1', '-Wl,-z,stack-size=16384',
-                 '-DWORLD_PROP_HEIGHTS=' + ','.join(heights[9:])]
+                 '-DWORLD_PROP_HEIGHTS=' + ','.join(heights[9:30])]
     zig = os.getenv('ZIG') or shutil.which('zig')
     if not zig:
         import ziglang

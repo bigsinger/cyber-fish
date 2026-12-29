@@ -6,7 +6,12 @@
 namespace fishbody {
 inline float clamp(float v,float a,float b){return v<a?a:v>b?b:v;}
 inline int nearest(float v){
-#if defined(CYBERBOX_S3)
+#if defined(CYBERBOX_S3) && defined(__XTENSA__) && defined(CONFIG_IDF_TARGET_ESP32S3)
+    // S3 的单精度指令可直接向下取整，负屏幕坐标也遵从 floorf 语义。
+    int i;
+    __asm__("floor.s %0, %1, 0" : "=a"(i) : "f"(v+.5f));
+    return i;
+#elif defined(CYBERBOX_S3)
     // 屏幕坐标范围有限。向零取整后补负小数的一格，避免每个截面两次调用 floorf。
     float x=v+.5f;
     int i=int(x);
@@ -16,7 +21,7 @@ inline int nearest(float v){
 #endif
 }
 inline bool swimmer(int k){return unsigned(k)<5||k==15||k==16||k==17||k==18||k==21||k==23;}
-struct Ring {float u,center,invScale,slope,depth;};
+struct Ring {float shade,center,invScale,slope,depth;};
 struct Workspace {
 #ifdef __wasm__
     static constexpr int size=480;
@@ -24,7 +29,9 @@ struct Workspace {
     static constexpr int size=W;
 #endif
     uint16_t film[size*size];
+#if !defined(CYBERBOX_S3) || !defined(CONFIG_IDF_TARGET_ESP32S3) || !defined(__XTENSA__)
     Ring spine[size];
+#endif
 };
 inline Workspace *surface(){
 #ifdef CONFIG_IDF_TARGET_ESP32S3
@@ -86,6 +93,74 @@ inline void nose(int k,float x,float y,float len,float f,float depth,float heigh
         if(gold)filament(x+dx,mouthY,dx*.80f,-height*.32f,rgb(254,209,99),opacity);
     }
 }
+
+#if defined(CYBERBOX_S3) && defined(CONFIG_IDF_TARGET_ESP32S3) && defined(__XTENSA__)
+// 大鱼转身时，每一行只读同一张侧面图和脊线，各自合成独立的目标行。
+// 主核自上向下绘制，另一核空闲时从下往上帮忙。显示和 HTTP 的优先级更高。
+namespace bands {
+static TaskHandle_t helper;
+static SemaphoreHandle_t done;
+static portMUX_TYPE guard=portMUX_INITIALIZER_UNLOCKED;
+static const void *context;
+static void (*paint)(const void*,int,int);
+static int lo,hi;
+static bool busy,waiting;
+constexpr int step=4;
+static void worker(void*){
+    for(;;){
+        ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
+        for(;;){
+            portENTER_CRITICAL(&guard);
+            if(lo>=hi){portEXIT_CRITICAL(&guard);break;}
+            int end=hi;
+            hi=end-step>lo?end-step:lo;
+            int start=hi;
+            busy=true;
+            portEXIT_CRITICAL(&guard);
+            paint(context,start,end);
+            portENTER_CRITICAL(&guard);
+            busy=false;
+            bool last=waiting;
+            portEXIT_CRITICAL(&guard);
+            if(last){xSemaphoreGive(done);break;}
+        }
+    }
+}
+template<class Draw>
+inline void run(const Draw& draw,int start,int end){
+    static bool attempted=false;
+    if(!attempted){
+        attempted=true;
+        done=xSemaphoreCreateBinary();
+        if(done&&xTaskCreatePinnedToCore(worker,"fishRows",3584,nullptr,1,&helper,0)!=pdPASS){
+            vSemaphoreDelete(done);done=nullptr;helper=nullptr;
+        }
+    }
+    if(!helper){draw(start,end);return;}
+    portENTER_CRITICAL(&guard);
+    context=&draw;
+    paint=[](const void *fn,int a,int b){(*static_cast<const Draw*>(fn))(a,b);};
+    lo=start;hi=end;waiting=false;
+    portEXIT_CRITICAL(&guard);
+    xTaskNotifyGive(helper);
+    for(;;){
+        portENTER_CRITICAL(&guard);
+        if(lo>=hi){
+            // 若副核忙于网络，主核可独立画完。只等已经领走的最后一组行。
+            bool wait=waiting=busy;
+            portEXIT_CRITICAL(&guard);
+            if(wait)xSemaphoreTake(done,portMAX_DELAY);
+            return;
+        }
+        int a=lo;
+        lo=a+step<hi?a+step:hi;
+        int b=lo;
+        portEXIT_CRITICAL(&guard);
+        draw(a,b);
+    }
+}
+} // namespace bands
+#endif
 template<typename Side>
 inline bool project(const Side &paint,int k,int style,float x,float y,float len,float f,
                     float pitch,float phase,int alpha,bool left){
@@ -105,7 +180,11 @@ inline bool project(const Side &paint,int k,int style,float x,float y,float len,
     const int halfFilm=gold?int(len*.29f)+3:pad;
     for(int j=c-halfFilm;j<c+halfFilm;j++){
         auto row=film+j*w;
-        for(int i=c-pad;i<c+pad;i++)row[i]=background;
+        int i=c-pad;
+        if(i&1)row[i++]=background;
+        const uint32_t pair=background*0x10001u;
+        for(;i+1<c+pad;i+=2)memcpy(row+i,&pair,sizeof pair);
+        if(i<c+pad)row[i]=background;
     }
     uint16_t *target=canvas;
     canvas=film;
@@ -128,7 +207,12 @@ inline bool project(const Side &paint,int k,int style,float x,float y,float len,
     int y0=cy-half,y1=cy+half;
     if(y0<0)y0=0;
     if(y1>=w)y1=w-1;
+#if defined(CYBERBOX_S3) && defined(CONFIG_IDF_TARGET_ESP32S3) && defined(__XTENSA__)
+    // 每一行反复读取整条脊线。片内保留这 4800 字节，侧面像素仍在 PSRAM。
+    static Ring ribs[W];
+#else
     Ring *ribs=work->spine;
+#endif
     const int span=2*pad;
     for(int ix=0;ix<span;ix++){
         float u=(ix+.5f-pad)/len;
@@ -143,48 +227,58 @@ inline bool project(const Side &paint,int k,int style,float x,float y,float len,
         float t2=t*t;
         float px=u*f*cs+tail*t2*(.54f+.46f*t)+sweep*t2*(2*t-1)-trim;
         float scale=1+.29f*u*towards;
-        ribs[ix]={u,mid+len*px*scale,1.f/scale,u*len*sn,radius*towards*r};
+        ribs[ix]={50*clamp(-u,0,1),mid+len*px*scale,1.f/scale,u*len*sn,radius*towards*r};
     }
     // 每行的两个侧面在真正的鼻尖、下颌和鳍缘闭合。逐段取样，不跨过透明的鱼鳍间隙。
     const float invHeight=1.f/height,seal=(gold?12.f:8.f)/len;
-    for(int j=y0;j<=y1;j++){
-        auto dst=canvas+j*w;
-        const float v=j+.5f-base;
-        int first=0,last=span-1;
-        auto sample=[&](int i){
-            auto &r=ribs[i];
-            int offset=int(c+(v-r.slope)*r.invScale);
-            return unsigned(offset-c+halfFilm)<unsigned(2*halfFilm)?film[offset*w+c-pad+i]:background;
-        };
-        while(first<last&&sample(first)==background)++first;
-        while(last>first&&sample(last)==background)--last;
-        if(first==last)continue;
-        bool live=false;
-        int prev[2]={};
-        for(int i=first;i<=last;i++){
-            unsigned ink=sample(i);
-            if(ink==background){live=false;continue;}
-            const Ring &r=ribs[i];
-            float h=((v-r.slope)*r.invScale+(gold?.014f*len:0))*invHeight;
-            float coverage=clamp((last-i)*seal,0,1)*clamp((i-first)*seal,0,1);
-            float dr=r.depth*sqrtf(clamp(1.f-h*h,0,1)*coverage);
-            int shine=int((gold?45:25)*towards*clamp(1.f-fabsf(h+.36f)*1.7f,0,1));
-            int shade=int(towards*(12+34*clamp(h,0,1)+50*clamp(-r.u,0,1)));
-            ink=shine>shade?mix565(ink,0xfff6,shine-shade):mix565(ink,0x0005,shade-shine);
-            for(int side=0;side<2;side++){
-                int to=nearest(r.center+(side?dr:-dr)-.5f);
-                int from=live?prev[side]:to;
-                prev[side]=to;
-                if(live&&(side?to>=from:to<=from))continue;
-                // 只填朝向镜头的带，尾到头的顺序负责遮挡。
-                int a=live?from+(side?-1:1):to;
-                int step=a<=to?1:-1;
-                for(int p=a;p!=to+step;p+=step)if(unsigned(p)<unsigned(w))
+    const auto rows=[&](int from,int until){
+        for(int j=from;j<until;j++){
+            auto dst=canvas+j*w;
+            const float v=j+.5f-base;
+            int first=0,last=span-1;
+            auto sample=[&](int i){
+                auto &r=ribs[i];
+                int offset=int(c+(v-r.slope)*r.invScale);
+                return unsigned(offset-c+halfFilm)<unsigned(2*halfFilm)?film[offset*w+c-pad+i]:background;
+            };
+            while(first<last&&sample(first)==background)++first;
+            while(last>first&&sample(last)==background)--last;
+            if(first==last)continue;
+            bool live=false;
+            int prevL=0,prevR=0;
+            for(int i=first;i<=last;i++){
+                unsigned ink=sample(i);
+                if(ink==background){live=false;continue;}
+                const Ring &r=ribs[i];
+                float h=((v-r.slope)*r.invScale+(gold?.014f*len:0))*invHeight;
+                float dr=0;
+                if(r.depth>0 && fabsf(h)<1.f && i!=first && i!=last){
+                    const float a=(last-i)*seal,b=(i-first)*seal;
+                    float coverage=(a<1?a:1)*(b<1?b:1);
+                    dr=r.depth*sqrtf((1.f-h*h)*coverage);
+                }
+                const int l=nearest(r.center-dr-.5f),rr=nearest(r.center+dr-.5f);
+                const int leftStart=live?prevL+1:l,rightStart=live?prevR-1:rr;
+                prevL=l;prevR=rr;
+                live=true;
+                // 两侧都被遮挡时保留新的边界，略过这次高光和明暗混色。
+                if(leftStart>l && rightStart<rr)continue;
+                int shine=int((gold?45:25)*towards*clamp(1.f-fabsf(h+.36f)*1.7f,0,1));
+                int shade=int(towards*(12+34*clamp(h,0,1)+r.shade));
+                ink=shine>shade?mix565(ink,0xfff6,shine-shade):mix565(ink,0x0005,shade-shine);
+                // 只填朝向镜头的带，两侧相交时仍依次叠色。
+                for(int p=leftStart;p<=l;p++)if(unsigned(p)<unsigned(w))
+                    dst[p]=alpha>=255?ink:mix565(dst[p],ink,alpha);
+                for(int p=rightStart;p>=rr;p--)if(unsigned(p)<unsigned(w))
                     dst[p]=alpha>=255?ink:mix565(dst[p],ink,alpha);
             }
-            live=true;
         }
-    }
+    };
+#if defined(CYBERBOX_S3) && defined(CONFIG_IDF_TARGET_ESP32S3) && defined(__XTENSA__)
+    if(gold&&span>=112&&y1-y0>=28)bands::run(rows,y0,y1+1);
+    else
+#endif
+    rows(y0,y1+1);
     float vis=clamp((.48f-fabsf(f))*4.f,0,1);
     if(vis>0&&!ray&&k!=16&&k!=17){
         float u=gold?.42f:.325f;

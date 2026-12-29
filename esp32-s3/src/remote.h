@@ -17,6 +17,7 @@ namespace remote {
 struct State {
 #ifdef CYBERBOX_S3
     boxgame::Snapshot game;
+    boxgame::FirePacket fire;
     bool paused;
 #elif defined(CYBERBOX_C3)
     c3modes::Snapshot game;
@@ -147,6 +148,7 @@ static void live(State& s){
     s.paused=panelPaused();
     for(int i=0;i<s.game.sel.num;i++)if(s.game.sel.props[i].k>=30)s.game.dynamic=false;
     if(s.paused)s.game.dynamic=false;
+    if(s.game.mode==boxgame::Fireworks&&s.game.dynamic)s.fire.pack(boxgame::feature);
 #elif defined(CYBERBOX_C3)
     c3modes::capture(s.game);
 #endif
@@ -682,8 +684,17 @@ static esp_err_t world(httpd_req_t *r){
             return fail(r,"400 Bad Request","art");
         char *end=nullptr;
         const long id=strtol(key,&end,10);
-        if(end==key||*end||id<0||id>=26)return fail(r,"400 Bad Request","art");
+        if(end==key||*end||id<0||id>=29)return fail(r,"400 Bad Request","art");
         const auto &g=work->http.state.game;
+        // 26–28 对应烟花专场的前三张底图。只读映射在切景时不会释放。
+        if(g.mode==boxgame::Fireworks){
+            if(id!=26+g.sel.bg)return fail(r,"409 Conflict","changed");
+            if(!boxgame::art)return fail(r,"503 Service Unavailable","art");
+            const auto &b=boxgame::art->images[g.sel.bg];
+            if(!b.bytes||b.w!=W||b.h!=H)return fail(r,"503 Service Unavailable","art");
+            httpd_resp_set_hdr(r,"Content-Encoding","deflate");
+            return httpd_resp_send(r,(const char*)boxgame::art+b.offset,b.bytes);
+        }
         if(!boxgame::hasWorld(g.mode)||boxgame::worldId(g.mode,g.sel.bg)!=id)
             return fail(r,"409 Conflict","changed");
         unsigned n=0;
@@ -695,7 +706,8 @@ static esp_err_t world(httpd_req_t *r){
     }
     const auto &s=work->http.state;
     const auto &g=s.game;
-    if(!boxgame::hasWorld(g.mode)||!g.dynamic||s.settings.mask||s.tips.playing>=0
+    const bool fire=g.mode==boxgame::Fireworks;
+    if((!fire&&!boxgame::hasWorld(g.mode))||!g.dynamic||s.settings.mask||s.tips.playing>=0
 #ifdef CYBERBOX_SPEAKER
        ||s.sound.power
 #endif
@@ -708,12 +720,13 @@ static esp_err_t world(httpd_req_t *r){
     }
     // 低位是场景开关，高位保留实屏命中的伙伴编号。0 表示全体。
     if(g.mode==boxgame::Pets)p[3]|=(g.petTarget+1)<<1;
-    p[15]=boxgame::worldId(g.mode,v.bg);
-    // TCP_NODELAY 下把头和 64 字节状态一次交给 TCP，减少零碎的 Wi-Fi 唤醒。
-    uint16_t packet[(boxdelta::headroom+sizeof(p))/2];
+    p[15]=fire?(v.bg<3?26+v.bg:2-v.bg):boxgame::worldId(g.mode,v.bg);
+    // 只有烟花专场追加发射队列。响应头和全部状态一次交给 TCP。
+    uint16_t packet[(boxdelta::headroom+sizeof(p)+sizeof(s.fire))/2];
     auto *body=packet+boxdelta::headroom/2;
     memcpy(body,p,sizeof p);
-    return boxdelta::reply(r,body,sizeof p);
+    if(fire)memcpy(body+sizeof(p)/2,&s.fire,sizeof(s.fire));
+    return boxdelta::reply(r,body,sizeof(p)+(fire?sizeof(s.fire):0));
 }
 #endif
 static esp_err_t animation(httpd_req_t *r){

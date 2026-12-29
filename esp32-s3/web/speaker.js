@@ -153,7 +153,7 @@ const speaker=(()=>{
   const {groups,group}=resourceUI.audio;
   const stock=$('clipInventory');stock.replaceChildren();
   for(let g=0;g<groups.length;g++){
-   let heading=false;
+   let playlist,inventory;
    a.names.forEach((name,i)=>{
     if(!name||g!==(group[i]??5))return;
     const custom=i>=11,label=document.createElement('label'),btn=document.createElement('button');
@@ -164,9 +164,8 @@ const speaker=(()=>{
      restore.lastElementChild.append(btn);
      return
     }
-    if(!heading){
-     const title=document.createElement('h3');title.textContent=groups[g];list.append(title);
-     stock.append(title.cloneNode(true));heading=true
+    if(!playlist){
+     playlist=resourceUI.category(list,groups[g]);inventory=resourceUI.category(stock,groups[g])
     }
     clip.add(new Option(name,i));
     const row=document.createElement('div'),check=document.createElement('input'),play=document.createElement('button'),text=document.createElement('span');
@@ -188,20 +187,20 @@ const speaker=(()=>{
      if(await set(9,i)&&custom)status.textContent='已删除「'+name+'」，剩余可用 '+size(S.sound.free)+'。'
     };
     const entry=document.createElement('div');
-    entry.className='inventoryItem';entry.append(text.cloneNode(true),btn);stock.append(entry);
-    row.append(label,play);list.append(row);
+    entry.className='inventoryItem';entry.append(text.cloneNode(true),btn);inventory.append(entry);
+    row.className='audioChoice';row.append(label,play);playlist.append(row);
     tracks.push({i,check,play,name})
    })
   }
   $('clipTotal').textContent=tracks.length+' 条';
-  const title=document.createElement('h3');title.textContent='互动环境音 · 单独试听';list.append(title);
+  resourceUI.totals(stock);
   const scene=document.createElement('section');scene.className='choices sceneAuditions';
   ['草原鸟鸣','铁板滋响','列车掠过'].forEach((name,i)=>{
    const b=document.createElement('button');b.type='button';b.textContent=name;
    b.onclick=()=>S.sound.playing===31+i?set(7,0):set(6,31+i);
    scene.append(b)
   });
-  list.append(scene);
+  resourceUI.category(list,'互动环境音 · 单独试听').append(scene);
   if(draft)clip.value=chosen;
   restore.hidden=!restore.lastElementChild.childElementCount
  }
@@ -234,12 +233,14 @@ const speaker=(()=>{
   tracks.forEach(({i,check,play,name})=>{
    const active=i===a.playing;
    check.checked=!!(a.mask&(1<<i));
+   check.parentElement.classList.toggle('sel',check.checked);
    if(check.checked)count++;
    if(i>=11)custom++;
    const action=active?'停止':'播放';
    if(play.textContent!==action){play.textContent=action;play.setAttribute('aria-label',action+name);play.classList.toggle('playing',active)}
   });
   $('soundFree').textContent=!a.total?'上传区暂不可用':custom+' / 20 条 · 可用 '+size(a.free)+' / '+size(a.total);
+  resourceUI.totals(list);
   $('soundCount').textContent='已选 '+count+' / '+tracks.length;
   const wait=Math.max(0,a.wait||0);
   const next=(wait>=60?Math.floor(wait/60)+' 分 ':'')+(wait%60)+' 秒';

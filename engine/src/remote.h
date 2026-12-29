@@ -146,7 +146,7 @@ static void live(State& s){
 #ifdef CYBERBOX_S3
     boxgame::capture(s.game);
     s.paused=panelPaused();
-    if(s.game.mode)s.game.dynamic=!s.game.localActive;
+    if(s.game.mode)s.game.dynamic=s.game.mode!=packages::sceneMode&&!s.game.localActive;
     for(int i=0;i<s.game.sel.num;i++)if(packages::isPicture(s.game.sel.props[i].k))s.game.dynamic=false;
     if(s.paused)s.game.dynamic=false;
     if(s.game.dynamic||!s.game.mode){
@@ -233,6 +233,16 @@ static esp_err_t fail(httpd_req_t *req,const char* status,const char* msg){
     httpd_resp_set_hdr(req,"Cache-Control","no-store");
     return httpd_resp_sendstr(req,msg);
 }
+// HTTP 串行分发。超时不代表主循环已放弃命令，收到迟到的回执后才可再读目录。
+#ifdef CYBERBOX_S3
+static bool lateReply;
+static bool catalogBusy(){
+    if(lateReply&&xQueueReceive(answers,&work->http,pdMS_TO_TICKS(50))==pdTRUE)lateReply=false;
+    return lateReply;
+}
+#else
+static bool catalogBusy(){return false;}
+#endif
 static bool permitted(httpd_req_t *req){
     auto &s=work->http.state;
     if(xQueuePeek(snapshots,&s,0)!=pdTRUE)return false;
@@ -367,6 +377,7 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
     return httpd_resp_send(req,j.buffer,j.n);
 }
 static esp_err_t getState(httpd_req_t *r){
+    if(catalogBusy())return fail(r,"503 Service Unavailable","busy");
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");
     reads++;return json(r,work->http.state,ACCEPT);
 }
@@ -494,6 +505,7 @@ static bool readBody(httpd_req_t *r,char *p,size_t size){
     p[n]=0;return !memchr(p,0,n)&& !strchr(p,'\r');
 }
 static esp_err_t configure(httpd_req_t *r){
+    if(catalogBusy())return fail(r,"503 Service Unavailable","busy");
     if(!lan::setupLink(r)||!lan::localRequest(r))return fail(r,"403 Forbidden","hotspot only");
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");
     char data[98];lan::Profile p={};auto &s=work->http.state;
@@ -581,6 +593,7 @@ static esp_err_t listNotes(httpd_req_t *r){
 #endif
 }
 static esp_err_t post(httpd_req_t *r){
+    if(catalogBusy())return fail(r,"503 Service Unavailable","busy");
     if(!lan::localRequest(r))return fail(r,"403 Forbidden","local controls only");
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");
     char body[80];Request item={};
@@ -674,6 +687,9 @@ static esp_err_t post(httpd_req_t *r){
             return json(r,ack.state,ack.reply);
         }
     }
+#ifdef CYBERBOX_S3
+    lateReply=true;
+#endif
     return fail(r,"503 Service Unavailable","timeout");
 }
 static esp_err_t serve(httpd_req_t *r){

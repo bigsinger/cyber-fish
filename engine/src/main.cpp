@@ -18,6 +18,10 @@ static constexpr uint8_t bootButton=0;
 #endif
 #include <Preferences.h>
 #include <nvs.h>
+#ifdef CYBERBOX_S3
+#define CB_FISH_POLICY 1
+static float fishEventDelay();
+#endif
 #include "swim.h"
 #include <esp_flash.h>
 #include <esp_rom_crc.h>
@@ -43,6 +47,10 @@ static volatile int requestedMHz=40, rotation=2;
 #ifdef CYBERBOX_S3
 static void changed();
 #include "boxgame.h"
+static float fishEventDelay(){
+    const auto *p=packages::policy();
+    return p&&p->mode==boxgame::Fish?p->autoMs*.001f+pond::range(0,p->spread):pond::range(15,29);
+}
 #ifdef CYBERBOX_SPEAKER
 #include "speaker.h"
 #endif

@@ -46,7 +46,7 @@ def build(meta,scenes,extra=None):
         not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+",meta["version"]) or len(meta["version"])>15 or
         not 0<=meta["elements"]<(1<<(24,15,6,18,6,0,12,8,6)[mode]) or
         any(type(meta[k]) is not int for k in ("elements","api","width","height")) or
-        meta["api"]!=2 or meta["width"]!=240 or meta["height"]!=240):
+        meta["api"]!=(3 if extra and "policy.bin" in extra else 2) or meta["width"]!=240 or meta["height"]!=240):
         raise ValueError("包名称、ID、版本、接口、元素或背景数量无效")
     if not re.fullmatch(r"[1-9][0-9]{2,4}(?:,[1-9][0-9]{2,4}){7}",meta["durations"]):
         raise ValueError("八个时长请用英文逗号分隔，不加空格或前导零")
@@ -65,7 +65,10 @@ def build(meta,scenes,extra=None):
     out=BytesIO()
     with ZipFile(out,"w",ZIP_STORED) as z:
         for name,content in entries.items():
-            z.writestr(ZipInfo(name),content)
+            entry=ZipInfo(name)
+            if meta["api"]==3:
+                entry.create_system=0
+            z.writestr(entry,content)
     data=out.getvalue()
     if len(data)>MAX_SIZE:
         raise ValueError("单包最大 1 MiB")
@@ -132,9 +135,8 @@ def checked_parts(work,app,art,box):
         result[f"bundles-{key}-0x{addr}.bin"]=data
     return result
 
-def custom(folder):
-    obj=json.loads((folder/"manifest.json").read_text(encoding="utf8"))
-    mode=IDS.index(obj["renderer"])
+def attachments(folder):
+    """原生包与 SCN3 共用的点缀和音效格式。"""
     extra={}
     if (folder/"element.png").is_file():
         extra["element.rgbz"]=image(folder/"element.png",64)
@@ -149,10 +151,18 @@ def custom(folder):
             if (src.getframerate(),src.getnchannels(),src.getsampwidth())!=(16000,1,2) or not 1600<=src.getnframes()<=160000:
                 raise ValueError("effect.wav 应为 16 kHz 单声道 PCM16，0.1～10 秒")
             pcm=src.readframes(src.getnframes())
+            if len(pcm)!=src.getnframes()*2:
+                raise ValueError("effect.wav 数据不完整")
         dest=BytesIO()
         with wave.open(dest,"wb") as writer:
             writer.setparams((1,2,16000,0,"NONE",""));writer.writeframes(pcm)
         extra["effect.wav"]=dest.getvalue()
+    return extra
+
+def custom(folder):
+    obj=json.loads((folder/"manifest.json").read_text(encoding="utf8"))
+    mode=IDS.index(obj["renderer"])
+    extra=attachments(folder)
     scenes=[]
     for i,art in enumerate(IMAGES[mode]):
         f=folder/"scenes"/str(i)

@@ -28,7 +28,9 @@ code{{overflow-wrap:anywhere}}strong{{color:#963309}}</style>
 <p>已有设备请勿用初装目录覆盖原有玩法、留言或个人资源。请勿把不同版本的映射和应用混用。</p>
 <p>初次连接热点 <b>CyberBox</b>，密码 <b>12345678</b>，在浏览器打开
 <a href="http://192.168.4.1/">http://192.168.4.1/</a>。
-<a href="使用说明.html">查看完整说明</a>，其中语音和喇叭功能仅适用于有声版。</p></html>""".encode()
+<a href="使用说明.html">查看完整说明</a>，其中语音和喇叭功能仅适用于有声版。</p>
+<p><a href="LICENSE-Lua.txt">Lua MIT 许可</a>仅供随包查阅，无需写入设备。</p></html>""".encode()
+    pack.release.include_lua_license(parts)
     parts["使用说明.html"] = guide.read_bytes()
     parts["清单.json"] = json.dumps(stats, ensure_ascii=False, indent=2).encode()
     parts["SHA256SUMS"] = pack.release.sums(parts)

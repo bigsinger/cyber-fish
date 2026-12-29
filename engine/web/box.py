@@ -44,7 +44,9 @@ def enhance(html):
     change('</svg>组件</button>', '</svg>资源</button>')
     change('<section id="interact" hidden>', """<section id="interact" hidden>
 <div class="shared" id="references">仅应用于<b id="refScope"></b>，切换玩法后自动恢复各自设置</div>
-<div id="actionsBox"><div class="row"><h2>互动动作</h2><small id="actStatus"></small></div>""")
+<div id="actionsBox"><div class="row"><h2>互动动作</h2><small id="actStatus"></small></div>
+<div id="sceneMeters" role="group" aria-label="场景状态" hidden></div>
+<small id="sceneWarning" role="status" hidden></small>""")
     change('<small id="care"></small></div></section>',
            '<small id="care" aria-live="polite"></small></div></div></section>')
     change(between(html, '<div id="speciesFields">', '<label for="name">'), '')
@@ -379,7 +381,7 @@ def enhance(html):
            "$('frame').onclick=e=>{\n if(box.tap(e))return;")
     change("a.download='cyber-fish-'", "a.download='赛博盒子-'")
     change(between(html, " const data=await binary(s,'/screen'", " if(save){"),
-           """ if(!save&&await worldSync.paint(s))return;
+           """ if(!save&&S.game.mode!==sceneMode&&await worldSync.paint(s))return;
  const data=!save&&box.direct()&&typeof boxFrame==='function'?await boxFrame(s):
    new Uint16Array((await binary(s,'/screen',5500)).buffer);
  const image=convert(data,240,s);

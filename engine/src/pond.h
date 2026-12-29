@@ -653,6 +653,11 @@ void POND_FAST updateEvent(float dt){
     } else if(action==FISHING) {
         if(!fishOnLine(t,dt)) return;
     }
-    action=CRUISE;nextAction=range(15,29);biting=-1;
+    action=CRUISE;biting=-1;
+#ifdef CB_FISH_POLICY
+    nextAction=fishEventDelay();
+#else
+    nextAction=range(15,29);
+#endif
 }
 } // namespace pond

@@ -31,18 +31,30 @@ constexpr auto PLACE=static_cast<Op>(NOTE_TEXT+1),FORGET_PLACE=static_cast<Op>(N
 enum Reply {ACCEPT,BUSY,VISITING,NEED_FISH,INVALID,FULL,EMPTY,NEED_PAIR,NO_SAVE,NOTE_STALE,NOTE_EMPTY,NOTE_READONLY};
 struct Request {uint32_t id;Op op;uint32_t a,b,c;char name[33];
 #ifdef CYBERBOX_S3
+    uint32_t revision;
+    bool versioned;
     uint8_t scope; // 0 兼容旧控制台，其他值为调用时的主题槽位 + 1。
 #endif
     uint8_t *body;};
 
 static bool parse(char *body,Request &q){
 #ifdef CYBERBOX_S3
-    q.scope=0;
+    q.scope=0;q.versioned=false;
     if(*body=='@'){
         if(!isdigit((unsigned char)body[1]))return false;
         char *end=nullptr;
         unsigned long slot=strtoul(body+1,&end,10);
-        if(*end!='\n'||slot>15)return false;
+        if(slot>15)return false;
+        if(*end==':'){
+            q.versioned=true;q.revision=0;++end;
+            if(!isdigit((unsigned char)*end))return false;
+            while(isdigit((unsigned char)*end)){
+                unsigned digit=*end++-'0';
+                if(q.revision>(UINT32_MAX-digit)/10u)return false;
+                q.revision=q.revision*10u+digit;
+            }
+        }
+        if(*end!='\n')return false;
         q.scope=uint8_t(slot+1);body=end+1;
     }
 #endif

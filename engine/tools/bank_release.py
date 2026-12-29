@@ -8,6 +8,15 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 import build_bank as s3
 
+LUA_LICENSE = "LICENSE-Lua.txt"
+
+
+def include_lua_license(files):
+    """新发行物附带 Lua 许可，已有同名文件时也必须与随源码提供的原文相同。"""
+    notice = (s3.ROOT / "third_party/lua/LICENSE").read_bytes()
+    if not notice or files.setdefault(LUA_LICENSE, notice) != notice:
+        raise ValueError("Lua 许可文件不一致")
+
 
 def validate_partitions(raw):
     rows=[
@@ -70,6 +79,7 @@ def export(work,output):
         if data[key+".bin"]!=(work/"art"/filename).read_bytes():
             raise ValueError("构建素材与发行包不一致 "+key)
     files={"bootloader-0x000000.bin":boot,"partitions-0x008000.bin":part,"app-0x010000.bin":app,**data}
+    include_lua_license(files)
     files["使用说明.html"]=(s3.ROOT/"docs/赛博鱼缸使用说明.html").read_bytes()
     files["先读我.html"]=("""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -85,6 +95,7 @@ font:17px/1.8 system-ui;color:#133449}strong{color:#a43722}code{background:#edf5
 仅有旧分区表或旧应用时不能单独更新 resources。保留稳定版整套镜像以便恢复。</p>
 <p><a href="使用说明.html#bank">查看控制台说明</a> ·
 <a href="https://github.com/bigsinger/cyber-fish/blob/main/engine/README.md">查看布局与版本限制</a></p>
+<p><a href="LICENSE-Lua.txt">Lua MIT 许可</a>仅供随包查阅，无需写入设备。</p>
 </html>\n""").encode()
     files["SHA256SUMS"]=sums(files)
     dst=BytesIO()

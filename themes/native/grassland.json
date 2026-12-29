@@ -1,0 +1,38 @@
+{
+  "manifest": {
+    "api": 3,
+    "id": "cyber.grassland",
+    "name": "赛博草原",
+    "version": "3.0.0",
+    "renderer": "grassland",
+    "width": 240,
+    "height": 240,
+    "elements": 63,
+    "durations": "5400,4500,4500,5400,4800,5300,5400,4200"
+  },
+  "actions": [
+    "放牧",
+    "羊群",
+    "奔马",
+    "鹰翔",
+    "群鸟",
+    "细雨",
+    "落花",
+    "召集"
+  ],
+  "extra": "风吹草浪",
+  "hint": "勾选草原居民，再让牛羊漫步、马群奔过山麓。",
+  "autoMs": 6000,
+  "spread": 5,
+  "autoBits": 255,
+  "taps": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ]
+}

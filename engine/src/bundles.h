@@ -55,6 +55,17 @@ static bool mount(){
 }
 static bool has(unsigned s){return db&&db->ready&&s<slots&&db->disk.bytes[s];}
 static const Meta *meta(){return has(selected)?db->items+selected:nullptr;}
+static const Meta *policy(){
+    const auto *m=meta();
+    return m&&m->policy.bytes?m:nullptr;
+}
+static float interval(float fallback){
+    const auto *m=policy();
+    return m?m->autoMs*.001f:fallback;
+}
+static unsigned pool(unsigned mask){
+    const auto *m=policy();return m?m->autoBits&mask:mask;
+}
 static unsigned nextSlot(unsigned s){
     for(unsigned i=0;i<slots;++i){
         s=s>=slots?0:(s+1)%slots;
@@ -233,3 +244,4 @@ static void visual(){
     }
 }
 } // namespace packages
+#include "scenebridge.h"

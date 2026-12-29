@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -53,6 +54,14 @@ def main():
         subprocess.run([str(binary)], cwd=work, check=True)
         if args.interrupted:
             subprocess.run([str(binary), "--interrupted"], cwd=work, check=True)
+        # Windows 退出进程后可能延迟释放映像句柄，等待句柄关闭再交给临时目录清理。
+        if os.name == "nt":
+            for _ in range(20):
+                try:
+                    binary.unlink()
+                    break
+                except PermissionError:
+                    time.sleep(.1)
 
 
 if __name__ == "__main__":

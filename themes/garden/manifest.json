@@ -1,0 +1,11 @@
+{
+  "api": 3,
+  "id": "studio.garden",
+  "name": "赛博养花",
+  "version": "1.0.0",
+  "renderer": "scene",
+  "width": 240,
+  "height": 240,
+  "elements": 255,
+  "durations": "3300,3100,4500,3500,2600,8500,7300,6200"
+}

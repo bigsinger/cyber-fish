@@ -48,8 +48,8 @@ static void useInteraction(unsigned slot,bool boot=false){
     auto &c=notes::config;
     const bool keep=boot&&c.mask==p.notes&&c.shuffle==p.mixText&&
                     (!(p.notes&notes::followBit)||notes::theme==notes::baseGroups+data.mode);
-    notes::theme=notes::baseGroups+data.mode;
-    c.mask=p.notes;c.minutes=notes::interval(p.interval)?p.interval:5;
+    notes::theme=notes::baseGroups+(data.mode==Scene?0:data.mode);
+    c.mask=data.mode==Scene?p.notes&~notes::followBit:p.notes;c.minutes=notes::interval(p.interval)?p.interval:5;
     c.enabled=!!p.autoText;c.shuffle=!!p.mixText;c.direction=p.direction<=4?p.direction:4;
     if(progress&&progress->epoch==c.epoch){
         c.cursor=progress->cursor;c.seed=progress->seed;c.round=progress->round;
@@ -112,6 +112,7 @@ static void rememberPackage(bool migrating=false){
         if(data.mode==Space){s.high[0]=current.high[0];s.high[1]=current.high[1];s.star=data.star;}
         if(data.mode==Farm){s.harvest=data.harvest;memcpy(s.fields,data.plots,sizeof(s.fields));}
         if(data.mode==Pets)s.harvest=data.pats[0];
+        if(data.mode==Scene)scene3::remember(s);
     }
     if(memcmp(&s,&before,sizeof(s)))packages::dirty();
 }
@@ -128,6 +129,14 @@ static void useProfile(unsigned slot){
             if(care::elementMask()!=s.mask)pond::selectElements(s.mask);
             ::changed();
         }
+        return;
+    }
+    if(data.mode==Scene){
+        const auto &spec=scene3::spec();
+        g={};g.bg=s.bg<spec.backgrounds?s.bg:0;g.style=s.style<spec.styles?s.style:0;
+        g.extra=!!s.extra;g.mask=s.mask&((1u<<spec.elements)-1);
+        clockAt[Scene]=0;effectAt[Scene]=-100;action[Scene]=-1;nextAuto[Scene]=3;
+        scene3::enter(slot);
         return;
     }
     if(s.bg<scenes[data.mode])g.bg=s.bg;
@@ -150,6 +159,7 @@ static bool activate(unsigned slot,bool reset=false){
     if(slot==selected&&!reset)return true;
     rememberPackage();
     const int old=data.mode;
+    if(old==Scene)scene3::player.release();
     selected=slot;data.mode=meta()?meta()->mode:0;
     resetEffects();resetShow();clear();quiz=false;lit=-1;
     if(settings){
@@ -158,7 +168,7 @@ static bool activate(unsigned slot,bool reset=false){
         useInteraction(slot);
         packages::dirty();
     }
-    if(data.mode==Space)starAt=t()+12;
+    if(data.mode==Space)starAt=t()+packages::interval(12);
     if(data.mode==old||slot>=9){action[data.mode]=-1;effectAt[data.mode]=-100;}
     nextAuto[data.mode]=t()+3;
     beginEffects();
@@ -234,7 +244,11 @@ static void packageChanged(unsigned slot,bool replaced){
         activate(next,true);
     }else if(slot==selected){
         // 资源更新保持已有用户选择，弃用已解压的旧底图和上一版本的互动图。
-        forgetWorld();resetEffects();useBadge(refs()[4]!=0);resetShow();change();
+        forgetWorld();resetEffects();useBadge(refs()[4]!=0);resetShow();
+        if(data.mode==Scene){
+            rememberPackage();useProfile(selected);resetTour(millis());
+        }
+        change();
     }else if(!replaced&&has(slot)&&slot<9){
         // 新装同一渲染器时不影响当前播放。
         packages::dirty();

@@ -118,7 +118,11 @@ static void autoFire(){
     previous=pick(mask);
     unsigned ms=feature.pattern(previous,t(),46+rnd(149),52+rnd(55));
     // 普通单弹可以交错，整场演出播完再接下一场。
+#ifdef CYBER_NATIVE_PACKS
+    nextAuto[Fireworks]=t()+(feature.op>=0?ms*.001f:packages::interval(1.1f));
+#else
     nextAuto[Fireworks]=t()+(feature.op>=0?ms*.001f:1.1f);
+#endif
 #ifdef CYBER_NATIVE_PACKS
     packages::trigger(feature.op<0?0:feature.op,ms);
 #endif

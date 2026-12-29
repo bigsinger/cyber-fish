@@ -3,6 +3,9 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
+#ifdef CYBER_SCENE_LUA
+#include "scenelua.h"
+#endif
 
 // S3 原生资源包 v2。流内偏移始终相对于 ZIP 起点，不向文件系统展开用户路径。
 namespace packages {
@@ -30,13 +33,6 @@ constexpr const char *ids[]={"aquarium","fireworks","farm","pets","grassland","s
 constexpr uint8_t count[]={0,0,0,6,3,0,3,4,10};
 constexpr uint8_t bits[]={24,15,6,18,6,0,12,8,6};
 struct File {uint32_t pos,bytes;};
-struct Meta {
-    char id[32],name[46],version[16];
-    uint8_t mode;
-    uint32_t elements,artCrc[10];
-    uint16_t duration[8];
-    File image[10],sound,prop;
-};
 inline uint16_t u16(const uint8_t *p){return p[0]|(p[1]<<8);}
 inline uint32_t u32(const uint8_t *p){return u16(p)|(uint32_t(u16(p+2))<<16);}
 inline uint64_t hiddenDecor(const Directory &d){
@@ -85,6 +81,19 @@ struct Reader {
         return p!=start&&(p-start==1||*start!='0');
     }
 };
+#include "sceneformat.h"
+struct Meta {
+    char id[32],name[46],version[16];
+    uint8_t mode,api;
+    SceneInfo scene;
+    File policy;
+    uint16_t autoMs;
+    uint8_t spread,autoBits,taps[8];
+    uint32_t elements,artCrc[10];
+    uint16_t duration[8];
+    File image[10],sound,prop;
+};
+inline unsigned imageCount(const Meta &m){return m.mode==sceneMode?m.scene.backgrounds:count[m.mode];}
 inline bool pictureName(const char *name){
     auto len=strnlen(name,46);
     if(!len||len>=46)return false;
@@ -122,8 +131,8 @@ inline bool manifest(const uint8_t *p,unsigned size,Meta &m){
             if(!digit||dots!=2)return false;
         }else if(j==3){
             if(!r.str(s,sizeof(s)))return false;
-            while(m.mode<9&&strcmp(ids[m.mode],s))++m.mode;
-            if(m.mode>=9)return false;
+            while(m.mode<sceneMode&&strcmp(ids[m.mode],s))++m.mode;
+            if(m.mode==sceneMode&&strcmp(s,"scene"))return false;
         }else if(j==8){
             if(!r.str(s,sizeof(s)))return false;
             auto *a=reinterpret_cast<const uint8_t*>(s);Reader times{a,a+strlen(s)};
@@ -135,11 +144,13 @@ inline bool manifest(const uint8_t *p,unsigned size,Meta &m){
         }else{
             if(!r.number(v))return false;
             if(j==7)m.elements=v;
-            else if(v!=(j==4?2u:240u))return false;
+            else if(j==4){if(v!=2&&v!=3)return false;m.api=v;}
+            else if(v!=240u)return false;
         }
     }
     if(!r.take('}'))return false;
     r.ws();
+    if(m.mode==sceneMode)return r.p==r.end&&m.api==3&&strncmp(m.id,"cyber.",6)&&m.elements<=65535;
     return r.p==r.end&&m.elements<(1u<<bits[m.mode])&&
         (strncmp(m.id,"cyber.",6)!=0||!strcmp(m.id+6,ids[m.mode]));
 }
@@ -155,7 +166,7 @@ inline bool parse(const uint8_t *z,unsigned length,Meta &m,bool verifyImages){
     const unsigned tail=length-22;
     const uint8_t *e=z+tail;
     unsigned entries=u16(e+10),pos=u32(e+16),local=0;
-    if(u32(e)!=0x06054b50||u32(e+4)||u16(e+20)||entries!=u16(e+8)||!entries||entries>13||
+    if(u32(e)!=0x06054b50||u32(e+4)||u16(e+20)||entries!=u16(e+8)||!entries||entries>14||
        pos>tail||u32(e+12)!=tail-pos)return false;
     const unsigned stop=pos;
     bool have=false;
@@ -175,6 +186,31 @@ inline bool parse(const uint8_t *z,unsigned length,Meta &m,bool verifyImages){
         if(!strcmp(k,"manifest.json")){
             if(have||!manifest(z+local,len,m))return false;
             have=true;
+        }else if(!strcmp(k,"policy.bin")){
+            const uint8_t *v=z+local;
+            if(m.policy.bytes||len!=464||memcmp(v,"PLY3",4))return false;
+            m.autoMs=u16(v+4);m.spread=v[6];m.autoBits=v[7];
+            if(m.autoMs<500||m.autoMs>60000||m.spread>60)return false;
+            for(unsigned j=0;j<8;j++){
+                m.taps[j]=v[j+8];
+                if(m.taps[j]>7&&m.taps[j]!=255)return false;
+            }
+            for(unsigned j=0;j<9;j++)if(!label(v+16+j*32))return false;
+            if(!label(v+304,160))return false;
+            m.policy=f;
+        }else if(!strcmp(k,"scene.bin")){
+            if(m.scene.program.bytes||!sceneDefinition(z+local,len,m.scene))return false;
+            m.scene.program=f;
+        }else if(!strcmp(k,"atlas.rgbz")){
+            if(m.scene.atlas.bytes||len>524800||(verifyImages&&!validImage(z+local,len,524288)))return false;
+            m.scene.atlas=f;
+        }else if(!strcmp(k,"main.lua")){
+#ifdef CYBER_SCENE_LUA
+            if(m.scene.script.bytes||len>8192||memchr(z+local,0,len)||z[local]==27)return false;
+            m.scene.script=f;
+#else
+            return false;
+#endif
         }else if(!strcmp(k,"effect.wav")){
             if(m.sound.bytes||!wave(z+local,len))return false;
             m.sound={local+44,len-44};
@@ -190,7 +226,15 @@ inline bool parse(const uint8_t *z,unsigned length,Meta &m,bool verifyImages){
         local+=len;
     }
     if(!have||pos!=tail||local!=stop)return false;
-    for(unsigned i=0;i<10;++i)if(bool(m.image[i].bytes)!=(i<count[m.mode]))return false;
+    if(bool(m.policy.bytes)!=(m.api==3&&m.mode!=sceneMode))return false;
+    const auto &v=m.scene;
+    if(m.mode==sceneMode){
+        if(!v.program.bytes||!v.atlas.bytes||m.elements>>v.elements)return false;
+#ifdef CYBER_SCENE_LUA
+        if(verifyImages&&v.script.bytes&&!scene3::checkScript(z+v.script.pos,v.script.bytes))return false;
+#endif
+    }else if(v.program.bytes||v.atlas.bytes||v.script.bytes)return false;
+    for(unsigned i=0;i<10;++i)if(bool(m.image[i].bytes)!=(i<imageCount(m)))return false;
     return true;
 }
 } // namespace packages

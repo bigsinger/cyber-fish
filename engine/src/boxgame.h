@@ -64,6 +64,9 @@ static void clear(){forgetWorld();for(int i=0;i<count;i++)drop(i);}
 enum Mode {Fish,Fireworks,Farm,Pets,Grass,Space,Market,City,Faith,ModeCount};
 constexpr unsigned scenes[]={0,6,6,9,6,1,6,7,13};
 static_assert(ModeCount==9,"mode catalog");
+// box5 始终只有原来的九行。新包使用独立选择和 CBP2 Profile，避免覆盖任一原生存档。
+constexpr unsigned Scene=packages::sceneMode;
+static_assert(Scene==ModeCount,"extra mode follows native catalog");
 static bool hasWorld(int m){return m==Pets||m==Grass||m==Market||m==City||m==Faith;}
 // 返回应用内图号，-1/-2/-3 表示三种素色底图。供实机和预览共用。
 static int worldId(int m,int bg){
@@ -146,14 +149,15 @@ static void setSky(const SkySet &set){
     data.game[Space].mask=set.bits[0];
     current.high[0]=set.bits[1];current.high[1]=set.bits[2];starPool={};
 }
-static float clockAt[ModeCount],nextAuto[ModeCount],effectAt[ModeCount],meteorAt,starAt,flashAt=-8,water[12],rainUntil,glowUntil;
-static int action[ModeCount],focus[ModeCount],aimX[ModeCount],aimY[ModeCount],lit=-1;
+static float clockAt[ModeCount+1],nextAuto[ModeCount+1],effectAt[ModeCount+1],meteorAt,starAt,flashAt=-8,water[12],rainUntil,glowUntil;
+static int action[ModeCount+1],focus[ModeCount+1],aimX[ModeCount+1],aimY[ModeCount+1],lit=-1;
 static unsigned rnd(unsigned n){return n?esp_random()%n:0;}
 static unsigned choices(unsigned i){return (1u<<sizes[i])-1;}
 // 第 0 组保留旧版点缀的存档位置。运行时只放当前玩法实际摆放的道具。
 static Selection activeDecor;
 static Selection &decor(){return activeDecor;}
-static SavedSelection &view(){return data.game[data.mode];}
+static SavedSelection sceneView;
+static SavedSelection &view(){return data.mode==Scene?sceneView:data.game[data.mode];}
 static float t(){return clockAt[data.mode];}
 static int pick(uint32_t mask){
     if(!mask)return 0;
@@ -304,15 +308,17 @@ static bool persist(Preferences &p,uint32_t now){
     legacy.mask=decor().mask;legacy.extra=decor().extra;
     legacy.num=decor().num>3?3:decor().num;
     memcpy(legacy.props,decor().props,sizeof(legacy.props));
-    if(!memcmp(&current,&previous,sizeof(current))){dirty=false;return true;}
-    if(writable&&p.putBytes("box5",&current,sizeof(current))==sizeof(current)){previous=current;dirty=false;return true;}
+    Record saved=current;
+    if(saved.state.mode==Scene)saved.state.mode=Fish; // 实际槽位在 cbp2 中
+    if(!memcmp(&saved,&previous,sizeof(saved))){dirty=false;return true;}
+    if(writable&&p.putBytes("box5",&saved,sizeof(saved))==sizeof(saved)){previous=saved;dirty=false;return true;}
     saveAfter=now+60000;return false;
 }
 // 鱼缸画风按照控制台的显示顺序遍历。
 constexpr uint8_t looks[]={0,1,2,5,3,4,6,7,8};
 static_assert(sizeof(looks)==pond::styleCount,"fish tour styles");
-static unsigned backgrounds(){return data.mode==Fish?pond::activeSceneCount():scenes[data.mode];}
-static unsigned styles(){return data.mode==Fish?pond::styleCount:3;}
+static unsigned backgrounds(){return data.mode==Fish?pond::activeSceneCount():data.mode==Scene?scene3::spec().backgrounds:scenes[data.mode];}
+static unsigned styles(){return data.mode==Fish?pond::styleCount:data.mode==Scene?scene3::spec().styles:3;}
 static unsigned backgroundId(){return data.mode==Fish?pond::scenePosition(pond::scene):view().bg;}
 static unsigned styleId(){
     if(data.mode!=Fish)return view().style;
@@ -365,7 +371,7 @@ struct Snapshot {
     bool dynamic;
     int8_t show,petTarget;
 #ifdef CYBER_NATIVE_PACKS
-    uint8_t bundle;
+    uint8_t bundle,sceneVars[4];
     uint32_t refs[5],pulse;
     uint16_t duration;
     bool localActive,localAudio,localProp;
@@ -379,6 +385,10 @@ static void capture(Snapshot &s){
     s.show=s.remain?showAction:-1;
 #ifdef CYBER_NATIVE_PACKS
     s.bundle=packages::selected;
+    if(s.mode==Scene){
+        for(unsigned i=0;i<3;i++)s.sceneVars[i]=uint8_t(scene3::player.vars[i]);
+        s.sceneVars[3]=scene3::player.fault;
+    }
     memcpy(s.refs,packages::refs(),sizeof(s.refs));
     s.remain=packages::remaining(millis());
     s.show=s.remain?packages::cue.action:-1;
@@ -411,6 +421,8 @@ template<class Json> static void json(Json &j,const Snapshot &s){
         unsigned(s.bundle),unsigned(s.refs[0]),unsigned(s.refs[1]),unsigned(s.refs[2]),unsigned(s.refs[3]),
         unsigned(s.refs[4]),unsigned(s.duration),unsigned(s.pulse),s.localActive,s.localAudio?"主题音效":"",s.localProp?"主题点缀":"");
 #endif
+    if(s.mode==Scene)scene3::controls(j,s.bundle,s.sceneVars);
+    else scene3::nativeControls(j,s.bundle);
     if(s.mode==Space)j.append("\"skyMasks\":[%u,%u,%u],",unsigned(s.sky.bits[0]),unsigned(s.sky.bits[1]),unsigned(s.sky.bits[2]));
     j.append("\"show\":%d,\"remain\":%d,",s.show,s.remain);
     j.append("\"fx\":%d,\"fxMask\":%u,\"burst\":%d,",s.fx,unsigned(s.fxMask),s.burst);
@@ -422,7 +434,7 @@ template<class Json> static void json(Json &j,const Snapshot &s){
     j.append("]},");
 }
 static void skySelect(unsigned id){
-    data.star=id;starAt=t()+12;quiz=false;
+    data.star=id;starAt=t()+packages::interval(12);quiz=false;
     starPool.set(id,false);
 }
 static void skyNext(){
@@ -535,9 +547,9 @@ static bool command(unsigned op,unsigned a,unsigned b){
     }else if(op==12||(!m&&op!=7&&op!=8&&op!=9))return false;
     else switch(op){
         case 1:if(a>=backgrounds()||m==Space)return false;changeBg(a);pond::rotationPlan.sceneAt=millis();resetTour(millis());break;
-        case 2:if(a>=3)return false;g.style=a;pond::rotationPlan.styleAt=millis();resetTour(millis());break;
+        case 2:if(a>=styles())return false;g.style=a;pond::rotationPlan.styleAt=millis();resetTour(millis());break;
         case 3:
-            if(b||!validSet(m,a))return false;
+            if(b||(m==Scene?(a>>scene3::spec().elements)!=0:!validSet(m,a)))return false;
             if(m==Space)skyUpdate(SkySet{{a,0,0}}); // 兼容旧页面的 24 位指令
             else if(g.mask!=a){
                 g.mask=a;
@@ -550,13 +562,13 @@ static bool command(unsigned op,unsigned a,unsigned b){
             break;
         case 4:if(a>1)return false;g.extra=a;break;
         case 6:
-            if(a>7)return false;
+            if(a>7||(m==Scene&&scene3::player.fault==2))return false;
             if(m==City){
                 if(g.bg!=a/2){changeBg(a/2);resetTour(millis());}
             }
             start(a);break;
         case 7:
-            if(a>=W||b>=H)return false;
+            if(a>=W||b>=H||(m==Scene&&scene3::player.fault==2))return false;
             if(!m){if(!tapProp(a,b))return false;}
             else tap(a,b);
             break;
@@ -650,7 +662,7 @@ static void tick(uint32_t now){
         p.sceneAt=now;if(data.mode!=Space){changeBg((g.bg+1)%backgrounds());change();}
     }
     if(p.styles&&now-p.styleAt>=p.styleMinutes*60000u){
-        p.styleAt=now;g.style=(g.style+1)%3;change();
+        p.styleAt=now;g.style=(g.style+1)%styles();change();
     }
 }
 } // namespace boxgame

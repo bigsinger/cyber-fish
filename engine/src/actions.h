@@ -11,6 +11,7 @@ static remote::Reply applyControl(const remote::Request &q) {
     remote::Reply reply=remote::ACCEPT;
 #ifdef CYBERBOX_S3
     if(q.scope&&q.scope!=packages::selected+1)return remote::INVALID;
+    if(q.versioned&&(!packages::db||q.revision!=packages::db->disk.serial))return remote::INVALID;
     if(boxgame::data.tour&&(q.op==remote::CYCLE||q.op==remote::STYLE_CYCLE)&&!q.a)return remote::INVALID;
 #elif defined(CYBERBOX_C3)
     if(c3modes::data.tour&&(q.op==remote::CYCLE||q.op==remote::STYLE_CYCLE)&&!q.a)return remote::INVALID;
@@ -49,6 +50,8 @@ static remote::Reply applyControl(const remote::Request &q) {
 #endif
             ok=packages::assign(q.a,q.b,q.c);break;
         case remote::NOTE_FOLLOW:
+            if(boxgame::data.mode==boxgame::Scene)return remote::INVALID;
+            // 继续走统一留言处理器
 #endif
         case remote::NOTE_AUTO:case remote::NOTE_MASK:case remote::NOTE_DIR:case remote::NOTE_PLAY:
         case remote::NOTE_STOP:case remote::NOTE_REMOVE:case remote::NOTE_TEXT:case remote::NOTE_RUN:

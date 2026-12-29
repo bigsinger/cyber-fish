@@ -325,8 +325,8 @@
   },
   "packages": {
     "engine.zip": {
-      "bytes": 1101143,
-      "sha256": "f9fc329347a568328c06061e3aa62057d4767d8725fb1424be1daa66fc949a15"
+      "bytes": 1162820,
+      "sha256": "8e1f93f5dd7f98f7ab348ba51b0386806ef68a377c811a43a5fc6d95ea3fd208"
     },
     "common.zip": {
       "bytes": 1399955,
@@ -369,8 +369,8 @@
       "sha256": "4363d8fc5e559b76f76f6730f5efbb856e67b8bca4b7447b20e0f63d46cf6757"
     },
     "engine-speaker.zip": {
-      "bytes": 1152323,
-      "sha256": "7566d21a3c4d9de6f6365a56ea364faf9aa0a4cd957823d5bb0b5d530d983d9c"
+      "bytes": 1215419,
+      "sha256": "3be6f75a3e52d89734c42e0ec166d4b6adb1428a081d2d873e75f63a5442a5c4"
     },
     "audio.zip": {
       "bytes": 1197626,

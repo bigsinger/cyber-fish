@@ -11,15 +11,44 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/"engine"))
 import pack
+import quiet_fish
 
 SOURCE = Path(os.getenv("CYBERBOX_TEST_PACKAGES", ROOT/"packages"))
 FACTORY = Path(os.getenv("CYBERBOX_SPEAKER_ZIP", ROOT/"firmware/engine/esp32-s3-bank-speaker.zip"))
 SILENT = os.getenv("CYBERBOX_SILENT_ZIP")
 MANIFEST = json.loads((SOURCE/"catalog.json").read_bytes())
 PAIRED = "audio" in MANIFEST
+NOTICE = (ROOT/"engine/third_party/lua/LICENSE").read_bytes()
 
 
 class Distribution(unittest.TestCase):
+    def test_engine_license(self):
+        # 旧三段目录仍可读，只有引擎包可以额外携带许可文件。
+        core = {name: name.encode() for name in pack.CORE}
+        self.assertEqual(pack.unpack(pack.compress(core), engine=True), core)
+        licensed = dict(core)
+        pack.release.include_lua_license(licensed)
+        self.assertEqual(licensed["LICENSE-Lua.txt"], NOTICE)
+        self.assertEqual(pack.unpack(pack.compress(licensed), engine=True), core)
+        for extra in ({"LICENSE-Lua.txt": b"bad"}, {"other.txt": b"extra"}):
+            with self.assertRaises(ValueError):
+                pack.unpack(pack.compress({**licensed, **extra}), engine=True)
+        with self.assertRaises(ValueError):
+            pack.unpack(pack.compress(licensed), pack.CORE)
+        del licensed[pack.CORE[0]]
+        with self.assertRaises(ValueError):
+            pack.unpack(pack.compress(licensed), engine=True)
+
+    @unittest.skipUnless(PAIRED, "单目标旧目录")
+    def test_quiet_license(self):
+        archive = quiet_fish.single(SOURCE, ROOT/"engine/docs/赛博鱼缸使用说明.html")
+        files = pack.unpack(archive)
+        self.assertEqual(files.pop("SHA256SUMS"), pack.release.sums(files))
+        self.assertEqual(files["LICENSE-Lua.txt"], NOTICE)
+        self.assertIn(b"LICENSE-Lua.txt", files["先读我.html"])
+        total = sum(len(b) for name, b in files.items() if name.endswith(".bin"))
+        self.assertEqual(json.loads(files["清单.json"])["total"], total)
+
     def test_factory(self):
         for audio in ([False, True] if PAIRED else [False]):
             bins, stat = pack.compose(SOURCE, selected=pack.play.IDS, audio=audio)
@@ -27,8 +56,16 @@ class Distribution(unittest.TestCase):
             self.assertEqual(stat["total"], sum(map(len,bins.values())))
             self.assertEqual(stat["free"]+stat["occupied"], stat["capacity"])
             archive = FACTORY if stat["hardware"] == "s3-speaker" else SILENT
+            has_lua = b"scene-lua\0" in bins[pack.CORE[2]]
+            if has_lua:
+                with ZipFile(SOURCE/("engine-speaker.zip" if audio else "engine.zip")) as z:
+                    self.assertEqual(z.read("LICENSE-Lua.txt"), NOTICE)
             if archive:
                 with ZipFile(archive) as z:
+                    if has_lua:
+                        self.assertEqual(z.read("LICENSE-Lua.txt"), NOTICE)
+                    payload = {k:z.read(k) for k in z.namelist() if k != "SHA256SUMS"}
+                    self.assertEqual(z.read("SHA256SUMS"), pack.release.sums(payload))
                     for name, data in bins.items():
                         self.assertEqual(data, z.read(name), name)
 

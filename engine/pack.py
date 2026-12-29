@@ -15,6 +15,7 @@ import bank_release as release
 adapter = release.s3
 play = adapter.bundlepack
 CORE = ("bootloader-0x000000.bin", "partitions-0x008000.bin", "app-0x010000.bin")
+ENGINE = CORE + (release.LUA_LICENSE,)
 BASE = ("resources-0x400000.bin", "themes-0x800000.bin", "box-0xb00000.bin")
 SLOTS = ("bundles-a-0x860000.bin", "bundles-b-0xba0000.bin")
 LIMIT = 16*1024*1024
@@ -28,13 +29,20 @@ def compress(files):
     return buf.getvalue()
 
 
-def unpack(raw, names=None):
+def unpack(raw, names=None, *, engine=False):
     with ZipFile(BytesIO(raw)) as z:
-        if (len(z.namelist()) != len(set(z.namelist())) or
+        members = set(z.namelist())
+        if (len(z.namelist()) != len(members) or
                 sum(e.file_size for e in z.infolist()) > LIMIT or
-                (names is not None and set(z.namelist()) != set(names))):
+                (names is not None and members != set(names)) or
+                (engine and members not in (set(CORE), set(ENGINE)))):
             raise ValueError("发行包目录或大小异常")
-        return {k: z.read(k) for k in z.namelist()}
+        files = {k: z.read(k) for k in z.namelist()}
+    # 兼容原来只有三段 BIN 的引擎。许可不参与地址或写入字节统计。
+    if engine and release.LUA_LICENSE in files:
+        release.include_lua_license(files)
+        del files[release.LUA_LICENSE]
+    return files
 
 
 def record(data):
@@ -48,6 +56,7 @@ def _factory(raw, resources):
     files = unpack(raw)
     if files.pop("SHA256SUMS") != release.sums(files):
         raise ValueError("固件校验失败")
+    release.include_lua_license(files)
     release.validate_partitions(files[CORE[1]])
     app = files[CORE[2]]
     adapter.build.validate_app(files[CORE[0]], maximum=0x8000)
@@ -61,7 +70,7 @@ def _factory(raw, resources):
 
 
 def _publish(plan, parts, files, out, sound=None):
-    groups = {"engine.zip": compress({k: files[k] for k in CORE}),
+    groups = {"engine.zip": compress({k: files[k] for k in ENGINE}),
               "common.zip": compress({k: files[k] for k in BASE})}
     for name in play.IDS:
         groups[name+".zip"] = parts[name]["play.zip"]
@@ -136,7 +145,7 @@ def publish_pair(silent_raw, silent_resources, speaker_raw, speaker_resources, o
                 rows=[[r["key"], r["owner"], r["path"]] for r in rows])
     if _link_audio(files[BASE[0]], wav, spec) != full[BASE[0]]:
         raise ValueError("无法无损还原扬声器原厂镜像")
-    speaker = compress({k: full[k] for k in CORE})
+    speaker = compress({k: full[k] for k in ENGINE})
     return _publish(plan, parts, files, out, (spec, speaker, wav))
 
 
@@ -170,7 +179,7 @@ def compose(folder, selected=None, flash=None, hardware=None, audio=False):
             raise ValueError(file.name+" 与发行清单不一致")
         return data
 
-    files = unpack(load("engine-speaker" if with_audio else "engine"), CORE)
+    files = unpack(load("engine-speaker" if with_audio else "engine"), engine=True)
     base = unpack(load("common"), BASE)
     common_size = sum(map(len, base.values()))
     files.update(base)
@@ -239,6 +248,7 @@ def main():
         if args.out:
             if args.out.exists() and any(args.out.iterdir()):
                 raise ValueError("请使用新的空目录，避免混入其他版本的镜像")
+            release.include_lua_license(files)
             files["清单.json"] = json.dumps(s, ensure_ascii=False, indent=2).encode()
             files["SHA256SUMS"] = release.sums(files)
             release.write_new(args.out, files)

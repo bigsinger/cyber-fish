@@ -1,9 +1,10 @@
 """只读估算 C3 4 MiB 的资源拆分空间。以已发布的九玩法镜像为样本，不编译、不写板。"""
 import argparse
 import hashlib
+import json
 from pathlib import Path
 import struct
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 ZIP = ROOT / "firmware/esp32-c3-local-box-extra.zip"
@@ -99,7 +100,25 @@ def mapped_size(files, selected):
     return size
 
 
-def estimate(reserve_kib):
+def scene_cost(path):
+    """只读清单和 ZIP 目录，按 SCN3 实际的固定图集与存储页核算。"""
+    size = path.stat().st_size
+    if not 100 <= size <= 1024*1024:
+        raise ValueError("单包应在 100 字节到 1 MiB 之间")
+    with ZipFile(path) as z:
+        names = set(z.namelist())
+        if (not {"manifest.json", "scene.bin", "atlas.rgbz", "scenes/0.rgbz"} <= names or
+                len(names) != len(z.infolist()) or len(names) > 14 or
+                any(e.compress_type or e.flag_bits or e.file_size > size for e in z.infolist()) or
+                z.getinfo("manifest.json").file_size > 1024):
+            raise ValueError("需要未二次压缩的独立 SCN3 ZIP")
+        m = json.loads(z.read("manifest.json"))
+        if not isinstance(m, dict) or m.get("api") != 3 or m.get("renderer") != "scene":
+            raise ValueError("仅估算新增的独立场景包")
+        return align(size, 4096), z.getinfo("scene.bin").file_size, "main.lua" in names
+
+
+def estimate(reserve_kib, scene=None):
     length, residual, files = sample()
     app = align(residual + reserve_kib*1024, 65536)
     print(f"旧九玩法应用 {length:,} B，扣除已定位素材后 {residual:,} B（含网页和预览程序）。")
@@ -112,14 +131,28 @@ def estimate(reserve_kib):
         mapped = mapped_size(files, names)
         used = app + align(mapped, 4096)
         print(f"{title}\t{payload:,}\t{mapped:,}\t{used:,}\t{CAPACITY-used:,}")
-    print("仅作容量估算。按 C3 精简美术与现有功能计算，无音频、天气、OTA 或多份资源暂存。")
+    if scene is not None:
+        allocated, program, lua = scene_cost(scene)
+        print(f"独立场景按页占用 {allocated:,} B。含双目录和一份等大更新备份时占 {8192+2*allocated:,} B。")
+        for title, names in (("鱼缸", ("鱼缸",)), ("六玩法", BASE), ("九玩法", NAMES)):
+            free = CAPACITY - app - align(mapped_size(files, names), 4096) - 8192 - allocated
+            print(f"{title}加场景剩 {free:,} B，再留等大备份剩 {free-allocated:,} B。")
+        print(f"当前场景代码表、图集和一张背景至少 {program+524288+115200:,} B，"
+              "超过 C3 全部 SRAM，无法直接运行。")
+        if lua:
+            print("含 Lua。另计至多 96 KiB 脚本堆和 12 KiB 任务栈。请在代码预留中计入 Lua。")
+    print("主表仅作容量估算。按 C3 精简美术与现有功能计算，无音频、天气、OTA 或多份资源暂存。")
     print("未验证新镜像链接布局、运行堆、映射窗口或帧率，不能直接刷入 S3 资源包。")
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--reserve-kib", type=int, default=64, help="新增代码与链接布局变化的假设余量，默认 64 KiB")
+    cli.add_argument("--scene", type=Path, help="另估一份 SCN3 场景 ZIP 的安装与更新空间，含双目录")
     args = cli.parse_args()
     if args.reserve_kib < 0:
         cli.error("余量必须为非负整数")
-    estimate(args.reserve_kib)
+    try:
+        estimate(args.reserve_kib, args.scene)
+    except (OSError, ValueError, BadZipFile) as error:
+        cli.error(str(error))

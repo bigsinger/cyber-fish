@@ -1,6 +1,17 @@
 # 赛博盒子开发指南
 
-[项目首页](../../../README.md) · [用户文档](../README.md) · [引擎与容量](../../README.md) · [最新实测](星海鱼缸叠加优化.md) · [开发记录](开发记录.md)
+[3.0 玩法制作](3.0玩法开发.md) · [3.0 实机验证](3.0实机验证.md) · [C3 容量评估](3.0小容量评估.md)
+
+[项目首页](../../../README.md) · [用户文档](../README.md) · [引擎与容量](../../README.md) · [最新实测](3.0实机验证.md) · [开发记录](开发记录.md)
+
+3.0 验证命令在仓库根目录执行。主机测试需要 MSVC x64 开发人员命令行或 GCC。网页测试的参数是生成了 web/index.html 的 S3 构建目录。使用 Playwright 的 Chromium 时设置 CHROME_PATH。
+
+```powershell
+python -B engine/tests/test_scene_pack.py
+python -B engine/tests/scene_host.py
+python -B engine/estimate_c3.py --reserve-kib 147 --scene packages/v3/garden.zip
+node engine/tests/web_scene.cjs "$work"
+```
 
 以下命令从仓库根目录运行。默认在电脑上检查和构建，最后一节单列需连接实机的测试。
 

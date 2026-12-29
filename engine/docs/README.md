@@ -1,5 +1,7 @@
 # 赛博盒子 · 文档导航
 
+[3.0 玩法制作](development/3.0玩法开发.md) · [3.0 实机验证](development/3.0实机验证.md) · [C3 容量评估](development/3.0小容量评估.md)
+
 [项目首页](../../README.md) · [ESP32-S3 方案](../S3.md) · [S3 固件 ZIP](../../firmware/esp32-s3-local.zip) · **[在线使用说明](https://bigsinger.github.io/cyber-fish/guide/)**　·　**[在线试玩](https://bigsinger.github.io/cyber-fish/demo/)**
 
 **按手里的设备选择入口。** 这里使用 ESP32-S3 N16R8 和 1.54 英寸 ST7789。其他板型请看 [ESP32-C3](../../ports/esp32-c3/README.md)、[ESP8266 移植版](../../ports/esp8266/README.md)或[店家参考板恢复](../../ports/esp8266/reference/README.md)。

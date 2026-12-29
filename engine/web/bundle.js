@@ -1,4 +1,5 @@
-// 只有 S3 注入此模块。包的名称不进入 HTML 模板，脚本、样式和绘图器均随固件发布。
+// 只有 S3 注入此模块。网页只读设备返回的标题和数值，包内脚本只在设备上运行。
+const sceneMode=9,sceneGlyph='M3 8l9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5';
 window.bundles=(()=>{
  let key='',root,list,status,input,capacity,count,rollback,add,selection,menuItems=[],templates,writing=false;
  const fmt=n=>n>=1048576?(n/1048576).toFixed(2)+' MiB':Math.ceil(n/1024)+' KiB';
@@ -33,7 +34,13 @@ window.bundles=(()=>{
   const how=el('small','packGuide');how.id='packHelp';
   content.append(tools,bar,bankInfo,how,status,list,rollback);
   body.append(head,content);root.append(body);
-  templates=Array.from($('modes').querySelectorAll('button'),b=>b.cloneNode(true))
+  templates=Array.from($('modes').querySelectorAll('button'),b=>b.cloneNode(true));
+  // 独立的菜单模板，不占用内置玩法或提示语的编号。
+  const scene=el('button'),label=el('div'),icon=el('i','tile sceneBadge');
+  scene.type='button';scene.setAttribute('role','option');
+  icon.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+sceneGlyph+'"/></svg>';
+  label.append(el('small','','3.0 · 自定义玩法'));scene.append(icon,label);
+  templates[sceneMode]=scene
  }
  function locks(){
   if(!root||!S?.bundles)return;
@@ -68,7 +75,7 @@ window.bundles=(()=>{
   }catch{notify('导出失败，请检查连接后重试。',true)}
  }
  // CBR1 的两个入口使用 ZIP_STORED。只读前两个本地记录，不展开外部路径。
- // 固件仍会对收到的完整 CBP2 ZIP 再做结构、图块和 CRC 校验。
+ // 完整玩法 ZIP 由固件执行结构、资源和 CRC 校验。
  function playable(bytes,bank){
   const d=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
   const text=new TextDecoder();
@@ -119,7 +126,7 @@ window.bundles=(()=>{
    if(answer.reply)throw answer.reply===8?503:400;
    notify(item?'更新完成，可在列表底部回滚。':'安装完成，已同步到顶部玩法菜单。')
   }catch(e){
-   notify(({common:'公共资源需在电脑上生成固定资源镜像，不占玩法槽位。',layout:'资源与固件布局不同，请用同版镜像或独立的 2.0 玩法 ZIP。',400:'包无效或 ID 不匹配。已安装的主题请从对应条目的“更新”入口选择。',401:'请重新输入设备访问码。',409:'目录或剩余空间有变化，请重新选择。',413:'单包不能超过 1 MiB。',503:'存储或设备暂不可用，请刷新确认。'})[e]||'未收到确认，请刷新列表查看安装结果。',true)
+   notify(({common:'公共资源需在电脑上生成固定资源镜像，不占玩法槽位。',layout:'资源与固件布局不同，请用同版镜像或独立的 3.0、2.0 玩法 ZIP。',400:'包无效或 ID 不匹配。已安装的主题请从对应条目的“更新”入口选择。',401:'请重新输入设备访问码。',409:'目录或剩余空间有变化，请重新选择。',413:'单包不能超过 1 MiB。',503:'存储或设备暂不可用，请刷新确认。'})[e]||'未收到确认，请刷新列表查看安装结果。',true)
   }finally{
    writing=false;
    if(token===tick){busy=false;locksPage();timer=setTimeout(()=>refresh(),600)}
@@ -138,7 +145,7 @@ window.bundles=(()=>{
   const c=s.bundles;
   const info=$('bankInfo');
   info.hidden=!s.bank;
-  $('packHelp').textContent=(s.bank?'可选同版资源 ZIP（上限 4 MiB）或独立的 2.0 玩法 ZIP，运行包上限 1 MiB。':'选择赛博盒子 2.0 主题 ZIP，单包最大 1 MiB。')+'展开一项可更新、导出或删除。';
+  $('packHelp').textContent='可上传赛博盒子 3.0 玩法 ZIP，兼容 2.0 玩法 ZIP，单包最大 1 MiB。'+(s.bank?'也可选同版资源 ZIP（上限 4 MiB）。':'')+'展开一项可更新、导出或删除。';
   if(s.bank)info.textContent='固定素材 '+fmt(s.bank.bytes)+' / '+fmt(s.bank.capacity)+' · '+s.bank.layout+'。网页只更新玩法运行包。公共素材和固定图集随资源镜像更新。';
   count.textContent=c.ready?c.items.length+' 个':'存储不可用';
   capacity.textContent='可用 '+fmt(c.free)+' / '+fmt(c.total);
@@ -153,7 +160,7 @@ window.bundles=(()=>{
    const icon=templates[item.mode].querySelector('.tile')?.cloneNode(true);
    if(icon)head.append(icon);
    const name=el('div','packName'),tag=el('small','packNow','使用中');
-   name.append(el('b','',item.name),el('small','','v'+item.version+' · '+fmt(item.bytes)));
+   name.append(el('b','',item.name),el('small','',(item.mode===sceneMode?'3.0 玩法 · ':'')+'v'+item.version+' · '+fmt(item.bytes)));
    head.append(name,tag);
    const actions=el('div','packActions');
    actions.append(btn('切换',()=>control(0,item),'packSwitch'),btn('更新',()=>select(item)),btn('导出',()=>download(item)),btn('删除',()=>control(1,item),'packRemove'));
@@ -193,7 +200,7 @@ window.bundles=(()=>{
   const key=c.revision+':'+current,first=$('themes').firstElementChild;
   if(key===tileKey&&first===firstTile)return;
   tileKey=key;firstTile=first;tileObserver?.disconnect();tileQueue.clear();
-  const mask=c.items.find(v=>v.slot===current)?.custom||0;
+  const item=c.items.find(v=>v.slot===current),mask=item?.custom||0;
   const nodes=$('themes').querySelectorAll('button .worldThumb');
   if(!nodes.length)return;
   if(mask&&window.IntersectionObserver)tileObserver=new IntersectionObserver(entries=>{
@@ -203,6 +210,7 @@ window.bundles=(()=>{
    drawTiles()
   });
   nodes.forEach((node,i)=>{
+   if(item?.mode===sceneMode)node.hidden=!(mask&(1<<i));
    if(!node.dataset.base)node.dataset.base=node.style.backgroundImage;
    node.style.backgroundImage=node.dataset.base;
    if(mask&(1<<i)){

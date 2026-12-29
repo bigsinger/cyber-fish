@@ -35,6 +35,29 @@
 .tile.worldThumb:before{display:none}
 #tank .symbol{display:grid;place-items:center;font-size:clamp(26px,7.5vw,40px);min-height:54px}
 
+/* 3.0 由包提供标题，指示图标与配色由控制台统一绘制。 */
+.tile.sceneBadge{background:linear-gradient(145deg,#265881,#174648);color:#8bf5dc}
+.tile.sceneBadge:before{display:none}
+.tile.sceneBadge svg{position:absolute;inset:0;margin:auto;width:66%;height:66%;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+[data-mode=scene] #themes .worldThumb{background-color:#0c2332}
+[data-mode=scene] #pane :is(#themes button,#styles button,#tank b){white-space:normal;overflow-wrap:anywhere}
+:is([data-mode=scene],[data-policy]) :is(.actions button,#care,#gameHint,#autoHelp,.separate h3){white-space:normal;overflow-wrap:anywhere}
+[data-mode=scene] #pane #tank b{text-align:center}
+[data-mode=scene] #pane #tank .pet{min-height:46px;padding:7px 5px}
+[data-mode=scene] #currentStyle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:is([data-mode=scene],[data-policy]) #pane .actions button{padding-inline:3px}
+.actions i[data-number]{display:block;margin:0 auto 6px;font-size:13px;color:var(--glow);font-style:normal}
+.actions i[data-number]:before{content:attr(data-number);display:block;box-sizing:border-box;width:23px;line-height:21px;margin:auto;border-radius:50%;border:1px solid #408a88}
+#sceneWarning{margin-bottom:10px;color:#ffd097}
+#sceneMeters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:2px 0 13px}
+#sceneMeters div{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:1fr auto;align-items:end;gap:4px;font-size:13px;color:#c5dce6}
+#sceneMeters span{min-width:0;overflow-wrap:anywhere}
+#sceneMeters b{font-variant-numeric:tabular-nums;color:var(--glow)}
+#sceneMeters meter{grid-column:1/-1;width:100%;height:6px;border:0;border-radius:4px;background:#27495c;appearance:none}
+#sceneMeters meter::-webkit-meter-bar{background:#27495c;border:0}
+#sceneMeters meter::-webkit-meter-optimum-value{background:var(--glow);border-radius:4px}
+#sceneMeters meter::-moz-meter-bar{background:var(--glow)}
+
 #global #bundleBox{border:0;padding:0;margin:0}
 #global #bundleBox:empty{display:none}
 #play b{max-width:clamp(84px,31vw,280px);overflow:hidden;text-overflow:ellipsis}

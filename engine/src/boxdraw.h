@@ -120,7 +120,9 @@ static void pets(){worldDraw(0.f);}
 static void start(int op,int x,int y,int target){
     int m=data.mode;auto &g=view();
     focus[m]=target;effectAt[m]=t();action[m]=op;aimX[m]=x;aimY[m]=y;
-    nextAuto[m]=t()+6+rnd(5);
+    const auto *plan=packages::policy();
+    nextAuto[m]=t()+(plan?plan->autoMs*.001f+rnd(plan->spread):6+rnd(5));
+    if(m==Scene)scene3::player.emit(op,x,y);
     if(m==Fireworks)showFire(op,x,y);
     packages::trigger(op==8?1:op,m==Fireworks?unsigned((showEnd-t())*1000+.5f):0);
     if(m==Farm)farmOp(op,target);
@@ -142,8 +144,23 @@ static void start(int op,int x,int y,int target){
 }
 static void tap(int x,int y){
     if(tapProp(x,y))return;
+    if(const auto *plan=packages::policy()){
+        unsigned target=plan->taps[x*4/240+(y>120?4:0)];
+        if(target<8){
+            if(data.mode==City&&view().bg!=target/2){changeBg(target/2);resetTour(millis());}
+            start(target,x,y);return;
+        }
+    }
     auto &g=view();
     switch(data.mode){
+        case Scene:{
+            if(scene3::player.fault==2)return;
+            const int feedback=scene3::player.emit(10,x,y);
+            const auto op=scene3::spec().click;
+            if(op<8)start(op,x,y);
+            else if(feedback>=0)packages::trigger(feedback);
+            break;
+        }
         case Fireworks:start(0,bounded(x,10,230),bounded(y,15,g.bg<3?137:223));break;
         case Farm:{
             int j=bounded((x-26)/46,0,3)+4*bounded((y-122)/32,0,2);
@@ -171,23 +188,42 @@ static void draw(uint16_t *pixels,float elapsed){
     const int m=data.mode;canvas=pixels;const float dt=pond::limit(elapsed,0,.16f);
     clockAt[m]+=dt;
     if(pond::autoPlay&&m!=Space&&t()>=nextAuto[m]){
+        if(m==Scene){
+            unsigned mask=scene3::spec().automatic;
+            if(mask&&view().extra&&scene3::player.fault!=2)start(pick(mask));
+            else nextAuto[m]=t()+3;
+        }
         if(m==Fireworks)autoFire();
-        if(m==Farm)start(4+rnd(4));
+        if(m==Farm&&packages::pool(0xff))start(packages::policy()?pick(packages::pool(0xff)):4+rnd(4));
         if(m==Pets){
-            if(view().mask)start(2+rnd(5));
+            if(view().mask&&packages::pool(0xff))start(packages::policy()?pick(packages::pool(0xff)):2+rnd(5));
             else nextAuto[m]=t()+6;
         }
         if(m==City){
             const int k=view().bg<4?view().bg*2:0;
-            if(view().mask&(3u<<k))start(action[m]<0?k+(k==0?1:0):action[m]^1);
+            if((view().mask&(3u<<k))&&packages::pool(3u<<k)){
+                unsigned op=action[m]<0?k+(k==0?1:0):action[m]^1;
+                start(packages::pool(1u<<op)?op:pick(packages::pool(3u<<k)));
+            }
             else nextAuto[m]=t()+6;
         }else if(m==Market||m==Grass||m==Faith){
-            const unsigned pool=ambient(m,view().mask);
+            const unsigned pool=packages::pool(ambient(m,view().mask));
             if(pool)start(pick(pool));
             else nextAuto[m]=t()+6;
         }
     }
-    background();
+    if(m==Scene){
+        auto &scene=scene3::player;
+        scene.advance(unsigned(dt*1000.f+.5f));
+        // 仅在显式互动、切换或五分钟检查点保存，避免逐秒写闪存。
+        if(scene.ms-scene.lastSave>=300000u){scene.lastSave=scene.ms;packages::dirty();}
+        if(!worldBackdrop(view().bg)){
+            memset(canvas,0,W*H*2);scene.fault=2;
+        }
+        unsigned left=packages::remaining(millis());
+        scene.sprites(canvas,view().mask,view().bg,view().style,left?packages::cue.action:-1,
+                      packages::cue.duration-left,packages::cue.duration);
+    }else background();
     if(m==Fireworks)fireworks();
     if(m==Farm)farm(dt);
     if(m==Pets)pets();

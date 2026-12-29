@@ -25,25 +25,63 @@ const box=(()=>{
   a.style.backgroundImage='url('+worldTiles[k]+')';a.setAttribute('aria-hidden','true');return a
  }
  const fishDock=document.querySelector('.dock>svg path').getAttribute('d');
- const actions=[...all('.actions button')],fishActions=actions.map(b=>b.innerHTML);
- const extra=$('air').previousElementSibling,fishExtra=extra.innerHTML;
+ const actions=[...all('.actions button')],fishIcons=actions.map(b=>b.firstElementChild);
+ const extra=$('air').previousElementSibling,fishExtra=extra.firstElementChild;
  const send=(op,a=0,b=0)=>command('box',op,a,b);
  const info=()=>S?.game;
+ // 玩法包只提供有限个标题，绝不作为 HTML、图标路径或样式使用。
+ const titleText=v=>typeof v==='string'&&v.length>0;
+ const titles=(a,max,min=1)=>Array.isArray(a)&&a.length>=min&&a.length<=max&&a.every(titleText);
+ function sceneData(d){
+  const valid=titles(d?.bg,6)&&titles(d.style,3)&&titles(d.elements,16)&&titles(d.actions,8,8)&&titles(d.labels,3,3);
+  return {name:'自定义玩法',glyph:sceneGlyph,extra:'自动互动',hint:'轻点预览画面或选择动作与场景互动。',
+   bg:valid?d.bg:[],look:valid?d.style:[],list:valid?d.elements:[],labels:valid?d.labels:[],
+   act:valid?d.actions:actions.map((_,i)=>'动作 '+(i+1)),missing:!valid}
+ }
+ const failed=()=>n===sceneMode&&(m.missing||info().scene?.fault===2);
+ function meters(){
+  const root=$('sceneMeters');
+  root.replaceChildren();root.hidden=n!==sceneMode||m.missing;
+  if(root.hidden)return;
+  for(const name of m.labels){
+   const item=document.createElement('div'),label=document.createElement('span');
+   const value=document.createElement('b'),meter=document.createElement('meter');
+   label.textContent=name;meter.max=255;meter.setAttribute('aria-label',name);
+   item.append(label,value,meter);root.append(item)
+  }
+ }
+ function paintScene(g){
+  const d=g.scene,warning=$('sceneWarning');
+  const msg=failed()?'场景资源加载失败，请在「全局 → 玩法主题」更新或回滚。':
+   d.fault===1?'场景脚本已暂停，仍可手动互动。':'';
+  if(warning.textContent!==msg)warning.textContent=msg;
+  warning.hidden=!msg;
+  const root=$('sceneMeters');
+  root.hidden=failed();
+  if(root.hidden)return;
+  Array.from(root.children).forEach((item,i)=>{
+   const value=d.values?.[i],text=Number.isInteger(value)&&value>=0&&value<=255?String(value):'—';
+   const number=item.children[1],meter=item.lastElementChild;
+   if(number.textContent===text)return;
+   number.textContent=text;meter.hidden=text==='—';if(!meter.hidden)meter.value=value
+  })
+ }
  // 只串行化网络往返，不等待动画结束。按键/自动互动继续由板端处理。
  // 布置可紧随互动提交；勾选相对操作在发送时重算，避免连续点选丢失上一项。
  let pending;
  function control(parts){
-  const [op,code]=parts,g=info();
+  const [op,code]=parts,g=info(),revision=S?.bundles?.revision;
   const action=['feed','cast','visit','meet','scare','hearts','whale','treasure','tap'].includes(op)||op==='box'&&[6,7,14].includes(code);
   const layout=['style','scene','classic','design'].includes(op)||op==='box'&&[1,2,3,10,15].includes(code);
   const scoped=action||layout||['name','react','air'].includes(op)||op==='box'&&code!==0&&code!==11||
    op.startsWith('note')||op==='sound'&&![3,9,10,11].includes(code);
-  if(scoped&&S?.bundles?.scope&&g.bundle<16)parts.unshift('@'+g.bundle);
+  if(scoped&&S?.bundles?.scope&&g.bundle<16)parts.unshift('@'+g.bundle+(S.bundles.scope>=2?':'+revision:''));
   if(!layout&&!action)return refresh(parts.join('\n'));
   if(pending&&!layout)return;
   const request=(pending||Promise.resolve()).then(()=>{
    const current=info();
    if(!online||!current||current.mode!==g.mode||current.bundle!==g.bundle)return false;
+   if(revision!==S.bundles?.revision||failed())return false;
    return refresh(parts.map(v=>typeof v==='function'?v():v).join('\n'))
   });
   pending=request;
@@ -57,13 +95,13 @@ const box=(()=>{
  const gameName=()=>S?.bundles?.items?.find(x=>x.slot===info()?.bundle)?.name||(info()?.bundle===255?'基础鱼缸':m.name);
  const direct=()=>{const g=info();return !!g&&!!(g.mode||g.localActive||g.fest||(g.props.length&&(!S.dynamic||g.props.some(p=>p[0]<9||window.sceneAccents.custom(p[0]))))||g.fx||g.burst||S?.sound?.power?.enabled)};
  const svg=d=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+d+'"/></svg>';
- let n=-1,m,slot,bundleTitle,group=1,atlas,drag=null,skipTap=false;
+ let n=-1,m,slot,bundleTitle,actionNames,extraName,hint,group=1,atlas,drag=null,skipTap=false;
  function tile(i,cls=''){
   const el=document.createElement('i');el.className='tile '+cls;el.setAttribute('aria-hidden','true');
   el.style.setProperty('--tile',(i%10)*100/9+'% '+Math.floor(i/10)*100/9+'%');return el
  }
  function add(parent,text,fn,cls='',art=-1){
-  const b=document.createElement('button');b.type='button';b.className=cls;b.innerHTML=text;b.onclick=fn;
+  const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=text;b.onclick=fn;
   if(art>=0)b.prepend(tile(art));
   parent.append(b);return b
  }
@@ -77,24 +115,29 @@ const box=(()=>{
  }
  function hide(){fireCue.stop();menu(false);$('play').disabled=true}
  games.forEach((d,i)=>{
-  const b=add($('modes'),'<div>'+d.name+'<small>'+d.desc+'</small></div>',()=>{
+  const b=add($('modes'),'',()=>{
    menu(false);$('play').focus();if(n!==i)send(0,i)
-  },'',d.tiles?-1:firstScene[i]);if(d.tiles)b.prepend(picture(d.tiles[0]));b.setAttribute('role','option')
+  },'',d.tiles?-1:firstScene[i]);
+  const label=document.createElement('div'),sub=document.createElement('small');
+  sub.textContent=d.desc;label.append(d.name,sub);b.append(label);
+  if(d.tiles)b.prepend(picture(d.tiles[0]));b.setAttribute('role','option')
  });
  bindModeMenu(menu);
  // 通用类型可与当前玩法共同轮播。手动选取玩法类型时，以屏幕上的勾选为准。
  const themeBits=((1<<games.length)-1)<<6;
  function followNotes(z){
-  $('noteFollow').setAttribute('aria-checked',String(!!z.follow));
-  $('notes').classList.toggle('follow',!!z.follow);
+  const on=n!==sceneMode&&!!z.follow;
+  $('noteFollow').setAttribute('aria-checked',String(on));
+  $('notes').classList.toggle('follow',on);
+  if(n===sceneMode)return;
   $('noteFollowHint').textContent=z.follow?gameName()+'提示语与已选通用类型一起播放。全选、全不选或手动更改玩法类型会关闭跟随。':'切换玩法时更换提示语，保留已选通用类型。'
  }
  function chooseNote(f){
   const z=S.notes,bit=1<<f,manual=!!(themeBits&bit);
   selectNotes((manual?z.effective:z.mask)^bit,manual)
  }
- $('noteFollow').onclick=()=>command('notefollow',+!S.notes.follow);
- function markNotes(){all('#noteGroups .noteGroup').forEach((row,k)=>row.classList.toggle('match',k===6+n))}
+ $('noteFollow').onclick=()=>n!==sceneMode&&command('notefollow',+!S.notes.follow);
+ function markNotes(){all('#noteGroups .noteGroup').forEach((row,k)=>row.classList.toggle('match',n!==sceneMode&&k===6+n))}
  function bulk(all){
   return n===5?send(15,6,+all):send(3,all?(1<<m.list.length)-1:0)
  }
@@ -135,7 +178,7 @@ const box=(()=>{
      const img=document.createElement('i');img.className='icon';icon(img,i);label.append(img)
     }else if(sym){
      const text=document.createElement('span');text.setAttribute('aria-hidden','true');text.className='symbol';text.textContent=sym;label.append(text)
-    }else label.append(tile(n===3&&i>=14?88+i-14:firstIcon[n]+i,'cellArt'));
+    }else if(n!==sceneMode)label.append(tile(n===3&&i>=14?88+i-14:firstIcon[n]+i,'cellArt'));
     label.append(title);card.append(label);tank.append(card);
     if(!n){
      const edit=add(card,'',()=>{const p=S.tank.find(a=>a[1]===i);if(p)dialog(p[0])},'fishInfo');
@@ -172,6 +215,11 @@ const box=(()=>{
   $('categories').hidden=true;$('themes').replaceChildren();$('themes').classList.remove('one');
   m.bg.forEach((label,i)=>{
    const b=add($('themes'),label,()=>send(1,i),'scene');
+   if(n===sceneMode){
+    // 仅可见图块通过已有的 /bundle 通道加载，不请求包内路径。
+    const pic=document.createElement('i');pic.className='tile worldThumb';pic.setAttribute('aria-hidden','true');
+    b.prepend(pic);return
+   }
    const full=n===5?1:m.bg.length-3;
    const pic=i<full&&m.tiles?picture(m.tiles[i]):tile(i<full?firstScene[n]+i:0);
    if(i>=full){pic.classList.add('solid');pic.style.setProperty('--base',['#092334','#fff','#000'][i-full])}
@@ -179,7 +227,12 @@ const box=(()=>{
   });
   faithTabs(m,info()?.bg??0);
   $('styles').replaceChildren();
-  m.look.forEach((label,i)=>add($('styles'),'<i class="swatch" style="background:linear-gradient(105deg,'+m.color[i].split(' ').join(',')+')"></i>'+label,()=>send(2,i),'choice'))
+  m.look.forEach((label,i)=>{
+   const b=add($('styles'),label,()=>send(2,i),'choice');
+   if(!m.color)return;
+   const swatch=document.createElement('i');swatch.className='swatch';
+   swatch.style.background='linear-gradient(105deg,'+m.color[i].split(' ').join(',')+')';b.prepend(swatch)
+  })
  }
  holidays.forEach((name,i)=>add($('fests'),name,()=>send(5,i),'scene',79+i));
  resourceUI.catalog({props,propIcon,place(i){
@@ -223,7 +276,7 @@ const box=(()=>{
     stop();active=i;stamp=g.pulse;
     tip.dataset.idle=idle;
     const status=document.createElement('span');
-    status.textContent='正在播放'+m.act[i]+(n===1?' · '+tips[i]:'');
+    status.textContent='正在播放'+actionNames[i]+(n===1?' · '+tips[i]:'');
     tip.replaceChildren(status);
     actions[i].setAttribute('aria-current','true');
     total=g.duration>0?g.duration:g.remain
@@ -236,32 +289,48 @@ const box=(()=>{
  })();
  function refreshRefs(){resourceUI.paint(gameName())}
  function enter(s,reset){
-  const g=s.game;
-  const token=g.bundle??g.mode;
+  const g=s.game,d=g.scene,custom=g.mode===sceneMode,policy=custom?null:g.policy;
+  // 同槽、同名更新和回滚也必须重建控件。状态数值变化不重建，保留焦点和滚动位置。
+  const token=custom||policy?JSON.stringify([g.bundle,s.bundles?.revision,d?.bg,d?.style,d?.elements,d?.actions,d?.labels,policy]):g.bundle??g.mode;
   if(!reset&&n===g.mode&&slot===token&&bundleTitle===gameName())return;
   slot=token;
   fireCue.stop();
-  n=g.mode;m=games[n];group=g.quiz?1:g.star>=0&&g.star<88?skyGroup(g.star):0;
+  if(custom||n===sceneMode)ctx.clearRect(0,0,frame.width,frame.height);
+  n=g.mode;m=custom?sceneData(d):games[n];group=g.quiz?1:g.star>=0&&g.star<88?skyGroup(g.star):0;
+  // 保留原生玩法对象及其身份判断（如信仰分组），文案只对当前槽位生效。
+  actionNames=titles(policy?.actions,8,8)?policy.actions:m.act;
+  hint=titleText(policy?.hint)?policy.hint:m.hint;
+  extraName=titleText(policy?.extra)?policy.extra:m.extra;
   if(reset||!n)catalog(); // 直接启动在其他玩法时也需初始化设备地址和鱼缸目录。
   menu(false);stopPreview();cancelDrag();if(['layout','interact'].includes(tab))$('pane').scrollTop=0;$('sheet').close();
   const title=gameName();bundleTitle=title;
-  document.body.dataset.mode=ids[n];document.title='赛博盒子 · '+title;
+  document.body.dataset.mode=custom?'scene':ids[n];document.title='赛博盒子 · '+title;
+  document.body.toggleAttribute('data-policy',!!policy);
   $('play').querySelector('b').textContent=title;
   if(!s.bundles)all('#modes button').forEach((b,i)=>b.setAttribute('aria-selected',String(n===i)));
   document.querySelector('.dock>svg path').setAttribute('d',m.glyph||fishDock);
-  frame.title=m.hint;frame.setAttribute('aria-label',title+'预览，'+m.hint);
-  $('gameHint').textContent=m.hint;
+  frame.title=hint;frame.setAttribute('aria-label',title+'预览，'+hint);
+  $('gameHint').textContent=hint;
   $('categories').hidden=!!n;$('skyHint').hidden=n!==5;
   $('themes').classList.toggle('sky',n===5);
-  $('autoHelp').textContent=title+' · '+effects[n];
+  $('noteFollowRow').hidden=custom;
+  $('sceneWarning').hidden=true;$('sceneWarning').textContent='';meters();
+  $('autoHelp').textContent=title+' · '+(custom?'同时开启「互动 → 自动互动」后，按玩法设定自动触发动作。':effects[n]);
   actions.forEach((b,i)=>{
-   b.innerHTML=n?modeIcons[ids[n]][i]+m.act[i]:fishActions[i];b.title=m.act[i];
+   b.classList.remove('fired');
+   if(custom){
+    const index=document.createElement('i');index.setAttribute('aria-hidden','true');index.dataset.number=i+1;
+    b.replaceChildren(index)
+   }else if(n)b.innerHTML=modeIcons[ids[n]][i];
+   else b.replaceChildren(fishIcons[i]);
+   b.append(actionNames[i]);b.title=actionNames[i];
    b.onclick=()=>{
     b.classList.add('fired');setTimeout(()=>b.classList.remove('fired'),400);
     if(n)send(6,i);else command(b.dataset.op)
    }
   });
-  extra.innerHTML=n?svg(m.glyph)+m.extra:fishExtra;$('air').setAttribute('aria-label',m.extra);
+  if(n)extra.innerHTML=svg(m.glyph);else extra.replaceChildren(fishExtra);
+  extra.append(extraName);$('air').setAttribute('aria-label',extraName);
   $('air').onclick=()=>n?send(4,+!info().extra):command('air',+!S.air);
   items();layout();markNotes()
  }
@@ -285,23 +354,25 @@ const box=(()=>{
   $('workshop').hidden=!!n||s.style!==4;
   if(g.ready)paintFx(g);
   all('#fests button').forEach((b,i)=>choose(b,g.fest===i));
-  $('currentStyle').textContent=n?m.look[g.style]:looks[s.style];
-  $('actStatus').textContent=s.paused?'黑屏休眠中':'';
-  frame.setAttribute('aria-disabled',String(!!s.paused));
+  if(n===sceneMode)paintScene(g);
+  $('currentStyle').textContent=n?m.look[g.style]||'':looks[s.style];
+  $('actStatus').textContent=s.paused?'黑屏休眠中':failed()?'加载失败':n===sceneMode&&g.scene.fault===1?'脚本已暂停':'';
+  frame.setAttribute('aria-disabled',String(!!s.paused||failed()));
   if(n){
    if(n===8&&$('themes').dataset.faith!==String(g.bg)){
     $('themes').dataset.faith=String(g.bg);faithTabs(m,g.bg)
    }
-   $('where').textContent=m.bg[g.bg];
-   $('caption').textContent=m.bg[g.bg]+' · '+m.look[g.style];
+   $('where').textContent=m.bg[g.bg]||'';
+   $('caption').textContent=failed()?'场景加载失败':m.bg[g.bg]+' · '+m.look[g.style];
    all('#themes button').forEach((b,i)=>choose(b,g.bg===i));
    all('#styles button').forEach((b,i)=>choose(b,g.style===i));
    $('air').setAttribute('aria-checked',String(!!g.extra));
    $('activity').textContent=gameName();
   }
   selection();
-  if(s.paused){fireCue.stop();$('care').textContent='黑屏期间暂停场景互动。请在「全局」调整屏幕显示或免打扰时段。'}
-  else fireCue.paint(g,!n&&s.oxygen<35?'溶氧偏低，建议开启打氧。':m.hint+(n===1&&g.bg>=3?' 素色背景不显示水面倒影。':''));
+  if(s.paused||failed()){fireCue.stop();$('care').textContent=s.paused?'黑屏期间暂停场景互动。请在「全局」调整屏幕显示或免打扰时段。':''}
+  else fireCue.paint(g,!n&&s.oxygen<35?'溶氧偏低，建议开启'+extraName+'。':hint+(n===1&&g.bg>=3?' 素色背景不显示水面倒影。':
+   n===sceneMode&&g.extra&&!s.automatic?' 自动互动需在「全局」开启自动事件。':''));
   refreshRefs();
   window.bundles?.paint(s,games,menu);
   if(g.fest)$('caption').textContent=holidays[g.fest]+' · '+$('caption').textContent
@@ -327,6 +398,10 @@ const box=(()=>{
    actions.forEach(b=>b.disabled=true);$('react').disabled=true
   }
   if(!n)return;
+  if(failed()){
+   all('#themes button,#styles button,#tank input,#elementsAll,#elementsNone,.actions button,#air,#fxPlay').forEach(b=>b.disabled=true);
+   return
+  }
   actions.forEach(b=>b.disabled=off||!!S.paused);
   $('air').disabled=off||(n===1&&g.bg>=3);
   if(n===5)$('themes').firstChild.disabled=true
@@ -348,14 +423,14 @@ const box=(()=>{
  }
  function tap(e){
   if(skipTap){skipTap=false;return true}
-  if(!online||busy||S.paused||!stream?.ready)return true;
+  if(!online||busy||S.paused||!stream?.ready||failed())return true;
   const xy=point(e);
   if(!n&&!propAt(...xy))return false; // 鱼缸空处保留原有投喂坐标
   send(7,...xy);return true
  }
  frame.onpointerdown=e=>{
   skipTap=false;
-  if(!online||busy||!stream?.ready||!e.isPrimary)return;
+  if(!online||busy||!stream?.ready||!e.isPrimary||failed())return;
   const [x,y]=point(e);
   const p=propAt(x,y);
   if(!p)return;

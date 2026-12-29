@@ -81,6 +81,8 @@ def prepare(work, local, speaker=False):
             dest.write_bytes(bundled[rel])
         else:
             shutil.copyfile(ROOT / rel, dest)
+    from scene_lua import prepare as prepare_lua
+    prepare_lua(work)
     if speaker:
         from soundpack import pack
         pack(ROOT / "art/speaker", work / "src/sounddata.h")
@@ -216,6 +218,7 @@ def publish(work, mode, themes):
              "partitions.bin": partitions, "box-0xb00000.bin": (work/"art/box.bin").read_bytes()}
     from bundlepack import checked_parts
     files.update(checked_parts(work,app,files["themes-0x800000.bin"],files["box-0xb00000.bin"]))
+    files["LICENSE-Lua.txt"]=(ROOT/"third_party/lua/LICENSE").read_bytes()
     sums = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n"
                    for name, data in files.items())
     files["SHA256SUMS"] = sums.encode("ascii")

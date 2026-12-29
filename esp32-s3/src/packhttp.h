@@ -3,6 +3,11 @@
 static void packageList(Json &j){
     const auto *db=packages::db;
     bool valid=db&&db->ready;
+#ifdef CYBER_S3_BANK
+    j.append("\"bank\":{\"layout\":\"%08x\",\"capacity\":%u,\"bytes\":%u},",
+             unsigned(resource_map::layoutId),unsigned(resource_map::capacity),
+             unsigned(resource_map::usedBytes()));
+#endif
     j.append("\"bundles\":{\"format\":\"CBP2-S3\",\"ready\":%d,\"revision\":%u,\"total\":%u,\"free\":%u,"
              "\"undo\":%d,\"reserved\":%u,\"items\":[",
              valid,valid?unsigned(db->disk.serial):0u,packages::pages*packages::page,valid?db->freeBytes():0u,

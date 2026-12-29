@@ -1,4 +1,7 @@
 #include <Arduino.h>
+#ifdef CYBER_S3_BANK
+#include "resource_map.h"
+#endif
 #ifdef CYBERBOX_S3
 #include <memory>
 #endif
@@ -409,8 +412,19 @@ static void input(){
 #endif
 }
 
+#ifdef CYBER_S3_BANK
+#include "resource_bindings.h"
+#endif
+
 void setup() {
     Serial.begin(115200);
+#ifdef CYBER_S3_BANK
+    // 未挂载时不能访问已剥离的表。此时不打开 NVS、不初始化外设，不覆盖用户数据。
+    if(!resource_map::mount()||!resource_bindings::attach()){
+        for(;;){Serial.println("CBR1: install matching resources.bin at 0x400000");delay(3000);}
+    }
+    Serial.println(resource_map::layoutTag);
+#endif
     pinMode(bootButton,INPUT_PULLUP);
     delay(450);
     SPI.begin(panel::sck,-1,panel::mosi,panel::cs);

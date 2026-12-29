@@ -25,11 +25,13 @@ window.bundles=(()=>{
   input=el('input');input.type='file';input.accept='.zip,application/zip';input.id='packFile';input.hidden=true;
   input.onchange=upload;
   tools.append(capacity,add,input);
+  const bankInfo=el('small','packGuide');bankInfo.id='bankInfo';bankInfo.hidden=true;
   const bar=el('progress');bar.id='packSpace';bar.setAttribute('aria-label','玩法包已用空间');
   status=el('small','packNotice');status.setAttribute('role','status');
   list=el('div','packList');list.id='packList';
   rollback=el('div','packUndo');
-  content.append(tools,bar,el('small','packGuide','选择赛博盒子 2.0 主题 ZIP，单包最大 1 MiB。展开一项可更新、导出或删除。'),status,list,rollback);
+  const how=el('small','packGuide');how.id='packHelp';
+  content.append(tools,bar,bankInfo,how,status,list,rollback);
   body.append(head,content);root.append(body);
   templates=Array.from($('modes').querySelectorAll('button'),b=>b.cloneNode(true))
  }
@@ -65,21 +67,51 @@ window.bundles=(()=>{
    notify('已导出「'+item.name+'」的主题包，不含个人设置。')
   }catch{notify('导出失败，请检查连接后重试。',true)}
  }
+ // CBR1 的两个入口使用 ZIP_STORED。只读前两个本地记录，不展开外部路径。
+ // 固件仍会对收到的完整 CBP2 ZIP 再做结构、图块和 CRC 校验。
+ function playable(bytes,bank){
+  const d=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  const text=new TextDecoder();
+  function part(pos){
+   if(pos+30>bytes.length||d.getUint32(pos,true)!==0x04034b50)throw 400;
+   const n=d.getUint16(pos+26,true),size=d.getUint32(pos+18,true),start=pos+30+n;
+   if(n>64||d.getUint16(pos+6,true)||d.getUint16(pos+8,true)||d.getUint16(pos+28,true)||
+      size!==d.getUint32(pos+22,true)||start>bytes.length||size>bytes.length-start)throw 400;
+   return {name:text.decode(bytes.subarray(pos+30,start)),data:bytes.subarray(start,start+size),end:start+size}
+  }
+  if(!bank)return bytes;
+  const first=part(0);
+  if(first.name!=='resource.json')return bytes;
+  if(first.data.length>1024)throw 400;
+  let meta;
+  try{meta=JSON.parse(text.decode(first.data))}catch{throw 400}
+  if(meta?.format!=='CBR1')throw 400;
+  if(meta.owner==='common')throw 'common';
+  if(meta.layout!==bank.layout)throw 'layout';
+  const next=part(first.end);
+  if(next.name!=='play.zip'||next.data.length<100)throw 400;
+  if(next.data.length>1048576)throw 413;
+  return next.data
+ }
  async function upload(){
   const f=input.files[0];input.value='';
   if(!f||!selection)return;
   const {item,revision}=selection;
   const c=S.bundles;
   if(busy||!online||writing||revision!==c.revision)return notify('设备忙或目录已变化，请重新选择。',true);
-  if(f.size<100||f.size>1048576||!/\.zip$/i.test(f.name))return notify('请选择不超过 1 MiB 的赛博盒子主题 ZIP。',true);
-  if(f.size>c.free)return notify('空间不足，更新时需要保留原版本。可先释放备份或删除其他包。',true);
+  if(f.size<100||f.size>(S.bank?4194304:1048576)||!/\.zip$/i.test(f.name))return notify(S.bank?'请选择不超过 4 MiB 的资源 ZIP 或 1 MiB 的玩法 ZIP。':'请选择不超过 1 MiB 的赛博盒子主题 ZIP。',true);
+  if(!S.bank&&f.size>c.free)return notify('空间不足，更新时需要保留原版本。可先释放备份或删除其他包。',true);
   if(item&&!confirm('用「'+f.name+'」更新「'+item.name+'」？成功后仅保留本次更新前的一个备份。'))return;
   clearTimeout(timer);const token=++tick;writing=true;busy=true;window.bundles.locks();locksPage();
   try{
    notify('正在检查并写入 '+fmt(f.size)+'，请保持供电和网络连接。');
-   const bytes=new Uint8Array(f.size+8),h=new DataView(bytes.buffer);
+   const body=playable(new Uint8Array(await f.arrayBuffer()),S.bank);
+   if(body.length>1048576)throw 413;
+   if(body.length>c.free)throw 409;
+   if(body.length!==f.size&&!confirm('只写入运行包（'+fmt(body.length)+'）。固定素材保持不变，继续吗？'))return notify('已取消。');
+   const bytes=new Uint8Array(body.length+8),h=new DataView(bytes.buffer);
    h.setUint32(0,item?.slot??255,true);h.setUint32(4,revision,true);
-   bytes.set(new Uint8Array(await f.arrayBuffer()),8);
+   bytes.set(body,8);
    if(h.getUint32(8,true)!==0x04034b50)throw 400;
    const answer=await get('/bundle',bytes,undefined,105000);
    if(token!==tick)return;
@@ -87,7 +119,7 @@ window.bundles=(()=>{
    if(answer.reply)throw answer.reply===8?503:400;
    notify(item?'更新完成，可在列表底部回滚。':'安装完成，已同步到顶部玩法菜单。')
   }catch(e){
-   notify(({400:'包无效或 ID 不匹配。已安装的主题请从对应条目的“更新”入口选择。',401:'请重新输入设备访问码。',409:'目录或剩余空间有变化，请重新选择。',413:'单包不能超过 1 MiB。',503:'存储或设备暂不可用，请刷新确认。'})[e]||'未收到确认，请刷新列表查看安装结果。',true)
+   notify(({common:'公共资源需在电脑上生成固定资源镜像，不占玩法槽位。',layout:'资源与固件布局不同，请用同版镜像或独立的 2.0 玩法 ZIP。',400:'包无效或 ID 不匹配。已安装的主题请从对应条目的“更新”入口选择。',401:'请重新输入设备访问码。',409:'目录或剩余空间有变化，请重新选择。',413:'单包不能超过 1 MiB。',503:'存储或设备暂不可用，请刷新确认。'})[e]||'未收到确认，请刷新列表查看安装结果。',true)
   }finally{
    writing=false;
    if(token===tick){busy=false;locksPage();timer=setTimeout(()=>refresh(),600)}
@@ -104,6 +136,10 @@ window.bundles=(()=>{
  }
  function render(s,games,close){
   const c=s.bundles;
+  const info=$('bankInfo');
+  info.hidden=!s.bank;
+  $('packHelp').textContent=(s.bank?'可选同版资源 ZIP（上限 4 MiB）或独立的 2.0 玩法 ZIP，运行包上限 1 MiB。':'选择赛博盒子 2.0 主题 ZIP，单包最大 1 MiB。')+'展开一项可更新、导出或删除。';
+  if(s.bank)info.textContent='固定素材 '+fmt(s.bank.bytes)+' / '+fmt(s.bank.capacity)+' · '+s.bank.layout+'。网页只更新玩法运行包。公共素材和固定图集随资源镜像更新。';
   count.textContent=c.ready?c.items.length+' 个':'存储不可用';
   capacity.textContent='可用 '+fmt(c.free)+' / '+fmt(c.total);
   $('packSpace').max=c.total;$('packSpace').value=c.total-c.free;

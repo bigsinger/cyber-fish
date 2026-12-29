@@ -16,6 +16,17 @@ function fixtures(){
 }
 module.exports=(s,modes,switchGame)=>{
  const files=fixtures();
+ const bank=process.argv.includes('--bank');
+ if(bank){
+  const read=n=>require('node:fs').readFileSync(require('node:path').resolve(process.argv[2],'resources',n));
+  const {layout}=JSON.parse(read('plan.json'));
+  s.bank={layout,bytes:2256602,capacity:4194304};
+  files.bankCommon=read('common.zip');
+  files.bankRaw=read('aquarium.zip');
+  files.bankMismatch=Buffer.from(files.bankRaw);
+  const pos=files.bankMismatch.indexOf(layout);
+  assert.ok(pos>0);files.bankMismatch[pos]^=1
+ }
  const names=['aquarium','fireworks','farm','pets','grassland','space','market','city','faith'];
  const manifest=(key,slot)=>{
   // 打包程序固定以 ZIP_STORED 的 manifest.json 开头。
@@ -94,7 +105,8 @@ module.exports=(s,modes,switchGame)=>{
   if(hold)await new Promise(done=>hold=done);
   if(reject){const status=reject;reject=0;return route.fulfill({status})}
   if(slot===255){
-   assert.equal(key,'garden');assert(!installed[custom]);installed[custom]=key
+   if(bank&&key==='aquarium'){assert(!installed[0]);installed[0]=key}
+   else{assert.equal(key,'garden');assert(!installed[custom]);installed[custom]=key}
   }else{
    assert.equal(slot,custom);
    if(key==='wrong')return route.fulfill({json:{...s,reply:4}});
@@ -119,7 +131,7 @@ module.exports=(s,modes,switchGame)=>{
   async function upload(key,add=true){
    const picker=p.waitForEvent('filechooser');await hit(add?'#packAdd':option(1));
    if(!add)ok();
-   await (await picker).setFiles({name:key+'.zip',mimeType:'application/zip',buffer:files[key]||Buffer.alloc(1048577)})
+   await (await picker).setFiles({name:key+'.zip',mimeType:'application/zip',buffer:files[key]||Buffer.alloc(bank?4194305:1048577)})
   }
   await hit('#previewFold');
   assert.equal(await $('#modes button').count(),9);
@@ -162,6 +174,11 @@ module.exports=(s,modes,switchGame)=>{
   assert.equal(await $('.packSwitch:disabled').count(),1);
   await hit('#screenBox .panelFold');assert.ok(await $('#packAdd').isEnabled());
   await upload('too-big');await expectText('不超过');assert.equal(uploads,0);
+  if(bank){
+   assert.match(await $('#bankInfo').textContent(),new RegExp(s.bank.layout));
+   await upload('bankCommon');await expectText('公共资源需在电脑');
+   await upload('bankMismatch');await expectText('固件布局不同');assert.equal(uploads,0)
+  }
   reject=409;await upload('garden');await expectText('目录或剩余空间');assert.equal(list.items.length,9);
   hold=true;await upload('garden');
   await p.waitForFunction(()=>busy);assert.ok(await $('#packAdd').isDisabled());assert.ok(await $('#play').isDisabled());
@@ -211,6 +228,12 @@ module.exports=(s,modes,switchGame)=>{
   await hit('#packList .packRow:first-child summary');
   ok();await hit('#packList .packRow:first-child .packRemove');
   assert.equal(await $('#play b').textContent(),'赛博烟花');assert.equal(await $('#modes button').count(),8);
+  if(bank){
+   const before=uploads;
+   ok();await upload('bankRaw');await expectText('安装完成');
+   assert.equal(uploads,before+1);assert.equal(installed[0],'aquarium');
+   assert.equal(await $('#modes button').count(),9)
+  }
   installed=[];rebuild();await p.evaluate(()=>refresh());assert.ok(await $('#play').isDisabled());
   assert.ok(await $('#references').evaluate(el=>el.hidden));assert.equal(await $('#play b').textContent(),'基础鱼缸');
   await upload('garden');await expectText('安装完成');assert.equal(await $('#play b').textContent(),'测试小花园');

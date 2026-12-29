@@ -81,13 +81,20 @@ def official(tiles=None):
         tiles=[image(ROOT/"art/worlds"/f"{i:02d}.webp",240) for i in range(26)]
     return {s:build(manifest(i),[tiles[n] for n in IMAGES[i]]) for i,s in enumerate(IDS)}
 
-def seed_data(packs):
+def seed_data(packs, selected=None):
+    sparse=selected is not None
+    if sparse and (not selected or len(set(selected))!=len(selected) or set(selected)-set(IDS)):
+        raise ValueError("初装玩法列表为空、重复或未知")
     sizes=[0]*17
     checks=[0]*17
     owners=bytearray(PAGES)
     pages=bytearray()
     for slot,key in enumerate(IDS):
+        if sparse and key not in selected:
+            continue
         data=packs[key]
+        if not 0<len(data)<=MAX_SIZE or len(pages)+(len(data)+SECTOR-1)//SECTOR*SECTOR>PAGES*SECTOR:
+            raise ValueError("出厂运行包尺寸或总量超出限制")
         sizes[slot]=len(data)
         checks[slot]=zlib.crc32(data)
         for offset in range(0,len(data),SECTOR):
@@ -98,7 +105,7 @@ def seed_data(packs):
     head=head.ljust(1020,b"\0")
     head+=struct.pack("<I",zlib.crc32(head))
     flash=head.ljust(8192,b"\xff")+pages
-    if not FIRST<len(flash)<=FIRST+SECOND:
+    if (not sparse and len(flash)<=FIRST) or len(flash)>FIRST+SECOND:
         raise ValueError("核对出厂包布局")
     return bytes(flash[:FIRST]),bytes(flash[FIRST:])
 

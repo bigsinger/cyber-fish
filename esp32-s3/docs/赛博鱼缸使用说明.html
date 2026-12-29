@@ -521,6 +521,16 @@ ___V__________·________V__</em></span></pre>
 </ol>
 <p class="hint"><strong>空间不够怎么办？</strong>玩法包有独立空间，和上传的 MP3、WAV 分开计算。九个预装包占用后，通常还剩约 1.15 MiB。更新时需要额外留出一个完整新包的空间。可先释放备份，或导出并删除暂时不用的玩法。最多可同时安装九个官方包和七个自定义包，实际数量也取决于可用空间。</p>
 <p>请使用可信来源的主题 ZIP，直接选择下载到的原文件。普通图片压缩包、整套固件或 GitHub 源码 ZIP 都不能安装。第一阶段可复用九种玩法的动作和规则，替换适用的底图、默认元素、互动时长，并可附带一张互动点缀和一段短音效。暂不运行 Lua 脚本。要重装预置玩法，可<a href="https://github.com/bigsinger/cyber-fish/tree/main/bundles/esp32-s3">下载单个主题 ZIP</a>。想自己制作，请看<a href="https://github.com/bigsinger/cyber-fish/blob/main/esp32-s3/docs/development/玩法包规范.md">玩法包开发规范</a>。</p>
+<section id="bank">
+<h3>通用资源开发版 · 怎样区分两个可用空间？</h3>
+<p>展开“全局 → 玩法主题”。如果看到<strong>固定素材</strong>和一串八位的布局号，说明正在用 CBR1 开发版。没有这一行的 2.0 设备继续使用原来的玩法 ZIP。</p>
+<dl class="options">
+<dt>玩法空间</dt><dd>放可以随时增删的运行包。选择独立的 2.0 ZIP，或同一布局的主题资源 ZIP。网页会从后者取出 <code>play.zip</code>，显示实际写入量，等你确认。外层包最多 4 MiB，单个运行包最多 1 MiB。导出、回滚和删除只操作运行包。</dd>
+<dt>固定素材</dt><dd>供实屏、预览、音效和语录共用。删除玩法后这部分占用保持不变。公共包 <code>common.zip</code> 按图片、语录、音频和声效分类，仅供电脑端构建。语录目录的 TXT 可直接阅读，也能复制到“资源 → 温馨提示”。</dd>
+</dl>
+<p>例如只想换草原的底图，可在“赛博草原”点“更新”，选择同布局的 <code>grassland.zip</code> 并确认。想更换固定图集、预置语录或预置声音，需要用匹配源码生成整套固件与资源。个人录音、MP3、留言和网络设置均不包含在分发包内。</p>
+<p class="hint"><strong>切换版本前请注意</strong>　开发版另有分区表，空板首次初始化共八个 BIN。已安装 2.0 的盒子不要直接写入两段出厂玩法库，也不要只更新应用。请先备份并阅读<a href="https://github.com/bigsinger/cyber-fish/blob/main/engine/README.md">开发版布局、适用板型和限制</a>。下方普通升级步骤只适用于稳定版。</p>
+</section>
 <details id="upgrade" class="case"><summary>首次从旧版升级到 2.0，需要写入哪些资源？</summary>
 <p>已经能在“全局 → 玩法主题”看到九个包时，直接使用控制台即可。新装或首次从旧版升级，按<a href="https://github.com/bigsinger/cyber-fish/blob/main/esp32-s3/docs/编译与烧录.md">S3 编译与烧录指南</a>选择匹配屏幕、扬声器和分区布局的同一套固件。除了应用、鱼缸背景和基础美术，还需写入下列两段初始玩法库。</p>
 <ul><li><code>bundles-a-0x860000.bin</code> 写到 <code>0x860000</code></li><li><code>bundles-b-0xba0000.bin</code> 写到 <code>0xBA0000</code></li></ul>

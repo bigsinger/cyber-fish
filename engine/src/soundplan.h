@@ -25,12 +25,12 @@ struct Plan {
         next.enabled=(v>>34)&1;next.timer=(v>>35)&1;
         next.shuffle=(v>>36)&1;next.linked=(v>>37)&1;
         if(v>>53 || next.mask>all || !next.minutes || next.minutes>1440 ||
-           !next.volume || next.volume>100 || (!next.enabled && (next.timer||next.linked)) ||
+           next.volume>100 || (!next.enabled && (next.timer||next.linked)) ||
            (next.timer && !next.mask))return false;
         next.start=now;*this=next;return true;
     }
     bool update(unsigned op,unsigned v,uint32_t now){
-        if(!enabled&&op!=Enable&&op!=Mask&&op!=Shuffle)return false;
+        if(!enabled&&op!=Enable&&op!=Mask&&op!=Shuffle&&op!=Volume)return false;
         switch(op){
         case Enable:
             if(v>1)return false;
@@ -45,7 +45,7 @@ struct Plan {
             if(v<1||v>1440)return false;
             if(minutes!=v){minutes=v;start=now;}
             break;
-        case Volume:if(v<1||v>100)return false;volume=v;break;
+        case Volume:if(v>100)return false;volume=v;break;
         case Mask:
             if(v>all)return false;
             mask=v;

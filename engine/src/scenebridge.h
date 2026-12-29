@@ -20,6 +20,9 @@ static void enter(unsigned slot){
     player.atlas=(uint16_t*)sceneStorage::decode(z,v.atlas.bytes,524288,true);
     free(z);
     if(!player.atlas)return;
+#ifdef CYBER_SCENE_SPANS
+    spans.prepare(player.program+v.offset(),player.atlas,v);
+#endif
     auto &profile=packages::settings->row[slot];
     for(unsigned k=0;k<12;k++)player.vars[k]=profile.fields[12]==3?profile.fields[k]:player.program[12+k];
     player.fault=0;

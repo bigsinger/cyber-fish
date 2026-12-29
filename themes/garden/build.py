@@ -148,7 +148,7 @@ def garden():
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--out", type=Path, default=ROOT / "packages/v3/garden.zip")
+    cli.add_argument("--out", type=Path, default=ROOT / "packages/themes/garden.zip")
     cli.add_argument("--export", type=Path, help="另存 JSON、PNG、Lua 以供二次创作")
     args = cli.parse_args()
     meta, scene, backgrounds, atlas, lua = garden()

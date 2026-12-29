@@ -1,4 +1,5 @@
 """使用仓库内发行包验证选装、空间核算和错误拒绝，不访问硬件。"""
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -43,7 +44,7 @@ class Distribution(unittest.TestCase):
     def test_quiet_license(self):
         archive = quiet_fish.single(SOURCE, ROOT/"engine/docs/赛博鱼缸使用说明.html")
         files = pack.unpack(archive)
-        self.assertEqual(files.pop("SHA256SUMS"), pack.release.sums(files))
+        self.assertEqual(set(files), set(pack.ENGINE + pack.BASE + (pack.SLOTS[0], "先读我.html", "使用说明.html", "清单.json")))
         self.assertEqual(files["LICENSE-Lua.txt"], NOTICE)
         self.assertIn(b"LICENSE-Lua.txt", files["先读我.html"])
         total = sum(len(b) for name, b in files.items() if name.endswith(".bin"))
@@ -57,7 +58,7 @@ class Distribution(unittest.TestCase):
             with self.subTest(name=name):
                 plain = pack.adapter.check_play(mode, upgraded[name], modules=True)
                 self.assertEqual(plain, legacy[name])
-                self.assertEqual((SOURCE/(name+".zip")).read_bytes(),
+                self.assertEqual((SOURCE/"themes"/(name+".zip")).read_bytes(),
                                  (upgraded if "playABI" in MANIFEST else legacy)[name])
                 with self.assertRaises(ValueError):
                     pack.adapter.check_play(mode, legacy[name], modules=True)
@@ -65,13 +66,38 @@ class Distribution(unittest.TestCase):
                     pack.adapter.check_play(mode, upgraded[name], modules=False)
                 with self.assertRaises(ValueError):
                     pack.adapter.check_play(mode, upgraded[name], modules=True, app=b"legacy")
+        for mode in (3,8):
+            name=pack.play.IDS[mode]
+            self.assertLess(len(upgraded[name]), len(legacy[name]))
+            with ZipFile(BytesIO(upgraded[name])) as z:
+                parts={k:z.read(k) for k in z.namelist() if not k.startswith("scenes/")}
+                tiles=pack.play.read_tiles(z,mode)
+            with ZipFile(BytesIO(legacy[name])) as z:
+                full=pack.play.read_tiles(z,mode)
+            old=pack.play.build(json.loads(parts["manifest.json"]),full,
+                                {k:v for k,v in parts.items() if k!="manifest.json"})
+            self.assertEqual(pack.adapter.check_play(mode,old,modules=True),legacy[name])
+            old_factory=pack.play.build(pack.play.manifest(mode),full,modules=True)
+            self.assertEqual(pack.adapter.check_play(mode,old_factory,modules=True),legacy[name])
+            # 保留正确的脚本、模块和 ZIP 格式，但交换两块图片。出厂工具必须拒绝。
+            a,b=pack.play.SCENE_SLOTS[name][:2]
+            tiles[a],tiles[b]=tiles[b],tiles[a]
+            changed=pack.play.build(json.loads(parts.pop("manifest.json")),tiles,parts)
+            with self.assertRaisesRegex(ValueError, "大底图"):
+                pack.adapter.check_play(mode,changed,modules=True)
+        # 合法 ZIP 和相同模块也不能把旧策略偷偷混入出厂组合。
+        meta, policy = pack.play.official_policy(2)
+        stale = pack.play.build(meta, [], {"policy.bin": policy[:-1]+b"x"}, modules=True)
+        with self.assertRaisesRegex(ValueError, "出厂策略"):
+            pack.adapter.check_play(2, stale, modules=True)
         farm = dict(pack.play.manifest(2), id="test.farm")
         self.assertEqual(pack.play.build(farm, [], modules=True), pack.play.build(farm, []))
 
     def test_factory(self):
         for audio in ([False, True] if PAIRED else [False]):
             bins, stat = pack.compose(SOURCE, selected=pack.play.IDS, audio=audio)
-            self.assertEqual(set(bins), set(pack.CORE+pack.BASE+pack.SLOTS))
+            segments=2 if stat["occupied"]+stat["directory"]>pack.play.FIRST else 1
+            self.assertEqual(set(bins), set(pack.CORE+pack.BASE+pack.SLOTS[:segments]))
             self.assertEqual(stat["total"], sum(map(len,bins.values())))
             self.assertEqual(stat["free"]+stat["occupied"], stat["capacity"])
             archive = FACTORY if stat["hardware"] == "s3-speaker" else SILENT
@@ -83,8 +109,8 @@ class Distribution(unittest.TestCase):
                 with ZipFile(archive) as z:
                     if has_lua:
                         self.assertEqual(z.read("LICENSE-Lua.txt"), NOTICE)
-                    payload = {k:z.read(k) for k in z.namelist() if k != "SHA256SUMS"}
-                    self.assertEqual(z.read("SHA256SUMS"), pack.release.sums(payload))
+                    self.assertIsNone(z.testzip())
+                    self.assertEqual(set(z.namelist()), set(bins) | {"先读我.html", "使用说明.html", pack.release.LUA_LICENSE})
                     for name, data in bins.items():
                         self.assertEqual(data, z.read(name), name)
 
@@ -92,11 +118,12 @@ class Distribution(unittest.TestCase):
     def test_default_fish(self):
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
-            for name in ("engine.zip","common.zip","catalog.json","aquarium.zip"):
+            (d/"themes").mkdir()
+            for name in ("engine.zip","common.zip","catalog.json","themes/aquarium.zip"):
                 shutil.copyfile(SOURCE/name, d/name)
             plain, stats = pack.compose(d)
             self.assertEqual(stats["themes"],["aquarium"])
-            self.assertEqual(stats["occupied"],((d/"aquarium.zip").stat().st_size+4095)//4096*4096)
+            self.assertEqual(stats["occupied"],((d/"themes/aquarium.zip").stat().st_size+4095)//4096*4096)
             self.assertEqual(stats["audio"],0)
             self.assertEqual((plain,stats),pack.compose(SOURCE,["aquarium"]))
         self.assertEqual(pack.compose(SOURCE,audio=True)[1]["themes"],list(pack.play.IDS))
@@ -111,13 +138,14 @@ class Distribution(unittest.TestCase):
             return
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
+            (d/"themes").mkdir()
             # 纯无声发行无需任何声音索引或声音文件。
             single = json.loads((SOURCE/"catalog.json").read_bytes())
             del single["audio"]
             for name in ("engine-speaker.zip", "audio.zip"):
                 del single["packages"][name]
             (d/"catalog.json").write_text(json.dumps(single), encoding="utf8")
-            for name in ("engine.zip", "common.zip", "farm.zip"):
+            for name in ("engine.zip", "common.zip", "themes/farm.zip"):
                 shutil.copyfile(SOURCE/name, d/name)
             self.assertEqual(pack.compose(d, ["farm"]), pack.compose(SOURCE, ["farm"]))
             with self.assertRaises(ValueError):
@@ -148,7 +176,8 @@ class Distribution(unittest.TestCase):
     def test_optional_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
-            for name in ("catalog.json", "engine.zip", "common.zip", "farm.zip"):
+            (d/"themes").mkdir()
+            for name in ("catalog.json", "engine.zip", "common.zip", "themes/farm.zip"):
                 shutil.copyfile(SOURCE/name, d/name)
             pack.compose(d, ["farm"])
             with self.assertRaises(FileNotFoundError):
@@ -178,19 +207,20 @@ class Distribution(unittest.TestCase):
     def test_single_and_mixed(self):
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
-            for name in ("catalog.json","engine.zip","common.zip","farm.zip","space.zip"):
+            (d/"themes").mkdir()
+            for name in ("catalog.json","engine.zip","common.zip","themes/farm.zip","themes/space.zip"):
                 shutil.copyfile(SOURCE/name,d/name)
             for ids in (["space"],["farm","space"]):
                 files, s = pack.compose(d, ids, 16)
                 self.assertNotIn(pack.SLOTS[1], files)
                 page = pack.play.SECTOR
-                expected = sum(((d/(name+".zip")).stat().st_size+page-1)//page*page for name in ids)
+                expected = sum(((d/"themes"/(name+".zip")).stat().st_size+page-1)//page*page for name in ids)
                 self.assertEqual(s["occupied"], expected)
                 self.assertEqual(s["themes"], ids)
                 self.assertEqual(s["total"], sum(s[k] for k in ("engine","common","directory","occupied")))
             with self.assertRaises(FileNotFoundError):
                 pack.compose(d, ["pets"])
-            (d/"farm.zip").write_bytes((d/"space.zip").read_bytes())
+            (d/"themes/farm.zip").write_bytes((d/"themes/space.zip").read_bytes())
             with self.assertRaises(ValueError):
                 pack.compose(d, ["farm"])
             meta = json.loads((d/"catalog.json").read_bytes())

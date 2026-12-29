@@ -24,7 +24,12 @@ const speaker=(()=>{
   if(a.alarm?.ringing||(!a.running&&a.playing>=0))set(7,0);
   else set(16,+!a.running)
  };
- volume.oninput=()=>{sliding=true;percent.textContent=volume.value+'%'};
+ function showVolume(value){
+  const text=value?value+'%':'0% · 静音';
+  volume.setAttribute('aria-valuetext',text);
+  percent.textContent=text
+ }
+ volume.oninput=()=>{sliding=true;showVolume(+volume.value)};
  volume.onchange=()=>{sliding=false;set(3,+volume.value)};
  volume.onpointercancel=()=>{sliding=false;paint(S?.sound)};
  minutes.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();minutes.blur()}};
@@ -119,9 +124,10 @@ const speaker=(()=>{
   }
   $('alarmStop').hidden=!r.ringing;
   const count=entries.filter(e=>e.enabled).length,pending=entries.filter(e=>e.played>0).length;
-  $('alarmState').textContent=r.ringing?'响铃中':pending?pending+' 条待重响':!entries.length?'未设置':!r.synced&&count?'等待校时':count+' / '+entries.length+' 已开启';
+  $('alarmState').textContent=r.ringing?(a.volume===0?'闹钟静音中':'响铃中'):pending?pending+' 条待重响':!entries.length?'未设置':!r.synced&&count?'等待校时':count+' / '+entries.length+' 已开启';
   $('alarmAdd').textContent=entries.length>=r.limit?'已满 '+r.limit+' 条':'＋ 添加闹钟';
   const info=[];
+  if(a.volume===0)info.push('全局音量为 0%，闹钟静音。');
   if(!tracks.length)info.push('请先上传或恢复一条声音。');
   if(!r.synced)info.push('等待校时，请保持控制台打开或连接家庭网络。');
   if(r.synced&&(r.year<r.firstYear||r.year>r.lastYear))info.push('当前年份没有调休数据，法定工作日暂按周一至周五执行。');
@@ -219,8 +225,8 @@ const speaker=(()=>{
   else $('alarmBox').hidden=true;
   $('soundOptions').hidden=!a.enabled;
   for(const [id,field] of switches)$(id).setAttribute('aria-checked',String(!!a[field]));
-  $('soundState').textContent=r?.ringing?'闹钟响铃中':!a.enabled?'已关闭':S?.quiet?.mute?'免打扰静音':a.error?'扬声器异常':a.running?'连续播放中':a.playing>=0?'播放中':a.timer?'定时开启':'已开启';
-  if(!sliding){volume.value=a.volume;percent.textContent=a.volume+'%'}
+  $('soundState').textContent=a.volume===0?'全局静音':r?.ringing?'闹钟响铃中':!a.enabled?'已关闭':S?.quiet?.mute?'免打扰静音':a.error?'扬声器异常':a.running?'连续播放中':a.playing>=0?'播放中':a.timer?'定时开启':'已开启';
+  if(!sliding){volume.value=a.volume;showVolume(a.volume)}
   if(document.activeElement!==minutes)minutes.value=a.minutes;
   $('soundMode').value=+a.shuffle;
   $('soundOrder').innerHTML=orderIcon(!!a.shuffle);
@@ -245,7 +251,8 @@ const speaker=(()=>{
   const wait=Math.max(0,a.wait||0);
   const next=(wait>=60?Math.floor(wait/60)+' 分 ':'')+(wait%60)+' 秒';
   const name=a.names[a.playing]||['草原鸟鸣','铁板滋响','列车掠过','玩法包音效'][a.playing-31]||'';
-  $('soundHint').textContent=r?.ringing?'闹钟响铃中，点中间的停止键可关闭本次响铃。':
+  $('soundHint').textContent=a.volume===0?'全局静音中，可在「全局 → 扬声器音量」调高音量。':
+   r?.ringing?'闹钟响铃中，点中间的停止键可关闭本次响铃。':
    S?.quiet?.mute?'免打扰静音中，可在「全局 → 免打扰模式」更改。':
    a.error?'扬声器未就绪，请检查连接后重试。':
    a.running?('连播中 · '+name+(a.timer?'，停止后重新计时。':'')):

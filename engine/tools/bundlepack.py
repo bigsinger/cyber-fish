@@ -5,11 +5,15 @@ from zipfile import ZipFile, ZipInfo, ZIP_STORED
 from io import BytesIO
 import hashlib, json, re, struct, sys, zlib
 from PIL import Image
+from compact_worlds import compact
 
 ROOT = Path(__file__).resolve().parents[1]
 IDS = ("aquarium", "fireworks", "farm", "pets", "grassland", "space", "market", "city", "faith")
 NAMES = ("赛博鱼缸", "赛博烟花", "赛博农场", "赛博萌宠", "赛博草原", "赛博星海", "赛博夜市", "赛博之城", "信仰之光")
 IMAGES = ((), (), (), range(20,26), range(3), (), range(3,6), range(6,10), (10,11,18,12,13,14,15,16,17,19))
+# 保留图号与初版 CBR1 基准，CBP2 只安装选定的槽位。
+SCENE_SLOTS = {"pets": (0,3,5), "faith": (0,2,3,4,7,8)}
+SCENE_MASK = "scenes/mask.bin"
 MASKS = (0,0x7fcf,63,0xc3,63,0,0x5c7,255,9)
 # 毫秒，顺序与每个玩法的八个动作一致。烟花手动编排、钓鱼等由原生时钟覆盖。
 TIMES = (
@@ -85,6 +89,34 @@ def validate_modules(mode,files):
         raise ValueError("实机和网页模块来自不同的构建")
 
 
+def official_tiles(mode,scenes):
+    slots=SCENE_SLOTS.get(IDS[mode])
+    if slots is None:
+        return scenes
+    return [compact(tile) if i in slots else None for i,tile in enumerate(scenes)]
+
+
+def read_tiles(z,mode):
+    """旧包默认所有槽位有图。新包按位图恢复列表，空位不会使后续图号前移。"""
+    count=len(IMAGES[mode])
+    full=mask=(1<<count)-1
+    entries=[f for f in z.infolist() if f.filename.startswith("scenes/")]
+    if SCENE_MASK in z.namelist():
+        if IDS[mode] not in SCENE_SLOTS or z.getinfo(SCENE_MASK).file_size!=2:
+            raise ValueError("背景位图无效")
+        mask=struct.unpack("<H",z.read(SCENE_MASK))[0]
+        if not 0<mask<full:
+            raise ValueError("背景位图为空、越界或冗余")
+    names=[f"scenes/{i}.rgbz" if mask&(1<<i) else None for i in range(count)]
+    expected={n for n in names if n}
+    if mask!=full:
+        expected.add(SCENE_MASK)
+    if (len(entries)!=len(expected) or any(f.filename not in expected or
+            f.compress_type!=ZIP_STORED or not 0<f.file_size<=MAX_SIZE for f in entries)):
+        raise ValueError("背景目录与位图不符")
+    return [z.read(n) if n else None for n in names]
+
+
 def build(meta,scenes,extra=None,*,modules=False):
     mode=IDS.index(meta["renderer"])
     if (set(meta)!=set(manifest(mode)) or
@@ -105,7 +137,16 @@ def build(meta,scenes,extra=None,*,modules=False):
     entries={"manifest.json":json.dumps(meta,ensure_ascii=False,indent=2).encode()}
     if b"\\" in entries["manifest.json"] or len(entries["manifest.json"])>1024:
         raise ValueError("清单禁止转义字符，最大 1024 字节")
+    if extra and any(n.startswith("scenes/") for n in extra):
+        raise ValueError("附件不能覆盖背景目录")
+    if None in scenes:
+        mask=sum(1<<k for k,tile in enumerate(scenes) if tile is not None)
+        if not mask or meta["api"]!=3 or IDS[mode] not in SCENE_SLOTS:
+            raise ValueError("当前玩法不允许空背景槽")
+        entries[SCENE_MASK]=struct.pack("<H",mask)
     for k,packed in enumerate(scenes):
+        if packed is None:
+            continue
         if len(zlib.decompress(packed))!=115200:
             raise ValueError("底图尺寸无效")
         entries[f"scenes/{k}.rgbz"]=packed
@@ -127,8 +168,8 @@ def build(meta,scenes,extra=None,*,modules=False):
     with ZipFile(out,"w",ZIP_STORED) as z:
         for name,content in entries.items():
             entry=ZipInfo(name)
-            if meta["api"]==3:
-                entry.create_system=0
+            # 统一 ZIP 平台标识。CBR1 布局基准与 PLY3 成品在各主机上保持相同字节。
+            entry.create_system=0
             z.writestr(entry,content)
     data=out.getvalue()
     if len(data)>MAX_SIZE:
@@ -140,10 +181,51 @@ def manifest(i):
                 renderer=IDS[i],width=240,height=240,elements=MASKS[i],
                 durations=",".join(map(str,TIMES[i])))
 
+def label(text, size=32):
+    if (not isinstance(text, str) or not 0 < len(text.encode()) < size or
+            any(c in '<>&"\\' or ord(c) < 32 or ord(c) == 127 for c in text)):
+        raise ValueError(f"标题须为可显示文字且 UTF-8 不超过 {size - 1} 字节")
+    return text.encode().ljust(size, b"\0")
+
+
+def policy(row):
+    if set(row) != {"manifest", "autoMs", "spread", "autoBits", "taps", "actions", "extra", "hint"}:
+        raise ValueError("策略字段不完整或存在未知键")
+    ms, spread, bits = row["autoMs"], row["spread"], row["autoBits"]
+    taps, actions = row["taps"], row["actions"]
+    if (not isinstance(taps, list) or len(taps) != 8 or
+            any(type(v) is not int for v in [ms, spread, bits, *taps]) or
+            not 500 <= ms <= 60000 or not 0 <= spread <= 60 or not 0 <= bits <= 255 or
+            any(not 0 <= t <= 7 and t != 255 for t in taps) or
+            not isinstance(actions, list) or len(actions) != 8):
+        raise ValueError("自动事件参数、触摸区域或八个动作无效")
+    return (struct.pack("<4sHBB8B", b"PLY3", ms, spread, bits, *taps) +
+            b"".join(label(x) for x in actions) + label(row["extra"]) + label(row["hint"], 160))
+
+
+def official_policy(mode):
+    """从源策略生成运行清单和 PLY3，不依赖已发行的 ZIP。"""
+    key=IDS[mode]
+    row=json.loads((ROOT.parent/"themes/native"/(key+".json")).read_bytes())
+    meta=row["manifest"]
+    if meta["renderer"]!=key or meta["id"]!="cyber."+key:
+        raise ValueError(key+" 策略归属不符")
+    return meta,policy(row)
+
+
 def official(tiles=None,*,modules=False):
     if tiles is None:
         tiles=[image(ROOT/"art/worlds"/f"{i:02d}.webp",240) for i in range(26)]
-    return {s:build(manifest(i),[tiles[n] for n in IMAGES[i]],modules=modules) for i,s in enumerate(IDS)}
+    packs={}
+    for mode,key in enumerate(IDS):
+        scenes=[tiles[n] for n in IMAGES[mode]]
+        if modules:
+            scenes=official_tiles(mode,scenes)
+            meta,data=official_policy(mode)
+            packs[key]=build(meta,scenes,{"policy.bin":data},modules=True)
+        else:
+            packs[key]=build(manifest(mode),scenes)
+    return packs
 
 def seed_data(packs, selected=None):
     sparse=selected is not None
@@ -169,7 +251,7 @@ def seed_data(packs, selected=None):
     head=head.ljust(1020,b"\0")
     head+=struct.pack("<I",zlib.crc32(head))
     flash=head.ljust(8192,b"\xff")+pages
-    if (not sparse and len(flash)<=FIRST) or len(flash)>FIRST+SECOND:
+    if len(flash)>FIRST+SECOND:
         raise ValueError("核对出厂包布局")
     return bytes(flash[:FIRST]),bytes(flash[FIRST:])
 
@@ -242,7 +324,7 @@ if __name__=="__main__":
     ap=argparse.ArgumentParser(description="生成 S3 玩法 ZIP，不连接设备。")
     ap.add_argument("--out",type=Path,required=True)
     ap.add_argument("--source",type=Path,help="自定义包目录，省略时生成九个官方包")
-    ap.add_argument("--modules",action="store_true",help="为八个原生官方 ID 加入配套的 3.2 设备和预览模块")
+    ap.add_argument("--modules",action="store_true",help="为九个官方原生玩法加入 PLY3 策略及配套的实机和预览模块")
     args=ap.parse_args()
     if args.source:
         args.out.write_bytes(custom(args.source,modules=args.modules))

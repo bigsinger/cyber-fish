@@ -77,6 +77,22 @@ def plan(raw,packages):
         if new==old:
             continue
         before,after=entries(old),entries(new)
+        # 对 3.0/3.1 首次迁移，只追加实机与预览模块。保留当时的清单和全彩图块，
+        # 以便复用旧数据页。新一代小图只供新装或用户明确更新整个玩法时使用。
+        if 'policy.bin' in after and 'play.bin' not in before:
+            import bundlepack as bp
+            if not all(name in after for name in bp.MODULE_NAMES):
+                raise ValueError('缺少出厂模块 '+tag)
+            scenes=[bp.image(bp.ROOT/"art/worlds"/f"{i:02d}.webp",240) for i in bp.IMAGES[slot]]
+            if bp.SCENE_MASK in before:
+                # 只追加模块时沿用该版官方策略包的原图号，不把缺省槽补回去。
+                scenes=bp.official_tiles(slot,scenes)
+            policy,code=bp.official_policy(slot)
+            meta,extra=(policy,{"policy.bin":code}) if 'policy.bin' in before else (bp.manifest(slot),{})
+            if bp.build(meta,scenes,extra)!=old:
+                raise ValueError('需要人工检查定制内容或版本 '+tag)
+            new=bp.build(meta,scenes,{**extra,**{k:after[k] for k in bp.MODULE_NAMES}})
+            after=entries(new)
         if (len(new)>1048576 or 'play.bin' in before or set(after)-set(before)!={'play.bin','view.bin'} or
                 any(after.get(k)!=v for k,v in before.items()) or
                 after['play.bin'][:8]!=struct.pack('<4sHH',b'CBM1',1,slot)):
@@ -142,7 +158,7 @@ def plan(raw,packages):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--backup',type=Path,required=True)
-    parser.add_argument('--packages',type=Path,default=Path(__file__).resolve().parents[2]/'packages')
+    parser.add_argument('--packages',type=Path,default=Path(__file__).resolve().parents[2]/'packages/themes')
     parser.add_argument('--out',type=Path,required=True)
     args=parser.parse_args()
     blocks=plan(args.backup.read_bytes(),args.packages)

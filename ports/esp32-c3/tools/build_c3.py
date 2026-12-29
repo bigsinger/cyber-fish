@@ -217,11 +217,8 @@ def publish(work,mode,resource_size):
     if release.resolve()!=release:
         raise ValueError("禁止写入链接目录")
     release.mkdir(parents=True,exist_ok=True)
-    hashes=""
     for name,data in files.items():
         write(release/name,data)
-        hashes+=hashlib.sha256(data).hexdigest()+"  "+name+"\n"
-    write(release/"SHA256SUMS",hashes)
     print(f"ESP32-C3 {mode} 应用 {len(app)} B，内含美术及网页 {resource_size} B，剩余 {APP_SIZE-len(app)} B，三文件 {sum(map(len,files.values()))} B",flush=True)
 
 

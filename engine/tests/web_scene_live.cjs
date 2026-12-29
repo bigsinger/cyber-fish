@@ -16,7 +16,7 @@ const bytes=execFileSync(process.env.PYTHON||'python',['-B','-c',[
  'z=zipfile.ZipFile(sys.argv[1])',
  'for n in ("atlas.rgbz","scenes/0.rgbz","scenes/1.rgbz"): sys.stdout.buffer.write(zlib.decompress(z.read(n)))',
  'sys.stdout.buffer.write(z.read("scene.bin"))'
-].join('\n'),resolve(__dirname,'../../packages/v3/garden.zip')]);
+].join('\n'),resolve(__dirname,'../../packages/themes/garden.zip')]);
 const tables={'live=atlas':bytes.subarray(0,524288),'bg=0':bytes.subarray(524288,639488),
  'bg=1':bytes.subarray(639488,754688),'live=program':bytes.subarray(754688)};
 const game={mode:9,bundle:9,scene:{fault:0},props:[]},bundles={sceneLive:1,revision:21};

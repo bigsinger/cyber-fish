@@ -269,13 +269,11 @@ inline bool command(unsigned op,unsigned value){
         }
         changed();return true;
     }
-    if(op==Volume){
-        if(!value||value>100)return false;
-        plan.volume=value;speakerDriver::setVolume(value);changed();return true;
-    }
     if(op==Mask&&(value&~visible()))return false;
     Program next=plan;
     if(!next.update(op,value,millis()))return false;
+    // 音量属于全局。0% 保留播放位置、闹钟和定时规则，仅将两种输出通路的增益降为零。
+    if(op==Volume&&next.volume!=plan.volume)speakerDriver::setVolume(next.volume);
     if(op==Enable){
         if(value&&!speakerDriver::enable())return false;
         if(!value&&!isRinging()){speakerDriver::disable();track=-1;timed=running=false;}

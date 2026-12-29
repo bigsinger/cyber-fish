@@ -229,9 +229,6 @@ def publish(work, mode, themes):
     from bundlepack import checked_parts
     files.update(checked_parts(work,app,files["themes-0x800000.bin"],files["box-0xb00000.bin"]))
     files["LICENSE-Lua.txt"]=(ROOT/"third_party/lua/LICENSE").read_bytes()
-    sums = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n"
-                   for name, data in files.items())
-    files["SHA256SUMS"] = sums.encode("ascii")
     for name, data in files.items():
         target = release / name
         if target.is_symlink():

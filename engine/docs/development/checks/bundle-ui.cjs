@@ -89,7 +89,7 @@ module.exports=(s,modes,switchGame,fishApi=false)=>{
    if(slot===30||slot===31)return route.fulfill({body:decor[slot-30],contentType:'application/octet-stream'});
    assert.ok(installed[slot]);
    if(url.searchParams.has('bg')){
-    assert.equal(slot,4);assert.equal(url.searchParams.get('bg'),'0');
+    assert.ok(slot===3||slot===4);assert.equal(url.searchParams.get('bg'),slot===3?'5':'0');
     return route.fulfill({body:Buffer.alloc(115200),contentType:'application/octet-stream'})
    }
    downloaded++;
@@ -176,9 +176,42 @@ module.exports=(s,modes,switchGame,fishApi=false)=>{
   await hit('#propRestore button');assert.equal(list.hidden,0);
   await hit('#stockKinds button:first-child');
   await hit('#tab-layout');
+  const scenes=()=>$('#themes button').evaluateAll(nodes=>nodes.map(b=>+b.dataset.bg));
   for(const slot of [1,2,3,4,5,6,7,8,0]){
-   if(slot===4)list.items[4].custom=1;
+   const item=list.items[slot];
+   if(slot===3)Object.assign(item,{artMask:0b101001,custom:0b100010});
+   if(slot===4)item.custom=1;
+   if(slot===8)item.artMask=0b110011101;
    await go(slot);
+   if(slot===3){
+    assert.deepEqual(await scenes(),[0,3,5,6,7,8]);
+    assert.deepEqual(await $('#themes button').allTextContents(),['晨光书房','阳光草坪','星夜营地','空白','纯白','纯黑']);
+    // 包内第 5 号图在页面上排第三，缺失的第 1 号即使标记为自定义也不得请求。
+    await $('#themes .worldThumb').nth(2).scrollIntoViewIfNeeded();
+    await p.waitForFunction(()=>document.querySelector('#themes [data-bg="5"] i')?.style.backgroundImage.includes('image/png'));
+    assert.ok(await $('#themes .worldThumb').nth(1).evaluate(b=>b.style.backgroundImage.includes('image/webp')));
+    await hit($('#themes button').nth(2));assert.equal(s.game.bg,5);
+    assert.equal(await $('#themes .sel').textContent(),'星夜营地');
+    // 同目录版本恢复全图、重新精简与回滚，保证自定义缩略图和选中态都按原号复原。
+    item.artMask=0;item.custom=0;await p.evaluate(()=>refresh());
+    assert.deepEqual(await scenes(),[0,1,2,3,4,5,6,7,8]);
+    assert.ok(await $('#themes .worldThumb').nth(5).evaluate(b=>b.style.backgroundImage.includes('image/webp')));
+    item.artMask=32;await p.evaluate(()=>refresh());
+    assert.deepEqual(await scenes(),[5,6,7,8]);assert.equal(await $('#themes .sel').textContent(),'星夜营地');
+    delete item.artMask;await p.evaluate(()=>refresh());assert.equal((await scenes()).length,9)
+   }
+   if(slot===8){
+    assert.deepEqual(await scenes(),[0,2,3,4,7,8,10,11,12]);
+    const groups=[['天安门','万里长城'],['阿弥陀佛','观音菩萨'],['耶稣','彩窗圣堂'],['空白','纯白','纯黑']];
+    for(const [i,labels] of groups.entries()){
+     await hit($('#faithGroups button').nth(i));
+     assert.deepEqual(await $('#themes button:visible').allTextContents(),labels);
+     await hit($('#themes button:visible').last());assert.equal(s.game.bg,[2,4,8,12][i]);
+     assert.equal(await $('#themes .sel:visible').textContent(),labels.at(-1))
+    }
+    item.artMask=1;await p.evaluate(()=>refresh());
+    assert.deepEqual(await $('#faithGroups button:visible').allTextContents(),['红色纪念','素色'])
+   }
    if(slot===4){
     const node=$('#themes .worldThumb').first();await node.scrollIntoViewIfNeeded();
     await p.waitForFunction(()=>document.querySelector('#themes .worldThumb')?.style.backgroundImage.includes('image/png'));

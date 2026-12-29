@@ -220,7 +220,23 @@ assert.ok(html.includes('function boxFrame('));
  const mode=async n=>{await click('#play');await click($('#modes button').nth(n));await p.waitForFunction(i=>S.game.mode===i&&(typeof nativeViews==='undefined'||nativeViews.ready(i)),n)};
  await p.goto('http://box.invalid/');
  await p.waitForFunction(()=>online&&!!library&&nativeViews.ready(S.game.mode));
- if(packs){await packs.run(p,!!ipad);assert.deepEqual(errors,[]);return}
+ async function checkVolume(){
+  assert.equal(s.sound.enabled,0);
+  assert.equal(await $('#soundVolume').getAttribute('min'),'0');
+  await $('#soundVolume').fill('0');await p.waitForFunction(()=>!busy&&S.sound.volume===0);
+  assert.equal(posts.at(-1),'sound\n3\n0');
+  assert.equal(await $('#soundPercent').textContent(),'0% · 静音');
+  assert.match(await $('#alarmHint').textContent(),/闹钟静音/);
+  assert.equal(s.sound.enabled,0);
+  await $('#soundVolume').fill('39');await p.waitForFunction(()=>!busy&&S.sound.volume===39);
+  assert.equal(posts.at(-1),'sound\n3\n39');
+  assert.equal(await $('#soundPercent').textContent(),'39%');
+  assert.equal(s.sound.enabled,0);
+ }
+ if(packs){
+  if(speaker){await click('#tab-global');await checkVolume()}
+  await packs.run(p,!!ipad);assert.deepEqual(errors,[]);return
+ }
  if(high&&existsSync(worldPath)){
   // 老版状态不含 dynamic，以下只在支持此协议的“固件”中启用共享前景。
   s.dynamic=1;
@@ -333,13 +349,7 @@ assert.ok(html.includes('function boxFrame('));
   await button.press('Enter');
   assert.ok(await $('#'+id+'Content').isVisible());
  }
- if(speaker){
-  assert.equal(s.sound.enabled,0);
-  await $('#soundVolume').fill('39');await p.waitForFunction(()=>!busy&&S.sound.volume===39);
-  assert.equal(posts.at(-1),'sound\n3\n39');
-  assert.equal(await $('#soundPercent').textContent(),'39%');
-  assert.equal(s.sound.enabled,0);
- }
+ if(speaker)await checkVolume();
  await click('#tab-components');
  const typefaces=await $('#pane .panelFold,#bundleBox .packHead,#settings .panel h2').evaluateAll(nodes=>nodes.map(el=>{
   const css=getComputedStyle(el);return [css.fontFamily,css.fontSize,css.fontWeight,css.lineHeight].join('/')

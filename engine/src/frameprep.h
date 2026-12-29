@@ -7,13 +7,16 @@
 namespace frameprep {
 struct Plate {
     uint16_t *copy;
-    int id;                // 0 无副本，1 黑色，2 以上为静态鱼缸底图
+    int id;                // 负数为场景解码代号，0 无副本，1 黑色，2 以上为静态鱼缸底图
     int clean,requested;   // 上帧成功恢复的内容，本帧请求恢复的内容
     void begin(){requested=0;}
     bool black(){requested=1;return clean==1;}
     bool water(int scene,const uint16_t *src,unsigned bytes){
+        return prepare(scene+2,src,bytes);
+    }
+    bool prepare(int key,const uint16_t *src,unsigned bytes){
         if(!copy)return false;
-        requested=scene+2;
+        requested=key;
         if(id!=requested){
             memcpy(copy,src,bytes);
             id=requested;

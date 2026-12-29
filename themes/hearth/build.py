@@ -150,7 +150,7 @@ def hearth():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--out", type=Path, default=ROOT / "packages/v3/hearth.zip")
+    parser.add_argument("--out", type=Path, default=ROOT / "packages/themes/hearth.zip")
     parser.add_argument("--export", type=Path, help="另存 JSON、PNG 和 Lua 文件")
     args = parser.parse_args()
     meta, scene, backgrounds, atlas, lua = hearth()

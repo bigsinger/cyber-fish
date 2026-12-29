@@ -20,7 +20,7 @@ import native_pack
 from test_resource_refs import check_packages
 
 ENGINE = Path(__file__).resolve().parents[1]
-GARDEN = ENGINE.parent / "packages/v3/garden.zip"
+GARDEN = ENGINE.parent / "packages/themes/garden.zip"
 INFLATE = ct.CFUNCTYPE(ct.c_int, ct.c_void_p, ct.c_uint, ct.c_void_p, ct.c_uint)
 
 
@@ -113,7 +113,7 @@ def run(library, preview):
     root = ENGINE.parent
     for name in native_pack.bp.IDS:
         row = json.loads((root / "themes/native" / (name + ".json")).read_text("utf8"))
-        base = root / "packages" / (name + ".zip")
+        base = root / "packages/themes" / (name + ".zip")
         raw = native_pack.build(row, base)
         upgraded = native_pack.build(row, base, modules=True)
         published = (GARDEN.parent / (name + ".zip")).read_bytes()

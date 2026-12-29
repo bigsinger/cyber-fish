@@ -2,7 +2,19 @@
 
 [项目首页](../README.md) · [预编译固件](../firmware/README.md) · [导出和容量核对](../engine/docs/development/参考板容量.md)
 
-[bundles/](bundles/) 保存 CBR1 构建所用的公共素材和九份主题源包。要给盒子直接添加玩法，请下载 [packages/](../packages/) 中的运行包。下方两份美术归档供构建脚本的 `--local-art` 参数使用。
+## 3.4.1 素材和运行包
+
+| 用途 | 位置 |
+| --- | --- |
+| 检查固定图片、语录、音频和声效，重建 CBR1 | [bundles/](bundles/) 中的 `plan.json`、`common.zip` 和九份原生主题源包 |
+| 给现有盒子安装或更新玩法 | [packages/themes/](../packages/themes/) 下的 14 份运行包。九份原生 ZIP 与空板套件共用，五份 Lua 场景单独安装 |
+| 按硬件选择引擎、底座、音频与预装玩法 | [packages/](../packages/) 的 `catalog.json` 和对应 ZIP。请保留 `themes/` 子目录层级 |
+| 取用含完整鱼缸美术的归档 | [packages/full/aquarium.zip](../packages/full/aquarium.zip) |
+| 空板初装 | [firmware/engine/](../firmware/engine/) |
+
+[萌宠与信仰之光的选图规则](../engine/docs/development/玩法包规范.md#稀疏背景与旧包兼容)仅用于 API 3 的模式 3、8。原始底图保留在 [engine/art/worlds/](../engine/art/worlds/)。当前运行包只写入保留的图号，掩码与实际图片一一对应。安装前请看 [3.4.1 开发记录](../engine/docs/development/3.4.1壁炉与精简主题.md)。
+
+以下两份鱼缸美术归档供构建工具的 `--local-art` 参数使用。
 
 ## 鱼缸美术来源与边界
 
@@ -17,7 +29,4 @@
 
 三个平台的构建工具均接受 `--local-art`。[读取工具](../engine/tools/art_archive.py)先验证压缩包的 SHA-256，再按文件名读取美术。新检出无需导出设备数据。S3 开发目录内已有全套本机导入文件时，S3 构建优先使用这套文件。C3 和 ESP8266 直接使用本归档。
 
-| 文件 | SHA-256 |
-| --- | --- |
-| factory-art.zip | `67633f6e918a6c627056d22ba60023cee0b452a103481cc9a82ba1a4f2edd92c` |
-| s3-art.zip | `ffedc725ed1a3c6f27e52358795b4f917ceda8c25891e6d56d99cf554544b05d` |
+读取工具内置两份美术归档的摘要，发布目录无需额外的校验文件。核对源素材与当前发行物可参阅[离线回归](../engine/docs/development/README.md#离线回归)。

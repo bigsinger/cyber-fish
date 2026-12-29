@@ -108,23 +108,30 @@ static void reboot(unsigned mask,unsigned rev){
         available-=unsigned((zip.size()+page-1)/page)*page;
         auto raw=db->load(i,{0,unsigned(zip.size())});
         assert(raw&&!memcmp(raw,zip.data(),zip.size()));free(raw);
+        if(m.artMask)assert(m.api==3&&((i==3&&m.artMask==0x029)||(i==8&&m.artMask==0x19d)));
         for(unsigned j=0;j<count[i];++j){
-            unsigned bytes=0;
+            unsigned bytes=~0u;
             auto *block=image(i,j,bytes);
-            assert(block&&validImage(block,bytes,115200));free(block);
+            if(m.artMask&&!(m.artMask&(1u<<j))){assert(!block&&!bytes);continue;}
+            assert(block&&bytes==m.image[j].bytes&&validImage(block,bytes,115200));free(block);
         }
     }
     assert(nextSlot(previous)==initial&&db->freeBytes()==available&&writes==before);
 }
-static void add(unsigned slot,unsigned &mask,unsigned &rev){
+static void install(unsigned slot,unsigned &mask,unsigned &rev,bool update=false){
     auto &zip=zips[slot];
     unsigned n=unsigned(zip.size()),before=writes;
-    assert(!has(slot)&&db->begin(zip.data(),n,none,rev)&&db->target==int(slot));
-    for(unsigned i=0;i<n;i+=page)assert(db->step()==0&&!has(slot)&&db->disk.serial==rev);
+    assert(has(slot)==update&&db->begin(zip.data(),n,update?slot:none,rev)&&db->target==int(slot));
+    for(unsigned i=0;i<n;i+=page)assert(db->step()==0&&has(slot)==update&&db->disk.serial==rev);
     assert(db->step()==1&&writes==before+(n+page-1)/page+1);
     db->upload=nullptr;
+    ++rev;
+    if(update){
+        assert(db->rollbackSlot()==int(slot)&&db->freeBytes()<0x160000);
+        assert(db->remove(undo));++rev;
+    }
     mask|=1u<<slot;
-    reboot(mask,++rev);
+    reboot(mask,rev);
     assert(!db->begin(zip.data(),n,none,rev)); // 已装条目不能以“新增”覆盖。
 }
 int main(int argc,char **argv){
@@ -142,12 +149,19 @@ int main(int argc,char **argv){
     }
     reboot(mask,rev);
     const unsigned available=db->freeBytes();
-    // 从仅鱼缸开始时，先装含十张场景的信仰之光，再补其它包，跨过 A/B 边界。
-    for(unsigned i=9;i--;)if(!has(i))add(i,mask,rev);
-    assert(mask==0x1ff&&db->freeBytes()<0x160000);
+    // 旧版全图跨 A/B 两段。精简版九包只占 A，更新信仰之光时强制跨段读写。
+    for(unsigned i=9;i--;)if(!has(i))install(i,mask,rev);
+    assert(mask==0x1ff);
+    if(db->items[8].artMask){
+        assert(db->items[3].artMask==0x029&&db->freeBytes()>=0x160000);
+        const unsigned freeBefore=db->freeBytes();
+        install(8,mask,rev,true);
+        assert(db->freeBytes()==freeBefore);
+        assert(db->map[db->start[8]]<first&&db->map[db->start[8]+(zips[8].size()-1)/page]>=first);
+    }else assert(!db->items[3].artMask&&db->freeBytes()<0x160000);
     assert(db->remove(0));mask&=~1u;
     reboot(mask,++rev);
-    add(0,mask,rev);
+    install(0,mask,rev);
     printf("PASS CBP2 mask %s, free %u -> %u, all nine ZIPs, reboot and reinstall\n",
            argv[1],available,db->freeBytes());
     db->~Store();free(db);

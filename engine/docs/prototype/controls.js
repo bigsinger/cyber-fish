@@ -32,14 +32,16 @@ function faithTabs(m,scene){
  tabs.style.cssText='display:grid;gap:4px;grid-template-columns:repeat(4,1fr);margin:0 0 12px';
  $('themes').before(tabs);
  const group=i=>i<3?0:i<7?1:i<10?2:3;
+ const scenes=[...$('themes').children],groups=scenes.map((el,i)=>group(+(el.dataset.bg??i)));
  function show(k){
   [...tabs.children].forEach((el,i)=>{el.classList.toggle('sel',k===i);el.setAttribute('aria-pressed',k===i)});
-  [...$('themes').children].forEach((el,i)=>el.hidden=group(i)!==k)
+  scenes.forEach((el,i)=>el.hidden=groups[i]!==k)
  }
  for(const [i,label] of split('红色纪念 佛教 基督教 素色').entries()){
-  const el=document.createElement('button');el.className='choice';el.style.cssText='padding:7px 0;font-size:13px';el.textContent=label;el.onclick=()=>show(i);tabs.append(el)
+  const el=document.createElement('button');el.hidden=!groups.includes(i);el.className='choice';el.style.cssText='padding:7px 0;font-size:13px';el.textContent=label;el.onclick=()=>show(i);tabs.append(el)
  }
- show(group(scene))
+ tabs.style.gridTemplateColumns='repeat('+new Set(groups).size+',1fr)';
+ show(groups.includes(group(scene))?group(scene):groups[0])
 }
 // 实机和试玩共用。iPad 上点按钮时 WebKit 可先失焦到空目标，再派发 click。
 // 只在按下或焦点明确移到菜单外时关闭，保留菜单项的原生点击与键盘操作。
@@ -246,6 +248,7 @@ function restore(id){
   }
  }catch{}
  expandNotes(model.notes);
+ if(!Number.isInteger(model.volume)||model.volume<0||model.volume>100)model.volume=25;
  if(!hasMode(model.key))model.key='fish';
  // 兼容旧存档。当前玩法的点缀优先，按种类去重，保留原坐标。
  if(!model.props){
@@ -491,6 +494,8 @@ function globalPanel(){
   b.disabled=model.tour;check(b,model.cycles[n]);b.onclick=()=>{lastChange[n]=now;check(b,model.cycles[n]=!model.cycles[n]);persist()}
  }
  const display=$('bright'),box=profile==='s3';
+ $('volumeBox').hidden=!box;
+ showVolume(model.volume);
  display.min=box?0:20;display.step=box?1:5;
  display.value=box&&model.screenMode===2?0:box&&model.screenMode===1?10:model.bright;
  $('percent').textContent=display.value+'%';
@@ -498,6 +503,13 @@ function globalPanel(){
  check($('mirror'),model.mirror)
 }
 listen('auto',()=>{check($('auto'),model.auto=!model.auto);persist()});
+function showVolume(value){
+ const text=value?value+'%':'0% · 静音';
+ $('soundVolume').value=value;
+ $('soundVolume').setAttribute('aria-valuetext',text);
+ $('soundPercent').textContent=text
+}
+$('soundVolume').oninput=e=>{showVolume(model.volume=+e.target.value);persist()};
 $('bright').oninput=e=>{
  const level=+e.target.value;
  if(level)model.bright=level;

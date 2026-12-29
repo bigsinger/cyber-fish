@@ -61,7 +61,10 @@ function post(body){
  const args=body.split('\n'),g=s.game;
  if(args[0][0]==='@')assert.equal(args.shift(),'@'+g.bundle+':'+c.revision);
  const [op,a,b,k]=args,[code,i,v]=[a,b,k].map(Number);
- if(op==='bundle'){
+ if(op==='settime'){
+  assert.ok(Math.abs(code-Date.now()/1000)<30);assert.ok(i>=0&&i<=1560);
+  s.synced=1
+ }else if(op==='bundle'){
   assert.equal(v,c.revision);
   if(code===2){assert.equal(i,10);change(old)}
   else{assert.equal(code,0);s.game=games[i];s.dynamic=+(s.game.mode===9)}
@@ -127,7 +130,11 @@ function post(body){
   });
   const $=q=>page.locator(q),click=async q=>{await $(q).click();await page.waitForFunction(()=>!busy&&online)};
   const go=async n=>{await click('#play');await click('#modes button[data-slot="'+n+'"]');await page.waitForFunction(n=>S.game.bundle===n&&(typeof nativeViews==='undefined'||nativeViews.ready(S.game.mode)),n)};
-  const refresh=()=>page.evaluate(()=>refresh());
+  // 状态已下发时，当前修订的原生预览仍可能在加载。等控件就绪再检查文案。
+  const refresh=async()=>{
+   await page.evaluate(()=>refresh());
+   await page.waitForFunction(rev=>S.bundles.revision===rev&&(typeof nativeViews==='undefined'||nativeViews.ready(S.game.mode)),c.revision)
+  };
   const shot=async name=>{
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&$('pane').scrollWidth<=$('pane').clientWidth+2));
    if(name.startsWith('layout'))await page.waitForFunction(()=>[...document.querySelectorAll('#themes i')].every(i=>i.style.backgroundImage.includes('image/png')));
@@ -169,6 +176,7 @@ function post(body){
    scene.features=1;scene.values=[255,255,255];await refresh();
    assert.deepEqual(await $('#sceneMeters b').allTextContents(),['--','--','--']);
    assert.equal(await $('#sceneMeters meter:visible').count(),0);
+   await page.waitForFunction(()=>S.synced&&!busy);
    scene.features=0;scene.values=[128,255,0];await refresh();
    assert.equal(await $('#sceneMeters meter:visible').count(),3);
   }

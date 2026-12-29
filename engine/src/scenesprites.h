@@ -21,7 +21,14 @@ inline void spritePosition(const uint8_t *p,unsigned age,unsigned duration,int &
 template<bool Fade>
 inline void blitSprite(const uint8_t *p,const uint16_t *atlas,uint16_t *dst,
                        int x,int y,unsigned age,int alpha);
+#if defined(__GNUC__) && defined(__XTENSA__)
+#pragma GCC push_options
+#pragma GCC optimize ("O3")
+#endif
 #include "scenefx.h"
+#ifdef CYBER_SCENE_SPANS
+#include "scenespans.h"
+#endif
 #ifdef SCENE_EXTENDED_DRAW
 #include "sceneproject.h"
 #endif
@@ -38,6 +45,10 @@ inline void blitSprite(const uint8_t *p,const uint16_t *atlas,uint16_t *dst,
         float phase=p[21]*(1.f/256.f);
         frame=((age/interval)+unsigned(float(age%interval)/interval+phase*p[12]))%p[12];
     }
+#ifdef CYBER_SCENE_SPANS
+    if(spans.data&&x>=0&&y>=0&&x+w<=240&&y+h<=240&&
+       spans.draw<Fade>(p,frame,dst+y*240+x,alpha))return;
+#endif
     const int left=x<0?-x:0,right=x+w>240?240-x:w;
     const int top=y<0?-y:0,bottom=y+h>240?240-y:h;
     const uint16_t *tile=atlas+u16(p)+u16(p+2)*512+frame*w;
@@ -59,6 +70,10 @@ inline void blitSprite(const uint8_t *p,const uint16_t *atlas,uint16_t *dst,
         }
     }
 }
+
+#if defined(__GNUC__) && defined(__XTENSA__)
+#pragma GCC pop_options
+#endif
 
 template<bool Effects,class Value>
 inline void drawLayers(const uint8_t *p,const packages::SceneInfo &info,const uint16_t *atlas,

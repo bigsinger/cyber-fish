@@ -75,7 +75,11 @@ def compile_reader(work, cxx):
 
 def run(work, binary, folder, packs):
     full = build_bank.assemble(folder)
-    if set(full) != FIXED | {A, B} or full != build_bank.assemble(folder, list(bundlepack.IDS)):
+    def keys(selected):
+        size=8192+sum((len(packs[k])+4095)//4096*4096 for k in selected)
+        return FIXED | ({A,B} if size>bundlepack.FIRST else {A})
+
+    if set(full) != keys(packs) or full != build_bank.assemble(folder, list(bundlepack.IDS)):
         raise AssertionError("未指定玩法时应生成完整的出厂镜像")
     for invalid in ([], ["city", "city"], ["unknown"]):
         try:
@@ -83,12 +87,11 @@ def run(work, binary, folder, packs):
         except ValueError:
             continue
         raise AssertionError(f"未拒绝无效列表 {invalid}")
-    # 单一首槽、单一末槽、留孔、跨两段。每次省略的区域都以 0xff 初始化。
-    for selected, spans_b in ((["aquarium"], False), (["faith"], False),
-                              (["city", "farm", "faith"], False),
-                              (["pets", "grassland", "market", "city", "faith"], True)):
+    # 单一首槽、单一末槽、留孔、多大图。旧全图包跨两段，精简版只占首段。
+    for selected in (["aquarium"], ["faith"], ["city", "farm", "faith"],
+                     ["pets", "grassland", "market", "city", "faith"]):
         image = build_bank.assemble(folder, install=selected)
-        if set(image) != FIXED | ({A, B} if spans_b else {A}):
+        if set(image) != keys(selected):
             raise AssertionError(f"初装镜像段数异常 {selected}")
         if any(image[name] != full[name] for name in FIXED):
             raise AssertionError("初装筛选改变了固定映射或基础图集")

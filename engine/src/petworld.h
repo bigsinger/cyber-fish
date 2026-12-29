@@ -21,129 +21,90 @@ static constexpr PetCoat petCoats[]={
 static void kittenOrPup(const Mark &m,int k,float t,float stride,float pace,float rest,
                         float nod,float roll,float joy,float yaw,bool shut){
     const auto &c=petCoats[k];
-    const bool dog=k>=6,fluff=k==11||k==13||k==4,drop=k==7||k==8||k==11||k==12;
-    const Ink rim=k==3||k==10||k==13?0x354054:0x452638;
-    const float drive=pace*yaw,swingX=cosf(stride),swingY=sinf(stride);
-    const int side=ir(drive*10),bounce=ir(2*pace*fabsf(swingX));
-    const int cx=-2-side/3,cy=8-bounce+ir(8*rest+4*roll)+(k==9?4:0);
-    const int hx=side+ir(yaw*(3*sinf(t*1.82f)+7*rest-17*roll));
-    const int hy=-10-bounce+ir(21*rest+21*roll+6*nod+1.3f*sinf(t*2.6f));
-    const int reach=16+side/2+(k==9?3:0)+ir(3*rest);
-    // 尾根跟着重心，末端滞后。柴犬和萨摩耶保留卷尾，贵宾有绒球。
-    const float wag=t*(dog?6.1f:2.9f);
-    const float start=sinf(wag),tip=sinf(wag-1.92f);
-    int8_t tailX[10],tailY[10],radius[10];
-    for(int i=0;i<=9;i++){
-        float d=i/9.f;
-        int x=cx-reach+4-i*2+ir((k==6||k==13?1.22f:.15f)*i*unit((i-5)*.25f)*1.5f);
-        x=ir(yaw*x+(1-yaw)*cx);
-        int y=cy-ir(yaw*(i*(1.6f+(.73f+joy*.4f)*(start+(tip-start)*d))*(1-rest)+i*i*.09f));
-        int r=k==11&&i>7?7:dog?5:4;
-        tailX[i]=x;tailY[i]=y;radius[i]=r;
-        m.disk(x,y,r+1,rim);
+    const bool dog=k>=6,fluff=k==4||k==11||k==13,drop=k==7||k==8||k==11||k==12;
+    const Ink edge=k==3||k==10||k==13?0x28324a:0x4a2b2b;
+    // 行走时展开侧身，合影、转向和停步时肩胯收拢，脸转向观众。
+    const float side=pace*yaw*(1-rest);
+    const int span=ir(10*side),bob=ir(2*pace*cosf(stride*2));
+    const int cx=-span/3,cy=(k==9?10:4)+bob+ir(12*rest+6*roll);
+    const int length=13+span+(k==9?2:0),depth=fluff?13:11;
+    const int hx=ir(19*side+2*yaw*sinf(t*1.8f)-12*roll);
+    const int hy=-11+bob+ir(19*rest+20*roll+10*nod+sinf(t*2.6f));
+    // 尾巴从后腰连续伸出，尾尖滞后。猫尾细长，柴犬、萨摩耶的尾尖回卷。
+    const float wag=t*(dog?6.f:2.7f);
+    int tx=cx-length+3,ty=cy-4;
+    for(int i=1;i<=7;i++){
+        int bend=(k==6||k==13)?i-5:0;
+        tx+=bend-ir(yaw*(i<4?3:0)+sinf(wag-i*.34f)*(1+joy));
+        ty-=ir((dog?2.f:3.f)*(1-rest)-2*rest);
+        m.disk(tx,ty,k==11&&i==7?6:dog?4:3,i>5&&k!=5?c.bib:c.fur);
     }
-    for(int i=0;i<=9;i++)
-        m.disk(tailX[i],tailY[i],radius[i],i>6&&k!=5?c.bib:k==0&&i%3==1?c.patch:c.fur);
-    if(yaw>.35f)m.disk(tailX[9]-1,tailY[9]-1,2,k==5?c.lit:white,155);
-    // 对角两腿交替。落地时脚掌贴地，离地才弯曲。
-    for(int layer=0;layer<2;layer++){
-        for(int j=-1;j<=1;j+=2){
-            int sign=layer?j:-j;
-            const float swing=swingY*sign;
-            const int root=cx+j*(9+side/3)+(layer?-3:3);
-            int x=root+ir(-drive*swingX*sign*7+j*rest*5+roll*3);
-            int y=29-ir(pace*unit(swing)*8+roll*(34+4*sign*sinf(t*9)));
-            int top=cy+4;
-            const Ink coat=layer?c.fur:c.patch;
-            if(y<top){int z=top;top=y;y=z;}
-            int left=x<root?x:root,right=x>root?x:root;
-            m.fan(root-5,root+5,top,x-5,x+5,y,rim);
-            m.fan(root-4,root+4,top,x-4,x+4,y,coat);
-            if(layer&&k!=5)m.bar(left-2,top,right-2,y,c.lit);
-            int py=roll>.5f?top:y;
-            m.oval(x+1,py,6,4,rim);m.oval(x+1,py-1,5,4,c.bib);
-            if(roll>.45f)m.oval(x+1,py-1,3,2,0xff9e98);
-            else m.bar(x,py,x,py+2,c.patch,140);
+    // 借用草原的前后腿相位和关节画法。先远腿、再身体、最后近腿。
+    for(int nearLeg=0;nearLeg<2;nearLeg++){
+        for(int fore=-1;fore<=1;fore+=2){
+            const float phase=stride+nearLeg*3.14159f+fore*.7854f;
+            const int root=cx+fore*(7+span)+(nearLeg?-2:2);
+            const int dx=ir(side*7*cosf(phase)+fore*rest*5);
+            const int foot=root+dx,ground=30-ir(7*pace*unit(sinf(phase))+roll*(33+fore*4));
+            const int knee=root+dx/2-fore*(2+ir(2*pace)),mid=(cy+ground)/2;
+            const Ink leg=nearLeg?c.fur:c.patch;
+            m.oval(root,cy+3,5,7,leg);
+            for(int i=-2;i<=2;i++){
+                const Ink shade=i==-2?c.patch:leg;
+                m.bar(root+i,cy+4,knee+i,mid,shade);
+                m.bar(knee+i,mid,foot+i,ground,shade);
+            }
+            m.oval(foot+1,ground,4,2,roll>.6f?0xee9d91:c.bib);
         }
-        if(layer)break;
-        m.oval(cx,cy,reach+1,15,rim);m.oval(cx,cy-1,reach,14,c.fur);
-        m.oval(cx,cy-4,reach-2,9,c.lit);
-        if(k==1||k==2||k==12){
-            m.oval(cx-reach/2,cy-4,7,8,c.patch);
-            m.disk(cx+5,cy+5,4,k==2?0x3a2936:c.patch);
-            if(k==12)m.disk(cx-reach+4,cy+3,3,c.patch);
-        }
-        if(k==0||k==3)for(int l=0;l<3;l++)
-            m.fan(cx-reach+5+l*5,cx-reach+8+l*5,cy-9,cx-reach+7+l*5,cx-reach+7+l*5,cy,c.patch);
-        m.oval(cx+4,cy+6-ir(6*roll),11+side/2,8,c.bib);
-        if(fluff)for(int j=-1;j<=1;j+=2)m.disk(cx+j*(reach-2),cy+5,5,c.fur);
+        if(nearLeg)break;
+        m.oval(cx,cy,length,depth,c.patch);
+        m.oval(cx,cy-2,length,depth-1,c.fur);
+        m.oval(cx,cy-6,length-3,5,c.lit);
+        if(k==0||k==3)for(int j=-1;j<=1;j++)
+            m.fan(cx+j*6-2,cx+j*6+2,cy-10,cx+j*6,cx+j*6,cy-2,c.patch);
+        if(k==1||k==2||k==8||k==12)m.oval(cx-6,cy-4,6,7,c.patch);
+        m.oval(cx+3,cy+6,length-6,4,c.bib);
+        m.oval(hx-3,cy-4,9,12,c.fur);
+        m.oval(hx+2,cy-2,6,10,c.bib);
     }
-    int collar=hy+17-ir(rest*6+roll*6);
-    m.oval(hx,collar,12,4,rim);
-    m.oval(hx,collar,11,3,k%2?0x20bfaf:0xde3852);
-    m.disk(hx+side/2,collar+3,3,0xb25021);m.disk(hx+side/2,collar+2,2,0xffce4c);
-    m.pin(hx+side/2-1,collar+1,white);
-    Mark face(m.px(hx),m.py(hy),m.s,m.style,m.dir<0);
-    face.tilt=m.dir*ir((15+joy*39)*sinf(t*2.25f)+roll*63);
+    // 脸随步态略微侧转，远眼和远耳按透视收窄。保留各品种的斑纹、耳型和项圈。
+    const int shift=ir(6*side);
+    Mark face(m.px(hx),m.py(hy),m.s*(24-shift)/24,m.style,m.dir<0);
+    face.tilt=m.dir*ir((12+joy*27)*sinf(t*2.25f)+roll*66);
+    face.oval(0,13,10,3,k%2?0x189b90:0xb33141);
+    face.disk(shift,16,2,amber);
     for(int j=-1;j<=1;j+=2){
-        const int a=j*14,x=j*(k==9?22:19),y=-23-ir(1.6f*sinf(t*3+j)+pace*2)+(k==9?-4:0);
-        Ink ear=k==1||k==4||k==12||(k==2&&j==1)?(k==2?0x34304a:c.patch):c.fur;
+        int x=j*12,y=(k==9?-23:-19)+bob;
         if(drop){
-            int ex=x+j*(2+bounce);
-            face.oval(ex,0,8,15,rim);face.oval(ex,0,7,14,c.patch);
-            face.oval(ex+j*3,-2,2,8,c.lit,114);
-            if(k==11)for(int z=0;z<3;z++)face.disk(ex+j*3,-5+z*7,5,c.patch);
+            face.oval(x,0,6,12,c.patch);
+            face.oval(x+j*3,-2,2,7,c.fur);
         }else{
-            face.fan(x-2,x+2,y,a-8,a+8,-4,rim);
-            face.fan(x-1,x+1,y+2,a-7,a+7,-5,ear);
-            face.fan(x-j*2,x-j*2,y+5,a-4,a+4,-7,0xfa9694);
+            face.fan(x-1,x+1,y,x-7,x+6,-3,c.fur);
+            face.fan(x,x,y+3,x-4,x+3,-6,0xf19287);
         }
     }
-    face.oval(0,0,22,18,rim);face.oval(0,0,21,17,c.fur);
-    face.oval(0,-3,20,14,c.lit);
-    if(fluff)for(int j=-1;j<=1;j+=2){
-        face.oval(17*j,4,6,8,c.lit);
-        face.disk(12*j,-11,7,c.lit);face.disk(5*j,-15,6,c.lit);
-    }
-    if(k==1||k==2||k==4||k==12){
-        face.oval(-10,-6,10,11,c.patch);
-        if(k!=12)face.oval(11,-6,9,10,k==2?0x383048:c.patch);
-        else {face.disk(13,-10,4,c.patch);face.disk(15,3,3,c.patch);}
-    }
+    face.oval(0,0,fluff?18:16,14,c.fur);
+    face.oval(0,-4,14,9,c.lit);
+    if(k==1||k==2||k==4||k==12)face.oval(-7,-4,8,9,c.patch);
+    if(k==2||k==4||k==10)face.oval(8,-5,6,8,k==2?edge:c.patch);
     if(k==0||k==3||k==5)for(int j=-1;j<=1;j++)
-        face.fan(j*6-2,j*6+2,-15,j*5,j*5,-7+j*j*-2,c.patch);
-    if(k==4||k==8||k==9||k==10)face.fan(-2,2,-15,-7,7,8,c.bib);
-    int gaze=side/3;
-    if(k==6||k==9||k==10||k==13)for(int j=-1;j<=1;j+=2){
-        face.oval(j*10,7,10,7,c.bib);
-        face.oval(j*9,-7,4,2,c.bib);
-    }
-    if(dog)face.oval(gaze,8,12,8,c.bib);
+        face.fan(j*4-1,j*4+2,-12,j*4,j*4,-6,c.patch);
+    if(k==8||k==9||k==10||k==13)face.fan(0,1,-12,-5,6,7,c.bib);
     for(int j=-1;j<=1;j+=2){
-        int ex=gaze+9*j;
-        int ey=ir(6*roll)-1;
+        int ex=shift+j*7;
         if(shut||joy>.6f){
-            face.bar(ex-4,ey+1,ex,ey-1,coal);face.bar(ex,ey-1,ex+4,ey+1,coal);
-            face.bar(ex-3,ey+1,ex+3,ey+1,coal);
+            face.bar(ex-3,1,ex,-1,edge);face.bar(ex,-1,ex+3,1,edge);
         }else{
-            face.oval(ex,ey,5,6,0x382539);face.disk(ex,ey,4,c.iris);
-            face.oval(ex,ey-1,3,4,coal);face.disk(ex-1,ey-2,1,white);face.pin(ex+2,ey+1,white);
+            face.oval(ex,0,j>0?3-shift/4:3,4,c.iris);
+            face.disk(ex,0,2,coal);face.pin(ex-1,-1,white);
         }
-        face.oval(ex+j*5,6,4,2,0xf7888d,175);
-        if(!dog)for(int z=0;z<2;z++)face.bar(j*13,7+z*2,j*25,5+z*7,k==5?cream:rim,210);
+        if(!dog)face.bar(shift+j*6,7,j*18,9,c.bib);
     }
-    int mouth=8-ir(12*roll);
-    if(joy>.45f||(!shut&&dog&&sinf(t*.8f)>.1f)){
-        face.oval(gaze,mouth+3,5,4,0x56212a);
-        face.oval(gaze,mouth+5,3,3,0xfc677c);
-    }
-    for(int j=-1;j<=1;j+=2){
-        face.oval(gaze+j*4,mouth,5,4,c.bib);
-        face.bar(gaze,mouth,gaze+j*3,mouth+2,rim);
-        face.bar(gaze+j*3,mouth+2,gaze+j*5,mouth+1,rim);
-    }
-    face.oval(gaze,mouth-2,dog?4:3,2,dog?coal:0x8c3843);
-    face.bar(gaze-1,mouth-3,gaze+1,mouth-3,dog?0x9aa5b2:0xffaba6);
+    const int nose=shift*2;
+    if(joy>.3f)face.oval(nose,11,3,4,rose);
+    face.oval(nose,7,dog?9:7,5,c.bib);
+    face.oval(nose,5,dog?4:2,2,dog?coal:0xa45552);
+    face.bar(nose-3,9,nose,8,edge);face.bar(nose,8,nose+3,9,edge);
 }
 
 struct PetPose {

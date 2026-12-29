@@ -111,7 +111,7 @@ def make():
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--out', type=Path, default=ROOT/'packages/v3/cube.zip')
+    ap.add_argument('--out', type=Path, default=ROOT/'packages/themes/cube.zip')
     ap.add_argument('--export', type=Path)
     args = ap.parse_args()
     meta, scene, backgrounds, atlas = make()

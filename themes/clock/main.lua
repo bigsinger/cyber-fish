@@ -1,4 +1,4 @@
--- 0..2 原始本地时分秒，3..6 四根灯管，7..8 秒数，9 星期，10 显示模式，11 秒表标志。
+-- 0..2 实时时分秒，3..6 主灯管，7 秒个位或秒表状态，8..9 月和星期，10..11 日。
 -- 视觉状态每次进入都重建。计时状态只在本次场景内存活，不读写主机时间。
 local peek, expires, running, base, started = 0, 0, nil, 0, 0
 
@@ -38,18 +38,16 @@ function on(event, x, y, tick)
         feedback = event
     end
     if not h then
-        for i = 0, 2 do set(i, 255) end
-        for i = 3, 8 do set(i, 10) end
-        set(9, 7)
-        set(10, 0)
-        set(11, 0)
+        for i = 0, 11 do set(i, 255) end
         return feedback
     end
 
     set(0, h)
     set(1, m)
     set(2, s)
+    set(8, month)
     set(9, week)
+    pair(10, day)
     if event < 4 then
         peek, expires = event + 1, now + 7000
     elseif event == 4 then
@@ -83,8 +81,6 @@ function on(event, x, y, tick)
     end
     pair(3, left)
     pair(5, right)
-    pair(7, sec)
-    set(10, mode)
-    set(11, running == nil and 0 or (running and 1 or 2))
+    set(7, (mode == 5 or mode == 6) and (mode + 5) or (sec % 10))
     return feedback
 end

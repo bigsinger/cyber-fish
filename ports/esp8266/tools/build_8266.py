@@ -1,6 +1,5 @@
 """离线构建 ESP8266 4 MiB。只生成文件，不查找或连接硬件。"""
 import argparse
-import hashlib
 from pathlib import Path
 import struct
 import subprocess
@@ -86,7 +85,6 @@ def publish(work,mode):
     release.mkdir(exist_ok=True,parents=True)
     name="aquarium-0x000000.bin"
     write(release/name,b)
-    write(release/"SHA256SUMS",hashlib.sha256(b).hexdigest()+"  "+name+"\n")
 
 
 def main():

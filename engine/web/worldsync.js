@@ -72,7 +72,8 @@ const worldSync=(()=>{
       rev!==(rev>>>0)))return false;
   if(!v.setExtras)return false;
   if(mode===0)await fishLayer.prepare(s);
-  const key=()=>[S.bundles?.revision||0,S.game.bundle??S.game.mode].join(':');
+  const key=()=>[S.bundles?.revision||0,S.game.bundle??S.game.mode,
+   S.bundles?.items?.find(i=>i.slot===S.game.bundle)?.artMask||0].join(':');
   const pack=key();
   const current=()=>s===stream&&S.game.mode===mode&&pack===key()&&(!scene||sceneLive());
   if(a.pack!==pack){

@@ -363,7 +363,7 @@ static void input(){
 #elif defined(CYBERBOX_S3)
             if(!shown&&boxgame::data.mode){
                 if(boxgame::data.mode==boxgame::Space)boxgame::command(6,1,0);
-                else boxgame::command(1,(boxgame::view().bg+1)%boxgame::backgrounds(),0);
+                else boxgame::command(1,boxgame::nextBackground(),0);
             }else
 #endif
             if(!shown)changeScene(pond::nextScene(pond::scene));

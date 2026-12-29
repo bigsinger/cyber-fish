@@ -7,16 +7,15 @@ from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_STORED
 
 import bundlepack
-import native_pack
 
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / "packages/full/aquarium.zip"
 
 
 def make():
-    row = json.loads((ROOT/"themes/native/aquarium.json").read_bytes())
-    inner = native_pack.build(row, ROOT/"packages/aquarium.zip", modules=True)
-    if inner != (ROOT/"packages/v3/aquarium.zip").read_bytes():
+    meta, policy = bundlepack.official_policy(0)
+    inner = bundlepack.build(meta, [], {"policy.bin": policy}, modules=True)
+    if inner != (ROOT/"packages/themes/aquarium.zip").read_bytes():
         raise ValueError("先用 native_pack.py --modules 更新策略运行包")
     catalog = json.loads((ROOT/"packages/catalog.json").read_bytes())
     layouts = [catalog["layout"], catalog["audio"]["layout"]]
@@ -49,6 +48,4 @@ if __name__=="__main__":
     else:
         args.out.parent.mkdir(exist_ok=True,parents=True)
         args.out.write_bytes(data)
-        (args.out.parent/(args.out.name+".sha256")).write_bytes(
-            (hashlib.sha256(data).hexdigest()+"  "+args.out.name+"\n").encode())
     print(args.out,len(data),"B")

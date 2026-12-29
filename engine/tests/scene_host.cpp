@@ -9,6 +9,7 @@
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "scene_host:%d %s\n", \
                                                  __LINE__, #expr); std::abort(); } } while (0)
 #define CYBER_SCENE_LUA
+#define CYBER_SCENE_SPANS
 using Inflate = int (*)(const uint8_t*, unsigned, uint8_t*, unsigned);
 static Inflate inflateHost;
 static unsigned esp_random() { return unsigned(std::rand()); }
@@ -71,7 +72,16 @@ static Frame draw(unsigned bg=0, unsigned style=0, unsigned op=255, unsigned mas
     uint16_t *screen = guarded.data()+240;
     CHECK(inflateHost(packages::db->data+file.pos, file.bytes,
                       reinterpret_cast<uint8_t*>(screen), pixels*2));
-    player.sprites(screen, mask, bg, style, op, elapsed, op<8 ? m.duration[op] : 0);
+    auto *saved=scene3::spans.data;
+    if(!std::strcmp(m.id,"studio.hearth"))CHECK(saved);
+    if(saved){
+        Frame reference=guarded;
+        scene3::spans.data=nullptr;
+        player.sprites(reference.data()+240,mask,bg,style,op,elapsed,op<8 ? m.duration[op]:0);
+        scene3::spans.data=saved;
+        player.sprites(screen,mask,bg,style,op,elapsed,op<8 ? m.duration[op]:0);
+        CHECK(reference==guarded);
+    }else player.sprites(screen, mask, bg, style, op, elapsed, op<8 ? m.duration[op] : 0);
     for (int i=0; i<240; ++i) CHECK(guarded[i]==0xa57a && screen[pixels+i]==0xa57a);
     return Frame(screen, screen+pixels);
 }

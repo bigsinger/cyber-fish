@@ -198,10 +198,10 @@ window.bundles=(()=>{
   }finally{loadingTiles=false}
  }
  function customTiles(c,current){
-  const key=c.revision+':'+current,first=$('themes').firstElementChild;
+  const item=c.items.find(v=>v.slot===current),mask=item?.custom||0;
+  const key=[c.revision,current,item?.artMask||0,mask].join(':'),first=$('themes').firstElementChild;
   if(key===tileKey&&first===firstTile)return;
   tileKey=key;firstTile=first;tileObserver?.disconnect();tileQueue.clear();
-  const item=c.items.find(v=>v.slot===current),mask=item?.custom||0;
   const nodes=$('themes').querySelectorAll('button .worldThumb');
   if(!nodes.length)return;
   if(mask&&window.IntersectionObserver)tileObserver=new IntersectionObserver(entries=>{
@@ -210,9 +210,10 @@ window.bundles=(()=>{
    }
    drawTiles()
   });
-  nodes.forEach((node,i)=>{
+  nodes.forEach(node=>{
+   const i=+node.parentElement.dataset.bg;
    if(item?.mode===sceneMode)node.hidden=!(mask&(1<<i));
-   if(!node.dataset.base)node.dataset.base=node.style.backgroundImage;
+   if(node.dataset.base===undefined)node.dataset.base=node.style.backgroundImage;
    node.style.backgroundImage=node.dataset.base;
    if(mask&(1<<i)){
     node.dataset.bg=i;

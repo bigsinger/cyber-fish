@@ -57,7 +57,7 @@ python -B tools/build_8266.py --work $work --local-art
 python -B tools/build_8266.py --work $work --local-art --extra
 ```
 
-省略 `--local-art` 使用自绘素材。`--prepare-only` 只准备工作副本、资源和网页。每版产物在 `firmware/<版本>/`，包含 `aquarium-0x000000.bin` 和 SHA256SUMS。发布包另附中文使用说明。构建时会检查两个镜像头、Flash 模式、段范围、异或校验、长度、整包 CRC 和 ELF 内存范围。
+省略 `--local-art` 使用自绘素材。`--prepare-only` 只准备工作副本、资源和网页。每版产物在 `firmware/<版本>/`，包含 `aquarium-0x000000.bin`。发布包另附中文使用说明。构建时会检查两个镜像头、Flash 模式、段范围、异或校验、长度、整包 CRC 和 ELF 内存范围。
 
 在 C++17 开发人员终端运行下列回归。浏览器测试需 Node.js、`playwright-core` 及指向本机 Chrome 的 `CHROME_PATH`。测试使用内存闪存、模拟客户端与拦截的离线请求。
 

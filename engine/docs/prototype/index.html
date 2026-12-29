@@ -41,7 +41,7 @@ button svg{display:block;width:30px;height:30px;margin:0 auto 5px;stroke:current
 #sheet .icon{width:72px;height:72px}#sheet .row{justify-content:flex-start}#close{margin-left:auto;border:none;background:#1b3a50;font-size:20px;padding:3px 12px}
 .warn{color:#ffb09c}.full{width:100%;margin-top:14px}p.address{color:var(--glow);font-size:19px;user-select:all;word-break:break-all}
 #toast{position:fixed;bottom:calc(92px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);border-radius:12px;background:#e9fffc;color:#092735;padding:10px 17px;width:max-content;max-width:88%;box-shadow:0 4px 18px #0005;z-index:4;text-align:center}
-#bright{accent-color:var(--glow);padding:0;min-height:32px}
+#bright,#soundVolume{accent-color:var(--glow);padding:0;min-height:32px}
 #issues{margin-bottom:10px}#pin{text-align:center;letter-spacing:6px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 #frame{cursor:crosshair;touch-action:manipulation}
@@ -454,6 +454,11 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 </div><small id="screenHint" role="status"></small></div>
 <h3 class="div">屏幕旋转</h3><div class="grid four" id="angles" style="margin-top:10px"></div>
 <div class="row div"><h3>左右镜像</h3><button class="wSwitch" id="mirror" role="switch" aria-label="左右镜像" aria-checked="false" data-flip="mirror"></button></div></div>
+</div>
+<div id="volumeBox" hidden>
+<div class="row"><h2>扬声器音量</h2><small id="soundPercent"></small></div>
+<input type="range" aria-label="扬声器音量" aria-describedby="volumeHint" min="0" max="100" step="1" id="soundVolume">
+<small id="volumeHint">0% 时所有声音静音，包括闹钟。试玩仅保存设置，不控制设备。</small>
 </div>
 </section>
 <section id="components" hidden>

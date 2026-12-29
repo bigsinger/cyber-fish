@@ -30,10 +30,6 @@ def validate_partitions(raw):
         raise ValueError("需要 S3 16 MiB CBR1 分区表")
 
 
-def sums(entries):
-    return "".join(f"{hashlib.sha256(entries[n]).hexdigest()}  {n}\n" for n in sorted(entries)).encode()
-
-
 def write_new(directory,files):
     directory=Path(directory)
     if directory.is_symlink():
@@ -51,7 +47,7 @@ def write_new(directory,files):
 
 
 def export(work,output):
-    """交付完整的八段出厂包。分区和资源必须来自同一构建。"""
+    """交付完整的出厂包。分区和资源必须来自同一构建。"""
     work=Path(work)
     obj=work/".pio/build/aquarium"
     boot=(obj/"bootloader.bin").read_bytes()
@@ -71,12 +67,12 @@ def export(work,output):
     official=s3.bundlepack.official(modules="basePlays" in plan)
     for clip,check in zip(("bundles-a-0x860000.bin","bundles-b-0xba0000.bin"),
                           s3.bundlepack.seed_data(official)):
-        if data[clip]!=check:
+        if data.get(clip,b"")!=check:
             raise ValueError("玩法库与本机源码不一致")
     for key,filename in zip(("resources-0x400000","themes-0x800000","box-0xb00000",
                              "bundles-a-0x860000","bundles-b-0xba0000"),
                             ("resources.bin","themes.cfz","box.bin","bundles-a.bin","bundles-b.bin")):
-        if data[key+".bin"]!=(work/"art"/filename).read_bytes():
+        if data.get(key+".bin",b"")!=(work/"art"/filename).read_bytes():
             raise ValueError("构建素材与发行包不一致 "+key)
     files={"bootloader-0x000000.bin":boot,"partitions-0x008000.bin":part,"app-0x010000.bin":app,**data}
     include_lua_license(files)
@@ -88,16 +84,15 @@ font:17px/1.8 system-ui;color:#133449}strong{color:#a43722}code{background:#edf5
 <h1>赛博盒子 · CBR1 开发版</h1>
 <p>仅适用于 ESP32-S3 16 MiB 和 8 MiB PSRAM。目标 <code>"""+plan["target"]+
         "</code>，布局 <code>"+plan["layout"]+"""</code>。请先核对机型及布局。实机验证范围见<a href="https://github.com/bigsinger/cyber-fish/tree/main/firmware/engine">发行说明</a>。</p>
-<p><strong>请勿直接套用稳定版的刷机步骤。</strong>首次空板初始化共八个 BIN，逐个使用文件名中的地址。
+<p><strong>请勿直接套用稳定版的刷机步骤。</strong>首次空板初始化共 """+str(len(data)+3)+""" 个 BIN，逐个使用文件名中的地址。
 禁止全片擦除或将文件间的空洞补齐后覆盖写入。不可额外写入 0xE000。</p>
 <p>已有 2.0 设备先备份。分区表、应用、固定资源、基础图集必须配套。
-两个 bundles 文件只供空板初始化，写入会覆盖已安装玩法、回滚记录与点缀。
+bundles 文件只供空板初始化，写入会覆盖已安装玩法、回滚记录与点缀。
 仅有旧分区表或旧应用时不能单独更新 resources。保留稳定版整套镜像以便恢复。</p>
 <p><a href="使用说明.html#bank">查看控制台说明</a> ·
 <a href="https://github.com/bigsinger/cyber-fish/blob/main/engine/README.md">查看布局与版本限制</a></p>
 <p><a href="LICENSE-Lua.txt">Lua MIT 许可</a>仅供随包查阅，无需写入设备。</p>
 </html>\n""").encode()
-    files["SHA256SUMS"]=sums(files)
     dst=BytesIO()
     with ZipFile(dst,"w") as z:
         for name,payload in files.items():
@@ -107,8 +102,8 @@ font:17px/1.8 system-ui;color:#133449}strong{color:#a43722}code{background:#edf5
         if z.namelist()!=list(files) or any(z.read(k)!=v for k,v in files.items()):
             raise ValueError("输出包校验失败")
     name="esp32-"+plan["target"].replace("s3-","s3-bank-")+".zip"
-    write_new(output,{name:raw,name+".sha256":sums({name:raw})})
-    print(name,plan["layout"],"应用",len(app),"B，八段合计",len(boot)+len(part)+len(app)+sum(map(len,data.values())),"B")
+    write_new(output,{name:raw})
+    print(name,plan["layout"],"应用",len(app),"B，",len(data)+3,"段合计",len(boot)+len(part)+len(app)+sum(map(len,data.values())),"B")
     return raw
 
 
@@ -126,7 +121,7 @@ def main():
         export(args.work,args.out)
     else:
         data=s3.assemble(args.relink,args.install)
-        write_new(args.out,{**data,"SHA256SUMS":sums(data)})
+        write_new(args.out,data)
         for name,payload in data.items():
             print(name,len(payload),"B")
 

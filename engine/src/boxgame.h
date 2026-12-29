@@ -319,9 +319,39 @@ static bool persist(Preferences &p,uint32_t now){
 // 鱼缸画风按照控制台的显示顺序遍历。
 constexpr uint8_t looks[]={0,1,2,5,3,4,6,7,8};
 static_assert(sizeof(looks)==pond::styleCount,"fish tour styles");
-static unsigned backgrounds(){return data.mode==Fish?pond::activeSceneCount():data.mode==Scene?scene3::spec().backgrounds:scenes[data.mode];}
+// 用户设置、互动和绘制仍使用稳定的原图号。自动巡游只遍历存在的图和三种素色。
+static unsigned backgroundMask(){
+#ifdef CYBER_NATIVE_PACKS
+    if(data.mode==Pets||data.mode==Faith){
+        const auto *m=packages::meta();
+        if(m&&m->mode==data.mode&&m->artMask)return m->artMask|(7u<<(scenes[data.mode]-3));
+    }
+#endif
+    return 0;
+}
+static unsigned rawBackgrounds(){return data.mode==Fish?pond::activeSceneCount():data.mode==Scene?scene3::spec().backgrounds:scenes[data.mode];}
 static unsigned styles(){return data.mode==Fish?pond::styleCount:data.mode==Scene?scene3::spec().styles:3;}
-static unsigned backgroundId(){return data.mode==Fish?pond::scenePosition(pond::scene):view().bg;}
+static bool validBackground(unsigned bg){
+    if(bg>=rawBackgrounds())return false;
+    const unsigned bits=backgroundMask();
+    return !bits||(bits&(1u<<bg));
+}
+static unsigned backgrounds(){
+    const unsigned bits=backgroundMask();
+    return bits?__builtin_popcount(bits):rawBackgrounds();
+}
+static unsigned backgroundId(){
+    if(data.mode==Fish)return pond::scenePosition(pond::scene);
+    const unsigned bits=backgroundMask();
+    return bits?__builtin_popcount(bits&((1u<<view().bg)-1)):view().bg;
+}
+static unsigned backgroundAt(unsigned i){
+    unsigned bits=backgroundMask();
+    if(!bits)return i;
+    while(bits&&i--){bits&=bits-1;}
+    return bits?__builtin_ctz(bits):0;
+}
+static unsigned nextBackground(){return backgroundAt((backgroundId()+1)%backgrounds());}
 static unsigned styleId(){
     if(data.mode!=Fish)return view().style;
     for(unsigned i=0;i<sizeof(looks);++i)if(looks[i]==pond::style)return i;
@@ -555,7 +585,7 @@ static bool command(unsigned op,unsigned a,unsigned b){
         return true; // 单次试放不写存档
     }else if(op==12||(!m&&op!=7&&op!=8&&op!=9))return false;
     else switch(op){
-        case 1:if(a>=backgrounds()||m==Space)return false;changeBg(a);pond::rotationPlan.sceneAt=millis();resetTour(millis());break;
+        case 1:if(!validBackground(a)||m==Space)return false;changeBg(a);pond::rotationPlan.sceneAt=millis();resetTour(millis());break;
         case 2:if(a>=styles())return false;g.style=a;pond::rotationPlan.styleAt=millis();resetTour(millis());break;
         case 3:
             if(b||(m==Scene?(a>>scene3::spec().elements)!=0:!validSet(m,a)))return false;
@@ -665,7 +695,7 @@ static void tick(uint32_t now){
         if(data.mode==Fish){
             pond::setScene(pond::sceneIdAt(route.scene));pond::style=looks[route.style];::changed();
         }else{
-            if(view().bg!=route.scene)changeBg(route.scene);
+            if(view().bg!=backgroundAt(route.scene))changeBg(backgroundAt(route.scene));
             view().style=route.style;
         }
         change();return;
@@ -673,7 +703,7 @@ static void tick(uint32_t now){
     if(!data.mode){pond::rotationPlan.tick(now);return;}
     auto &p=pond::rotationPlan;auto &g=view();
     if(ascii::cycle&&now-p.sceneAt>=p.sceneMinutes*60000u){
-        p.sceneAt=now;if(data.mode!=Space){changeBg((g.bg+1)%backgrounds());change();}
+        p.sceneAt=now;if(data.mode!=Space){changeBg(nextBackground());change();}
     }
     if(p.styles&&now-p.styleAt>=p.styleMinutes*60000u){
         p.styleAt=now;g.style=(g.style+1)%styles();change();

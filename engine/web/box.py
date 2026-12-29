@@ -139,14 +139,11 @@ def enhance(html, modules=True):
  #interact .componentPlayer button{width:34px}
 }
 """
+    if not speaker:
+        change(between(html, '<div id="volumeBox" hidden>', '</section>'), '')
     if speaker:
         change('时间与日期','时间、日期与电量')
-        end_global = '</section>\n<section id="components" hidden>'
-        change(end_global, """<div id="volumeBox" hidden>
-<div class="row"><h2>扬声器音量</h2><small id="soundPercent"></small></div>
-<input type="range" aria-label="扬声器音量" aria-describedby="volumeHint" min="1" max="100" id="soundVolume">
-<small id="volumeHint">语音声效和所有闹钟共用此音量。</small>
-</div>""" + end_global)
+        change('试玩仅保存设置，不控制设备。','')
         change('</div></div><div id="decor">', """<div id="powerRow" class="row" hidden>
 <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="18" height="12" rx="2"/><path d="M23 10v4M6 10v4m4-4v4"/></svg>电量显示</h3>
 <small id="powerState"></small><button class="wSwitch" id="powerEnable" role="switch" aria-label="电量显示" aria-checked="false"></button></div></div></div>

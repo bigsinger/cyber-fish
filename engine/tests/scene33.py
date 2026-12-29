@@ -116,7 +116,7 @@ def run(lib, path, canvas, index):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--source", type=Path, default=ENGINE.parent/'packages/v3')
+    p.add_argument("--source", type=Path, default=ENGINE.parent/'packages/themes')
     p.add_argument("--preview", type=Path)
     p.add_argument("--names", choices=NAMES, nargs="+", default=NAMES)
     args = p.parse_args()

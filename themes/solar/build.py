@@ -385,7 +385,7 @@ def build(out, export=None):
 
 if __name__=="__main__":
     cli=argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--out",type=Path,default=ROOT/"packages/v3/solar.zip")
+    cli.add_argument("--out",type=Path,default=ROOT/"packages/themes/solar.zip")
     cli.add_argument("--export",type=Path,help="导出可重新打包的场景源码")
     args=cli.parse_args()
     build(args.out,args.export)

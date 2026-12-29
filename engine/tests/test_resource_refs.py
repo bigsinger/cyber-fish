@@ -62,7 +62,7 @@ def check_packages(archive, accept):
         folder = Path(tmp)
         assets = fixtures(folder)
         for name in native_pack.bp.IDS:
-            base = ROOT / "packages" / (name + ".zip")
+            base = ROOT / "packages/themes" / (name + ".zip")
             row = json.loads((ROOT / "themes/native" / (name + ".json")).read_text("utf8"))
             with ZipFile(base) as z:
                 old = {k: z.read(k) for k in z.namelist()}
@@ -72,7 +72,7 @@ def check_packages(archive, accept):
             with ZipFile(BytesIO(new)) as z:
                 if z.read("refs.bin") != assets["refs.bin"]:
                     raise AssertionError(f"策略包 {name} 丢失引用表")
-        with ZipFile(ROOT / "packages/v3/garden.zip") as z:
+        with ZipFile(ROOT / "packages/themes/garden.zip") as z:
             garden = {k: z.read(k) for k in z.namelist()}
         valid = {**assets, **garden}
         if not accept(archive(valid)) or not accept(scene_pack.build(*sample(), assets=folder)):

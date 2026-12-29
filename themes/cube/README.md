@@ -1,6 +1,6 @@
 # 赛博旋转立方体
 
-[下载 cube.zip](../../packages/v3/cube.zip) · [投影接口与实测](../../engine/docs/development/3.3四个Lua玩法.md)
+[下载 cube.zip](../../packages/themes/cube.zip) · [投影接口与实测](../../engine/docs/development/3.3四个Lua玩法.md)
 
 使用赛博盒子 3.3 或更新的 S3 引擎。在「全局 → 玩法主题 → 添加主题」选择原 ZIP。进入玩法，在「布置」选择极夜山谷、暮色霓虹或纯黑背景，搭配冰蓝、琥珀、紫晶任一种配色。使用分光镜时可选择纯黑，关闭光环、微粒和星芒，让晶体悬在空中。
 
@@ -20,7 +20,7 @@
 在仓库根目录执行下列命令。使用 Python、Pillow 和项目的场景打包工具。
 
 ```sh
-python themes/cube/build.py --out packages/v3/cube.zip
+python themes/cube/build.py --out packages/themes/cube.zip
 ```
 
 脚本的 0～2 号变量是转速、轴向、缩放。投影器读取 3～5 号作为初始角，6～8 号作为每秒角速度，128 表示静止。9 号为模型缩放，10 号为面不透明度，11 号低位为边线标记，高五位为面分离量。每圈分 256 份。模型、初值和互动规则都在独立包里。

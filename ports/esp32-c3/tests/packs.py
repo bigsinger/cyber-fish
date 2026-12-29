@@ -1,6 +1,5 @@
 """核对 C3 六/九玩法镜像的素材和裁减项。参数为构建目录、应用 bin 或发布 ZIP。"""
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -25,13 +24,11 @@ def application(path):
         path = path / ".pio/build/aquarium/firmware.bin"
     if path.suffix.lower() == ".zip":
         with ZipFile(path) as z:
-            manifest = {name: digest for digest, name in
-                        (line.split("  ", 1) for line in z.read("SHA256SUMS").decode().splitlines())}
-            if sorted(z.namelist()) != sorted([*manifest, "SHA256SUMS"]):
-                raise ValueError("发布包目录与清单不符")
-            for name, digest in manifest.items():
-                if hashlib.sha256(z.read(name)).hexdigest() != digest:
-                    raise ValueError("发布包校验失败 " + name)
+            expected = {"app-0x010000.bin", "partitions-0x008000.bin", "bootloader-0x000000.bin", "使用说明.html"}
+            names = z.namelist()
+            if (len(names) != len(set(names)) or not expected.issubset(names) or
+                    {k for k in names if k.endswith(".bin")} != {k for k in expected if k.endswith(".bin")} or z.testzip()):
+                raise ValueError("发布包缺失、重复、分段错误或文件损坏")
             app = z.read("app-0x010000.bin")
     else:
         app = path.read_bytes()

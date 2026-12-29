@@ -198,6 +198,21 @@ static void calendar(){
     quiet::state.blockAlarm=false;at(10,481);
     assert(!snd::isRinging());
 }
+static void muted(){
+    Preferences prefs;
+    reboot(prefs);at(11,419);
+    assert(!snd::plan.enabled&&snd::command(snd::Volume,0));
+    assert(!snd::command(snd::Volume,101)&&!snd::command(snd::Volume,~0u));
+    setAlarm(0,420,ap::Daily,1,snd::Cat);
+    assert(snd::persist(prefs));
+    reboot(prefs);at(11,419);at(11,420);
+    assert(!snd::plan.volume&&!snd::plan.enabled&&snd::isRinging());
+    drain();assert(output&&!peak);
+    assert(snd::press(0)&&snd::command(snd::Volume,1));
+    at(12,420);assert(snd::isRinging());
+    drain();assert(output&&peak);
+    assert(snd::press(0));
+}
 static void simultaneous(){
     Preferences prefs;
     reboot(prefs);at(11,419);
@@ -354,7 +369,7 @@ static void nativeAudio(const char *file){
 }
 int main(int argc,char **argv){
     flashMock::reset();
-    commands();calendar();simultaneous();reminders();
+    commands();calendar();simultaneous();reminders();muted();
     now=0;utc=0;
     Preferences prefs;
     reboot(prefs);

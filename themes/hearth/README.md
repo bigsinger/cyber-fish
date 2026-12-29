@@ -1,6 +1,6 @@
 # 赛博壁炉
 
-在支持 SCN3、FX01 和 Lua 的赛博盒子 3.2 控制台中，打开「全局 → 玩法主题」，上传 `packages/v3/hearth.zip`，安装后切换到「赛博壁炉」。无需解压。
+在支持 SCN3、FX01 和 Lua 的赛博盒子 3.2 或更新版控制台中，打开「全局 → 玩法主题」，上传 [hearth.zip](../../packages/themes/hearth.zip)，安装后切换到「赛博壁炉」。无需解压。
 
 先点预览中央拉动风箱，看看火星往哪边飞。点炉架中央的徽章，火苗会收下去，露出木柴上发亮的裂纹。等一会儿火苗会自己回来，也可以点左侧的柴堆立即添柴。
 
@@ -33,7 +33,7 @@
 python -B themes/hearth/build.py
 ```
 
-默认写入 `packages/v3/hearth.zip`。若要自己改图或调动画，先导出 PNG、JSON 和 Lua，再用通用工具封包。
+默认写入 `packages/themes/hearth.zip`。若要自己改图或调动画，先导出 PNG、JSON 和 Lua，再用通用工具封包。
 
 ```powershell
 python -B themes/hearth/build.py --out "$env:TEMP/hearth.zip" --export "$env:TEMP/hearth-edit"

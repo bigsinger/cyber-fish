@@ -1,4 +1,9 @@
 // 在 engine 目录以 C++11、-Isrc 编译，运行时不需要硬件或真实等待。
+#if defined(_MSC_VER)
+#include <intrin.h>
+#define __builtin_popcount __popcnt
+static int __builtin_ctz(unsigned v){unsigned long i=0;_BitScanForward(&i,v);return int(i);}
+#endif
 #include "soundplan.h"
 #ifdef NDEBUG
 #undef NDEBUG
@@ -22,10 +27,16 @@ static void settings() {
     assert(p.wait(1)==0 && p.next(300000,1)==-1);
     const uint64_t factory=0xffu | (5ull<<16) | (25ull<<27);
     assert(p.pack()==factory);
-    for(unsigned op=Timer;op<=Linked;++op)if(op!=Mask&&op!=Shuffle)rejected(p,op,1);
+    for(unsigned op=Timer;op<=Linked;++op)if(op!=Mask&&op!=Shuffle&&op!=Volume)rejected(p,op,1);
     assert(p.update(Mask,0x81,1)&&p.update(Shuffle,1,1));
     assert(!p.enabled&&!p.timer&&p.update(Mask,255,1)&&p.update(Shuffle,0,1));
     rejected(p,Enable,2);
+    // 全局音量独立于当前玩法的语音开关，0 与未指定（默认 25）有区别。
+    for(unsigned n=0;n<=100;++n){
+        assert(p.update(Volume,n,1)&&p.volume==n&&!p.enabled);
+        List restored;
+        assert(restored.restore(p.pack(),1)&&restored.volume==n&&!restored.enabled);
+    }
     assert(p.update(Enable,1,1));
     assert(p.update(Volume,1,2) && p.volume==1);
     assert(p.update(Volume,100,3) && p.volume==100);
@@ -37,13 +48,13 @@ static void settings() {
     assert(p.restore(saved,1234) && p.pack()==saved && p.last==-1);
     assert(p.wait(1234)==86400 && p.start==1234);
     assert(p.next(86401234,1)==7);
-    const unsigned invalid[][2]={{Enable,2},{Timer,2},{Volume,0},{Volume,101},
+    const unsigned invalid[][2]={{Enable,2},{Timer,2},{Volume,~0u},{Volume,101},
         {Minutes,0},{Minutes,1441},{Mask,256},{Mask,~0u},{Shuffle,2},{Linked,2},
         {Play,0},{Stop,0},{99,0}};
     for(const auto &item:invalid)rejected(p,item[0],item[1]);
     const uint64_t corrupt[]={0,~0ull,factory|(1ull<<38),factory|256,
         factory&~(2047ull<<16),(factory&~(2047ull<<16))|(1441ull<<16),
-        factory&~(127ull<<27),(factory&~(127ull<<27))|(101ull<<27),
+        (factory&~(127ull<<27))|(101ull<<27),
         factory|(1ull<<35),factory|(1ull<<37),saved&~0xffffull};
     for(uint64_t bad:corrupt){
         assert(!p.restore(bad,5678));

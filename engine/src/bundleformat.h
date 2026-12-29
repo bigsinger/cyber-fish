@@ -77,7 +77,7 @@ struct Meta {
     uint8_t mode,api;
     SceneInfo scene;
     File policy,play,preview,fishUI;
-    uint16_t autoMs;
+    uint16_t autoMs,artMask;
     uint8_t spread,autoBits,taps[8];
     uint32_t elements,artCrc[10];
     uint16_t duration[8];
@@ -177,6 +177,10 @@ inline bool parse(const uint8_t *z,unsigned length,Meta &m,bool verifyImages){
         if(!strcmp(k,"manifest.json")){
             if(have||!manifest(z+local,len,m))return false;
             have=true;
+        }else if(!strcmp(k,"scenes/mask.bin")){
+            if(m.artMask||len!=2)return false;
+            m.artMask=u16(z+local);
+            if(!m.artMask)return false;
         }else if(!strcmp(k,"play.bin")){
             if(m.play.bytes||len<105||len>57545)return false;
             m.play=f;
@@ -249,7 +253,11 @@ inline bool parse(const uint8_t *z,unsigned length,Meta &m,bool verifyImages){
         if(verifyImages&&v.script.bytes&&!scene3::checkScript(z+v.script.pos,v.script.bytes))return false;
 #endif
     }else if(v.program.bytes||v.atlas.bytes||v.script.bytes)return false;
-    for(unsigned i=0;i<10;++i)if(bool(m.image[i].bytes)!=(i<imageCount(m)))return false;
+    // 旧包不带位图，仍要求全部底图。稀疏包逐项验证原编号，不能静默漏图。
+    const unsigned full=(1u<<imageCount(m))-1;
+    if(m.artMask&&(m.api!=3||(m.mode!=3&&m.mode!=8)||m.artMask>=full))return false;
+    const unsigned images=m.artMask?m.artMask:full;
+    for(unsigned i=0;i<10;++i)if(bool(m.image[i].bytes)!=bool(images&(1u<<i)))return false;
     return true;
 }
 } // namespace packages

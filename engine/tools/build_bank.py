@@ -42,29 +42,56 @@ def partition_table(work):
                                   "resources, data, 0x43, 0x400000, 0x400000,").encode())
 
 
+@lru_cache(maxsize=2)
+def _world_tiles(mode):
+    # CBR1 的兼容布局仍使用初版图块。量化只改变 CBP2，基础记录不能取自压缩后的图。
+    original=tuple(bundlepack.image(ROOT/"art/worlds"/f"{i:02d}.webp",240)
+                   for i in bundlepack.IMAGES[mode])
+    return original,tuple(bundlepack.official_tiles(mode,original))
+
+
 def check_play(mode,data,modules=False,app=None):
     # 链接出厂运行包时只接受规范化的官方目录。自定义包走控制台导入。
     from io import BytesIO
     from zipfile import ZipFile, ZIP_STORED
     if not 100<=len(data)<=bundlepack.MAX_SIZE:
         raise ValueError("运行包大小异常")
-    names=["manifest.json"]+[f"scenes/{i}.rgbz" for i in range(len(bundlepack.IMAGES[mode]))]
-    extra=list(bundlepack.module_names(mode)) if modules else []
     with ZipFile(BytesIO(data)) as z:
-        if z.namelist()!=names+extra or any(f.file_size>len(data) or f.compress_type!=ZIP_STORED
-                                    for f in z.infolist()):
+        # 3.4 空板套件的 API 2 只有模块。旧套件重新链接时仍按其原始清单逐字节比较。
+        extra=list(bundlepack.module_names(mode)) if modules else []
+        if modules and "policy.bin" in z.namelist():
+            extra.insert(0,"policy.bin")
+        if any(f.file_size>len(data) or f.compress_type!=ZIP_STORED for f in z.infolist()):
             raise ValueError("运行包目录不匹配")
-        scenes=[z.read(n) for n in names[1:]]
+        scenes=bundlepack.read_tiles(z,mode)
+        names=["manifest.json"]+([bundlepack.SCENE_MASK] if None in scenes else [])
+        names+=[f"scenes/{i}.rgbz" for i,t in enumerate(scenes) if t is not None]
+        if z.namelist()!=names+extra:
+            raise ValueError("运行包目录不匹配")
         payload={k:z.read(k) for k in extra}
     for scene in scenes:
-        split_art._inflate(scene,240*240*2)
-    meta=bundlepack.manifest(mode)
+        if scene is not None:
+            split_art._inflate(scene,240*240*2)
+    base=bundlepack.manifest(mode)
+    meta=base
+    if "policy.bin" in payload:
+        meta,policy=bundlepack.official_policy(mode)
+        if payload["policy.bin"]!=policy:
+            raise ValueError(bank.IDS[mode]+" 出厂策略与源码不一致")
     if bundlepack.build(meta,scenes,payload)!=data:
         raise ValueError("运行包与当前原生玩法不一致")
     # 模块更新不改 CBR1 layout。空板组合仍须匹配这次构建编入应用的官方摘要。
     if extra and app is not None and hashlib.sha256(payload["play.bin"]).digest() not in app:
         raise ValueError(bank.IDS[mode]+" 运行包不是该引擎配套的出厂模块")
-    return bundlepack.build(meta,scenes) if extra else data
+    if modules and bank.IDS[mode] in bundlepack.SCENE_SLOTS:
+        original,expected=_world_tiles(mode)
+        if None not in scenes:
+            # 兼容 3.4 全图包，以及同布局的全图量化包。
+            expected=original if tuple(scenes)==original else tuple(bundlepack.compact(t) for t in original)
+        if tuple(scenes)!=expected:
+            raise ValueError(bank.IDS[mode]+" 大底图与出厂源图不匹配")
+        scenes=original
+    return bundlepack.build(base,scenes) if extra else data
 
 
 def assemble(folder,install=None,*,app=None):
@@ -127,7 +154,7 @@ def configure(work,variant,themes,art):
             ((work/"art/bundles-a.bin").read_bytes(),"bundles-a-0x860000.bin"),
             ((work/"art/bundles-b.bin").read_bytes(),"bundles-b-0xba0000.bin"),
             ((work/"art/resources.bin").read_bytes(),"resources-0x400000.bin")]
-    if any(data!=linked[file] for data,file in checks):
+    if any(data!=linked.get(file,b"") for data,file in checks):
         raise ValueError("重组结果与输入不一致")
     (work/"art/box.bin").write_bytes(box)
     (work/"art/themes.cfz").write_bytes(art)

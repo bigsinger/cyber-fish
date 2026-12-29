@@ -218,18 +218,21 @@ const box=(()=>{
   }
   $('progress').textContent=n===2?'成熟 '+g.ripe+' / 12　·　已收获 '+g.harvest+' 份':n===3?'已抚摸 '+g.pats+' 次':'';
  }
- function layout(){
+ function layout(artMask){
   $('faithGroups')?.remove();
   if(!n)return;
   $('categories').hidden=true;$('themes').replaceChildren();$('themes').classList.remove('one');
+  // 按原始编号过滤图片。素色背景不占位图，命令、缩略图和选中态始终使用包内编号。
+  const full=n===5?1:m.bg.length-3;
   m.bg.forEach((label,i)=>{
+   if(artMask&&i<full&&!(artMask&(1<<i)))return;
    const b=add($('themes'),label,()=>send(1,i),'scene');
+   b.dataset.bg=i;
    if(n===sceneMode){
     // 仅可见图块通过已有的 /bundle 通道加载，不请求包内路径。
     const pic=document.createElement('i');pic.className='tile worldThumb';pic.setAttribute('aria-hidden','true');
     b.prepend(pic);return
    }
-   const full=n===5?1:m.bg.length-3;
    const pic=i<full&&m.cover?picture(i?m.thumbs[i-1]:m.cover):tile(i<full?firstScene[n]+i:0);
    if(i>=full){pic.classList.add('solid');pic.style.setProperty('--base',['#092334','#fff','#000'][i-full])}
    b.prepend(pic)
@@ -300,7 +303,8 @@ const box=(()=>{
   const g=s.game,d=g.scene,custom=g.mode===sceneMode,policy=custom?null:g.policy;
   // 同槽、同名更新和回滚也必须重建控件。状态数值变化不重建，保留焦点和滚动位置。
   const ready=nativeViews.select(s);
-  const token=!ready?'waiting:'+g.bundle+':'+(unavailable()||''):custom||policy?JSON.stringify([g.bundle,s.bundles?.revision,d?.bg,d?.style,d?.elements,d?.actions,d?.labels,policy]):g.bundle??g.mode;
+  const artMask=!custom&&g.mode?s.bundles?.items?.find(i=>i.slot===g.bundle)?.artMask||0:0;
+  const token=!ready?'waiting:'+g.bundle+':'+(unavailable()||''):JSON.stringify([g.bundle,s.bundles?.revision,artMask,d?.bg,d?.style,d?.elements,d?.actions,d?.labels,policy]);
   if(!reset&&n===g.mode&&slot===token&&bundleTitle===gameName())return;
   slot=token;waiting=!ready;
   fireCue.stop();
@@ -366,7 +370,7 @@ const box=(()=>{
   if(waiting){
    $('skyTools')?.remove();$('faithGroups')?.remove();
    for(const id of ['themes','styles','tank','progress','tcount','tip'])$(id).replaceChildren();
-  }else{items();layout()}
+  }else{items();layout(artMask)}
   markNotes()
  }
  function paint(s){
@@ -404,7 +408,7 @@ const box=(()=>{
    }
    $('where').textContent=m.bg[g.bg]||'';
    $('caption').textContent=waiting?nativeViews.status():failed()?'场景加载失败':m.bg[g.bg]+' · '+m.look[g.style];
-   all('#themes button').forEach((b,i)=>choose(b,g.bg===i));
+   all('#themes button').forEach(b=>choose(b,g.bg===+b.dataset.bg));
    all('#styles button').forEach((b,i)=>choose(b,g.style===i));
    $('air').setAttribute('aria-checked',String(!!g.extra));
    $('activity').textContent=gameName();

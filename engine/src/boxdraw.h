@@ -25,6 +25,9 @@ static void line(int x,int y,int X,int Y,uint16_t c,int a=255){
 #include "boxsprite.h"
 // 当前玩法包只解码一张底图。HTTP 预览读取同一压缩块。
 static bool worldBackdrop(int index){
+#ifdef CYBER_SCENE_SPANS
+    static int plateGeneration=0;
+#endif
     if(index<0||index>=26)return false;
     if(activeWorld!=index){
         if(!worldPixels){
@@ -40,7 +43,18 @@ static bool worldBackdrop(int index){
             forgetWorld();return false;
         }
         activeWorld=index;
+#ifdef CYBER_SCENE_SPANS
+        // 同一槽位更新、同名背景换包也要失效。只把独立副本交给显示任务。
+        plateGeneration=plateGeneration<=-2147483647?-1:plateGeneration-1;
+#endif
     }
+#ifdef CYBER_SCENE_SPANS
+    if(data.mode==Scene&&scene3::spans.data&&frameprep::current){
+        auto &plate=*frameprep::current;
+        if(!plate.copy)plate.copy=static_cast<uint16_t*>(ps_malloc(W*H*2));
+        if(plate.prepare(plateGeneration,worldPixels,W*H*2))return true;
+    }
+#endif
     memcpy(canvas,worldPixels,W*H*2);
     return true;
 }

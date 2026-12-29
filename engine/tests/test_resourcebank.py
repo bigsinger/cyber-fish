@@ -108,6 +108,18 @@ class ResourceBank(unittest.TestCase):
             with self.subTest(options=options), self.assertRaises(ValueError):
                 make(self.work / "bad", **options)
 
+    def test_smaller_play_keeps_original_layout(self):
+        base = EXTRA["farm"]["play.zip"]
+        other = self.work / "small-play"
+        extra = {"farm": dict(EXTRA["farm"], **{"play.zip": b"short"})}
+        plan = make(other, extra=extra, base_plays={"farm": base})
+        self.assertEqual(plan["layout"], self.plan["layout"])
+        self.assertEqual(bank.link(other / "resources"), self.full)
+        self.assertEqual(bank.read(other / "resources")[1]["farm"]["play.zip"], b"short")
+        plan["basePlays"]["farm"]["size"] = bank.LIMIT+1
+        with self.assertRaises(ValueError):
+            bank.layout_id(plan)
+
     def test_extended_play_keeps_original_layout(self):
         base = EXTRA["farm"]["play.zip"]
         upgraded = base + b"+CBM1+VWX1"

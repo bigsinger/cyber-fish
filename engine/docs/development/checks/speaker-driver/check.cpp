@@ -2,6 +2,7 @@
 #undef NDEBUG
 #include <assert.h>
 #include <stdio.h>
+#include <initializer_list>
 #include <stdlib.h>
 #include <math.h>
 #include "speakerdriver.h"
@@ -10,7 +11,7 @@ namespace audio=speakerDriver;
 static uint8_t tone[2048]; // μ-law 0x00 解码为 −32124，便于检查音量与淡出。
 static int32_t pcm[16384]; // Q23，每个原始 PCM16 单位对应 256。
 static unsigned count;
-enum Action { Normal,Stop,Replace,Quieter,Disable,WarmStop,WarmReplace };
+enum Action { Normal,Stop,Replace,Quieter,Mute,Disable,WarmMute,WarmStop,WarmReplace };
 static Action action;
 
 static int i2s_write(int,const void *data,size_t bytes,size_t *written,int timeout){
@@ -23,6 +24,7 @@ static int i2s_write(int,const void *data,size_t bytes,size_t *written,int timeo
     }
     // 时钟刚启动时取消或切换，旧音频不应再出声。
     if(count==3*256){
+        if(action==WarmMute)audio::setVolume(0);
         if(action==WarmStop)audio::stop();
         if(action==WarmReplace)assert(audio::play(tone,1024,50));
     }
@@ -31,6 +33,7 @@ static int i2s_write(int,const void *data,size_t bytes,size_t *written,int timeo
         if(action==Stop)audio::stop();
         if(action==Replace)assert(audio::play(tone,1024,50));
         if(action==Quieter)audio::setVolume(50);
+        if(action==Mute)audio::setVolume(0);
         if(action==Disable)audio::disable();
     }
     return ESP_OK;
@@ -126,6 +129,17 @@ int main(){
     drain();
     for(unsigned i=512;i<896;++i)assert(pcm[first+2*i]==(i%2?64:-64));
     repeats();
+    // WAV 和 MP3 两条通路均在预热、连续播放和首次开声时验证真正的数字零。
+    for(unsigned rate:{0u,32000u}){
+        for(Action a:{Normal,WarmMute,Mute}){
+            assert(audio::play(tone,1023,a==Normal?0:100,edgeJump,4096,rate));
+            drain(a);
+            unsigned silent=a==Mute?23*256:0;
+            if(silent)assert(pcm[20*256]!=0);
+            assert(count>silent&&!audio::failed());
+            for(unsigned i=silent;i<count;++i)assert(!pcm[i]);
+        }
+    }
     const unsigned sizes[]={1,107,108,127,128,129,256,511,1100,2048};
     for(unsigned n:sizes){
         assert(audio::play(tone,n,100)&&audio::playing());

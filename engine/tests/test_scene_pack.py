@@ -116,7 +116,7 @@ class ScenePack(unittest.TestCase):
                             "--export", folder], check=True)
             self.assertEqual(out.read_bytes(), scene_pack.pack(folder))
             # 跨主机比较解压后的图块，避免不同 zlib 版本影响判断。
-            with ZipFile(root / "packages/v3/garden.zip") as release, ZipFile(out) as rebuilt:
+            with ZipFile(root / "packages/themes/garden.zip") as release, ZipFile(out) as rebuilt:
                 self.assertEqual(release.namelist(), rebuilt.namelist())
                 for entry in release.namelist():
                     expected, actual = release.read(entry), rebuilt.read(entry)

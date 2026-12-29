@@ -26,7 +26,7 @@ def run(library):
         return cue
 
     for name in ("garden", "solar", "clock", "cube", "hearth"):
-        raw = (ENGINE.parent / "packages/v3" / (name+".zip")).read_bytes()
+        raw = (ENGINE.parent / "packages/themes" / (name+".zip")).read_bytes()
         assert host.sceneOpen(raw, len(raw), inflate), name
         for i in range(128):
             step(i % 8, dt=1000, wall=3600+i)

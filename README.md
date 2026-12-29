@@ -1,4 +1,4 @@
-# 赛博盒子 3.4 · 给小屏装一个新世界
+# 赛博盒子 3.4.1 · 给小屏装一个新世界
 
 **[在线试玩][demo]**　·　[组件清单](#组件清单)　·　**[在线使用说明][guide]**　·　**[下载固件](firmware/README.md)**　·　[接线实拍](engine/docs/点屏与排障.md)　·　[安装与升级](engine/docs/编译与烧录.md)
 
@@ -6,22 +6,28 @@
 
 **一块 ESP32-S3，一块 1.54 英寸的 240 × 240 小方屏。** 开发板自己绘制动画、保存进度、提供网页控制台。手机、平板和电脑用浏览器就能操作。接上 USB 电源后，关掉网页和电脑，盒子照常运行。
 
+**3.4.1 更新**　[赛博壁炉](packages/themes/hearth.zip) 开实时预览时，实屏从约 34 帧提升到约 41 帧。新版[赛博时钟](packages/themes/clock.zip) 常驻显示日期与星期。「全局 → 扬声器音量」调到 0% 可静音，闹钟也会静音。
+
+[赛博萌宠](packages/themes/pets.zip) 和 [信仰之光](packages/themes/faith.zip) 精选 9 张底图，两个包合计缩小 **62.1%**。猫狗走动时舒展侧身，前后腿交替迈步，停下合影时再转向你。新版两个包需要 3.4.1 引擎，原来的全图包仍可用。[看升级步骤与实测](engine/docs/development/3.4.1壁炉与精简主题.md)
+
+[![三张萌宠和六张信仰之光背景，从新版网页绘图程序输出](engine/docs/images/nine35.webp)](engine/docs/development/3.4.1壁炉与精简主题.md)
+
 ## 十四个玩法，任选一个 ZIP 安装
 
 ![赛博太阳系、壁炉、黑底辉光时钟、旋转立方体的真实引擎渲染示例](engine/docs/images/four33.webp)
 
 | 玩法下载 | 试试这些动作 | 源码和玩法说明 |
 | --- | --- | --- |
-| [赛博太阳系](packages/v3/solar.zip) | 扫描八颗行星，向太阳补能，集齐样本回传星图。 | [轨道与素材](themes/solar/) |
-| [赛博壁炉](packages/v3/hearth.zip) | 鼓风拨火，添一段木柴，等火苗收起后用炭火烤栗。 | [炉温与光影](themes/hearth/) |
-| [赛博时钟](packages/v3/clock.zip) | 纯黑底的琥珀或冰蓝辉光管。轻点上方放电，点下方看日期和秒表。 | [校时与交互](themes/clock/) |
-| [赛博旋转立方体](packages/v3/cube.zip) | 反转、换轴、切到线框，让六个面从晶体上展开再合拢。 | [模型与投影](themes/cube/) |
+| [赛博太阳系](packages/themes/solar.zip) | 扫描八颗行星，向太阳补能，集齐样本回传星图。 | [轨道与素材](themes/solar/) |
+| [赛博壁炉](packages/themes/hearth.zip) | 鼓风拨火，添一段木柴，等火苗收起后用炭火烤栗。 | [炉温与光影](themes/hearth/) |
+| [赛博时钟](packages/themes/clock.zip) | 在黑底辉光管上看时间、日期和星期，切换琥珀或冰蓝色，轻点触发电弧或秒表。 | [校时与交互](themes/clock/) |
+| [赛博旋转立方体](packages/themes/cube.zip) | 反转、换轴、切到线框，让六个面从晶体上展开再合拢。 | [模型与投影](themes/cube/) |
 
-**3.4 把最后一个内置玩法也移入了 ZIP。** 在「全局 → 玩法主题」安装[赛博鱼缸完整包](packages/full/aquarium.zip)，或在同版设备上用[轻量运行包](packages/v3/aquarium.zip)。设备按需装入鱼群模拟、互动和网页预览。小智 S3 开实时预览时，同一布置的实屏读数从 40.6 到 40.7 帧/秒。[升级与实测](engine/docs/development/3.4独立鱼缸.md)
+**3.4 把最后一个内置玩法也移入了 ZIP。** 在「全局 → 玩法主题」安装[赛博鱼缸完整包](packages/full/aquarium.zip)，或在同版设备上用[轻量运行包](packages/themes/aquarium.zip)。设备按需装入鱼群模拟、互动和网页预览。小智 S3 开实时预览时，同一布置的实屏读数从 40.6 到 40.7 帧/秒。[升级与实测](engine/docs/development/3.4独立鱼缸.md)
 
 **从 3.2 / 3.3 升级请先备份。** 核对分区和固定资源后升级引擎，再在原鱼缸条目点「更新」。旧鱼缸包缺少模块。其余十三个兼容玩法可沿用。空板初装的有声版带九个原生玩法，五个 Lua 玩法按需安装。
 
-[十四个玩法包](packages/v3/) · [新 Lua 接口与示例](engine/docs/development/3.4Lua接口.md) · [四种新场景实测](engine/docs/development/3.3四个Lua玩法.md)
+[十四个玩法包](packages/themes/) · [新 Lua 接口与示例](engine/docs/development/3.4Lua接口.md) · [四种新场景实测](engine/docs/development/3.3四个Lua玩法.md)
 
 **为自己的 ZIP 编写脚本。** 用 `scene` 处理点击、动作和计时，用 `sys.capabilities()` 查询设备能力。脚本可以读取时间、观察内存峰值，也可以收紧下次回调的指令上限。要核对效果，可直接用[采样工具](engine/docs/development/性能采样.md)记录屏幕帧间隔和脚本开销。
 
@@ -35,15 +41,15 @@
 
 [![日光花房里的向日葵、风车花田的玫瑰、落樱河畔的百合与月夜小镇](engine/docs/images/garden3-scenes.webp)](themes/garden/README.md)
 
-把 [**赛博养花 ZIP**](https://raw.githubusercontent.com/bigsinger/cyber-fish/main/packages/v3/garden.zip) 存到手机。已升级 3.0 的小智 S3 在「全局 → 玩法主题 → ＋ 添加主题」选这个文件，再从顶部菜单进入花园。试着点一下向日葵授粉，再点一次把三朵花收入篮中。点花盆补水，试试给新芽施肥、唤雨，或者换一株玫瑰。
+把 [**赛博养花 ZIP**](https://raw.githubusercontent.com/bigsinger/cyber-fish/main/packages/themes/garden.zip) 存到手机。已升级 3.0 的小智 S3 在「全局 → 玩法主题 → ＋ 添加主题」选这个文件，再从顶部菜单进入花园。试着点一下向日葵授粉，再点一次把三朵花收入篮中。点花盆补水，试试给新芽施肥、唤雨，或者换一株玫瑰。
 
 **手机也能流畅看花开。** 盒子计算生长和互动结果，浏览器用同一套绘图代码连续播放动画。更新引擎后，已安装的养花包和以后制作的通用场景包都能直接使用。[预览实测](engine/docs/development/通用场景预览实测.md) · [十个 ZIP 的区别与引擎能力](engine/docs/development/引擎能力与演进.md)
 
 这个 58,681 字节的包带了四个场景、三款花盆、八种元素和八个动作。生长规则、画面和控制台选项都来自 ZIP，进度保存在盒子里。还可以用不带脚本的信号灯样例做第一个小项目。
 
-**[下载 3.4 引擎与初装固件](firmware/engine/)**　·　[养花玩法与源码](themes/garden/)　·　[十四个玩法包](packages/v3/)　·　[自己做一个玩法](engine/docs/development/3.0玩法开发.md)　·　[小智 S3 实测](engine/docs/development/3.0实机验证.md)
+**[下载 3.4.1 引擎与初装固件](firmware/engine/)**　·　[养花玩法与源码](themes/garden/)　·　[十四个玩法包](packages/themes/)　·　[自己做一个玩法](engine/docs/development/3.0玩法开发.md)　·　[小智 S3 实测](engine/docs/development/3.0实机验证.md)
 
-**[引擎、公共底座、可选音频和九个玩法 ZIP](packages/)**　想先体验夜市和农场？已有 3.4 盒子在「全局 → 玩法主题」添加对应的 ZIP 即可。空白小智 S3 默认只装[无声版「赛博鱼缸」](firmware/engine/esp32-s3-bank-aquarium.zip)，分段共 2,932,068 B，仍需 16 MiB 分区。有兼容喇叭的设备可加 `--audio`，一次装好全部九个玩法、13 个预置声音、MP3 播放和闹钟。[先核对硬件与分区](engine/README.md)
+**[引擎、公共底座、可选音频和九个玩法 ZIP](packages/)**　想先体验夜市和农场？已有 3.4 盒子在「全局 → 玩法主题」添加对应的 ZIP 即可。空白小智 S3 默认只装[无声版「赛博鱼缸」](firmware/engine/esp32-s3-bank-aquarium.zip)，分段共 2,937,700 B，仍需 16 MiB 分区。有兼容喇叭的设备可加 `--audio`，一次装好全部九个玩法、13 个预置声音、MP3 播放和闹钟。[先核对硬件与分区](engine/README.md)
 
 **[星海和鱼缸叠加优化实测](engine/docs/development/星海鱼缸叠加优化.md)**　在同一台小智 S3 上同时显示时间、留言、大号蛋糕和雷雨，打开网页实时预览后，星海实屏从 32.10 提升至 40.55 帧/秒，鱼缸从 29.79 提升至 38.87 帧/秒。测试保留了自动事件。[开发文档与复测入口](engine/docs/development/README.md) · [4 MiB 板的适配条件](engine/README.md)
 
@@ -63,13 +69,13 @@
 - **资源**　把点缀、文案和音频放进同一个库。管理页只做导入、编辑与移除。上传两张自己的点缀图片，每张占 8 KiB。
 - **全局、设置**　屏幕信息在屏幕显示前。黑屏时暂停场景和预览，保留局域网控制。扬声器版的闹钟排在免打扰前，黑屏时仍可按设置响铃。闹钟无人停止时，第 10 分钟和第 20 分钟各重响一次，连同首响最多三次。
 
-**首次升级请先核对[3.4 分区](engine/README.md)或[2.0 稳定版烧录指南](engine/docs/编译与烧录.md)。** 从 1.x 迁移需要两段玩法初始镜像，之后的 2.0 日常升级请保留玩法区。S3 的 16 个槽位分为 9 个官方位和 7 个自定义位。从 3.0 或 3.1 迁移八套原生玩法时，须同步准备对应模块，升级到 3.4 还要更新鱼缸包。新玩法可用通用精灵、事件规则和可选的 Lua 脚本。新增绘图能力或硬件接口仍需升级引擎。旧版 2.0 设备要先升级引擎，安装前请核对板型和分区。
+**首次升级请先核对[3.4 分区](engine/README.md)或[2.0 稳定版烧录指南](engine/docs/编译与烧录.md)。** 从 1.x 迁往 2.0 稳定版需要两段玩法初始镜像，之后的 2.0 日常升级请保留玩法区。S3 的 16 个槽位分为 9 个官方位和 7 个自定义位。从 3.0 或 3.1 迁移八套原生玩法时，须同步准备对应模块，升级到 3.4 还要更新鱼缸包。新玩法可用通用精灵、事件规则和可选的 Lua 脚本。新增绘图能力或硬件接口仍需升级引擎。旧版 2.0 设备要先升级引擎，安装前请核对板型和分区。
 
 ## S3 的九种原生玩法
 
 [![九种玩法画面，从生态草缸、草原牧群到夜市和机场](engine/docs/images/nine-worlds.webp)][demo]
 
-这张总览保留了早期画面。下面是新版试玩画布，从上到下依次为萌宠、之城和信仰之光。
+这张总览保留了早期画面。下面是早期试玩画布，实机 3.4.1 的猫狗步态和背景选择已更新，从上到下依次为萌宠、之城和信仰之光。
 
 [![晨光书房与海滩合影、机场与高铁上下客、长城与莲灯](engine/docs/images/city-pets-light.webp)][city]
 
@@ -84,7 +90,7 @@
 | [赛博草原][grass] | 雪岭下放牧，换到风车村让马群奔过。牛、羊、马、鹰、小鸟和鹿可分别选择。 | 风吹草浪 |
 | [赛博夜市][market] | 在江边摆下烧烤、奶茶和玩具摊，勾选亲子游客和背包客。六个摊位可同时开张，分成两排。 | 街头灯串 |
 | [赛博之城][city] | 跟随进站的高铁看乘客先下后上。调度双向车流，看看十个车位还剩几个。等跑道灯亮起、直升机飞过，再到外滩看客轮、快艇和货轮交会。 | 空中飞行器 |
-| [信仰之光][faith] | 从广场漫步到长城远足，看莲灯在水面摇曳、教堂彩窗映上石地。十幅画各有动静，点“静观”让画面安静片刻。 | 光影与生息 |
+| [信仰之光][faith] | 从广场漫步到长城远足，看莲灯在水面摇曳、教堂彩窗映上石地。精简版六处场景各有动静，点“静观”让画面安静片刻。 | 光影与生息 |
 | [赛博星海][space] | 从 6 组图鉴里挑选全天 88 个星座。点星图描线，点空处划过流星。打开「认星」隐藏答案，猜好再点画面揭晓。星图用于辨认形状，不展示当地实时天象。 | 星座讲解 |
 
 <details>
@@ -209,7 +215,7 @@ python -B engine/pack.py --include aquarium space
 
 | 开发板 | 玩法与硬件 | 验证状态 |
 | --- | --- | --- |
-| [ESP32-S3 N16R8](engine/S3.md) | 16 MiB 闪存、8 MiB PSRAM、1.54 英寸 ST7789。十四种玩法、共用组件、全局轮换 | 小智扬声器版已通过 3.4 实机测试 · [S3 指南](engine/docs/README.md) |
+| [ESP32-S3 N16R8](engine/S3.md) | 16 MiB 闪存、8 MiB PSRAM、1.54 英寸 ST7789。十四种玩法、共用组件、全局轮换 | 小智扬声器版已通过 3.4.1 实机测试 · [S3 指南](engine/docs/README.md) |
 | [ESP32-C3](ports/esp32-c3/README.md) | 4 MiB 闪存、无 PSRAM、ST7789。赛博盒子有六玩法基础版和九玩法扩展版。两档均不含声音和天气，另有浅湾单鱼缸系列 | 已编译和桌面测试，待实机验收 · [C3 帮助](ports/esp32-c3/使用说明.html) |
 | [ESP8266 D1 mini](ports/esp8266/README.md) | 4 MiB 闪存、ST7789。浅湾单鱼缸，基础版或扩展版，天气停用 | 已编译和桌面测试，待实机验收 · [8266 帮助](ports/esp8266/使用说明.html) |
 
@@ -245,7 +251,7 @@ python -B engine/pack.py --include aquarium space
 | 目录 | 用途 |
 | --- | --- |
 | [engine/](engine/) | 共享引擎、[控制台](engine/web/)、组包工具和[开发文档](engine/docs/development/)。主工程以小智 S3 为默认构建目标 |
-| [packages/](packages/) | 引擎、公共资源、可选音频和九个原生玩法。子目录 [v3/](packages/v3/) 提供十四个可独立安装的 ZIP |
+| [packages/](packages/) | 引擎、公共资源、可选音频和九个原生玩法。子目录 [themes/](packages/themes/) 提供十四个可独立安装的 ZIP |
 | [assets/](assets/) | 原始美术及[构建用素材包](assets/bundles/)，供开发者重新生成固定资源 |
 | [firmware/](firmware/) | 已编译的整机固件、写入地址与校验值 |
 | [ports/](ports/) | C3 和 ESP8266 的 4 MiB 适配、测试和参考板档案 |
@@ -254,7 +260,7 @@ python -B engine/pack.py --include aquarium space
 
 | 想做什么 | 从这里开始 |
 | --- | --- |
-| 下载固件、比较版本、验证校验和 | [发布包与写入地址](firmware/README.md) · [SHA-256 清单](firmware/SHA256SUMS) |
+| 下载固件、比较版本和写入地址 | [发布包与写入地址](firmware/README.md) |
 | 解决黑屏或只有背光 | [点屏与排障](engine/docs/点屏与排障.md) · [店家接线图对照](engine/docs/店家接线图.md) |
 | 自己编译、修改源码 | [共享源码](engine/src/) · [S3 主工程](engine/S3.md) · [编译与烧录](engine/docs/编译与烧录.md) · [开发记录](engine/docs/development/开发记录.md) |
 | 做一个桌面底座 | [外壳、纸样与底座设计器](engine/docs/enclosure/README.md)，模型尚未打印试装 |

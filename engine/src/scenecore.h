@@ -1,5 +1,8 @@
 #pragma once
 #include <math.h>
+#if defined(CONFIG_IDF_TARGET_ESP32S3) && defined(__XTENSA__)
+#define CYBER_SCENE_SPANS
+#endif
 #include "scenesprites.h"
 
 // SCN3 只在切换或安装时解析一次。逐帧处理固定长度的整型记录，Lua 不接触帧缓冲。
@@ -16,6 +19,9 @@ struct Player {
     int lastWall=-1;
 #endif
     void release(){
+#ifdef CYBER_SCENE_SPANS
+        spans.reset();
+#endif
 #ifdef CYBER_SCENE_LUA
         script.close();lastWall=-1;
 #endif

@@ -104,19 +104,71 @@ def word(text, tint):
                     d.rectangle((x, y, x+1, y+1), tint)
     return im
 
+def weekday(n):
+    """自行绘制 16 像素中文字，不依赖固件字库或电脑字体。星期日为 0。"""
+    im = Image.new("RGBA", (52, 16))
+    d = ImageDraw.Draw(im)
+
+    def stroke(*xy, w=1):
+        d.line(xy, "#93f2e6", w)
+
+    # 星
+    d.rectangle((3, 0, 13, 6), outline="#93f2e6")
+    stroke(3, 3, 13, 3)
+    stroke(4, 7, 1, 11)
+    stroke(3, 9, 14, 9)
+    stroke(8, 7, 8, 15, w=2)
+    stroke(3, 12, 13, 12)
+    stroke(0, 15, 15, 15)
+    # 期
+    stroke(18, 2, 26, 2)
+    for x in (20, 25):
+        stroke(x, 0, x, 11)
+    for y in (5, 8):
+        stroke(20, y, 25, y)
+    stroke(18, 11, 26, 11)
+    stroke(21, 12, 18, 15)
+    stroke(24, 12, 25, 14)
+    stroke(26, 15, 28, 11, 28, 1, 33, 1, 33, 15, 31, 15)
+    for y in (5, 9):
+        stroke(28, y, 33, y)
+    if n == 0:
+        d.rectangle((38, 1, 49, 15), outline="#93f2e6", width=2)
+        stroke(39, 8, 48, 8)
+    elif n < 4:
+        for y in ((), (7,), (3, 12), (2, 7, 13))[n]:
+            inset = 2 if y == 7 and n == 3 else int(y < 5)
+            stroke(36+inset, y, 51-inset, y, w=2)
+    elif n == 4:
+        d.rectangle((36, 2, 51, 14), outline="#93f2e6", width=2)
+        stroke(42, 3, 42, 7, 39, 10)
+        stroke(46, 3, 46, 9, 48, 9)
+    elif n == 5:
+        stroke(37, 1, 50, 1, w=2)
+        stroke(43, 1, 40, 14, w=2)
+        stroke(38, 6, 48, 6, 48, 14, w=2)
+        stroke(36, 14, 51, 14, w=2)
+    else:
+        stroke(43, 0, 45, 3, w=2)
+        stroke(36, 5, 51, 5, w=2)
+        stroke(42, 8, 37, 14, w=2)
+        stroke(46, 8, 50, 14, w=2)
+    return im
+
+
 def k(ms, dx=0, dy=0, a=255, ease="linear"):
     return dict(atMs=ms, dx=dx, dy=dy, alpha=a, ease=ease)
 
 
 def make():
-    meta = dict(api=3, id="studio.clock", renderer="scene", name="赛博时钟", version="1.1.0",
+    meta = dict(api=3, id="studio.clock", renderer="scene", name="赛博时钟", version="1.2.0",
                 width=240, height=240, elements=63, durations="7000,7000,7000,7000,1500,1250,1100,1700")
     scene = dict(backgrounds=["纯黑"], styles=["琥珀辉光", "冰蓝辉光"],
                  elements=["星期", "秒数", "玻璃管", "灯座", "光斑", "栅网"],
                  actions=["查看月日", "十二小时", "查看年份", "今日剩余",
                           "开始计时", "暂停继续", "返回时钟", "电弧"],
                  labels=["时", "分", "秒"], wallClock=True, clickOp=255, autoMask=128,
-                 initial=[255]*3+[10]*6+[7, 0, 0], sprites=[])
+                 initial=[255]*12, sprites=[])
     items = scene["sprites"]
     atlas = Image.new("RGBA", (512, 512))
     pen = ImageDraw.Draw(atlas)
@@ -146,62 +198,92 @@ def make():
     for j in range(0, 70, 4):
         for i in range((j//4)%2, 42, 3):
             pen.point((105+i, 150+j), "#31201c")
-    for x in TUBES:
-        add(0, 150, 49, 102, x-3, 60, element=2)
-        add(54, 150, 46, 16, x-1, 147, element=3)
-        add(54, 168, 15, 13, x, 67, element=4)
-        add(105, 150, 43, 70, x, 77, element=5)
+    # 每种装饰拼成一个透明横条，保留原位置和四个独立开关，节省 12 项。
+    for slot, (sx, sy, w, h, x, y, tx, ty) in enumerate((
+            (0, 150, 49, 102, -3, 60, 150, 150),
+            (54, 150, 46, 16, -1, 147, 0, 335),
+            (54, 168, 15, 13, 0, 67, 215, 335),
+            (105, 150, 43, 70, 0, 77, 0, 352))):
+        piece = atlas.crop((sx, sy, sx+w, sy+h))
+        for column in TUBES:
+            atlas.paste(piece, (tx+column-TUBES[0], ty))
+        add(tx, ty, TUBES[-1]-TUBES[0]+w, h, TUBES[0]+x, y, element=2+slot)
+        pen.rectangle((sx, sy, sx+w-1, sy+h-1), (0, 0, 0, 0))
 
     # 灯管由一组静态笔画表选出，时分没有变化的帧无需让 Lua 反复刷新。
     for style in range(2):
-        for digit in range(11):
+        for digit in range(10):
             sx, sy = digit*43, style*73
             atlas.paste(tube(digit, style), (sx, sy))
             for n, x in enumerate(TUBES):
                 add(sx, sy, 43, 73, x, 75, styleMask=1<<style,
                     variable=3+n, lo=digit, hi=digit)
-        # 校时前与暂停时长亮。正常走时每秒跳动，日期只显示下方分隔点。
+        # 尚未校时时，四根管子的短横线使用同一张横条。
+        for column in TUBES:
+            atlas.paste(tube(10, style), (212+column-TUBES[0], 352+style*73))
+        add(212, 352+style*73, 210, 73, TUBES[0], 75, styleMask=1<<style, variable=0, lo=255)
         x = 480+style*16
         for y in (12, 35):
             for r, c in enumerate((("#703024", "#ff8437", "#fff3a3"),
                                     ("#1a4650", "#27b9da", "#e8ffff"))[style]):
                 radius = (5, 3, 2)[r]
                 pen.ellipse((x-radius, y-radius, x+radius, y+radius), c)
-        for lo, hi in ((1, 5), (0, 0), (6, 6)):
-            pulse = {}
-            if hi == 5:
-                pulse = dict(playback="loop", keyframes=[k(0), k(245, ease="smoothstep"),
-                             k(530, a=60), k(850, a=60, ease="easeIn"), k(1000)])
-            add(x-5, 7, 11, 34, 114, 94, variable=10, lo=lo, hi=hi, styleMask=1<<style, **pulse)
-        add(x-5, 30, 11, 11, 114, 117, variable=10, lo=7, hi=7, styleMask=1<<style)
+        add(x-5, 7, 11, 34, 114, 94, styleMask=1<<style, variable=7, hi=10,
+            playback="loop", keyframes=[k(0), k(245, ease="smoothstep"),
+                                         k(530, a=60), k(850, a=60, ease="easeIn"), k(1000)])
+        add(x-5, 7, 11, 34, 114, 94, styleMask=1<<style, variable=7, lo=11)
 
-    # 三个独立小窗分别显示星期、模式和当前秒。滚动秒数在 1000 ms 边界换字。
-    for n, label in enumerate(("SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT", "---")):
-        atlas.paste(word(label, "#83e5d9"), (n*34, 256))
-        add(n*34, 256, 34, 14, 39, 177, variable=9, lo=n, hi=n, element=0)
-    for n, label in enumerate(("SYNC", "24H", "AM", "PM", "LEFT", "RUN", "HOLD", "DATE", "YEAR")):
-        im = word(label, "#ffc573" if n not in (5, 6) else "#a4ef87")
-        atlas.paste(im, (46*n, 270))
-        add(46*n, 270, im.width, 14, 120-im.width//2, 177, variable=10, lo=n, hi=n)
-    for i in range(2):
-        for n in range(11):
-            if i == 0 and 6 <= n <= 9:
-                continue
-            sx = n*10
-            atlas.paste(word(str(n) if n < 10 else "-", "#ffe1ae"), (sx, 284))
-            opts = {}
-            if i and n < 10:
-                opts = dict(playback="loop", keyframes=[k(0, dy=-2, a=198, ease="easeOut"),
-                            k(140), k(900, ease="easeIn"), k(1000, dy=2, a=175)])
-            add(sx, 284, 10, 14, 173+i*12, 177, element=1, variable=7+i, lo=n, hi=n, **opts)
-    # 秒表使用分秒制，不在右侧再重复显示秒数。
-    pen.rectangle((111, 284, 141, 304), "#000000")
+    # 日期常驻。月份与连字符共用图块，日按十位、个位组合，无需列出 366 天。
+    for n in range(1, 13):
+        sx = (n-1)*36
+        atlas.paste(word(f"{n:02}-", "#ffc573"), (sx, 256))
+        add(sx, 256, 34, 14, 20, 177, variable=8, lo=n, hi=n)
+    for n in range(10):
+        atlas.paste(word(str(n), "#ffc573"), (n*10, 270))
+        if n <= 3:
+            add(n*10, 270, 10, 14, 56, 177, variable=10, lo=n, hi=n)
+        add(n*10, 270, 10, 14, 68, 177, variable=11, lo=n, hi=n)
+    for n in range(7):
+        atlas.paste(weekday(n), (108+n*52, 270))
+        add(108+n*52, 270, 52, 16, 94, 176, variable=9, lo=n, hi=n, element=0)
+
+    # 真实秒数十位直接读取控制台的秒变量，个位继续保持轻微滚动。
+    for n in range(10):
+        sx = n*10
+        atlas.paste(word(str(n), "#ffe1ae"), (sx, 290))
+        if n < 6:
+            add(sx, 290, 10, 14, 179, 177, element=1, variable=2, lo=n*10, hi=n*10+9)
+        add(sx, 290, 10, 14, 191, 177, element=1, variable=7, lo=n, hi=n,
+            playback="loop", keyframes=[k(0, dy=-2, a=198, ease="easeOut"),
+                        k(140), k(900, ease="easeIn"), k(1000, dy=2, a=175)])
+    # 独立的模式提示不会挤掉日历。查看月日时只留一个分隔点，查看年份时去掉冒号。
+    for n, label in enumerate(("SYNC", "DATE", "AM", "PM", "YEAR", "LEFT", "RUN", "HOLD")):
+        glyph = word(label, "#a4ef87" if n >= 6 else "#ffc573")
+        sx = n*46
+        atlas.paste(glyph, (sx, 425))
+        opts = (dict(variable=0, lo=255), dict(op=0), dict(op=1, variable=0, hi=11),
+                dict(op=1, variable=0, lo=12, hi=23), dict(op=2), dict(op=3),
+                dict(variable=7, lo=10, hi=10), dict(variable=7, lo=11, hi=11))[n]
+        add(sx, 425, glyph.width, 14, 120-glyph.width//2, 204 if n else 177, **opts)
+    pen.rectangle((450, 350, 460, 383), "#000000")
+    add(450, 350, 11, 11, 114, 94, op=0)
+    add(450, 350, 11, 34, 114, 94, op=2)
+
+    # 秒表用 M:S 提示。今日剩余的十位按实际秒数反向选择，保留控制台原始时分秒。
+    pen.rectangle((111, 288, 141, 308), "#000000")
     for i, letter in enumerate("MS"):
         glyph = word(letter, "#96eab1")
-        atlas.paste(glyph, (113+16*i, 287), glyph)
-    for y in (290, 296):
-        pen.rectangle((125, y, 256, y+1), "#96eab1")
-    add(111, 284, 31, 21, 169, 174, variable=10, lo=5, hi=6, element=1)
+        atlas.paste(glyph, (113+16*i, 291), glyph)
+    for y in (294, 300):
+        pen.rectangle((125, y, 126, y+1), "#96eab1")
+    add(111, 288, 31, 21, 175, 174, variable=7, lo=10, hi=11, element=1)
+    for n in range(6):
+        sx = 150+n*10
+        pen.rectangle((sx, 290, sx+9, 303), "#000000")
+        glyph = word(str(n), "#ffe1ae")
+        atlas.paste(glyph, (sx, 290), glyph)
+        add(sx, 290, 10, 14, 179, 177, element=1, op=3, variable=2,
+            lo=51-n*10, hi=min(59, 60-n*10))
 
     # 短促电弧绕在玻璃管外侧，每帧的分叉形状都不同，不遮住时刻。
     rng = random.Random(8102)
@@ -229,7 +311,7 @@ def make():
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--out", type=Path, default=ROOT/"packages/v3/clock.zip")
+    cli.add_argument("--out", type=Path, default=ROOT/"packages/themes/clock.zip")
     cli.add_argument("--export", type=Path, help="另存可编辑的 JSON、PNG 与 Lua 文件")
     args = cli.parse_args()
     meta, scene, backgrounds, atlas = make()

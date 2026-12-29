@@ -1,6 +1,6 @@
 """用仿真闪存验证 3.2 首次迁移。只读仓库中的发行包，不需要设备或私人备份。"""
-from io import BytesIO
 from pathlib import Path
+import os
 import zlib
 import struct
 import sys
@@ -17,14 +17,11 @@ import module_upgrade as up
 class Migration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.folder = ROOT / "packages"
+        cls.folder = Path(os.getenv("CYBERBOX_TEST_PACKAGES", ROOT/"packages")) / "themes"
         cls.packs = {k: (cls.folder / (k + ".zip")).read_bytes() for k in bp.IDS}
-        cls.old = {}
-        for i, name in enumerate(bp.IDS):
-            with ZipFile(BytesIO(cls.packs[name])) as z:
-                tiles = [z.read(f"scenes/{j}.rgbz") for j in range(len(bp.IMAGES[i]))]
-                cls.old[name] = bp.build(bp.manifest(i), tiles)
-        cls.old["garden"] = (cls.folder / "v3/garden.zip").read_bytes()
+        # 旧设备装有全彩大图。压缩后的新发行包不得反过来充当这个旧版样本。
+        cls.old = bp.official()
+        cls.old["garden"] = (ROOT / "packages/themes/garden.zip").read_bytes()
         # 沿用出厂目录的 9 个槽位，再模拟一个用户安装的独立场景。
         first, second = bp.seed_data(cls.old)
         raw = bytearray(b"\xff") * 0x1000000
@@ -46,7 +43,11 @@ class Migration(unittest.TestCase):
 
     def test_exact_rollback_and_untouched_slots(self):
         seq, pos, h = up.directory(self.raw)
-        expected = [*self.packs.values(), self.old["garden"]]
+        expected = [self.old["aquarium"]]
+        for slot, name in enumerate(bp.IDS[1:],1):
+            before = up.entries(self.old[name])
+            expected.append(bp.build(bp.manifest(slot),[v for k,v in before.items() if k.startswith("scenes/")],modules=True))
+        expected.append(self.old["garden"])
         updated = bytearray(self.raw)
         blocks = up.plan(self.raw, self.folder)
         self.assertEqual(list(blocks)[-1], up.DIR + up.PAGE)
@@ -63,6 +64,28 @@ class Migration(unittest.TestCase):
         self.assertEqual(updated[pos:pos+up.PAGE], self.raw[pos:pos+up.PAGE])
         with self.assertRaises(ValueError):
             up.plan(updated, self.folder)
+
+    def test_update_keeps_full_color_strategy(self):
+        slot = bp.IDS.index("pets")
+        meta, policy = bp.official_policy(slot)
+        tiles = [bp.image(bp.ROOT/"art/worlds"/f"{i:02d}.webp",240) for i in bp.IMAGES[slot]]
+        for images in (tiles, bp.official_tiles(slot, tiles)):
+            with self.subTest(sparse=None in images):
+                self.check_strategy(slot,meta,policy,images)
+
+    def check_strategy(self, slot, meta, policy, tiles):
+        old = bp.build(meta, tiles, {"policy.bin":policy})
+        expected = bp.build(meta, tiles, {"policy.bin":policy}, modules=True)
+        first, _ = bp.seed_data({"pets":old}, ["pets"])
+        raw = bytearray(b"\xff")*0x1000000
+        raw[up.DIR:up.DIR+len(first)] = first
+        _, _, before = up.directory(raw)
+        updated = bytearray(raw)
+        for pos, block in up.plan(bytes(raw), self.folder).items():
+            updated[pos:pos+len(block)] = block
+        _, _, current = up.directory(updated)
+        self.assertEqual(up.payload(updated, before, slot), old)
+        self.assertEqual(up.payload(updated, current, slot), expected)
 
     def test_bad_input(self):
         with self.assertRaises(ValueError):

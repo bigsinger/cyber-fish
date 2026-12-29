@@ -54,17 +54,17 @@ def _factory(raw, resources):
         raw = Path(raw).read_bytes()
     plan, parts = adapter.bank.read(resources)
     files = unpack(raw)
-    if files.pop("SHA256SUMS") != release.sums(files):
-        raise ValueError("固件校验失败")
     release.include_lua_license(files)
     release.validate_partitions(files[CORE[1]])
     app = files[CORE[2]]
     adapter.build.validate_app(files[CORE[0]], maximum=0x8000)
     adapter.build.validate_app(app, maximum=adapter.MAXAPP)
+    linked = adapter.assemble(resources, app=app)
     if (("CBR1-"+plan["layout"]).encode() not in app or
             (b"speaker-v1" in app) != (plan["target"] == "s3-speaker") or
             (b"XiaoZhi 1.54 ST7789" in app) != (plan["target"] != "s3-external") or
-            any(files[k] != b for k, b in adapter.assemble(resources, app=app).items())):
+            {k for k in files if k.endswith(".bin")} != set(CORE) | set(linked) or
+            any(files[k] != b for k, b in linked.items())):
         raise ValueError("资源包与引擎不匹配")
     return plan, parts, files
 
@@ -72,18 +72,21 @@ def _factory(raw, resources):
 def _publish(plan, parts, files, out, sound=None):
     groups = {"engine.zip": compress({k: files[k] for k in ENGINE}),
               "common.zip": compress({k: files[k] for k in BASE})}
-    for name in play.IDS:
-        groups[name+".zip"] = parts[name]["play.zip"]
+    themes = {name+".zip": parts[name]["play.zip"] for name in play.IDS}
+    records = {k: record(data) for k, data in groups.items()}
+    records.update({"themes/"+k: record(data) for k, data in themes.items()})
     meta = dict(format="CBR1+CBP2", hardware=plan["target"], flash=LIMIT, layout=plan["layout"])
     if "basePlays" in plan:
         meta["playABI"] = 1
     if sound:
         extra, groups["engine-speaker.zip"], groups["audio.zip"] = sound
         meta["audio"] = extra
-    meta["packages"] = {k: record(data) for k, data in groups.items()}
+        for key in ("engine-speaker.zip","audio.zip"):
+            records[key] = record(groups[key])
+    meta["packages"] = records
     groups["catalog.json"] = (json.dumps(meta, ensure_ascii=False, indent=2)+"\n").encode()
-    groups["SHA256SUMS"] = release.sums(groups)
     release.write_new(out, groups)
+    release.write_new(Path(out)/"themes", themes)
     return meta
 
 
@@ -139,7 +142,7 @@ def publish_pair(silent_raw, silent_resources, speaker_raw, speaker_resources, o
         raise ValueError("需要同版小智无声和扬声器两套构建")
     rows = adapter.bank.mapped(voice)
     if ([r for r in rows if not r["key"].startswith("RS_SND_")] != adapter.bank.mapped(plan) or
-            any(files[k] != full[k] for k in BASE[1:]+SLOTS)):
+            any(files.get(k) != full.get(k) for k in BASE[1:]+SLOTS)):
         raise ValueError("两套构建的公共素材或玩法不一致")
     wav = compress({r["path"]: sources[r["owner"]][r["path"]] for r in rows
                     if r["key"].startswith("RS_SND_")})
@@ -178,7 +181,7 @@ def compose(folder, selected=None, flash=None, hardware=None, audio=False):
         if file.stat().st_size > LIMIT:
             raise ValueError("压缩包超限")
         data = file.read_bytes()
-        if record(data) != manifest["packages"][file.name]:
+        if record(data) != manifest["packages"][name+".zip"]:
             raise ValueError(file.name+" 与发行清单不一致")
         return data
 
@@ -205,7 +208,7 @@ def compose(folder, selected=None, flash=None, hardware=None, audio=False):
     packs = {}
     for mode, name in enumerate(play.IDS):
         if name in selected:
-            packs[name] = load(name)
+            packs[name] = load("themes/"+name)
             adapter.check_play(mode, packs[name], modules="playABI" in manifest, app=app)
     segments = play.seed_data(packs, selected)
     files.update({k: v for k, v in zip(SLOTS, segments) if v})
@@ -253,7 +256,6 @@ def main():
                 raise ValueError("请使用新的空目录，避免混入其他版本的镜像")
             release.include_lua_license(files)
             files["清单.json"] = json.dumps(s, ensure_ascii=False, indent=2).encode()
-            files["SHA256SUMS"] = release.sums(files)
             release.write_new(args.out, files)
             print("仅供空板初始化。文件名包含分段地址。已有个人数据的设备请从控制台增删玩法。")
     except (OSError, ValueError, KeyError, BadZipFile) as exc:

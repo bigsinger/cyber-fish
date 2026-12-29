@@ -2,11 +2,11 @@
 
 [3.4 独立鱼缸、迁移和性能](../engine/docs/development/3.4独立鱼缸.md) · [Lua 接口与示例](../engine/docs/development/3.4Lua接口.md) · [四个新增场景](../engine/docs/development/3.3四个Lua玩法.md)
 
-[项目首页](../README.md) · [美术来源](../assets/README.md) · [发布包 SHA-256](SHA256SUMS)
+[项目首页](../README.md) · [美术来源](../assets/README.md)
 
 下方 2.0 稳定版沿用原有 BIN。3.2 模块版同时升级了应用和八个玩法，首次迁移见[旧机保留数据](../engine/docs/development/3.2独立玩法与实测.md)。旧版 ZIP 请用下载时同一版本的清单核对。
 
-**[小智 S3 赛博盒子 3.4](engine/)** 可上传[养花 ZIP](../packages/v3/garden.zip)，需要 16 MiB 闪存和 8 MiB PSRAM。下方 2.0 稳定版不具备 SCN3 接口。
+**[小智 S3 赛博盒子 3.4.1](engine/)** 可上传[养花 ZIP](../packages/themes/garden.zip)，需要 16 MiB 闪存和 8 MiB PSRAM。下方 2.0 稳定版不具备 SCN3 接口。
 
 先看芯片型号，再选玩法。每个 ZIP 含一份可单独安装的固件、中文使用说明和校验清单。S3 2.0 的小智扬声器版已完成[实机验证](../engine/docs/development/资源与帧率.md)。另两个 S3 版本已编译并校验发布包。C3 尚待上板测试。
 
@@ -53,25 +53,8 @@
 ## 下载与校验
 
 1. 按芯片选择一个 ZIP。GitHub 文件页显示二进制文件时，点右上角的下载按钮保存原始文件。浅湾单鱼缸系列的 `base` 有 14 个背景、14 种宠物和 3 种画风，`extra` 有 18 个背景、20 种宠物和 6 种画风。选扩展版时只要下载这一个文件。
-2. 下载与 ZIP **同一次提交**的 [SHA256SUMS](SHA256SUMS)。下例在下载目录执行，以 S3 为例。把输出的 SHA-256 与清单中同名文件的一行比对，忽略大小写。如果不一致，请重新下载和核对版本。
-3. 解压后保留包内清单，在解压目录核对每个镜像和离线帮助。出现任何错误时先暂停烧录。两层清单分别对应整个压缩包和里面的文件，核对时请使用对应清单。
-
-~~~powershell
-Get-FileHash -LiteralPath '.\esp32-s3-local.zip' -Algorithm SHA256
-Get-Content -LiteralPath '.\SHA256SUMS' | Select-String '  esp32-s3-local\.zip$'
-~~~
-
-在**解压目录**打开 PowerShell，运行下列命令。包内文件名含中文，读取清单要使用 UTF-8。
-
-~~~powershell
-Get-Content -LiteralPath '.\SHA256SUMS' -Encoding UTF8 | ForEach-Object {
-    $expected, $name = $_ -split '  ', 2
-    if ($expected -notmatch '^[0-9a-f]{64}$' -or $name -notmatch '^[^\\/:]+$') { throw '清单格式错误' }
-    $actual = (Get-FileHash -LiteralPath $name -Algorithm SHA256 -ErrorAction Stop).Hash
-    if ($actual -ne $expected) { throw "校验失败 $name" }
-    Write-Output "通过 $name"
-}
-~~~
+2. 核对目标板型、分区和接线，解压时如出现损坏提示，请重新下载。只更新主题请选择[主题包目录](../packages/themes/)。
+3. 首次安装与保留数据升级的写入范围不同。烧录后使用 esptool 的写入校验和读回验证。
 
 ## 选择安装方式
 

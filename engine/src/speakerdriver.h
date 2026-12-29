@@ -97,7 +97,8 @@ static bool stream(const Request &clip){
     Interpolator filter;
     for(auto &s:samples)s=0;
     if(!writeBlock(samples))return false;
-    int gain=int(clip.volume)*32768/100;
+    // 预热期间也能静音。第一块使用当前音量，不能沿用 120 ms 前的请求。
+    int gain=int(snapshot().volume)*32768/100;
     unsigned pad=frames;
     for(uint32_t pos=0;pos<clip.duration;){
         Request latest=snapshot();
@@ -143,7 +144,8 @@ static bool stream(const Request &clip){
 static bool streamNative(const Request &clip){
     const unsigned edgeSamples=clip.nativeRate*8/1000;
     const unsigned attackSamples=4*edgeSamples;
-    int gain=int(clip.volume)*32768/100;
+    // 预热期间也能静音。第一块使用当前音量，不能沿用 120 ms 前的请求。
+    int gain=int(snapshot().volume)*32768/100;
     uint32_t at=0;
     for(uint32_t pos=0;pos<clip.duration;){
         const Request latest=snapshot();

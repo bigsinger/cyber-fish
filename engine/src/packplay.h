@@ -143,7 +143,7 @@ static void useProfile(unsigned slot){
         scene3::enter(slot);
         return;
     }
-    if(s.bg<scenes[data.mode])g.bg=s.bg;
+    g.bg=validBackground(s.bg)?s.bg:backgroundAt(0);
     if(s.style<3)g.style=s.style;
     g.extra=!!s.extra;
     if(data.mode==Space){
@@ -230,6 +230,7 @@ static void mountPackages(Preferences &store,bool nv){
         // 即使两个玩法共用同一渲染器，配置也要服从同一条已提交的 cbp2 记录。
         // 切换后突然掉电时，box5 有可能仍是前一个实例。
         if(validSettings||old!=data.mode)useProfile(selected);
+        else if(backgroundMask()&&!validBackground(view().bg))changeBg(backgroundAt(0));
     }else{data.mode=Fish;data.tour=0;}
     settings->selected=selected;
     useInteraction(selected,true);
@@ -270,6 +271,9 @@ static void packageChanged(unsigned slot,bool replaced){
         forgetWorld();resetEffects();useBadge(refs()[4]!=0);resetShow();
         if(data.mode==Scene){
             rememberPackage();useProfile(selected);resetTour(millis());
+        }else if(data.mode==Pets||data.mode==Faith){
+            if(!validBackground(view().bg))changeBg(backgroundAt(0));
+            rememberPackage();resetTour(millis());
         }
         change();
     }else if(!replaced&&has(slot)&&slot<9){

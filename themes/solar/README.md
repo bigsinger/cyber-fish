@@ -1,5 +1,7 @@
 # 赛博太阳系
 
+[下载太阳系运行包](../../packages/themes/solar.zip) · [十四个玩法](../../packages/themes/)
+
 在 240 × 240 的小屏幕上巡游八颗行星。点行星扫描，点太阳补能，右下角八个样本位全部点亮后，点屏幕底边回传一张星图。
 
 这是独立的 SCN3 场景包，ID 为 `studio.solar`。需要支持 FX01 和受限 Lua 的赛博盒子 3.2 或更新引擎。星云、太阳、行星表面、卫星、轨道和点阵字形全部由[构建脚本](build.py)绘制。星体大小、距离、速度和相位经过艺术化处理，适合作为动态星图欣赏，不用于天文定位。
@@ -28,7 +30,7 @@
 
 ## 构建与编辑
 
-在仓库根目录执行，使用安装了 Pillow 的 Python。省略 `--out` 时，默认写入仓库的 `packages/v3/solar.zip`。
+在仓库根目录执行，使用安装了 Pillow 的 Python。省略 `--out` 时，默认写入仓库的 `packages/themes/solar.zip`。
 
 ```powershell
 python -B themes/solar/build.py --out "$env:TEMP\solar.zip" --export "$env:TEMP\solar-src"

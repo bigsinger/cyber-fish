@@ -149,7 +149,7 @@ if __name__ == "__main__":
     args = cli.parse_args()
     with tempfile.TemporaryDirectory(prefix="scene-pixels-") as tmp:
         exe = compile_host(Path(tmp))
-        compare(exe, ENGINE.parent / "packages/v3/garden.zip", args.wasm)
+        compare(exe, ENGINE.parent / "packages/themes/garden.zip", args.wasm)
         compare(exe, io.BytesIO(scene_pack.build(*sample())), args.wasm)
         compare(exe, ease_sample(), args.wasm)
         compare(exe, ENGINE.parent / "themes/lantern/lantern.zip", args.wasm)

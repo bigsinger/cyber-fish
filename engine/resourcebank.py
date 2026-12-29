@@ -74,8 +74,8 @@ def choose(plan, selected):
 
 
 def layout_id(plan):
-    # play.zip 位于 CBP2，不映射到 CBR1。仅追加独立模块时沿用原基础包的布局标识。
-    # 新包的实际长度、CRC 和 SHA 仍由 entries 检查。适配层还会逐包复原并检查基础记录。
+    # play.zip 位于 CBP2，不映射到 CBR1。模块可能变大，重新量化的底图也可能使包变小。
+    # 只用基准记录计算固定区标识，新包的实际长度、CRC 和内容仍逐项核对。
     if "basePlays" not in plan:
         return digest(encode(plan))[:8]
     rows=plan["entries"].copy()
@@ -89,7 +89,7 @@ def layout_id(plan):
             continue
         base=bases[owner]
         if (item["key"] or owner not in plan["themes"] or not isinstance(base,dict)
-                or set(base)!=set(item) or not 0<base["size"]<item["size"]
+                or set(base)!=set(item) or not 0<base["size"]<=LIMIT or not 0<item["size"]<=LIMIT
                 or any(base[k]!=item[k] for k in ("owner","path","key"))):
             raise ValueError("只能沿用同一非映射玩法的基础记录")
         used.add(owner)

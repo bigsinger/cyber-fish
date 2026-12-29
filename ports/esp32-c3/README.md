@@ -103,7 +103,7 @@ python -B tests/packs.py "$work\local-box-base" "$work\local-box-extra"
 node tests/console.cjs "$work\local-box-base" "$work\local-box-extra"
 ```
 
-`--prepare-only` 仅生成工作副本、FSR 和预览模块。每种版本使用单独的工作子目录。发布目录 `firmware/<版本>/` 下保留三个文件和 `SHA256SUMS`，日常构建目录不纳入 Git，经过打包和校验的版本单独归入[固件下载](../../firmware/README.md)。基础包和扩展包在编译时组合，本版未提供运行时装卸、OTA 或独立资源分区。请勿直接烧录临时的 `.fsr`，也不要混用不同构建的文件。
+`--prepare-only` 仅生成工作副本、FSR 和预览模块。每种版本使用单独的工作子目录。发布目录 `firmware/<版本>/` 下保留引导、分区表和应用三个文件，日常构建目录不纳入 Git，经过打包和校验的版本单独归入[固件下载](../../firmware/README.md)。基础包和扩展包在编译时组合，本版未提供运行时装卸、OTA 或独立资源分区。请勿直接烧录临时的 `.fsr`，也不要混用不同构建的文件。
 
 | 文件或保留区 | 起点 | 内容 |
 | --- | --- | --- |

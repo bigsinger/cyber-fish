@@ -17,10 +17,10 @@ static void packageList(Json &j){
         const auto &m=db->items[i];
         unsigned custom=0;
         for(unsigned k=0;k<packages::imageCount(m);k++)
-            if(m.mode==packages::sceneMode||m.artCrc[k]!=originalArtCrc[m.mode][k])custom|=1u<<k;
+            if(m.image[k].bytes&&(m.mode==packages::sceneMode||m.artCrc[k]!=originalArtCrc[m.mode][k]))custom|=1u<<k;
         j.append("%s{\"slot\":%u,\"mode\":%u,\"bytes\":%u,\"id\":",comma?",":"",i,unsigned(m.mode),unsigned(db->disk.bytes[i]));
         j.string(m.id);j.append(",\"name\":");j.string(m.name);
-        j.append(",\"version\":");j.string(m.version);j.append(",\"custom\":%u}",custom);
+        j.append(",\"version\":");j.string(m.version);j.append(",\"custom\":%u,\"artMask\":%u}",custom,unsigned(m.artMask));
         comma=true;
     }
 #ifdef CYBER_PLAY_ABI
@@ -149,7 +149,7 @@ static esp_err_t downloadPackage(httpd_req_t *r){
     }
     if(httpd_query_key_value(query,"bg",id,sizeof(id))==ESP_OK){
         const auto bg=strtoul(id,&e,10);
-        if(e==id||*e||bg>=packages::imageCount(db->items[slot]))return fail(r,"400 Bad Request","bg");
+        if(e==id||*e||bg>=packages::imageCount(db->items[slot])||!db->items[slot].image[bg].bytes)return fail(r,"400 Bad Request","bg");
         unsigned n=0;
         auto *data=packages::image(slot,bg,n);
         if(!data)return fail(r,"503 Service Unavailable","memory");

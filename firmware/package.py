@@ -1,6 +1,5 @@
 """从已有的构建输出创建指定平台固件压缩包。不枚举串口、读取私有备份或连接设备。"""
 import argparse
-import hashlib
 from io import BytesIO
 from pathlib import Path
 import struct
@@ -12,12 +11,6 @@ ROOT=OUT.parent
 sys.path[:0]=[str(ROOT/"ports/esp8266/tools"),str(ROOT/"ports/esp32-c3/tools"),str(ROOT/"engine/tools")]
 from build_8266 import validate
 from build import validate_app, unpack_themes
-
-def digest(b):
-    return hashlib.sha256(b).hexdigest()
-
-def manifest(entries):
-    return "".join(digest(v)+"  "+k+"\n" for k,v in sorted(entries.items())).encode("utf-8")
 
 def package(kind,mode,work):
     record=(work/".cyber-fish-work").read_text().strip()
@@ -68,7 +61,6 @@ def package(kind,mode,work):
             from bundlepack import checked_parts
             contents.update(checked_parts(work,app,blob,box))
     contents["使用说明.html"]=guide.read_bytes()
-    contents["SHA256SUMS"]=manifest(contents)
     buf=BytesIO()
     with ZipFile(buf,"w") as z:
         for k,v in contents.items():
@@ -102,4 +94,3 @@ if __name__=="__main__":
         for suffix in ("base","extra"):
             key=a.art+"-"+suffix
             package(a.board,key,a.work/key)
-    (OUT/"SHA256SUMS").write_bytes(manifest({p.name:p.read_bytes() for p in OUT.glob("esp*.zip")}))

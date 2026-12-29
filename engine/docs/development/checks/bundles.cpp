@@ -108,7 +108,7 @@ static void invalid(Store &s){
         assert(!s.begin(bad.data()+i,size,none,s.disk.serial));
         ++count;i+=size;
     }
-    assert(count>=40&&!s.upload&&start==writes);
+    assert(count>=55u+(s.items[8].artMask?18u:0u)&&!s.upload&&start==writes);
     Directory d=s.disk;
     d.owner[0]=slots+2;d.check=crc32(0,&d,sizeof(d)-4);assert(!valid(d));
     d=s.disk;d.owner[0]=0;d.check=crc32(0,&d,sizeof(d)-4);assert(!valid(d));
@@ -154,8 +154,10 @@ int main(){
     Store s={};
     images=file("images.dat");
     auto a=file("art/bundles-a.bin"),b=file("art/bundles-b.bin");
-    assert(a.size()==first*page&&a.size()+b.size()<=flash.size());
-    memcpy(flash.data(),a.data(),a.size());memcpy(flash.data()+a.size(),b.data(),b.size());
+    assert(a.size()>=2*page&&a.size()<=first*page&&!(a.size()%page)&&!(b.size()%page));
+    assert((b.empty()||a.size()==first*page)&&a.size()+b.size()<=flash.size());
+    memcpy(flash.data(),a.data(),a.size());
+    if(!b.empty())memcpy(flash.data()+first*page,b.data(),b.size());
     const Bytes seed=flash;
     reboot(s);
     const unsigned initial=s.freeBytes();
@@ -182,25 +184,37 @@ int main(){
     flash=seed;reboot(s);
     puts("PASS picture slots, torn writes, stale edit, hide, restore and page reuse");
     Bytes zips[9];
-    unsigned used=0,total=0;
+    const bool sparse=s.items[3].artMask||s.items[8].artMask;
+    unsigned used=0,total=0,scenes=0;
     for(unsigned i=0;i<9;++i){
         auto &zip=zips[i];
         zip=file(std::string("bundles/")+ids[i]+".zip");
         Meta m={};
         assert(parse(zip.data(),unsigned(zip.size()),m,true));
         assert(m.mode==i&&m.id==std::string("cyber.")+ids[i]&&s.locate(m.id)==int(i));
-        assert(!strcmp(m.version,"2.0.0")&&!strcmp(m.name,s.items[i].name));
+        assert(!strcmp(m.version,m.play.bytes?"3.0.0":"2.0.0")&&!strcmp(m.name,s.items[i].name));
+        assert(m.api==(m.play.bytes?3:2)&&m.policy.bytes==(m.play.bytes?464:0));
         for(unsigned j=0;j<8;++j)assert(m.duration[j]>=500&&m.duration[j]<=60000);
-        for(unsigned j=0;j<count[i];++j){
-            auto *block=s.load(i,m.image[j]);
-            assert(block&&validImage(block,m.image[j].bytes,115200));free(block);
+        const unsigned expected=!sparse?0:i==3?0x029:i==8?0x19d:0;
+        assert(m.artMask==expected&&s.items[i].artMask==expected);
+        for(unsigned j=0;j<10;++j){
+            const bool present=j<count[i]&&(!expected||(expected&(1u<<j)));
+            const auto f=m.image[j],mounted=s.items[i].image[j];
+            assert(bool(f.bytes)==present&&mounted.pos==f.pos&&mounted.bytes==f.bytes);
+            assert(m.artCrc[j]==s.items[i].artCrc[j]);
+            auto *block=s.load(i,f);
+            if(!present){assert(!block&&!f.pos&&!m.artCrc[j]);continue;}
+            assert(block&&validImage(block,f.bytes,115200)&&crc32(0,block,f.bytes)==m.artCrc[j]);
+            ++scenes;
+            free(block);
         }
         equal(s,i,zip);
         total+=unsigned(zip.size());
         used+=unsigned((zip.size()+page-1)/page)*page;
     }
-    assert(initial+used==page*pages);
-    printf("PASS official seed, nine ZIPs, 26 scenes: %u B, allocated %u B, free %u B\n",total,used,initial);
+    assert(initial+used==page*pages&&a.size()+b.size()==used+2*page);
+    assert(scenes==(sparse?19u:26u));
+    printf("PASS official seed, nine ZIPs, %u scenes: %u B, allocated %u B, free %u B\n",scenes,total,used,initial);
     invalid(s);
     auto garden=file("garden.zip"),update=file("upgrade.zip"),wrong=file("wrong.zip");
     assert(!s.begin(garden.data(),unsigned(garden.size()),none,0)); // 旧页面
@@ -244,7 +258,27 @@ int main(){
         assert(s.remove(3));
     }
     add(s,zips[8],8,8);
-    assert(s.freeBytes()<zips[8].size()&&!s.begin(zips[8].data(),unsigned(zips[8].size()),8,s.disk.serial));
+    auto large=file("full-color.zip");
+    Meta original={};
+    assert(parse(large.data(),unsigned(large.size()),original,true)&&original.mode==8);
+    assert(original.api==2&&!original.artMask);
+    // 精简后能容纳一次完整旧包更新。重启、回滚都必须恢复各自的背景编号。
+    if(sparse){
+        add(s,large,8,8);
+        reboot(s);equal(s,8,large);equal(s,undo,zips[8]);
+        assert(!s.items[8].artMask&&s.items[undo].artMask==0x19d);
+    }
+    assert(s.freeBytes()<large.size()&&!s.begin(large.data(),unsigned(large.size()),8,s.disk.serial));
+    if(sparse){
+        assert(s.rollback(8));
+        reboot(s);equal(s,8,zips[8]);equal(s,undo,large);
+        assert(s.items[8].artMask==0x19d&&!s.items[undo].artMask);
+    }
+    // 量化后即使保留一个回滚副本，仍有空间再次更新。同一事务不实际写页。
+    if(s.freeBytes()>=zips[8].size()){
+        assert(s.begin(zips[8].data(),unsigned(zips[8].size()),8,s.disk.serial));
+        reboot(s);
+    }
     assert(s.rollbackSlot()==8&&s.remove(undo)&&s.rollbackSlot()<0);
     if(crowded)add(s,zips[3],3);
     reboot(s);for(unsigned i=0;i<9;++i)equal(s,i,zips[i]);

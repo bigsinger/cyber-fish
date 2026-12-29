@@ -1,5 +1,7 @@
 # 赛博盒子开发指南
 
+[3.4.1 壁炉与精简主题](3.4.1壁炉与精简主题.md) · [玩法包规范](玩法包规范.md)
+
 [3.4 独立鱼缸、迁移和性能](3.4独立鱼缸.md) · [Lua 接口与示例](3.4Lua接口.md) · [四个新增场景](3.3四个Lua玩法.md) · [只读性能采样](性能采样.md)
 
 [3.2 独立玩法与实测](3.2独立玩法与实测.md) · [关键帧、缓动与粒子示例](../../../themes/lantern/) · [统一资源引用](统一资源引用.md)
@@ -8,31 +10,36 @@
 
 [项目首页](../../../README.md) · [用户文档](../README.md) · [引擎与容量](../../README.md) · [通用场景预览实测](通用场景预览实测.md) · [引擎能力与演进](引擎能力与演进.md) · [开发记录](开发记录.md)
 
-3.0 验证命令在仓库根目录执行。主机测试需要 MSVC x64 开发人员命令行或 GCC。网页测试的参数是生成了 web/index.html 的 S3 构建目录。使用 Playwright 的 Chromium 时设置 CHROME_PATH。
-
-```powershell
-python -B engine/tests/test_scene_pack.py
-python -B engine/tests/scene_host.py
-python -B engine/tests/scene_pixels.py
-node engine/tests/web_scene_live.cjs
-python -B engine/estimate_c3.py --reserve-kib 147 --scene packages/v3/garden.zip
-node engine/tests/web_scene.cjs "$work"
-node engine/tests/web_scene.cjs "$work" --live
-```
-
 以下命令从仓库根目录运行。默认在电脑上检查和构建，最后一节单列需连接实机的测试。
 
-## 目录迁移
+## 3.4.1 目录与发布方式
 
-原 S3 主工程与选包工具已合并到 [engine/](../../)。更新本地构建命令时，把源码路径前缀 `esp32-s3` 换成 `engine`。`firmware/package.py` 仍用 `esp32-s3`、`esp32-c3` 和 `esp8266` 指定编译目标，固件文件名与板型标识也保持不变。
+原 S3 工程与选包工具已合并到 [engine/](../../)，C3 和 ESP8266 的适配代码在 [ports/](../../../ports/)。构建目标、机型标识与固件文件名仍区分硬件。下表以仓库根目录为起点。
 
-原 C3 工程和 ESP8266 移植版的入口都在 [ports/](../../../ports/)。控制台安装与空板预装共用 [packages/](../../../packages/) 下的玩法 ZIP，重建固定资源时才用 [assets/bundles/](../../../assets/bundles/)。
+| 目录 | 用途 |
+| --- | --- |
+| [themes/](../../../themes/) | 九个原生玩法的策略与模块，五个 Lua 场景的源码，以及开发示例 |
+| [assets/bundles/](../../../assets/bundles/) | 构建源。`plan.json`、公共包和九个原生主题源包用于重建 CBR1。每个主题源包内的 `play.zip` 是对应的运行包 |
+| [packages/themes/](../../../packages/themes/) | 14 份当前运行包，可从控制台安装。九款 PLY3 原生玩法同时用于空板选装。养花、太阳系、壁炉、时钟、旋转立方体在首次启动后单独上传 |
+| [packages/](../../../packages/) | 选装工具从 `catalog.json` 读取 `common.zip`、`engine.zip` 或 `engine-speaker.zip`、可选 `audio.zip` 和 `themes/` 下的原生玩法。离线复制请保留此层级 |
+| [packages/full/](../../../packages/full/) | 含完整美术的鱼缸归档。日常更新使用 [themes/aquarium.zip](../../../packages/themes/aquarium.zip) |
+| [firmware/engine/](../../../firmware/engine/) | 预编译的空板初装套件。已有设备更新单个玩法时请从控制台原位更新，避免覆盖个人数据 |
+
+发布时无需另外生成校验文件。源包清单、发行清单、ZIP 条目及模块的内部校验继续使用。3.4.1 的萌宠和信仰之光先升级引擎再安装。旧版全图包可继续使用。
+
+### 背景精简
+
+[打包工具](../../tools/bundlepack.py)保留 [26 张原始底图](../../art/worlds/)，当前官方原生运行包共带 19 张。仅 API 3 模式 3 和 8 可使用 `scenes/mask.bin`。文件为两个字节的小端整数，置位图号与实际 `.rgbz` 必须完全一致。旧包省略位图，须提供全部底图。详见[掩码和原编号约定](玩法包规范.md#稀疏背景与旧包兼容)。
+
+- 赛博萌宠保留 0、3、5，信仰之光保留 0、2、3、4、7、8。控制台和自动换景按原图号过滤，旧选择缺图时回到第一张可用背景。
+- [离线量化](../../tools/compact_worlds.py)只处理保留的图片，沿用 240 × 240 RGB565 和 zlib，运行时解码方式不变。评估时分别核对保留图片的画质与删除槽位节省的空间。
+- 修改选图后同时检查首装、升级、重启和回滚。玩法库按每包 4 KiB 向上取整。数据未跨入第二段时，出厂镜像只写第一段玩法数据。设备运行时仍可利用两段空间。
 
 ## 从要修改的内容开始
 
 | 目标 | 修改入口 | 怎样交付 |
 | --- | --- | --- |
-| 安装现有玩法 | [官方运行包](../../../packages/) | 在「全局 → 玩法主题」上传单个玩法 ZIP。主菜单和轮换列表读取同一目录 |
+| 安装现有玩法 | [官方运行包](../../../packages/themes/) | 在「全局 → 玩法主题」上传单个玩法 ZIP。主菜单和轮换列表读取同一目录 |
 | 复用已有渲染器制作新玩法 | [玩法包规范](玩法包规范.md)、[打包脚本](../../tools/bundlepack.py) | 修改包 ID、场景、默认元素或动作时长，生成新 ZIP，用控制台安装 |
 | 调整预置图片、字模或音频 | [素材目录](../../../assets/bundles/)、[固定资源提取](../../tools/extract_resources.py) | 按 [CBR1 布局](../../README.md)重建并检查引擎、固定资源和基础图集 |
 | 调整画面、动作或消息格式 | [玩法状态](../../src/boxgame.h)、[实屏绘制](../../src/boxdraw.h)、[状态发布](../../src/remote.h) | 同时验证板端和浏览器，更新嵌入网页的模块并重新构建 |
@@ -56,7 +63,7 @@ python -B engine/pack.py --flash 16 --audio
 python -B engine/pack.py --flash 16 --include aquarium space
 ~~~
 
-需要制作自己的发行目录时，使用同一提交和相同的美术参数编译两种硬件配置。下例先生成无声版，再生成扬声器版，最后将它们合并为默认无声鱼缸、可选声音和其他玩法的发行目录。只需要纯无声发行时，直接使用第一条构建命令生成的 `$silent\packages` 即可。自绘版请同时省略两处 `--local-art`。
+需要制作自己的发行目录时，使用同一提交和相同的美术参数编译两种硬件配置。下例先生成无声版，再生成扬声器版，最后将它们合并为默认无声鱼缸、可选声音和其他玩法的发行目录。只需要纯无声发行时，直接使用第一条构建命令生成的 `$silent\packages` 即可。初装目录由选包工具生成，Lua 场景 ZIP 可从[主题源码](../../../themes/)分别构建。自绘版请同时省略两处 `--local-art`。
 
 ~~~powershell
 $silent = Join-Path $root 'silent'
@@ -71,12 +78,12 @@ python -B engine/pack.py --packages $packs --flash 16 --include aquarium space -
 | 目录 | 内容 | 使用场景 |
 | --- | --- | --- |
 | `$work\resources` | 源素材，公共包按图片、语录、音频和声效分类，各玩法可包含自己的图片、素材与 play.zip | 追踪资源归属，重新链接固定数据 |
-| `$silent\packages` | `catalog.json`、`SHA256SUMS`、`engine.zip`、`common.zip` 和九个玩法 ZIP | 纯无声版，控制台只上传玩法 ZIP |
+| `$silent\packages` | `catalog.json`、`engine.zip`、`common.zip` 和 `themes/` 下九份原生玩法 ZIP | 纯无声版，控制台只上传玩法 ZIP |
 | `$packs` | 无声版全部文件，加 `engine-speaker.zip` 和 `audio.zip`，清单记录两种布局 | 同时支持无声与有声，按参数读取文件 |
 | `$silent\release`、`$work\release` | 分别为无声和有声的全装出厂 ZIP | 逐段验证，核对硬件和迁移路径后使用 |
 | `$root\first`、`$root\speaker-first` | 分别为预装两款玩法的无声和有声分段 | 仅供相同布局的空板初始化。没有数据的第二段玩法库会省略 |
 
-源素材目录与选装目录中的 `common.zip` 用途不同。前者按分类保留源文件，后者只存一份无声底座。组装有声镜像时，工具取出底座的 49 个映射项，插入 13 段 WAV，重建目录和对齐，再核对有声原厂 SHA-256。声音与底座都不能作为玩法包上传。少装玩法只减少玩法区的页数。旧版固定构建和 [稳定版烧录](../编译与烧录.md)单独维护。
+源素材目录与选装目录中的 `common.zip` 用途不同。前者按分类保留源文件，后者只存一份无声底座。组装有声镜像时，工具取出底座的 49 个映射项，插入 13 段 WAV，重建目录和对齐，再按目录中的记录确认重建结果。声音与底座都不能作为玩法包上传。少装玩法只减少玩法区的页数。旧版固定构建和 [稳定版烧录](../编译与烧录.md)单独维护。
 
 ## 实屏、浏览器与组件
 
@@ -96,15 +103,26 @@ python -B engine/pack.py --packages $packs --flash 16 --include aquarium space -
 
 ## 离线回归
 
-使用有 C++ 编译器的终端。浏览器测试需 Node.js、playwright-core、Chromium 和 WebKit，Chromium 路径用 `CHROME_PATH` 指定。下列测试只用生成文件、模拟网页和本机运行时。
+使用 MSVC x64 开发人员命令行或 GCC 终端。下方命令沿用构建示例中的 `$work`，网页回归需要其中已生成的 `web/index.html`。浏览器测试需 Node.js、playwright-core、Chromium 和 WebKit，Chromium 路径用 `CHROME_PATH` 指定。下列测试只用生成文件、模拟网页和本机运行时。
 
 ~~~powershell
 $checks = 'engine/docs/development/checks'
+python -B engine/tests/test_scene_pack.py
+python -B engine/tests/scene_host.py
+python -B engine/tests/scene_pixels.py
+node engine/tests/web_scene_live.cjs
+python -B engine/estimate_c3.py --reserve-kib 147 --scene packages/themes/garden.zip
+node engine/tests/web_scene.cjs "$work"
+node engine/tests/web_scene.cjs "$work" --live
 python -B engine/tests/test_resourcebank.py
+python -B engine/tests/test_compact_worlds.py
 python -B engine/tests/test_packages.py
 python -B "$checks/run.py" --root $work
 python -B "$checks/sky-pixels.py"
 python -B "$checks/resource_content.py" --prepared $work
+python -B "$checks/bundles.py"
+python -B "$checks/sparse_bundles.py"
+python -B "$checks/bundles.py" --prepared $work
 python -B "$checks/sparse_bundles.py" --prepared $work
 node "$checks/farm-sky-live.cjs"
 node "$checks/fire-live.cjs"
@@ -112,16 +130,20 @@ node "$checks/box-ui.cjs" $work --bundles --bank
 node "$checks/box-ui.cjs" $work --bundles --bank --ipad
 ~~~
 
-`test_packages.py` 默认比对仓库中的出厂包，覆盖缺失可选包、文件损坏、硬件不符及闪存容量不足。要验证本次构建的两种配置，用下面的命令逐字节比较两种配置在全选九个玩法时的八段出厂 BIN。环境变量只在当前 PowerShell 会话中生效。
+`test_compact_worlds.py` 检查原始图号、稀疏包校验、RGB 峰值信噪比和亮度结构相似性。`bundles.py` 与 `sparse_bundles.py` 默认验证旧版全图模板，加 `--prepared` 后验证当前构建的玩法、缺图、跨段写入、更新与回滚。
+
+`test_packages.py` 默认比对仓库中的出厂包，覆盖缺失可选包、文件损坏、硬件不符及闪存容量不足。要验证本次构建的两种配置，用下面的命令逐字节比较两种配置在全选九个玩法时的出厂 BIN。当前精简版只有七段，旧版全图方案可能有八段。环境变量只在当前 PowerShell 会话中生效。
 
 ~~~powershell
 $env:CYBERBOX_TEST_PACKAGES = $packs
 $env:CYBERBOX_SILENT_ZIP = "$silent\release\esp32-s3-bank-xiaozhi.zip"
 $env:CYBERBOX_SPEAKER_ZIP = "$work\release\esp32-s3-bank-speaker.zip"
+$env:CYBERBOX_BANK_RESOURCES = "$work\resources"
 python -B engine/tests/test_packages.py -v
+python -B "$checks/bank_delivery.py"
 ~~~
 
-发布前再运行 `python -B "$checks/bank_delivery.py"`，核对仓库内的扬声器固件与 10 个源包。自建资源应先在工作目录做内容验证，再进行仓库发行物校验。
+`bank_delivery.py` 从十个源包重建固定资源、图集和初装玩法库，逐段核对扬声器套件及发行清单。检查仓库内的发行物时，请在未设置这些测试变量的新终端中运行，避免混用两次构建。
 
 ## 实机复测
 

@@ -1,6 +1,6 @@
 # 赛博养花
 
-[下载独立玩法包](../../packages/v3/garden.zip) · 需要支持 SCN3 和 Lua 的赛博盒子 3.0 引擎。安装后切换到「赛博养花」，先看一盆盛开的向日葵。
+[下载独立玩法包](../../packages/themes/garden.zip) · 需要支持 SCN3 和 Lua 的赛博盒子 3.0 引擎。安装后切换到「赛博养花」，先看一盆盛开的向日葵。
 
 ## 从第一朵花开始
 
@@ -30,7 +30,7 @@
 python -B themes/garden/build.py
 ```
 
-默认写入 `packages/v3/garden.zip`。若要用绘图工具改图或直接编辑 JSON，可导出中间文件。以下命令把输出留在系统临时目录。
+默认写入 `packages/themes/garden.zip`。若要用绘图工具改图或直接编辑 JSON，可导出中间文件。以下命令把输出留在系统临时目录。
 
 ```powershell
 python -B themes/garden/build.py --export "$env:TEMP/my-garden" --out "$env:TEMP/original.zip"

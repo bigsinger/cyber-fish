@@ -69,6 +69,23 @@ def make_negative_cases(tiny, asset):
         yield data
 
 
+def invalid_scene_masks(data):
+    """每个变体都有合法 ZIP 校验值，板端必须按原槽号和位图一一匹配。"""
+    with ZipFile(BytesIO(data)) as z:
+        files = {k:z.read(k) for k in z.namelist()}
+    key = pack.SCENE_MASK
+    if key not in files:
+        return
+    mask = files[key]
+    bits = int.from_bytes(mask,"little")
+    for bad in (mask[:1],mask+b"!",b"\0\0",b"\xff\xff",(bits & (bits-1)).to_bytes(2,"little")):
+        yield archive({**files,key:bad}.items())
+    yield archive([*files.items(),(key,mask)])
+    yield archive([(n,v) for n,v in files.items() if n != key])
+    yield archive([(n,v) for n,v in files.items() if n != "scenes/0.rgbz"])
+    yield archive([*files.items(),("scenes/1.rgbz",files["scenes/0.rgbz"])])
+
+
 def fixtures(work, prepared):
     (work / "art").mkdir()
     modules = False
@@ -96,6 +113,10 @@ def fixtures(work, prepared):
         im.putpixel((0, 0), (0, 0, 0, 0))
         im.save(folder / "element.png")
     first = pack.custom(folder)
+    # 用真实的原始全彩图块验证空间不足时的行为，不假设压缩包仍然很大。
+    legacy = pack.build(pack.manifest(8), [pack.image(ROOT/"art/worlds"/f"{i:02d}.webp", 240)
+                                           for i in pack.IMAGES[8]])
+    (work / "full-color.zip").write_bytes(legacy)
     (work / "garden.zip").write_bytes(first)
     (work / "upgrade.zip").write_bytes(pack.build(dict(obj, version="1.0.1", elements=1), []))
     (work / "wrong.zip").write_bytes(pack.build(dict(pack.manifest(1), id=obj["id"]), []))
@@ -105,7 +126,7 @@ def fixtures(work, prepared):
     # 宿主没有 ESP ROM 的 miniz。Python 先逐字节解压验证，C++ 模拟层仅接收
     # 这些已验证的原始压缩块和指定的输出长度，图像错误不会误过。
     with (work / "images.dat").open("wb") as out:
-        for data in (*packs.values(), first):
+        for data in (*packs.values(), first, legacy):
             with ZipFile(BytesIO(data)) as z:
                 for name in z.namelist():
                     if not name.endswith(".rgbz"):
@@ -118,8 +139,18 @@ def fixtures(work, prepared):
         asset = z.read("element.rgbz")
         assert zlib.decompress(asset)[:4] == struct.pack("<HH", 0xf81f, 0xfbc0)
         assert z.read("effect.wav")[44:] == bytes(32000)
+    # 合法图号、压缩块和校验值也不能越过版本或渲染器限制。
+    with ZipFile(BytesIO(legacy)) as f:
+        tile = f.read("scenes/0.rgbz")
+    one = [(pack.SCENE_MASK, b"\1\0"), ("scenes/0.rgbz", tile)]
+    grass, policy = pack.official_policy(4)
+    invalid_modes = [archive([("manifest.json", json.dumps(pack.manifest(8), ensure_ascii=False).encode()), *one]),
+                     archive([("manifest.json", json.dumps(grass, ensure_ascii=False).encode()), *one,
+                              ("policy.bin", policy)])]
     with (work / "bad.dat").open("wb") as out:
-        for invalid in make_negative_cases(packs["fireworks"], asset):
+        from itertools import chain
+        for invalid in chain(make_negative_cases(packs["fireworks"], asset), invalid_modes,
+                             invalid_scene_masks(packs["pets"]), invalid_scene_masks(packs["faith"])):
             out.write(struct.pack("<I", len(invalid)))
             out.write(invalid)
 

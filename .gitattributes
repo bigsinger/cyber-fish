@@ -10,3 +10,4 @@
 *.bin binary
 *.stl binary
 *.gcm binary
+*.cmd text eol=crlf

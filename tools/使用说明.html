@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+<title>一键刷机与换机 · 赛博盒子</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#162c3a;--dim:#496171;--teal:#00695e;--line:#d8e4e5;--pale:#edf8f5;--warn:#913e14}
+html{scroll-padding-top:1rem}
+body{margin:0;background:#f4f7f8;color:var(--ink);font:16px/1.8 system-ui,"Microsoft YaHei","PingFang SC",sans-serif}
+a{color:var(--teal);text-decoration-thickness:1px;text-underline-offset:.2em}
+a:focus-visible,summary:focus-visible{outline:3px solid #ed904e;outline-offset:4px}
+header{background:#112f40;color:#fff}
+.wrap,main,footer{width:min(1040px,92%);margin:auto}
+.wrap{padding:42px 0 40px;display:flex;justify-content:space-between;gap:30px;align-items:center}
+.brand{color:#8ce8cf;font-size:14px;font-weight:700;letter-spacing:.14em}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.3;margin:.35em 0 .45em;letter-spacing:.02em}
+header p{color:#d1e5ef;max-width:42em}
+svg{flex:none;width:180px;height:auto}
+main{display:grid;grid-template-columns:165px minmax(0,1fr);gap:3vw;align-items:start;padding-top:28px}
+nav{position:sticky;top:20px;display:grid;gap:5px}
+nav a{padding:.44em .65em;color:var(--dim);font-weight:600;text-decoration:none;border-radius:8px}
+nav a:hover{background:#dfefea;color:var(--teal)}
+nav span{color:var(--teal);font:600 13px ui-monospace,monospace;margin-right:10px}
+section{background:white;border:1px solid var(--line);border-radius:18px;padding:clamp(18px,3vw,32px);margin-bottom:20px}
+h2{font-size:23px;line-height:1.4;margin-bottom:16px}
+h3{font-size:17px;margin:1em 0 .35em}
+p+p{margin-top:10px}
+ul,ol{padding-left:1.45em;margin:.65em 0}
+li+li{margin-top:.45em}
+li::marker{color:var(--teal);font-weight:700}
+code{font: .92em/1.6 ui-monospace,Consolas,"Microsoft YaHei",monospace;color:#1c5265;background:#eef4f6;padding:.1em .32em;border-radius:5px;overflow-wrap:anywhere}
+.note,.warn{padding:14px 18px;border-radius:10px;background:var(--pale);color:#184e46;margin-top:16px}
+.warn{color:var(--warn);background:#fff2e6}
+.choose,.route{display:grid;gap:12px;margin:20px 0 0;grid-template-columns:1fr 1fr}
+.choose a,.route div{display:block;padding:14px 16px;border:1px solid #c1dfd9;border-radius:12px;color:var(--teal);background:#f7fcfa;text-decoration:none;font-weight:700}
+.choose a:hover{border-color:var(--teal)}
+.choose small,.route small{display:block;color:var(--dim);font-size:14px;font-weight:400}
+.route{grid-template-columns:1fr auto 1fr;align-items:center;margin:12px 0}
+.route div:last-child{border-color:#f2d4bf;color:var(--warn);background:#fff8f2}
+.route b{font-size:25px;color:var(--teal)}
+dl{margin:16px 0 0}
+dl div{display:grid;grid-template-columns:8em 1fr;gap:10px;padding:12px 0;border-top:1px solid var(--line)}
+dt{font-weight:700}dd{margin:0}
+summary{cursor:pointer;color:var(--teal);font-weight:600;padding:.8em 0}
+details+details{border-top:1px solid var(--line)}
+details p{padding-bottom:14px}
+footer{text-align:center;color:var(--dim);font-size:14px;padding:10px 0 34px}
+@media(max-width:760px){
+  main{display:block;padding-top:14px}
+  nav{position:static;display:flex;flex-wrap:wrap;gap:3px;margin-bottom:12px;font-size:14px}
+  nav a{padding:5px 9px;background:#e5efef}
+  nav span,svg{display:none}
+  .wrap{padding:28px 0}
+  dl div{grid-template-columns:1fr;gap:4px}
+  .choose{grid-template-columns:1fr}
+  .route{gap:6px}
+  .route div{padding:10px}
+}
+@media print{
+  body,header,section{background:white;color:#111;font-size:11pt}
+  header p,.brand{color:#333}
+  .wrap,main,footer{width:100%;padding:0;display:block}
+  nav,svg,.choose,footer{display:none}
+  section{padding:16px 0 0;border:0;margin:0}
+  h2,h3,summary{break-after:avoid}
+  li,dl div,.route,.note,.warn{break-inside:avoid}
+  details:not([open])>p{display:block}
+}
+</style>
+</head>
+<body>
+<header id="top">
+  <div class="wrap">
+    <div>
+      <div class="brand">赛博盒子 · WINDOWS 工具指南</div>
+      <h1>一键刷机与换机</h1>
+      <p>更新一台盒子，或把日常使用的玩法、音频和留言带到新机。两种操作都能先做只读演练，确认备份和设备无误后再写入。</p>
+    </div>
+    <svg viewBox="0 0 190 128" fill="none" stroke="#87e5ce" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="7" y="12" width="108" height="106" rx="21" fill="#1c4256"/>
+      <rect x="19" y="24" width="84" height="74" rx="11" fill="#0d2839" stroke="#75adbd"/>
+      <path d="M50 63Q65 42 87 63Q65 84 50 63L37 74V52Z" fill="#87e5ce"/>
+      <circle cx="75" cy="61" r="2.8" stroke="none" fill="#123144"/>
+      <circle cx="84" cy="39" r="3"/><path d="M54 108H68"/>
+      <path d="M115 69H136Q149 69 149 82V102Q149 112 160 112Q171 112 171 101V76"/>
+      <rect x="159" y="50" width="24" height="26" rx="5" fill="#1c4256"/>
+      <path d="M164 50V38H178V50M171 56V65"/>
+    </svg>
+  </div>
+</header>
+<main>
+  <nav aria-label="操作目录">
+    <a href="#first"><span>01</span>开始前</a>
+    <a href="#flash"><span>02</span>一键刷机</a>
+    <a href="#move"><span>03</span>一键换机</a>
+    <a href="#backup"><span>04</span>查看备份</a>
+    <a href="#help"><span>05</span>遇到问题</a>
+  </nav>
+  <article>
+    <section id="first">
+      <h2>先核对机型与连接</h2>
+      <p><strong>只支持小智 1.54 英寸 ST7789 一体屏，ESP32-S3 N16R8，原生 USB 数据口。</strong>设备需要 16 MiB 闪存、8 MiB PSRAM 和唯一 USB 序列号。向导能核对芯片和容量，屏幕与喇叭接法仍需自行确认。</p>
+      <p>其他小智型号、外接屏开发板、USB 转串口、ESP32-C3、ESP8266 均不适用。启用安全下载、安全启动或闪存加密的设备无法使用此向导。</p>
+      <ol>
+        <li>下载并解压<strong>完整项目</strong>。保留 <code>tools</code> 和 <code>packages</code> 两个同级目录，里面的固件 ZIP 和主题 ZIP 保持原样。</li>
+        <li>准备带 Tcl/Tk 的 Python 3.8 或更高版本。首次启动若提示缺少依赖，确认后才会通过 pip 联网安装到项目内的 <code>.local/flash-env</code>。</li>
+        <li>用 USB 数据线连接设备，关闭串口监视器。若要换机，先单独插入源机，核对序列号并点「设置别名」，再接入目标机并点「刷新设备」。</li>
+      </ol>
+      <div class="note"><strong>先勾选「只读演练」，确认按钮显示「开始只读演练」。</strong>演练会重启设备、备份整片闪存并核对方案，不向设备写入。完成后点「返回选择」，重新核对设备和选项。正式操作时不勾选演练。备份、写入和校验期间请保持供电和 USB 连接。</div>
+      <div class="choose">
+        <a href="#flash">更新或重装一台 →<small>使用项目里的正式固件 ZIP</small></a>
+        <a href="#move">把旧盒子搬到新盒子 →<small>源机 A 只读，目标机 B 被覆盖</small></a>
+      </div>
+    </section>
+    <section id="flash">
+      <h2>一键刷机</h2>
+      <p>双击 <code>tools&#92;一键刷机.cmd</code>，先选固件，再选设备。向导从 <code>packages/firmware</code> 查找通过校验的正式 ZIP，有声版优先，同类包按更新时间排序。也可以点「浏览文件」选择另存的正式 ZIP。请根据实际硬件核对选择。</p>
+      <dl>
+        <div><dt>保留升级</dt><dd>适合已安装兼容赛博盒子的设备。仅更新应用和控制台，保留玩法、存档、上传的音频、留言及设置。向导会核对引导、分区表、机型、引擎标记、固定素材、图集和玩法库。遇到不匹配会停止，不会自动改为清除安装。</dd></div>
+        <div><dt>清除安装</dt><dd><strong>先擦除整片闪存。</strong>适合新机、改装其他系统的设备，或明确需要重新开始的盒子。原有玩法、网络、配对配置与个人内容会丢失，安装后需要重新设置。</dd></div>
+      </dl>
+      <h3>选择预装玩法</h3>
+      <ul>
+        <li><strong>有声版</strong>适用于带喇叭的机型，出厂包预装九个玩法。清除安装时，若同一发行目录下的引擎、公共资源和主题包都匹配，可勾选「额外预装 5 个 Lua 玩法」，增加养花、太阳系、壁炉、时钟和旋转立方体，共十四个。</li>
+        <li><strong>无声版</strong>出厂只安装赛博鱼缸。保留升级不会自动把无声版切换为有声版，也不会重装出厂玩法。</li>
+      </ul>
+      <p>选择本地备份目录，先做只读演练。准备好后点「开始刷机」，在确认窗口核对机型和操作方式。向导会再次备份，写入并核验结果，完成后设备自动重启。</p>
+      <div class="note"><strong>只想加玩法？</strong>可直接在盒子控制台「全局 → 玩法主题」上传单个主题 ZIP。无需为了增加五个玩法清空设备。</div>
+      <h3>版本兼容性</h3>
+      <p>旧版 2.0 分区不同。3.0 / 3.1 涉及八个原生玩法的模块迁移，3.2 / 3.3 还需核对独立鱼缸模块。请先查看项目 <code>docs/编译与烧录.md</code> 的旧版迁移说明。仅凭版本号无法确定能否保留升级。</p>
+    </section>
+    <section id="move">
+      <h2>一键换机</h2>
+      <p>双击 <code>tools&#92;一键换机.cmd</code>。两台设备同时接入，分别选择 A 和 B。建议两台使用相同的屏幕、麦克风和喇叭配置。</p>
+      <div class="route">
+        <div><strong>A · 源机</strong><small>保留原内容，仅做读取与备份</small></div>
+        <b aria-hidden="true">→</b>
+        <div><strong>B · 目标机</strong><small>先完整备份，再替换为 A 的内容</small></div>
+      </div>
+      <div class="warn"><strong>换机不会合并两台的存档。</strong>请核对 USB 序列号与方向。B 会使用 A 当前的固件版本，即使 B 原来的版本更新。想留住 B 的旧内容，请妥善保存 B 的备份。</div>
+      <dl>
+        <div><dt>从 A 带过去</dt><dd>固件、固定资源、已安装玩法及回滚数据、上传的点缀与音频、留言、玩法进度，以及兼容的显示、音量、闹钟、免打扰、语音行为和指令映射设置。</dd></div>
+        <div><dt>家庭 Wi-Fi</dt><dd>默认勾选「同步 A 的家庭 Wi-Fi」。A 有已保存的家庭网络时，B 使用 A 的网络配置。取消勾选可保留 B 兼容赛博盒子系统里已有的家庭网络。若不复制 A 的网络且 B 原来是其他系统或空板，需要重新配网。</dd></div>
+        <div><dt>由 B 自己保留</dt><dd>B 使用独立设备身份。原有赛博盒子系统中兼容的语音身份、配对及服务连接配置留在 B。A 的语音服务地址、令牌和配对身份不会复制。首次使用语音时，B 可能需要单独激活或配置服务。</dd></div>
+      </dl>
+      <p>A 必须运行能通过引擎、资源和玩法目录校验的赛博盒子。B 可为同型空板或其他系统，旧系统的配网和配对不会自动导入。若设置区格式不兼容、数据损坏或空间不足，向导会在写入前停止。</p>
+      <p>先演练，查看两份备份路径。正式换机时，点「开始换机」，再次确认 A 和 B 的方向。向导会依次备份 A 和 B，只更新 B 有差异的扇区，并核验 B 的全部 16 MiB 闪存。</p>
+    </section>
+    <section id="backup">
+      <h2>查看备份与验收</h2>
+      <p>默认路径为当前用户主目录下的 <code>CyberBox-Backups</code>。点「更改目录」可另选 Git 仓库外的本地目录，任务结束后点「打开备份目录」查看。刷机每次约 16 MiB，换机每次约 32 MiB。先演练再正式操作会生成两批备份。</p>
+      <p>每台设备的备份单独保存，目录名包含时间和芯片标识。<code>flash-0x000000.bin</code> 是全片镜像，<code>metadata.json</code> 记录设备标识、时间、长度和校验摘要。以向导日志中显示的路径为准。</p>
+      <div class="warn"><strong>备份请私下保管。</strong>即使换机不复制语音服务凭据，原机的全片备份也可能包含密码、令牌、留言和录音。请勿上传仓库、公开分享或把全片 BIN 当作正式固件 ZIP 使用。</div>
+      <h3>重启后这样检查</h3>
+      <ol>
+        <li>如两台设备同时开启同名热点，等向导结束后先给 A 断电，再访问 B。已连接家庭网络的盒子可能获得新的局域网地址。</li>
+        <li>清除安装后，可连接默认热点 <strong>CyberBox</strong>，密码 <code>12345678</code>。浏览器访问 <code>http://192.168.4.1/</code>，在「设置」中加入家庭网络。</li>
+        <li>检查实屏、玩法列表、进度、留言、上传音频和闹钟。使用语音的设备请在「全局 → 智能语音」确认服务与配对状态。</li>
+      </ol>
+    </section>
+    <section id="help">
+      <h2>遇到问题</h2>
+      <details open><summary>只想检查电脑环境，不想让设备重启</summary>
+        <p>依赖就绪后，在项目根目录打开 PowerShell，运行 <code>.&#92;tools&#92;一键刷机.cmd --check</code> 或 <code>.&#92;tools&#92;一键换机.cmd --check</code>。该命令只检查环境、列出通过验证的固件，不枚举串口。若没有列出包，请检查 <code>packages/firmware</code>。</p>
+      </details>
+      <details><summary>窗口没有打开，或提示缺少依赖</summary>
+        <p>运行 <code>python -m tkinter</code> 确认 Tk 窗口能打开。若要手动安装依赖，在项目根目录使用同一个 Python 解释器运行 <code>python -m pip install -r tools/flash/requirements.txt</code>，再运行 <code>python -B tools/flash/start.py flash</code>。换机时将末尾的 <code>flash</code> 改为 <code>transfer</code>。</p>
+      </details>
+      <details><summary>设备不出现、序列号重复或端口变化</summary>
+        <p>确认使用原生 USB 数据口和支持传输的数据线，关闭其他串口软件。结束当前任务后逐台接入，刷新并重新选定。序列号缺失或重复时，先解决识别问题，不要猜测端口。</p>
+      </details>
+      <details><summary>保留升级失败，或无法选择十四个玩法</summary>
+        <p>查看日志中的具体不匹配项。有声版和无声版固定资源不同。十四玩法选项只在清除安装且完整有声发行目录通过校验时可用。已有设备请优先考虑从网页安装主题。</p>
+      </details>
+      <details><summary>写入中断、校验失败或设备没有自动重启</summary>
+        <p>先等向导停止，保存日志和对应设备的备份。若仅自动重启失败，可重新插拔 USB。若写入或校验失败，请先核对数据线、供电、备份和目标设备，避免直接清空重试。向导不提供从备份 BIN 自动恢复的入口。</p>
+      </details>
+    </section>
+  </article>
+</main>
+<footer>赛博盒子 · 离线使用说明　<a href="#top">回到顶部 ↑</a></footer>
+</body>
+</html>

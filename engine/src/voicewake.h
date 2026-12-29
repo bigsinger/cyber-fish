@@ -1,0 +1,85 @@
+#pragma once
+#include <stddef.h>
+#include <stdint.h>
+
+#if defined(CYBERBOX_WAKENET)
+#include <esp_heap_caps.h>
+#include <string.h>
+#include <esp_wn_iface.h>
+
+// 固定使用 ESP-SR 1.9.5 的单声道 WakeNet9，避免引入其他代的推理器和文件系统。
+extern "C" const esp_wn_iface_t esp_sr_wakenet9_quantized;
+#endif
+
+namespace voicewake {
+#if defined(CYBERBOX_WAKENET)
+// 只能由采音任务串行调用。关闭唤醒后不常驻模型、工作缓冲或后台任务。
+static model_iface_data_t *model = nullptr;
+static int16_t *samples = nullptr;
+static size_t chunk = 0, filled = 0;
+
+inline bool available() {
+    return heap_caps_get_total_size(MALLOC_CAP_SPIRAM) != 0;
+}
+
+inline void end() {
+    if (model) esp_sr_wakenet9_quantized.destroy(model);
+    if (samples) {
+        memset(samples, 0, chunk * sizeof(int16_t));
+        heap_caps_free(samples);
+    }
+    samples = nullptr;
+    model = nullptr;
+    filled = chunk = 0;
+}
+
+inline bool begin() {
+    if (model) return true;
+    // 避免在 OTA、包切换或内存紧张时触发预编译库内部的分配断言。
+    if (heap_caps_get_free_size(MALLOC_CAP_SPIRAM) < 512 * 1024 ||
+        heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) < 64 * 1024 ||
+        heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < 24 * 1024) return false;
+    const auto &net = esp_sr_wakenet9_quantized;
+    model = net.create("wn9_nihaoxiaozhi_tts", DET_MODE_90);
+    if (!model) return false;
+    const int n = net.get_samp_chunksize(model);
+    if (n < 1 || n > 2048 || net.get_samp_rate(model) != 16000 || net.get_channel_num(model) != 1) {
+        end();
+        return false;
+    }
+    chunk = static_cast<size_t>(n);
+    const size_t bytes = (chunk * sizeof(int16_t) + 15) & ~size_t(15);
+    samples = static_cast<int16_t *>(heap_caps_aligned_alloc(16, bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    if (!samples) {
+        end();
+        return false;
+    }
+    return true;
+}
+
+// 接受任意长度的 16 kHz 单声道 PCM16，按模型实际要求拼帧，不能每次补零。
+inline bool feed(const int16_t *pcm, size_t count) {
+    if (!model || !pcm) return false;
+    while (count) {
+        const size_t take = count < chunk - filled ? count : chunk - filled;
+        memcpy(samples + filled, pcm, take * sizeof(int16_t));
+        filled += take;
+        count -= take;
+        pcm += take;
+        if (filled == chunk) {
+            filled = 0;
+            if (esp_sr_wakenet9_quantized.detect(model, samples) == WAKENET_DETECTED) {
+                // 推理结束后由调用者释放实例。该量化模型的 clean 不适合这个单通道实例。
+                return true;
+            }
+        }
+    }
+    return false;
+}
+#else
+inline bool available() { return false; }
+inline bool begin() { return false; }
+inline bool feed(const int16_t *, size_t) { return false; }
+inline void end() {}
+#endif
+} // namespace voicewake

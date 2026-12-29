@@ -286,6 +286,16 @@ static bool catalogBusy(){return false;}
 #endif
 static bool permitted(httpd_req_t *req){
     auto &s=work->http.state;
+#ifdef CYBERBOX_VOICE
+    // 网页持续预览与语音并发时，给同核网络线程、I²S 和空闲任务留出调度窗口。
+    if(boxVoice::active()){
+        // 浏览器在两次状态包之间继续逐帧绘图。语音期间合并密集的同步请求，
+        // 给 TLS 握手与 Opus 留出连续时间，不延迟松键、停止、状态查询。
+        bool sync=!strcmp(req->uri,"/world")||!strcmp(req->uri,"/motion")||
+                  !strncmp(req->uri,"/screen?delta=",14);
+        vTaskDelay(sync?pdMS_TO_TICKS(80):2);
+    }else if(boxVoice::detecting.load())vTaskDelay(2);
+#endif
     if(xQueuePeek(snapshots,&s,0)!=pdTRUE)return false;
     if(!s.locked)return true;
     static int attempts=0;static uint32_t until=0;
@@ -545,6 +555,9 @@ static bool readBody(httpd_req_t *r,char *p,size_t size){
     }
     p[n]=0;return !memchr(p,0,n)&& !strchr(p,'\r');
 }
+#ifdef CYBERBOX_VOICE
+#include "voicehttp.h"
+#endif
 static esp_err_t configure(httpd_req_t *r){
     if(catalogBusy())return fail(r,"503 Service Unavailable","busy");
     if(!lan::setupLink(r)||!lan::localRequest(r))return fail(r,"403 Forbidden","hotspot only");
@@ -928,6 +941,9 @@ bool begin(){
 #else
     cfg.stack_size=12288;cfg.max_open_sockets=9;cfg.max_uri_handlers=sizeof(webdata::files)/sizeof(webdata::files[0])+17;
 #endif
+#ifdef CYBERBOX_VOICE
+    cfg.max_uri_handlers+=2;
+#endif
     cfg.core_id=0;cfg.lru_purge_enable=true;
     cfg.open_fn=connected;
     cfg.recv_wait_timeout=3;cfg.send_wait_timeout=4;
@@ -945,6 +961,9 @@ bool begin(){
         &&route("/motion",HTTP_GET,animation)&&route("/viewer",HTTP_GET,animation)
         &&route("/plate",HTTP_GET,animation)&&route("/sprites",HTTP_GET,animation)
 #ifdef CYBERBOX_SPEAKER
+#ifdef CYBERBOX_VOICE
+        &&route("/voice",HTTP_GET,voiceHttp)&&route("/voice",HTTP_POST,voiceHttp)
+#endif
         &&route("/sound",HTTP_POST,post)
         &&route("/mp3",HTTP_POST,post)
 #endif

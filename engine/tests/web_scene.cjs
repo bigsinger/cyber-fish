@@ -51,6 +51,30 @@ function worldPacket(){
  return b
 }
 const posts=[],errors=[],requests=[];
+const voice={official:true,paired:false,pairing:false,code:'',enabled:false,wake:false,control:false,say:false,idle:60,theme:'',url:'',hasToken:false,
+ wakeAvailable:true,state:'off',level:0,peak:0,error:'',online:true,wakes:0,follow:6,remaining:0,turns:0,recognized:0,switched:0};
+let voiceReads=0;
+const voicePosts=[];
+async function talk(route,req){
+ if(req.method()==='GET')voiceReads++;
+ else{
+  assert.equal(req.headers()['x-lagoon'],'1');
+  const op=req.postData();voicePosts.push(op);
+  if(op==='pair')voice.code='014521';
+  else if(op==='test')Object.assign(voice,{state:'test',level:43,peak:72});
+  else if(op==='start'){
+   voice.state='listening';
+   // 即使用户很快松手，也要在开始请求确认后补发停止。
+   await new Promise(r=>setTimeout(r,140))
+  }else if(op==='stop')voice.state='speaking';
+  else if(op==='abort')Object.assign(voice,{state:voice.enabled?'idle':'off',remaining:0});
+  else{
+   const {token,clearToken,...data}=JSON.parse(op);
+   Object.assign(voice,data,{state:data.enabled?'idle':'off',hasToken:!!token||voice.hasToken&&!clearToken})
+  }
+ }
+ return route.fulfill({json:voice})
+}
 function change(pack){
  c.revision++;c.undo=10;c.reserved=items[1].bytes;
  Object.assign(items[1],{version:pack===old?'1.0.0':'1.0.1',custom:pack===old?63:1,bytes:pack===old?3000:zip.length});
@@ -91,6 +115,7 @@ function post(body){
    assert.equal(u.origin,'http://box.invalid');
    if(path==='/')return binary(html,'text/html; charset=utf-8');
    if(path==='/notes')return route.fulfill({json:{rev:1,names,lists,defaults:lists}});
+   if(path==='/voice')return talk(route,req);
    if(live&&path==='/world.wasm')return binary(wasm,'application/wasm');
    if(live&&path==='/world'&&!u.search)return binary(worldPacket());
    if(path==='/control')post(req.postData());
@@ -231,6 +256,57 @@ function post(body){
   for(const width of [320,390]){
    await page.setViewportSize({width,height:800});await click('#tab-layout');await shot('layout'+width);
    await click('#tab-interact');await shot('interact'+width)
+  }
+  assert.equal(voiceReads,0);
+  if(await $('#voiceBox').count()){
+   await click('#tab-global');await click('#voiceBox .panelFold');
+   const ready=()=>page.waitForFunction(()=>!document.querySelector('#voiceTest').disabled);
+   await ready();await shot('voice390');
+   assert.equal(await $('#voiceFollow').inputValue(),'6');
+   assert.deepEqual(await $('#voiceFollow option').evaluateAll(a=>a.map(e=>+e.value)),[0,3,6,10,15]);
+   assert.equal(await $('#voiceTheme option').count(),c.items.length+1);
+   assert.equal(await $('#voiceTheme b').count(),0);
+   await click('#voiceTest');await page.waitForFunction(()=>document.querySelector('#voiceMeter').value===43);
+   await click('#voiceAbort');await ready();
+   await $('#voiceTheme').selectOption('test.sea');await $('#voiceIdle').fill('42');await $('#voiceFollow').selectOption('10');
+   await click('#voiceSave');await ready();
+   assert.equal(voice.theme,'test.sea');assert.equal(voice.idle,42);assert.equal(voice.enabled,false);
+   assert.equal(voice.follow,10);
+   await click('#voiceEnabled');await click('#voiceWake');await click('#voiceControl');
+   await click('#voiceSave');await ready();await click('#voicePair');await ready();
+   assert.equal(voice.official,true);assert.ok(await $('#voiceUrl').isHidden());
+   assert.equal(await $('#voiceSay').getAttribute('aria-checked'),'false');
+   assert.equal(JSON.parse(voicePosts.at(-2)).say,false);
+   await click('#voiceSay');await click('#voiceSave');await ready();
+   assert.equal(voice.say,true);assert.equal(await $('#voiceSay').getAttribute('aria-checked'),'true');
+   assert.equal(await $('#voiceCode').textContent(),'激活码 014521');
+   assert.ok(await $('#voiceTalk').isEnabled());
+   await click('#voiceCustom');
+   await $('#voiceUrl').fill('ws://192.168.1.2:8000/v1/');await $('#voiceToken').fill('test-only');
+   await click('#voiceSave');
+   assert.match(await $('#voiceNotice').textContent(),/wss/);
+   await $('#voiceUrl').fill('wss://voice.invalid/v1/');await $('#voiceToken').fill('test-only');
+   await click('#voiceSave');await ready();
+   assert.ok(voice.enabled&&voice.wake&&voice.control&&voice.say&&voice.hasToken);
+   await click('#voiceSay');await click('#voiceSave');await ready();
+   assert.equal(voice.say,false);assert.ok(voice.enabled&&voice.wake&&voice.control);
+   assert.equal(await $('#voiceToken').inputValue(),'');
+   assert.ok(!await page.evaluate(()=>JSON.stringify(localStorage).includes('test-only')));
+   await click('#voiceTalk');
+   await page.waitForFunction(()=>document.querySelector('#voiceState').textContent==='正在回答');
+   assert.deepEqual(voicePosts.slice(-2),['start','stop']);
+   Object.assign(voice,{state:'listening',remaining:9,turns:2,recognized:3,switched:1});
+   await page.waitForFunction(()=>document.querySelector('#voiceState').textContent==='请说话 · 9 秒');
+   assert.match(await $('#voiceCounts').textContent(),/回答 2 次.*识别 3 次.*切换玩法 1 次/);
+   assert.ok(await $('#voiceAbort').isEnabled());assert.ok(await $('#voiceFollow').isDisabled());
+   await click('#voiceAbort');await ready();
+   assert.equal(voice.remaining,0);
+   await $('#voiceFollow').selectOption('0');await click('#voiceSave');await ready();
+   assert.equal(voice.follow,0);assert.equal(await $('#voiceFollow').inputValue(),'0');
+   await $('#voiceUrl').fill('wss://second.invalid/v1/');await click('#voiceSave');await ready();
+   assert.equal(voice.hasToken,false);
+   await click('#voiceBox .panelFold');
+   console.log('智能语音控制台通过 · 本地自检、独立待机、按住与松手、打断、换址清除令牌')
   }
   assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);
   if(live){

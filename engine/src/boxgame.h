@@ -672,9 +672,10 @@ static bool command(unsigned op,unsigned a,unsigned b){
     }
     change();return true;
 }
-static void tick(uint32_t now){
+static void tick(uint32_t now,bool holdRotation=false){
     if(burstActive&&now-lastBurst>=burstDuration){burstActive=false;clearGlobalFire();}
     if(decor().extra&&!burstActive&&now-lastBurst>=6000u)fireOne(now);
+    if(holdRotation)return;
     if(data.tour){
         auto &p=pond::rotationPlan;
         if(route.mode!=data.mode||route.scene!=backgroundId()||route.style!=styleId())resetTour(now);

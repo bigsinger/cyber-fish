@@ -21,6 +21,9 @@ static Program plan;
 static int track=-1,lastKey=-1;
 static uint32_t keys,hidden;
 static bool timed=false,running=false;
+#ifdef CYBERBOX_VOICE
+static bool dialogue=false;
+#endif
 static Order<count> order;
 static boxChime::ScoreBuffer score;
 constexpr char key[]="speaker-v1",extraKey[]="alarm-v1";
@@ -127,6 +130,9 @@ inline int customSample(const uint8_t *p,uint32_t i){
 }
 inline bool start(unsigned id,bool byTimer,unsigned ringSeconds=0){
     const bool ring=ringSeconds!=0;
+#ifdef CYBERBOX_VOICE
+    if(!ring&&dialogue)return false;
+#endif
     if(ring?quiet::state.blockAlarm:quiet::state.mute)return false;
     const bool scene=id>=count&&id<SceneEnd&&!ring;
     if((!scene&&!exists(id))||(!ring&&(!plan.enabled||isRinging())))return false;

@@ -40,6 +40,30 @@ class Distribution(unittest.TestCase):
         with self.assertRaises(ValueError):
             pack.unpack(pack.compress(licensed), engine=True)
 
+    def test_voice_license(self):
+        core = {name: name.encode() for name in pack.CORE}
+        base = set(pack.release.VOICE_LICENSES)
+        licenses = base | {"LICENSE-ESP-TTS.txt"}
+        self.assertEqual(len(licenses), 4)
+        for app in (b"silent", b"speaker-v1", b"speaker-v1\0/voice\0", b"speaker-v1\0/voice\0xiaole_20220719"):
+            core[pack.CORE[2]] = app
+            files = dict(core)
+            pack.release.include_licenses(files)
+            expected = base if b"/voice" in app else set()
+            if b"xiaole_20220719" in app:
+                expected = licenses
+                with ZipFile(ROOT/"engine/third_party/esp-tts/xiaole-s3.zip") as z:
+                    self.assertEqual(files["LICENSE-ESP-TTS.txt"], z.read("LICENSE"))
+                    self.assertEqual(files["LICENSE-Apache-2.0.txt"], z.read("APACHE-2.0.txt"))
+            self.assertEqual(licenses & files.keys(), expected)
+            self.assertEqual(pack.unpack(pack.compress(files), engine=True), core)
+        for name in licenses:
+            for wrong in ({k:v for k,v in files.items() if k!=name}, {**files, name:b"bad"}):
+                with self.assertRaises(ValueError):
+                    pack.unpack(pack.compress(wrong), engine=True)
+        with self.assertRaises(ValueError):
+            pack.unpack(pack.compress({**files, pack.CORE[2]:b"silent"}), engine=True)
+
     @unittest.skipUnless(PAIRED, "单目标旧目录")
     def test_quiet_license(self):
         archive = quiet_fish.single(SOURCE, ROOT/"docs/赛博鱼缸使用说明.html")
@@ -102,15 +126,24 @@ class Distribution(unittest.TestCase):
             self.assertEqual(stat["free"]+stat["occupied"], stat["capacity"])
             archive = FACTORY if stat["hardware"] == "s3-speaker" else SILENT
             has_lua = b"scene-lua\0" in bins[pack.CORE[2]]
+            notices = set(pack.release.VOICE_LICENSES) if b"/voice" in bins[pack.CORE[2]] else set()
+            if b"xiaole_20220719" in bins[pack.CORE[2]]:
+                notices.add("LICENSE-ESP-TTS.txt")
             if has_lua:
                 with ZipFile(SOURCE/("engine-speaker.zip" if audio else "engine.zip")) as z:
                     self.assertEqual(z.read("LICENSE-Lua.txt"), NOTICE)
+                    self.assertEqual(set(z.namelist()), set(pack.ENGINE) | notices)
+                    for name in notices:
+                        self.assertEqual(z.read(name), pack.release.voice_notice_bytes(name))
             if archive:
                 with ZipFile(archive) as z:
                     if has_lua:
                         self.assertEqual(z.read("LICENSE-Lua.txt"), NOTICE)
                     self.assertIsNone(z.testzip())
-                    self.assertEqual(set(z.namelist()), set(bins) | {"先读我.html", "使用说明.html", pack.release.LUA_LICENSE})
+                    self.assertEqual(set(z.namelist()), set(bins) | notices | {"先读我.html", "使用说明.html", pack.release.LUA_LICENSE})
+                    for name in notices:
+                        self.assertEqual(z.read(name), pack.release.voice_notice_bytes(name))
+                        self.assertIn(name.encode(), z.read("先读我.html"))
                     for name, data in bins.items():
                         self.assertEqual(data, z.read(name), name)
 

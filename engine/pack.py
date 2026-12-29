@@ -16,6 +16,7 @@ adapter = release.s3
 play = adapter.bundlepack
 CORE = ("bootloader-0x000000.bin", "partitions-0x008000.bin", "app-0x010000.bin")
 ENGINE = CORE + (release.LUA_LICENSE,)
+ENGINE_MEMBERS = set(ENGINE) | set(release.VOICE_LICENSES) | {release.TTS_LICENSE}
 BASE = ("resources-0x400000.bin", "themes-0x800000.bin", "box-0xb00000.bin")
 SLOTS = ("bundles-a-0x860000.bin", "bundles-b-0xba0000.bin")
 LIMIT = 16*1024*1024
@@ -35,13 +36,15 @@ def unpack(raw, names=None, *, engine=False):
         if (len(z.namelist()) != len(members) or
                 sum(e.file_size for e in z.infolist()) > LIMIT or
                 (names is not None and members != set(names)) or
-                (engine and members not in (set(CORE), set(ENGINE)))):
+                (engine and not set(CORE) <= members <= ENGINE_MEMBERS)):
             raise ValueError("发行包目录或大小异常")
         files = {k: z.read(k) for k in z.namelist()}
     # 兼容原来只有三段 BIN 的引擎。许可不参与地址或写入字节统计。
-    if engine and release.LUA_LICENSE in files:
-        release.include_lua_license(files)
-        del files[release.LUA_LICENSE]
+    if engine and members != set(CORE):
+        if members != set(ENGINE) | set(release.voice_notices(files[CORE[2]])):
+            raise ValueError("引擎许可文件不完整或与固件不匹配")
+        release.include_licenses(files)
+        files = {name: files[name] for name in CORE}
     return files
 
 
@@ -54,7 +57,7 @@ def _factory(raw, resources):
         raw = Path(raw).read_bytes()
     plan, parts = adapter.bank.read(resources)
     files = unpack(raw)
-    release.include_lua_license(files)
+    release.include_licenses(files)
     release.validate_partitions(files[CORE[1]])
     app = files[CORE[2]]
     adapter.build.validate_app(files[CORE[0]], maximum=0x8000)
@@ -72,7 +75,7 @@ def _factory(raw, resources):
 def _publish(plan, parts, files, out, sound=None, hardware=None):
     hardware = hardware or plan["target"]
     portable = hardware in adapter.PORTS
-    engine = platform_files(hardware) if portable else ENGINE
+    engine = platform_files(hardware) if portable else ENGINE + release.voice_notices(files[CORE[2]])
     base = (art_file(hardware),) if portable else BASE
     groups = {"engine.zip": compress({k: files[k] for k in engine}),
               "common.zip": compress({k: files[k] for k in base})}
@@ -156,7 +159,7 @@ def publish_pair(silent_raw, silent_resources, speaker_raw, speaker_resources, o
                 rows=[[r["key"], r["owner"], r["path"]] for r in rows])
     if _link_audio(files[BASE[0]], wav, spec) != full[BASE[0]]:
         raise ValueError("无法无损还原扬声器原厂镜像")
-    speaker = compress({k: full[k] for k in ENGINE})
+    speaker = compress({k: full[k] for k in ENGINE + release.voice_notices(full[CORE[2]])})
     return _publish(plan, parts, files, out, (spec, speaker, wav))
 
 
@@ -330,7 +333,7 @@ def main():
             if args.out.exists() and any(args.out.iterdir()):
                 raise ValueError("请使用新的空目录，避免混入其他版本的镜像")
             if s["hardware"] not in adapter.PORTS:
-                release.include_lua_license(files)
+                release.include_licenses(files)
             files["清单.json"] = json.dumps(s, ensure_ascii=False, indent=2).encode()
             release.write_new(args.out, files)
             print("仅供空板初始化。文件名包含分段地址。已有个人数据的设备请从控制台增删玩法。")

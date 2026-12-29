@@ -34,6 +34,7 @@
 | 布置金龙鱼 | [布置和互动](https://bigsinger.github.io/cyber-fish/guide/#fish) | 先选「生态鱼缸」和「仿真」，在「布置 → 元素」勾选金龙鱼，观察游鱼转身 |
 | 让闹钟重响 | [闹钟重响与取消](https://bigsinger.github.io/cyber-fish/guide/#rerings) | 不操作会在首响后第 10、20 分钟各重响一次。按键或网页可以停止和取消重响 |
 | 用一个按键轮流互动 | [BOOT 快捷操作](https://bigsinger.github.io/cyber-fish/guide/#screen) | 短按依次执行下一项，双击固定执行第二项。播放声音或响铃时，短按优先停止 |
+| 用语音控制盒子 | [小智语音和自动待机](https://bigsinger.github.io/cyber-fish/guide/#voice) | 带麦克风和扬声器的 3.6 版，打开「全局 → 智能语音」设置 |
 | 让互动发声 | [小智扬声器版](https://bigsinger.github.io/cyber-fish/guide/#sound) | 先在「全局 → 扬声器音量」调低音量，打开「互动 → 语音声效」，展开分类选择引用的音效，或沿用「跟随互动」 |
 | 做生日贺卡 | [生日祝福](https://bigsinger.github.io/cyber-fish/guide/#birthday) | 42 款内置点缀，另可上传 2 张图片。每个玩法最多同时摆九件。选小号、中号或大号蛋糕，搭配生日背景、爱心烟花和留言 |
 | 固定当前鱼缸或星空 | [轮换与固定](https://bigsinger.github.io/cyber-fish/guide/#global) | 「全局」先关自动切换主题，再按需关闭自动换景和自动换画风 |

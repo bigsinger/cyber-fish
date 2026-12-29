@@ -9,6 +9,31 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 import build_bank as s3
 
 LUA_LICENSE = "LICENSE-Lua.txt"
+VOICE_LICENSES = {
+    "LICENSE-ESP-SR.txt": "wakenet9/LICENSE",
+    "LICENSE-ESP-Audio-Codec.txt": "esp_audio_codec-LICENSE.txt",
+    "LICENSE-Apache-2.0.txt": "wakenet9/APACHE-2.0.txt",
+}
+TTS_LICENSE = "LICENSE-ESP-TTS.txt"
+
+
+def voice_notices(app):
+    """旧扬声器包只有本地音效，需同时确认扬声器和语音路由。"""
+    if b"speaker-v1" not in app or b"/voice" not in app:
+        return ()
+    # 小乐语音数据通过 .incbin 嵌入，使用与 voicetts.py 相同的数据头识别。
+    return tuple(VOICE_LICENSES) + ((TTS_LICENSE,) if b"xiaole_20220719" in app else ())
+
+
+def voice_notice_bytes(name):
+    root = s3.ROOT / "third_party"
+    if name == TTS_LICENSE:
+        # 小乐与 WakeNet 同属 ESP-SR 1.9.5。逐字节确认 Apache 全文可共用。
+        with ZipFile(root / "esp-tts/xiaole-s3.zip") as z:
+            if z.read("APACHE-2.0.txt") != (root / VOICE_LICENSES["LICENSE-Apache-2.0.txt"]).read_bytes():
+                raise ValueError("小乐与唤醒库的 Apache 许可不同，请分别分发")
+            return z.read("LICENSE")
+    return (root / VOICE_LICENSES[name]).read_bytes()
 
 
 def include_lua_license(files):
@@ -16,6 +41,19 @@ def include_lua_license(files):
     notice = (s3.ROOT / "third_party/lua/LICENSE").read_bytes()
     if not notice or files.setdefault(LUA_LICENSE, notice) != notice:
         raise ValueError("Lua 许可文件不一致")
+
+
+def include_licenses(files):
+    """只给实际使用相应组件的固件附许可，许可文件不写入闪存。"""
+    include_lua_license(files)
+    notices = voice_notices(files["app-0x010000.bin"])
+    unexpected = (set(VOICE_LICENSES) | {TTS_LICENSE}) - set(notices)
+    if unexpected.intersection(files):
+        raise ValueError("引擎与语音组件许可不匹配")
+    for name in notices:
+        notice = voice_notice_bytes(name)
+        if not notice or files.setdefault(name, notice) != notice:
+            raise ValueError(f"语音组件许可文件不一致 {name}")
 
 
 def validate_partitions(raw):
@@ -75,7 +113,7 @@ def export(work,output):
         if data.get(key+".bin",b"")!=(work/"art"/filename).read_bytes():
             raise ValueError("构建素材与发行包不一致 "+key)
     files={"bootloader-0x000000.bin":boot,"partitions-0x008000.bin":part,"app-0x010000.bin":app,**data}
-    include_lua_license(files)
+    include_licenses(files)
     files["使用说明.html"]=(s3.ROOT.parent/"docs/赛博鱼缸使用说明.html").read_bytes()
     files["先读我.html"]=("""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -93,6 +131,10 @@ bundles 文件只供空板初始化，写入会覆盖已安装玩法、回滚记
 <a href="https://github.com/bigsinger/cyber-fish/blob/main/engine/README.md">查看布局与版本限制</a></p>
 <p><a href="LICENSE-Lua.txt">Lua MIT 许可</a>仅供随包查阅，无需写入设备。</p>
 </html>\n""").encode()
+    if voice_notices(app):
+        links = " · ".join(f'<a href="{name}">{name}</a>' for name in voice_notices(app))
+        files["先读我.html"] = files["先读我.html"].replace(
+            b"</html>", f"<p>语音组件许可仅供随包查阅，无需写入设备。<br>{links}</p></html>".encode())
     dst=BytesIO()
     with ZipFile(dst,"w") as z:
         for name,payload in files.items():

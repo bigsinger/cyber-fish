@@ -1,0 +1,27 @@
+#voiceBox .row:not(.foldHead){min-height:43px}
+#voiceBox label,#voiceBox .foldBody h3{margin:0;white-space:nowrap;color:inherit;font-size:15px;font-weight:500}
+#voiceBox .foldBody small{overflow-wrap:anywhere}
+#voiceBox .foldBody small:empty{display:none}
+#voiceBox #voiceNotice,#voicePairing a{color:var(--glow)}
+#voiceBox #voiceError,#voiceBox #voiceNotice.warn{color:#ffb6a2}
+#voiceBox .voiceActions{margin:11px 0 7px}
+#voiceBox #voiceTalk{flex:1;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#voiceBox #voiceTalk.held{background:#ffca84}
+#voiceBox #voiceAbort{min-width:29%}
+#voiceBox #voiceTest,#voiceBox #voicePair{font-size:14px;min-height:36px;padding:4px 11px;white-space:nowrap}
+#voiceMeter{width:0;flex:1;min-width:0;height:10px;border:0;border-radius:6px;background:#27495c;appearance:none}
+#voiceMeter::-webkit-meter-bar{border:0;background:#27495c}
+#voiceMeter::-webkit-meter-optimum-value{background:var(--glow);border-radius:6px}
+#voiceMeter::-moz-meter-bar{background:var(--glow)}
+#voiceLevel{font-size:13px;font-variant-numeric:tabular-nums}
+#voiceProviders{margin:10px 0 6px}
+#voicePairStatus{font-size:14px}
+#voicePairing a{margin:0 3px;text-underline-offset:3px}
+#voiceCode{display:block;text-align:center;margin:5px 0 9px;color:var(--glow);font-size:20px;letter-spacing:.12em;user-select:all;overflow-wrap:anywhere}
+#voiceBox #voiceService label{margin:10px 0 6px}
+#voiceBox #voiceService small{margin-top:5px}
+#voiceBox #voiceClear{background:none;border:0;color:#ffb6a2;min-height:36px;font-size:14px;padding:0 3px}
+#voiceBox #voiceTheme{width:0;flex:1;max-width:70%;min-width:0;text-overflow:ellipsis}
+#voiceBox #voiceIdle{width:88px;min-height:38px;padding:5px 9px;margin:4px 0;text-align:center}
+#voiceFooter.pending{position:sticky;bottom:0;z-index:1;background:#0d2433;border-radius:12px;padding:5px}
+#voiceFooter.pending button{margin-top:0}

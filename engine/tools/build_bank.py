@@ -112,7 +112,7 @@ def configure(work,variant,themes,art):
     if variant!="external":
         flags.append("CYBERBOX_XIAOZHI_154")
     if variant=="speaker":
-        flags.append("CYBERBOX_SPEAKER")
+        flags.extend(["CYBERBOX_SPEAKER","CYBERBOX_VOICE"])
     text=ini.read_text("utf8")
     ini.write_bytes(text.replace("-DCYBERBOX_S3=1","-DCYBERBOX_S3=1"+"".join(
         "\n    -D"+k+"=1" for k in flags if "-D"+k+"=1" not in text)).encode())
@@ -158,6 +158,11 @@ def prepare(work,variant,local):
             raise ValueError(f"工作目录中不应包含外部链接 {path}")
     themes=build.prepare(work,local,variant=="speaker")
     configure(work,variant,themes,archive(themes))
+    if variant=="speaker":
+        import voicewire, voicewake, voicetts
+        voicewire.prepare(work)
+        voicewake.prepare(work)
+        voicetts.prepare(work)
     return work
 
 

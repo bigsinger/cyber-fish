@@ -88,6 +88,9 @@ static float fishEventDelay(){
 #include "speaker.h"
 #endif
 #endif
+#ifdef CYBERBOX_VOICE
+#include "voicebox.h"
+#endif
 #include "remote.h"
 #include "clockservice.h"
 #include "notemanager.h"
@@ -279,6 +282,9 @@ static void handleRemote() {
 #endif
     remote::Request q;
     if(xQueueReceive(remote::requests,&q,0)!=pdTRUE)return;
+#ifdef CYBERBOX_VOICE
+    if(q.op!=remote::SETTIME)boxVoice::touched();
+#endif
 #ifdef CYBERBOX_S3
     if(q.op==remote::PACK_UPLOAD){
         if(q.b==256){
@@ -322,6 +328,9 @@ static void input(){
 #ifdef CYBERBOX_SPEAKER
     // 同系列一体机另有两路可选音量键。仅检测按下沿，绝不驱动电源保持脚。
     static bool swallowed=false;
+#ifdef CYBERBOX_VOICE
+    static bool talking=false;
+#endif
     struct Aux {bool last,down;uint32_t at;};
     static Aux aux[2]={};
     for(unsigned i=0;i<2;i++){
@@ -339,7 +348,12 @@ static void input(){
     if(key!=pressed && now-stableSince>=20) {
         pressed=key;
 #ifdef CYBERBOX_SPEAKER
+#ifdef CYBERBOX_VOICE
+        if(!pressed&&talking){boxVoice::stop.store(true);talking=false;swallowed=true;}
+        if(pressed)swallowed=boxVoice::keyDown()||boxSound::press(bootButton);
+#else
         if(pressed)swallowed=boxSound::press(bootButton);
+#endif
         if(swallowed){
             // 消音手势全程消费，抬手不会再触发投喂、切景或显示地址。
             pending=false;held=false;shown=true;pressMs=now;
@@ -377,6 +391,12 @@ static void input(){
         }
     }
     if(pressed && !held && now-pressMs>=850){
+#ifdef CYBERBOX_VOICE
+        // 直接长按对话，先单击再长按保留换景和显示地址的原手势。
+        if(!swallowed&&!pending&&boxVoice::configured.load()&&boxVoice::request(boxVoice::Talk)){
+            talking=true;shown=true;
+        }
+#endif
         pending=false;held=true;
     }
     if(pressed && held && !shown && now-pressMs>=3000){
@@ -596,6 +616,9 @@ void setup() {
 #ifdef CYBERBOX_S3
 #ifdef CYBER_SCENE_LUA
     // 脚本只查询最新完整统计窗口。渲染任务在 Lua 事件执行期间等待，不跨事件保留指针。
+#ifdef CYBERBOX_VOICE
+    scene3::voiceSay=boxVoice::say;
+#endif
     scene3::systemSampler=[](scene3::SystemInfo &o){
         o.fps=o.presentFps=panelFps10*.1f;
         o.spiMs=spiUs*.001f;o.renderMs=renderUs*.001f;
@@ -611,6 +634,9 @@ void setup() {
     boxgame::mountPackages(prefs,hasNvs);
     boxgame::resume(millis());
     if(boxgame::art)boxgame::beginEffects();
+#endif
+#ifdef CYBERBOX_VOICE
+    boxVoice::init(prefs,hasNvs);
 #endif
     if(!remote::begin())note("Hotspot startup failed");
 #ifndef FISH_C3
@@ -670,12 +696,19 @@ void loop() {
 #ifdef CYBERBOX_S3
     const bool paused=panelPaused();
     if(!paused){
+#ifdef CYBERBOX_VOICE
+        boxgame::tick(millis(),boxVoice::active()||boxVoice::standby.load());
+#else
         boxgame::tick(millis());
+#endif
         packages::dispatch();
     }
 #ifdef CYBERBOX_SPEAKER
     boxPower::tick(millis());
     boxSound::tick(millis());
+#ifdef CYBERBOX_VOICE
+    boxVoice::tick(millis(),paused,lan::current.ip!=0);
+#endif
 #endif
     if(paused){
         if(!blankSent){
@@ -764,6 +797,9 @@ void loop() {
     // 每帧带上一次设置快照，网页和截图保持原色，只有最终传屏时补偿。
 #ifdef CYBERBOX_SPEAKER
     boxPower::draw();
+#ifdef CYBERBOX_VOICE
+    boxVoice::overlay(pixels);
+#endif
 #endif
     frame.prism=panel::prism;
     frame.reflect=panel::reflect;

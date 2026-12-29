@@ -45,6 +45,9 @@ struct SystemInfo {
 };
 static void (*systemSampler)(SystemInfo &) = nullptr;
 
+// 宿主只在启动时绑定。语音任务须在回调返回前复制文本，禁止阻塞等待播放。
+static bool (*voiceSay)(const char *, size_t) = nullptr;
+
 struct ScriptStats {
     unsigned usedBytes,peakBytes,lastUs,nextBudget;
     const char *error;
@@ -70,7 +73,7 @@ struct Script {
             text += 3;
             bytes -= 3;
         }
-        Request r = {this, text, bytes, {}, nullptr, -1, 0, nullptr};
+        Request r = {this, text, bytes, {}, nullptr, -1, 0, nullptr, false};
         return submit(r);
     }
 
@@ -78,7 +81,7 @@ struct Script {
         if (!vm || !vars || event < 0 || event > 10) return false;
         int next[12];
         memcpy(next, vars, sizeof next);
-        Request r = {this, nullptr, 0, {event, x, y, tick}, next, -1, ms, clock};
+        Request r = {this, nullptr, 0, {event, x, y, tick}, next, -1, ms, clock, false};
         if (!submit(r)) return false;
         memcpy(vars, next, sizeof next);
         if (cue) *cue = r.cue;
@@ -101,6 +104,7 @@ private:
         int cue;
         unsigned ms;
         const WallTime *clock;
+        bool voiceSubmitted;
     };
 
     static constexpr unsigned heapLimit = 96 * 1024;
@@ -125,12 +129,14 @@ private:
     }
 
     // 源码为 UTF-8。拒绝隐藏在注释、长字符串中的零字节和非法编码。
-    static bool plainText(const uint8_t *p, unsigned n) {
+    static bool plainText(const uint8_t *p, unsigned n, bool speech=false) {
+        bool content = !speech;
         const uint8_t *end = p + n;
         while (p < end) {
             unsigned c = *p++;
             if (c < 128) {
-                if ((c < 32 && (c < 9 || c > 13)) || c == 127) return false;
+                if ((c < 32 && (speech || c < 9 || c > 13)) || c == 127) return false;
+                if (c > 32) content = true;
                 continue;
             }
             if (c < 0xc2 || c > 0xf4) return false;
@@ -138,9 +144,20 @@ private:
             if (end - p < more) return false;
             if ((c == 0xe0 && *p < 0xa0) || (c == 0xed && *p >= 0xa0) ||
                 (c == 0xf0 && *p < 0x90) || (c == 0xf4 && *p >= 0x90)) return false;
-            while (more--) if ((*p++ & 0xc0) != 0x80) return false;
+            unsigned cp = c & (0x3f >> more);
+            while (more--) {
+                if ((*p & 0xc0) != 0x80) return false;
+                cp = (cp << 6) | (*p++ & 63);
+            }
+            if (!speech) continue;
+            // 不接受 C1 控制码、换行、双向控制和隐藏分隔符。纯空白不可播报。
+            if (cp <= 0x9f || cp == 0xad || cp == 0x61c || cp == 0xfeff ||
+                (cp >= 0x200b && cp <= 0x200f) || (cp >= 0x2028 && cp <= 0x202e) ||
+                (cp >= 0x2060 && cp <= 0x206f)) return false;
+            if (cp != 0xa0 && cp != 0x1680 && !(cp >= 0x2000 && cp <= 0x200a) &&
+                cp != 0x202f && cp != 0x205f && cp != 0x3000) content = true;
         }
-        return true;
+        return content;
     }
 
     static void *allocate(void *opaque, void *ptr, size_t oldSize, size_t size) {

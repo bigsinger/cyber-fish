@@ -36,7 +36,7 @@ module.exports=(s,modes,switchGame)=>{
   return {slot,name,id,version,mode:names.indexOf(renderer),bytes:buf.length}
  };
  const decor=[null,null];
- const list=s.bundles={scope:1,decor:['',''],hidden:0,format:'CBP2-S3',ready:1,revision:0,total:766*4096,free:0,undo:-1,reserved:0,items:[]};
+ const list=s.bundles={viewApi:1,scope:1,decor:['',''],hidden:0,format:'CBP2-S3',ready:1,revision:0,total:766*4096,free:0,undo:-1,reserved:0,items:[]};
  let installed=names.slice(),backup=null,uploads=0,downloaded=0,hold=null,reject=0;
  const custom=9;
  modes[custom]={...modes[2],refs:[0,0,0,0,0]};

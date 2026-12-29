@@ -20,6 +20,11 @@ const sprite=meta+24+(program[4]+program[5]+program[6]+11)*32;
 memory[sprite+12]=0; // 帧数不能为零
 assert.equal(v.defineScene(program.length),0);
 program.copy(memory,meta);
+for(const invalid of input.invalid||[]){
+  Buffer.from(invalid,'base64').copy(memory,meta);
+  assert.equal(v.defineScene(program.length),0);
+}
+program.copy(memory,meta);
 assert.equal(v.defineScene(program.length),1);
 atlas.copy(memory,v.sceneAtlas());
 memory.fill(0,extras,extras+56);
@@ -42,7 +47,7 @@ for(const row of input.cases){
   frames.push(Buffer.from(memory.subarray(v.frameAddress(),v.frameAddress()+115200)));
 }
 // 无脚本包关灯后画面仅剩底色，用它逐项观察 DCR1、FWR1、后六个点缀和 HUD。
-if(program[4]===1){
+if(input.id==='sample.signal'){
   function overlay(ms,fire,prop,hud){
     const d=extras+32,f=d+16;
     memory.fill(0,extras,extras+32+16+112+24);

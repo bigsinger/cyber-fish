@@ -3,7 +3,7 @@ from pathlib import Path
 from array import array
 from zipfile import ZipFile, ZipInfo, ZIP_STORED
 from io import BytesIO
-import json, re, struct, sys, zlib
+import hashlib, json, re, struct, sys, zlib
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,7 +36,42 @@ def image(src, side):
         rgb.byteswap()
     return zlib.compress(rgb.tobytes(),9)
 
-def build(meta,scenes,extra=None):
+MODULE_NAMES=("play.bin","view.bin")
+
+
+def module_bytes(blob,limit):
+    decoder=zlib.decompressobj()
+    try:
+        data=decoder.decompress(blob,limit+1)
+    except zlib.error as exc:
+        raise ValueError("模块数据损坏") from exc
+    if len(data)>limit or not decoder.eof or decoder.unused_data:
+        raise ValueError("模块数据过大、截断或尾部多余")
+    return data
+
+
+def validate_modules(mode,files):
+    # 构建工具按模式检查封装。签名由模块构建器和设备端独立校验。
+    play,view=(files[k] for k in MODULE_NAMES)
+    if (not 1<=mode<len(IDS) or not 201<=len(play)<=35000 or len(view)>98304 or
+            play[:8]!=struct.pack("<4sHH",b"CBM1",1,mode)):
+        raise ValueError("原生模块版本或玩法不匹配")
+    entry,text,init,total,count,packed=struct.unpack_from("<6I",play,8)
+    if (not 1<=packed<=34000 or not entry<text<=24576 or not init<=total<=8192 or (text|entry|init)&3 or
+            not 1<=count<=256 or len(play)!=32+packed+96+73 or
+            not 1<=play[-1]<=72 or any(play[-73+play[-1]:-1])):
+        raise ValueError("CBM1 数据或签名长度错误")
+    size=text+init+count*4
+    if len(module_bytes(play[32:-169],size))!=size:
+        raise ValueError("实机模块解压长度错误")
+    data=module_bytes(view,MAX_SIZE)
+    if len(data)<16 or data[:8]!=struct.pack("<4sI",b"VWX1",mode):
+        raise ValueError("预览模块版本或玩法不匹配")
+    if hashlib.sha256(view).digest()+hashlib.sha256(data).digest()!=play[-169:-105]:
+        raise ValueError("实机和网页模块来自不同的构建")
+
+
+def build(meta,scenes,extra=None,*,modules=False):
     mode=IDS.index(meta["renderer"])
     if (set(meta)!=set(manifest(mode)) or
         (meta["id"].startswith("cyber.") and meta["id"]!="cyber."+meta["renderer"]) or
@@ -62,6 +97,16 @@ def build(meta,scenes,extra=None):
         entries[f"scenes/{k}.rgbz"]=packed
     if extra:
         entries.update(extra)
+    if modules and mode and meta["id"]=="cyber."+IDS[mode]:
+        folder=ROOT.parent/"themes/modules"/IDS[mode]
+        entries.update({k:(folder/k).read_bytes() for k in MODULE_NAMES})
+    if any(k in entries for k in MODULE_NAMES):
+        if not all(k in entries for k in MODULE_NAMES) or meta["id"]!="cyber."+IDS[mode]:
+            raise ValueError("出厂玩法模块必须成对提供且对应原生 ID")
+        validate_modules(mode,entries)
+    if "refs.bin" in entries:
+        import resource_refs
+        resource_refs.validate(entries["refs.bin"], entries)
     out=BytesIO()
     with ZipFile(out,"w",ZIP_STORED) as z:
         for name,content in entries.items():
@@ -79,10 +124,10 @@ def manifest(i):
                 renderer=IDS[i],width=240,height=240,elements=MASKS[i],
                 durations=",".join(map(str,TIMES[i])))
 
-def official(tiles=None):
+def official(tiles=None,*,modules=False):
     if tiles is None:
         tiles=[image(ROOT/"art/worlds"/f"{i:02d}.webp",240) for i in range(26)]
-    return {s:build(manifest(i),[tiles[n] for n in IMAGES[i]]) for i,s in enumerate(IDS)}
+    return {s:build(manifest(i),[tiles[n] for n in IMAGES[i]],modules=modules) for i,s in enumerate(IDS)}
 
 def seed_data(packs, selected=None):
     sparse=selected is not None
@@ -135,9 +180,10 @@ def checked_parts(work,app,art,box):
         result[f"bundles-{key}-0x{addr}.bin"]=data
     return result
 
-def attachments(folder):
-    """原生包与 SCN3 共用的点缀和音效格式。"""
-    extra={}
+def attachments(folder, base=None):
+    """原生包与 SCN3 共用的点缀、音效与可选引用表。"""
+    import resource_refs
+    extra=dict(base or {})
     if (folder/"element.png").is_file():
         extra["element.rgbz"]=image(folder/"element.png",64)
     elif (folder/"element.rgbz").is_file():
@@ -157,9 +203,10 @@ def attachments(folder):
         with wave.open(dest,"wb") as writer:
             writer.setparams((1,2,16000,0,"NONE",""));writer.writeframes(pcm)
         extra["effect.wav"]=dest.getvalue()
+    resource_refs.attach(folder, extra)
     return extra
 
-def custom(folder):
+def custom(folder, *, modules=False):
     obj=json.loads((folder/"manifest.json").read_text(encoding="utf8"))
     mode=IDS.index(obj["renderer"])
     extra=attachments(folder)
@@ -172,18 +219,19 @@ def custom(folder):
             scenes.append(f.with_suffix(".rgbz").read_bytes())
         else:
             scenes.append(image(ROOT/"art/worlds"/f"{art:02d}.webp",240))
-    return build(obj,scenes,extra)
+    return build(obj,scenes,extra,modules=modules)
 
 if __name__=="__main__":
     import argparse
     ap=argparse.ArgumentParser(description="生成 S3 玩法 ZIP，不连接设备。")
     ap.add_argument("--out",type=Path,required=True)
     ap.add_argument("--source",type=Path,help="自定义包目录，省略时生成九个官方包")
+    ap.add_argument("--modules",action="store_true",help="为八个原生官方 ID 加入配套的 3.2 设备和预览模块")
     args=ap.parse_args()
     if args.source:
-        args.out.write_bytes(custom(args.source))
+        args.out.write_bytes(custom(args.source,modules=args.modules))
     else:
         args.out.mkdir(parents=True,exist_ok=True)
-        for key,data in official().items():
+        for key,data in official(modules=args.modules).items():
             (args.out/(key+".zip")).write_bytes(data)
             print(key,len(data))

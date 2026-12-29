@@ -218,7 +218,10 @@ int main(){
     // 删除部分小包再插入含音频和图像的第十种玩法，确保读操作能穿过空洞。
     assert(s.remove(1)&&s.remove(5));
     add(s,garden,9);reboot(s);equal(s,9,garden);
-    assert(s.map[s.start[9]]+1!=s.map[s.start[9]+1]);
+    bool split=false;
+    for(unsigned i=1;i<(garden.size()+page-1)/page;++i)
+        if(s.map[s.start[9]+i-1]+1!=s.map[s.start[9]+i])split=true;
+    assert(split);
     add(s,zips[1],1);add(s,zips[5],5);
     for(unsigned i=0;i<6;++i){
         auto z=file("extra"+std::to_string(i)+".zip");

@@ -3,6 +3,9 @@
 #include <esp_rom_crc.h>
 #include <new>
 #define CYBER_NATIVE_PACKS 1
+#ifdef CYBER_PLAY_ABI
+#include "moduletrust.h"
+#endif
 
 namespace packages {
 // 两段地址都是原美术区尾部。每次写入都按分区边界和页号再次校验。
@@ -125,6 +128,7 @@ static uint8_t *propAt(unsigned slot,unsigned i){
 static void rememberAudio(Interaction &p,Progress *q);
 static void useAudio(const Interaction &p,const Progress *q);
 static void checkAudio(bool restore);
+static unsigned availableSounds();
 #endif
 static uint32_t saveAt;
 static uint8_t rotation[3],messageIndex[22];
@@ -134,6 +138,25 @@ static uint32_t *refs(){
 }
 static void dirty(){
     if(!saveAt)saveAt=(millis()+1400u)|1u;
+}
+// 只在新 ID 建档时应用默认选择。同 ID 更新和切换继续使用用户自己的引用与摆放。
+static void defaultRefs(unsigned slot,const ResourceRefs &r){
+    auto *mask=settings->row[slot].refs;
+    static_assert(notes::presetGroups==16,"REF1 note IDs");
+    // 预置分类也允许用户编辑。已有个人内容的分类留给用户选择。
+    for(unsigned f=1;f<notes::presetGroups;++f)if(r.notes&(1u<<f)){
+        unsigned i=0,n=notes::count(f);
+        while(i<n&&notes::belongs(notes::idAt(f,i),f))++i;
+        if(n&&i==n)mask[0]|=1u<<f;
+    }
+#ifdef CYBERBOX_SPEAKER
+    mask[1]=r.sounds&availableSounds();
+    mask[3]=r.local&1;
+#endif
+    mask[4]=(r.local>>1)&1;
+    auto &n=settings->play[slot].num;
+    for(unsigned i=0;i<r.num;++i)
+        if(hasDecoration(r.props[i][0]))memcpy(propAt(slot,n++),r.props[i],3);
 }
 static void bind(unsigned s){
     if(!settings||!has(s))return;
@@ -145,6 +168,7 @@ static void bind(unsigned s){
         settings->play[s]={};record->tail[s]={};queue[s]={};
         settings->play[s].minutes=settings->play[s].interval=5;
         settings->play[s].direction=4;
+        if(!item.resources.empty())defaultRefs(s,item.resources);
         if(item.mode==1)profile.style=1;
         if(item.mode==5){profile.mask=0xffffffff;profile.high[0]=0xffffffff;profile.high[1]=0xffffff;}
         if(item.mode==2)for(unsigned i=0;i<12;++i){

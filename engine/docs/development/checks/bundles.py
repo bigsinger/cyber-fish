@@ -71,7 +71,11 @@ def make_negative_cases(tiny, asset):
 
 def fixtures(work, prepared):
     (work / "art").mkdir()
-    packs = pack.official()
+    modules = False
+    if prepared:
+        with ZipFile(prepared / "bundles/farm.zip") as source:
+            modules = "play.bin" in source.namelist()
+    packs = pack.official(modules=modules)
     pack.seed(packs, work)
     if prepared:
         for name in ("art/bundles-a.bin", "art/bundles-b.bin", *("bundles/" + x + ".zip" for x in packs)):

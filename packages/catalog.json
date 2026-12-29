@@ -3,6 +3,7 @@
   "hardware": "s3-xiaozhi",
   "flash": 16777216,
   "layout": "543b9e52",
+  "playABI": 1,
   "audio": {
     "hardware": "s3-speaker",
     "layout": "88b6bf4e",
@@ -325,8 +326,8 @@
   },
   "packages": {
     "engine.zip": {
-      "bytes": 1165757,
-      "sha256": "63403658020067a48c22d5d42e28f16c5521c30b77cdee6d5e776922c6c9eec3"
+      "bytes": 1059094,
+      "sha256": "4c955dd617c8933c22b68a5acf6577254fbac321e12bbbb6c771fe22730e013e"
     },
     "common.zip": {
       "bytes": 1399955,
@@ -337,40 +338,40 @@
       "sha256": "44dac2e8a83dc292029659bd90d84d5d12e0987d6c6eed0d49d84ba0655c9ad2"
     },
     "fireworks.zip": {
-      "bytes": 352,
-      "sha256": "d41db5a388f8ae7a49da8f2151ed709191969bc0e408b151aa69bdefa0227a49"
+      "bytes": 9359,
+      "sha256": "67aafea7f47cb877394252879f753b47f65c2313fab8b4768ea608cd564e2211"
     },
     "farm.zip": {
-      "bytes": 339,
-      "sha256": "740f0b8998c1e3a40f453431fe708ee519f00a0827a7117127f11ebf5ba6a962"
+      "bytes": 19057,
+      "sha256": "e956576d6b18ec0ec64af088c9836ac85bb0bc9d2c5da3648e33ec7245f93e2c"
     },
     "pets.zip": {
-      "bytes": 410281,
-      "sha256": "20934e79c4a42a21b43099d86ace69bbcca98e4b81f05371b4e7b7dbc9c5efd2"
+      "bytes": 459521,
+      "sha256": "1a43e0c7f0b72b9da34ee4ca037a66aa71fa95ebbac8a6833aec8b7f1146a64f"
     },
     "grassland.zip": {
-      "bytes": 197530,
-      "sha256": "4320865a6b280c1f180b00eb12e81e6e6db414f97b55ee2b70ffe479ee220053"
+      "bytes": 228689,
+      "sha256": "5e8ca819b7685be96a634abf1804d852e4527109dabec12961109084da8621d8"
     },
     "space.zip": {
-      "bytes": 340,
-      "sha256": "eb346183844e74bcd3f82f3631212f83901fae6d1e06863ee2feaad3c0eb2489"
+      "bytes": 28301,
+      "sha256": "a7d6849d111ad4b865cf750729e791ec3aa1c14cf1a5565bdc0d440d98b8b7f8"
     },
     "market.zip": {
-      "bytes": 244463,
-      "sha256": "f5a34f8a5b3ef3000269b1f8fce0e5f7cf00cd4dded5ac4cfdc184156f1c670d"
+      "bytes": 277460,
+      "sha256": "36c427b50b11a11adc91354c6d614bd14181f560f9c785d5a40bbeccab8af2a6"
     },
     "city.zip": {
-      "bytes": 228963,
-      "sha256": "27b29b99411fad2ee040d055e37e371720fafa6b1951f66d5b69e89c811ce92c"
+      "bytes": 273550,
+      "sha256": "302bf2a7e7ec909738959483b3a87aa7d9b72e89b542843b673c3e9548754ad6"
     },
     "faith.zip": {
-      "bytes": 822775,
-      "sha256": "4363d8fc5e559b76f76f6730f5efbb856e67b8bca4b7447b20e0f63d46cf6757"
+      "bytes": 871043,
+      "sha256": "ae85469289640064a10aca998e10b54ea53b28668d5eb14750438457ee66f2e4"
     },
     "engine-speaker.zip": {
-      "bytes": 1218722,
-      "sha256": "df7e2ac20c4ff5bc99ac9be9a46d455eaa81f2c7c02ecd269c23e6b9659f4203"
+      "bytes": 1112462,
+      "sha256": "03952b2561fae1010f6be031f62518cdea0afe52eb2f48dc8e016226618e0be6"
     },
     "audio.zip": {
       "bytes": 1197626,

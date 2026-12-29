@@ -9,6 +9,9 @@ constexpr remote::Op fish[]={
 constexpr unsigned slots=sizeof(fish)/sizeof(fish[0]);
 
 inline bool available(unsigned mode,unsigned slot){
+#ifdef CYBER_PLAY_ABI
+    return mode==boxgame::Fish||mode==boxgame::Scene||boxgame::modules::call(playabi::Available,slot)>0;
+#else
     // 只有一个星座时，切换上一个、下一个和随机都不会改变画面。
     if(mode==boxgame::Space&&slot<3)return boxgame::skyMultiple();
     if(mode!=boxgame::Farm||slot>=4)return true;
@@ -19,6 +22,7 @@ inline bool available(unsigned mode,unsigned slot){
         if(slot==3&&plot.crop&&plot.age==100)return true;
     }
     return false;
+#endif
 }
 
 inline bool perform(unsigned mode,unsigned slot){

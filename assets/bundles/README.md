@@ -1,5 +1,7 @@
 # 小智 S3 扬声器版资源库
 
+3.2 保留 CBR1 固定资源，八个主题里的 `play.zip` 含设备和网页模块。先看[引擎与运行包兼容性](../../engine/docs/development/3.2独立玩法与实测.md)。
+
 [框架与容量](../../engine/README.md) · [控制台使用说明](https://bigsinger.github.io/cyber-fish/guide/#bank) · [源素材说明](../README.md)
 
 本目录保存**供重新链接的源素材**。为了安装单个玩法或为新板预装几个玩法，请改用[统一选包目录](../../packages/)。这里的 common.zip 供检查和链接源素材，统一目录的同名文件是链接后的无声底座。统一发行时，公共包与草原、夜市、之城的 13 个 WAV 会单独归入 [audio.zip](../../packages/audio.zip)，加 `--audio` 才会在组包时写入。请分别按各自目录的清单校验。

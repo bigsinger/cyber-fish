@@ -103,6 +103,10 @@ static void fishOverlay(float elapsed){
 }
 #include "boxfire.h"
 #include "skyart.h"
+#ifdef CYBER_PLAY_ABI
+#include "worlddraw.h"
+#include "modulerun.h"
+#else
 struct Meteor {float born;int x,y,dir;bool huge;};
 static Meteor trails[28];
 static unsigned trailIndex;
@@ -117,12 +121,17 @@ static void meteorRain(int n){
 #include "boxfarm.h"
 #include "worlddraw.h"
 static void pets(){worldDraw(0.f);}
+#endif
 static void start(int op,int x,int y,int target){
     int m=data.mode;auto &g=view();
     focus[m]=target;effectAt[m]=t();action[m]=op;aimX[m]=x;aimY[m]=y;
     const auto *plan=packages::policy();
     nextAuto[m]=t()+(plan?plan->autoMs*.001f+rnd(plan->spread):6+rnd(5));
     if(m==Scene)scene3::player.emit(op,x,y);
+#ifdef CYBER_PLAY_ABI
+    if(m==Scene)packages::trigger(op);
+    else modules::call(playabi::Action,op,target);
+#else
     if(m==Fireworks)showFire(op,x,y);
     packages::trigger(op==8?1:op,m==Fireworks?unsigned((showEnd-t())*1000+.5f):0);
     if(m==Farm)farmOp(op,target);
@@ -141,6 +150,7 @@ static void start(int op,int x,int y,int target){
             else{skyNext();quiz=true;}
         }
     }
+#endif
 }
 static void tap(int x,int y){
     if(tapProp(x,y))return;
@@ -161,6 +171,14 @@ static void tap(int x,int y){
             else if(feedback>=0)packages::trigger(feedback);
             break;
         }
+#ifdef CYBER_PLAY_ABI
+        default:{
+            int op=modules::call(playabi::Touch,x,y);
+            const auto &s=modules::vars;
+            if(op>=0&&op<=8)start(op,s.x,s.y,s.target);
+            break;
+        }
+#else
         case Fireworks:start(0,bounded(x,10,230),bounded(y,15,g.bg<3?137:223));break;
         case Farm:{
             int j=bounded((x-26)/46,0,3)+4*bounded((y-122)/32,0,2);
@@ -182,6 +200,7 @@ static void tap(int x,int y){
             else if(skyHit(x,y))start(6);
             else {shoot(x,y,x>120?-1:1,0);packages::trigger(4);}
             break;
+#endif
     }
 }
 static void draw(uint16_t *pixels,float elapsed){
@@ -193,6 +212,12 @@ static void draw(uint16_t *pixels,float elapsed){
             if(mask&&view().extra&&scene3::player.fault!=2)start(pick(mask));
             else nextAuto[m]=t()+3;
         }
+#ifdef CYBER_PLAY_ABI
+        else{
+            int op=modules::call(playabi::Auto);
+            if(op>=0&&op<8)start(op);
+        }
+#else
         if(m==Fireworks)autoFire();
         if(m==Farm&&packages::pool(0xff))start(packages::policy()?pick(packages::pool(0xff)):4+rnd(4));
         if(m==Pets){
@@ -211,6 +236,7 @@ static void draw(uint16_t *pixels,float elapsed){
             if(pool)start(pick(pool));
             else nextAuto[m]=t()+6;
         }
+#endif
     }
     if(m==Scene){
         auto &scene=scene3::player;
@@ -224,18 +250,30 @@ static void draw(uint16_t *pixels,float elapsed){
         scene.sprites(canvas,view().mask,view().bg,view().style,left?packages::cue.action:-1,
                       packages::cue.duration-left,packages::cue.duration);
     }else background();
+#ifdef CYBER_PLAY_ABI
+    if(m!=Scene&&m!=Space)modules::call(playabi::Paint,0,0,dt);
+#else
     if(m==Fireworks)fireworks();
     if(m==Farm)farm(dt);
     if(m==Pets)pets();
     if(m==Grass||m==Market||m==City||m==Faith)worldDraw(dt);
+#endif
     // 星图与流星始终压在点缀上方。镜像只处理画面，文字、组件保持正向。
     if(burstActive)drawGlobalFire(dt);
     if(hasDecor())drawDecor();
+#ifdef CYBER_PLAY_ABI
+    if(m==Space)modules::call(playabi::Foreground);
+#else
     if(m==Space)stars();
+#endif
     if(pond::mirror)for(int y=0;y<H;y++)for(int x=0;x<W/2;x++){
         uint16_t &a=pixels[y*W+x],&b=pixels[y*W+W-x-1];uint16_t tmp=a;a=b;b=tmp;
     }
+#ifdef CYBER_PLAY_ABI
+    if(m==Space)modules::call(playabi::Caption);
+#else
     if(m==Space)starText();
+#endif
     notes::draw();
     widgets::draw(int(ascii::timeOfDay));
 }

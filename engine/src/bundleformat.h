@@ -51,16 +51,38 @@ inline bool valid(const Directory &d){
     return !(u32(d.removed)>>decorFirst);
 }
 #include "sceneformat.h"
+// REF1 只保存内置资源编号和本包附件开关。安装时检查，不允许指向私人上传槽。
+struct ResourceRefs {
+    uint16_t notes,sounds;
+    uint8_t local,num,props[9][3];
+    bool empty()const{return !notes&&!sounds&&!local&&!num;}
+    bool parse(const uint8_t *p,unsigned size){
+        if(!empty()||size<9||size>9+sizeof(props)||(size-9)%3||memcmp(p,"REF1",4))return false;
+        notes=u16(p+4);sounds=u16(p+6);local=p[8];num=(size-9)/3;
+        if(empty()||(notes&1)||sounds>>11||local>3)return false;
+        uint64_t seen=0;
+        for(unsigned i=0;i<num;++i){
+            const uint8_t *prop=p+9+i*3;
+            unsigned id=prop[0];
+            if((id>=decorFirst&&!isFlock(id)&&!isCloud(id))||prop[1]>=240||prop[2]>=240||
+               (seen&(uint64_t(1)<<id)))return false;
+            seen|=uint64_t(1)<<id;
+            memcpy(props[i],prop,3);
+        }
+        return true;
+    }
+};
 struct Meta {
     char id[32],name[46],version[16];
     uint8_t mode,api;
     SceneInfo scene;
-    File policy;
+    File policy,play,preview;
     uint16_t autoMs;
     uint8_t spread,autoBits,taps[8];
     uint32_t elements,artCrc[10];
     uint16_t duration[8];
     File image[10],sound,prop;
+    ResourceRefs resources;
 };
 inline unsigned imageCount(const Meta &m){return m.mode==sceneMode?m.scene.backgrounds:count[m.mode];}
 inline bool pictureName(const char *name){
@@ -135,7 +157,7 @@ inline bool parse(const uint8_t *z,unsigned length,Meta &m,bool verifyImages){
     const unsigned tail=length-22;
     const uint8_t *e=z+tail;
     unsigned entries=u16(e+10),pos=u32(e+16),local=0;
-    if(u32(e)!=0x06054b50||u32(e+4)||u16(e+20)||entries!=u16(e+8)||!entries||entries>14||
+    if(u32(e)!=0x06054b50||u32(e+4)||u16(e+20)||entries!=u16(e+8)||!entries||entries>18||
        pos>tail||u32(e+12)!=tail-pos)return false;
     const unsigned stop=pos;
     bool have=false;
@@ -155,6 +177,12 @@ inline bool parse(const uint8_t *z,unsigned length,Meta &m,bool verifyImages){
         if(!strcmp(k,"manifest.json")){
             if(have||!manifest(z+local,len,m))return false;
             have=true;
+        }else if(!strcmp(k,"play.bin")){
+            if(m.play.bytes||len<105||len>35000)return false;
+            m.play=f;
+        }else if(!strcmp(k,"view.bin")){
+            if(m.preview.bytes||len>98304)return false;
+            m.preview=f;
         }else if(!strcmp(k,"policy.bin")){
             const uint8_t *v=z+local;
             if(m.policy.bytes||len!=464||memcmp(v,"PLY3",4))return false;
@@ -180,6 +208,8 @@ inline bool parse(const uint8_t *z,unsigned length,Meta &m,bool verifyImages){
 #else
             return false;
 #endif
+        }else if(!strcmp(k,"refs.bin")){
+            if(!m.resources.parse(z+local,len))return false;
         }else if(!strcmp(k,"effect.wav")){
             if(m.sound.bytes||!wave(z+local,len))return false;
             m.sound={local+44,len-44};
@@ -195,6 +225,16 @@ inline bool parse(const uint8_t *z,unsigned length,Meta &m,bool verifyImages){
         local+=len;
     }
     if(!have||pos!=tail||local!=stop)return false;
+    if(bool(m.play.bytes)!=bool(m.preview.bytes))return false;
+    if(m.play.bytes){
+        if(!m.mode||m.mode>=sceneMode)return false;
+#ifdef CYBER_PLAY_ABI
+        playabi::Header h;
+        if(!playabi::authenticate(z+m.play.pos,m.play.bytes,m.mode,h)||
+           !playabi::matchesView(z+m.play.pos,m.play.bytes,z+m.preview.pos,m.preview.bytes))return false;
+#endif
+    }
+    if(((m.resources.local&1)&&!m.sound.bytes)||((m.resources.local&2)&&!m.prop.bytes))return false;
     if(bool(m.policy.bytes)!=(m.api==3&&m.mode!=sceneMode))return false;
     const auto &v=m.scene;
     if(m.mode==sceneMode){

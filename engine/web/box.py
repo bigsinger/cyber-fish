@@ -13,7 +13,34 @@ def between(text, a, b):
     return text[start:text.index(b, start + len(a))]
 
 
-def enhance(html):
+def legacy_catalog(source):
+    """非分包固件保留原来的完整预览。只读取仓库里的原型，不依赖模块接口。"""
+    data = between(source, 'const modes=', 'function pickLimit(')
+    data = data.replace('F.scenes', '[]').replace('F.kinds', '[]').replace('shoal.space.names', 'stars.map(a=>a[0])')
+    data = data.replace('最多 14 只。','').replace('种子袋只影响下一轮播种。','')
+    data = data.replace('选 1 到 3 个摊位，可任意投放或撤回游客。先取消一摊即可换商品。','可分别勾选摊位和游客。')
+    data = data.replace('摊位 · 任选 1 至 3 种','摊位').replace('游客 · 可多选或清空','游客')
+    data = data.replace('该站没有载具时会调入一辆。','在「布置」中勾选对应载具。')
+    space = (proto/'space.js').read_text('utf8')
+    stars = re.findall(r"\['([^']+座)','([^']+)',", space)
+    charts = json.loads(between(space, 'const figures=', ';').split('=', 1)[1])
+    tips = between(source, 'const tips=', ';').split('=', 1)[1]
+    return """const viewCatalog=(()=>{
+ const split=s=>s.split(' ');
+""" + (here/'worldtiles.js').read_text('utf8') + 'const stars=' + json.dumps(stars,ensure_ascii=False) + ';' + data + """
+ modes.fireworks.tips=""" + tips + """;
+ modes.space.stars=stars;modes.space.charts=""" + json.dumps(charts,separators=(',',':')) + """;
+ for(const [key,m] of Object.entries(modes)){
+  m.icons=window.modeIcons[key];
+  if(m.tiles){m.cover=worldTiles[m.tiles[0]];m.thumbs=m.tiles.slice(1).map(i=>worldTiles[i])}
+ }
+ return {menu:modes}
+})();
+const nativeViews={ready:()=>true,select:()=>true,cancel(){},modeOf:()=>0,
+ instance:async(n,bytes)=>(await WebAssembly.instantiate(bytes,{})).instance};"""
+
+
+def enhance(html, modules=True):
     def change(a, b):
         nonlocal html
         if html.count(a) != 1:
@@ -284,6 +311,9 @@ def enhance(html):
     change("reason[r.reply]||'请稍后重试'", "r.reply===1?box.conflict(body,r):reason[r.reply]||'请稍后重试'")
     change('请等当前互动结束','设备忙，请重试')
     change("function watchPreview(kick=false){", """function watchPreview(kick=false){
+ if(S&&online&&!awaiting&&!S.paused&&!nativeViews.ready(S.game.mode)){
+  stopPreview();$('shot').textContent=nativeViews.status();return
+ }
  if(S?.paused&&online&&!awaiting){
   stopPreview();ctx.clearRect(0,0,frame.width,frame.height);
   $('rates').textContent='';$('shot').textContent='黑屏休眠 · 可在「全局」恢复';
@@ -388,21 +418,13 @@ def enhance(html):
 """)
 
     source = (proto / 'controls.js').read_text('utf8')
-    data = between(source, 'const modes={', 'const holidays=')
-    data = data.replace('F.scenes', '[]').replace('F.kinds', 'kinds').replace('shoal.space.names', 'stars.map(a=>a[0])')
-    space = (proto / 'space.js').read_text('utf8')
-    stars = re.findall(r"\['([^']+座)','([^']+)',", space)
-    charts = json.loads(between(space, 'const figures=', ';').split('=', 1)[1])
-    if len(stars) != 88 or len(charts) != 88:
-        raise ValueError('请核对 88 个星座的名称和连线')
-    # 压入模式清单和共用小部件。S3 支持清空所有选择，使用设备时间驱动互动倒计时。
-    data=data[:data.index('function pickLimit(')]+data[data.index('function collectionHeading('):]
-    data=data[:data.index('const fireCue=')]
-    data=re.sub(r"noun:'[^']+',section:'[^']+',",'',data)
-    data=data.replace('最多 14 只。','').replace('种子袋只影响下一轮播种。','')
-    data=data.replace('选 1 到 3 个摊位，可任意投放或撤回游客。先取消一摊即可换商品。','可分别勾选摊位和游客。')
-    data=data.replace('摊位 · 任选 1 至 3 种','摊位').replace('游客 · 可多选或清空','游客')
-    data=data.replace('该站没有载具时会调入一辆。','在「布置」中勾选对应载具。')
+    data = between(source, 'function collectionHeading(', 'const fireCue=')
+    # 仅保留通用控件。专属标题、图标、星表与背景缩略图随对应的 view.bin 下发。
+    if modules:
+        catalog = (here/'worldbase.js').read_text('utf8').split('\n', 1)[1]
+        view = (here/'view.js').read_text('utf8').replace('/* VIEW_CATALOG */', catalog)
+    else:
+        view = legacy_catalog(source)
     data=data.replace("  buttons[(buttons.indexOf", "  if(!buttons.length)return;\n  buttons[(buttons.indexOf")
     data=data.replace("panel.querySelectorAll('button')", "panel.querySelectorAll('button:not([hidden]):not(:disabled)')")
     data=data.replace(between(data, '  if(!a&&total===counts[group])','  change(group,a)'), '')
@@ -420,14 +442,13 @@ def enhance(html):
     data=data.replace("row.append(check);tank.append(row);rows.push({b,check})", "tank.append(row);rows.push({b})")
     data=data.replace("rows.forEach(({check},j)=>check.checked=!!(bits&(1<<j)))",
                       "rows.forEach(({b},j)=>{const on=!!(bits&(1<<j));if(b.getAttribute('aria-pressed')!==String(on))choose(b,on)})")
-    script = (here / 'resources.js').read_text('utf8') + '\n' + (here / 'bundle.js').read_text('utf8') + '\n' + (here / 'box.js').read_text('utf8').replace(
-        '/* PLAYLIST */', (here/'worldtiles.js').read_text('utf8') + 'const stars=' + json.dumps(stars, ensure_ascii=False)
-        + ',charts=' + json.dumps(charts, separators=(',', ':')) + ';\n' + data)
+    script = '\n'.join([view, (here/'resources.js').read_text('utf8'), (here/'bundle.js').read_text('utf8'),
+                        (here/'box.js').read_text('utf8').replace('/* PLAYLIST */', data)])
     if speaker:
         change(' box.paint(s);', ' box.paint(s);speaker.paint(s.sound);')
         change(' noteLocks();\n if(!S||busy||!online)', ' noteLocks();speaker.locks();\n if(!S||busy||!online)')
         script += '\n' + (here / 'speaker.js').read_text('utf8')
-    version = hashlib.sha256((here/'worldlive.js').read_bytes()).hexdigest()[:16]
+    version = hashlib.sha256((here/('worldbase.js' if modules else 'worldlive.js')).read_bytes()).hexdigest()[:16]
     script += '\n' + (here/'fishlayer.js').read_text('utf8')
     script += '\n' + (here/'worldsync.js').read_text('utf8').replace('WORLDHASH',version)
     script += '\nwindow.setupFolds();resourceUI.bind();\n'
@@ -436,6 +457,11 @@ def enhance(html):
     change(' box.paint(s);', " box.paint(s);paintQuiet(s.quiet,!!s.sound,'prism' in s,s.screenMode??0);")
     change("||r.scene===25||(r.cycle", "||r.quiet?.enabled||r.scene===25||(r.cycle")
     icons = (proto / 'icons.js').read_text('utf8')
+    if modules:
+        icons = icons.replace(between(icons, 'const spark=', 'window.sceneAccents='), '')
+        icons = icons.replace(between(icons, 'window.modeIcons=', '\n'), '')
+    else:
+        icons = icons.replace(between(icons, 'window.modeIcons=', '\n'), 'window.modeIcons=paths;')
     # 包装布局专属分组，保留共用的标题点击区域、图标及收起偏好。
     icons = icons.replace(between(icons, ' let bar,active=0;', 'const foldPaths='), """ return {names,bounds,icon,groups,custom,kind}
 })();

@@ -62,8 +62,68 @@ def record(row, fields):
     return values
 
 
+FX_FIELDS = {"keyframes", "playback", "particles"}
+EASE = ("linear", "hold", "easeIn", "easeOut", "easeInOut", "smoothstep")
+PLAYBACK = ("once", "loop", "pingpong")
+
+
+def effects(sprites):
+    """将扩展属性编为稀疏的 FX01 记录。普通精灵不额外占用字节。"""
+    tail = bytearray()
+    count = particles = pixels = 0
+    for index, row in enumerate(sprites):
+        if not FX_FIELDS.intersection(row):
+            continue
+        count += 1
+        if count > 64:
+            raise ValueError("最多 64 个精灵可使用 FX01")
+        keys = row.get("keyframes", [])
+        if ("keyframes" in row and (not isinstance(keys, list) or not 2 <= len(keys) <= 16)
+                or not keys and "playback" in row):
+            raise ValueError(f"sprites[{index}] 请设置 2～16 个关键帧")
+        playback = row.get("playback", "once")
+        if playback not in PLAYBACK:
+            raise ValueError(f"sprites[{index}] playback 应为 {PLAYBACK}")
+        tail.extend((index, PLAYBACK.index(playback), len(keys), int("particles" in row)))
+        previous = -1
+        for i, key in enumerate(keys):
+            if not isinstance(key, dict) or key.get("ease", "linear") not in EASE:
+                raise ValueError(f"sprites[{index}] 关键帧应为对象，ease 应为 {EASE}")
+            key = key.copy()
+            ease = EASE.index(key.pop("ease", "linear"))
+            ms, dx, dy, alpha = record(key, [
+                ("atMs", 0, 60000), ("dx", -512, 512, 0), ("dy", -512, 512, 0),
+                ("alpha", 0, 255, 255)])
+            if (not i and ms != 0) or ms <= previous:
+                raise ValueError(f"sprites[{index}] atMs 必须从 0 开始严格递增")
+            previous = ms
+            tail.extend(struct.pack("<HhhBB", ms, dx, dy, alpha, ease))
+        if "particles" not in row:
+            continue
+        emitter = row["particles"]
+        if not isinstance(emitter, dict) or emitter.get("mode", "stream") not in ("stream", "burst"):
+            raise ValueError(f"sprites[{index}] particles 应为对象，mode 应为 stream 或 burst")
+        emitter = emitter.copy()
+        emitter["mode"] = int(emitter.get("mode") == "burst")
+        values = record(emitter, [
+            ("count", 1, 64), ("mode", 0, 1), ("lifeMs", 100, 10000, 1000), ("seed", 0, 65535, 1),
+            ("spreadX", 0, 240, 0), ("spreadY", 0, 240, 0),
+            ("vx", -512, 512, 0), ("vy", -512, 512, 0),
+            ("jitterX", 0, 512, 0), ("jitterY", 0, 512, 0),
+            ("gravity", -1024, 1024, 0), ("fadeMs", 0, 10000, 0)])
+        if values[-1] > values[2] or row["w"] > 32 or row["h"] > 32:
+            raise ValueError(f"sprites[{index}] 淡出不能超过寿命，粒子图块最大 32×32")
+        particles += values[0]
+        pixels += values[0]*row["w"]*row["h"]
+        if particles > 128 or pixels > 49152:
+            raise ValueError("每个场景至多 128 个粒子，所有粒子矩形面积之和不能超过 49152")
+        tail.extend(struct.pack("<BBHHBBhhHHhH", *values))
+    return b"FX01"+bytes([count])+tail if count else b""
+
+
 def sprite(row, backgrounds, styles, elements):
-    values = record(row, [
+    fields = {k: v for k, v in row.items() if k not in FX_FIELDS}
+    values = record(fields, [
         ("sx", 0, 511), ("sy", 0, 511), ("w", 1, 240), ("h", 1, 240),
         ("x", -512, 512), ("y", -512, 512), ("frameCount", 1, 16, 1),
         ("element", 0, elements - 1, 255), ("variable", 0, 11, 255),
@@ -119,6 +179,7 @@ def scene_bin(scene):
                 data.extend(encode(row))
             except ValueError as exc:
                 raise ValueError(f"{field}[{i}] {exc}") from exc
+    data.extend(effects(sprites))
     if len(data) > 8192:
         raise ValueError("scene.bin 超过 8192 字节")
     return bytes(data)

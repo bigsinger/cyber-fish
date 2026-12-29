@@ -64,7 +64,7 @@ def _factory(raw, resources):
     if (("CBR1-"+plan["layout"]).encode() not in app or
             (b"speaker-v1" in app) != (plan["target"] == "s3-speaker") or
             (b"XiaoZhi 1.54 ST7789" in app) != (plan["target"] != "s3-external") or
-            any(files[k] != b for k, b in adapter.assemble(resources).items())):
+            any(files[k] != b for k, b in adapter.assemble(resources, app=app).items())):
         raise ValueError("资源包与引擎不匹配")
     return plan, parts, files
 
@@ -75,6 +75,8 @@ def _publish(plan, parts, files, out, sound=None):
     for name in play.IDS:
         groups[name+".zip"] = parts[name]["play.zip"]
     meta = dict(format="CBR1+CBP2", hardware=plan["target"], flash=LIMIT, layout=plan["layout"])
+    if "basePlays" in plan:
+        meta["playABI"] = 1
     if sound:
         extra, groups["engine-speaker.zip"], groups["audio.zip"] = sound
         meta["audio"] = extra
@@ -153,6 +155,7 @@ def compose(folder, selected=None, flash=None, hardware=None, audio=False):
     folder = Path(folder)
     manifest = json.loads((folder/"catalog.json").read_bytes())
     if (manifest["format"] != "CBR1+CBP2" or manifest["flash"] != LIMIT or
+            ("playABI" in manifest and (type(manifest["playABI"]) is not int or manifest["playABI"] != 1)) or
             manifest["hardware"] not in ["s3-"+v for v in adapter.VARIANTS]):
         raise ValueError("不支持的引擎或布局")
     with_audio = audio and "audio" in manifest
@@ -203,7 +206,7 @@ def compose(folder, selected=None, flash=None, hardware=None, audio=False):
     for mode, name in enumerate(play.IDS):
         if name in selected:
             packs[name] = load(name)
-            adapter.check_play(mode, packs[name])
+            adapter.check_play(mode, packs[name], modules="playABI" in manifest, app=app)
     segments = play.seed_data(packs, selected)
     files.update({k: v for k, v in zip(SLOTS, segments) if v})
     limits = (0x8000,0x9000,0x400000,0x800000,0x860000,0xba0000,0xa00000,0xd00000)

@@ -36,12 +36,16 @@ const worldSync=(()=>{
   s.raf=requestAnimationFrame(n=>tick(s,n));
  }
  async function load(s){
-  if(assets.world)return assets.world;
-  const bytes=await binary(s,'/world.wasm?id=WORLDHASH',6000,true);
-  const {instance}=await WebAssembly.instantiate(bytes,{});
+  const split=typeof nativeViews!=='undefined',kind=split?nativeViews.modeOf(S.game.mode):0;
+  const version=split?nativeViews.version?.(kind):undefined;
+  if(assets.world?.kind===kind&&assets.world.version===version)return assets.world;
+  const bytes=assets.commonWorld||(split&&nativeViews.base?.())||await binary(s,'/world.wasm?id=WORLDHASH',6000,true);
+  // 只保留当前玩法的工作内存。重新进入时复用已经校验、编译过的模块。
+  const instance=split?await nativeViews.instance(kind,bytes):(await WebAssembly.instantiate(bytes,{})).instance;
   if(s!==stream)throw Error();
   const v=instance.exports;
-  return assets.world={v,tiles:new Map(),base:new Uint16Array(v.memory.buffer,v.baseAddress(),57600),
+  assets.commonWorld=bytes;
+  return assets.world={v,kind,version,tiles:new Map(),base:new Uint16Array(v.memory.buffer,v.baseAddress(),57600),
    rgb:new Uint16Array(v.memory.buffer,v.frameAddress(),57600)};
  }
  function chart(a,index){
@@ -70,7 +74,8 @@ const worldSync=(()=>{
   const pack=key();
   const current=()=>s===stream&&S.game.mode===mode&&pack===key()&&(!scene||sceneLive());
   if(a.pack!==pack){
-   stop(s);a.pack=pack;a.tiles.clear();a.id=undefined;a.sprites=new Map();a.slots=[];a.farm=false;a.scene=null
+   stop(s);a.pack=pack;a.tiles.clear();a.id=undefined;a.sprites=new Map();a.slots=[];a.farm=false;a.scene=null;
+   a.chart=undefined;a.caption=undefined
   }
   const core=scene?96:mode===1?176:mode===2?104:mode===5?312:64;
   for(let pass=0;pass<3;pass++){

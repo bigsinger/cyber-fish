@@ -1,4 +1,6 @@
 """离线验证仓库中的十个 CBR1 包与小智 S3 开发版的八段 BIN。无需构建环境或设备。"""
+import json
+import os
 from pathlib import Path
 from zipfile import ZipFile
 import struct
@@ -17,19 +19,23 @@ def check(value,title):
 
 
 def verify():
-    folder=ROOT/"assets/bundles"
-    firmware=ROOT/"firmware/engine/esp32-s3-bank-speaker.zip"
+    folder=Path(os.getenv("CYBERBOX_BANK_RESOURCES", ROOT/"assets/bundles"))
+    firmware=Path(os.getenv("CYBERBOX_SPEAKER_ZIP", ROOT/"firmware/engine/esp32-s3-bank-speaker.zip"))
     check(release.sums({firmware.name:firmware.read_bytes()})==firmware.with_suffix(".zip.sha256").read_bytes(),
           "固件校验失败")
     names=[n+".zip" for n in target.bank.OWNERS]+["plan.json"]
     check(release.sums({k:(folder/k).read_bytes() for k in names})==(folder/"SHA256SUMS").read_bytes(),
           "十包清单不一致")
-    release_dir=ROOT/"packages"
+    release_dir=Path(os.getenv("CYBERBOX_TEST_PACKAGES", ROOT/"packages"))
     published={f.name:f.read_bytes() for f in release_dir.glob("*.zip")}
     published["catalog.json"]=(release_dir/"catalog.json").read_bytes()
     check(release.sums(published)==(release_dir/"SHA256SUMS").read_bytes(),"发行包清单不一致")
     plan,parts=target.bank.read(folder)
     check(plan["target"]=="s3-speaker","非扬声器版")
+    modules="basePlays" in plan
+    check(json.loads(published["catalog.json"]).get("playABI")== (1 if modules else None),
+          "发行清单与独立玩法模块不一致")
+    official=target.bundlepack.official(modules=modules)
     count=0
     for owner,entries in parts.items():
         for path,raw in entries.items():
@@ -42,7 +48,7 @@ def verify():
                     check(value==line,path+" 语录文本与板端内容不同")
                 count+=len(lines)
         if owner!="common":
-            check(entries["play.zip"]==published[owner+".zip"],
+            check(entries["play.zip"]==published[owner+".zip"]==official[owner],
                   owner+" 与独立运行包不一致")
     with ZipFile(firmware) as z:
         check(len(set(z.namelist()))==len(z.namelist()),"固件 ZIP 重名")
@@ -50,7 +56,7 @@ def verify():
     manifest=files.pop("SHA256SUMS")
     check(manifest==release.sums(files),"固件内部校验失败")
     check(b'id="bank"' in files["使用说明.html"],"缺少使用说明")
-    data=target.assemble(folder)
+    data=target.assemble(folder,app=files["app-0x010000.bin"])
     for k,raw in data.items():
         check(files[k]==raw,k+" 重组不一致")
     release.validate_partitions(files["partitions-0x008000.bin"])

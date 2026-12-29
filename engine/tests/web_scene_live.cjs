@@ -4,7 +4,7 @@ const assert=require('node:assert/strict'),vm=require('node:vm');
 const {resolve}=require('node:path'),{readFileSync}=require('node:fs'),{execFileSync}=require('node:child_process');
 const {inflateSync}=require('node:zlib');
 const read=file=>readFileSync(resolve(__dirname,'..',file));
-const wasm=Buffer.from(read('web/worldlive.js').toString().split("'")[1],'base64');
+const wasm=Buffer.from(read('web/worldbase.js').toString().split("'")[1],'base64');
 const images=inflateSync(read('art/box.z'));
 function sprite(id){
  const h=16+id*8,p=images.readUInt32LE(h);

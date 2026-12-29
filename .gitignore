@@ -12,3 +12,5 @@ __pycache__/
 赛博鱼缸资料/
 private/
 *.key
+!themes/modules/*/view.bin
+!themes/modules/*/play.bin

@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:,">
-<title>赛博盒子 3.0 使用说明 · ESP32-S3</title>
+<title>赛博盒子 3.2 使用说明 · ESP32-S3</title>
 <style>
 :root {
   --bg:#f3f8f7;--ink:#102e32;--quiet:#416166;--green:#00675f;--night:#031519;
@@ -272,7 +272,7 @@ footer{padding:14px 0 max(20px,env(safe-area-inset-bottom));color:var(--quiet);f
 <div class="mast"><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 2 37 11 20 20 3 11Z" fill="#87ffe3"/><path d="M3 14 18.5 22V38L3 29Z" fill="#36caaf"/><path d="M21.5 22 37 14V29L21.5 38Z" fill="#5be7d6"/><path d="M20 6l1.7 3.5 5.4 1.4-5.4 1.5L20 16l-1.7-3.6-5.4-1.5 5.4-1.4Z" fill="#0b4c50"/><path d="M7 21l7.3 3.9v4L7 25Z" fill="#0d474e"/></svg>赛博盒子</div>
 <nav aria-label="说明目录"><a href="#connect">连接</a><a href="#directory">目录</a><a href="#tips">留言</a><a href="#help">排查</a></nav></div>
 <div class="intro">
-<div><h1>赛博盒子 3.0 使用说明</h1>
+<div><h1>赛博盒子 3.2 使用说明</h1>
 <p>适用于 ESP32-S3 玩法包版。插上 USB 电源即可运行，手机和电脑都能用浏览器遥控。盒子自己提供控制网页，关掉电脑也能继续播放。</p>
 <p>点顶部的玩法名称，切换已安装的玩法。除了<a href="#games">原来的九种玩法</a>，还可以<a href="#garden">安装赛博养花</a>，亲手浇水、授粉、采花。也可以<a href="#global-fire">在鱼群上方放烟花</a>、在星空下<a href="#tips">给爱人写留言</a>，或让盒子<a href="#global">自动切换主题</a>。</p>
 <p>已有家庭网络？直接看<a href="#home-network">怎样找到网址</a>。想留在当前画面？查看<a href="#fixed">固定场景</a>。</p></div>
@@ -364,7 +364,7 @@ ___V__________·________V__</em></span></pre>
 <p>已有支持 3.0 玩法包的 ESP32-S3 盒子，就能直接在网页上装好这盆花。无需重新烧录，安装后也不用重启。</p>
 <ol>
 <li>联网时先把 <a href="https://github.com/bigsinger/cyber-fish/raw/refs/heads/main/packages/v3/garden.zip">赛博养花 ZIP</a> 存到手机或电脑。下载了完整项目的朋友，直接用 <code>packages/v3/garden.zip</code>，不用解压。</li>
-<li>打开<a href="#connect">盒子的控制台</a>，展开<strong>全局 → 玩法主题</strong>。确认说明里写着可上传 3.0 玩法 ZIP，点<strong>“＋ 添加主题”</strong>，选择 <code>garden.zip</code>。保持供电和网络连接，等页面显示“安装完成”。若只支持旧包，先看<a href="#upgrade">怎样升级</a>。</li>
+<li>打开<a href="#connect">盒子的控制台</a>，展开<strong>全局 → 玩法主题</strong>。确认说明里写着支持 3.0 场景包或 3.0 玩法 ZIP，点<strong>“＋ 添加主题”</strong>，选择 <code>garden.zip</code>。保持供电和网络连接，等页面显示“安装完成”。若只支持旧包，先看<a href="#upgrade">怎样升级</a>。</li>
 <li>点顶部的玩法名称，选<strong>“赛博养花”</strong>。也可以在玩法主题列表展开“赛博养花”，点<strong>“切换”</strong>。已经装过的盒子，换新版请点原条目的<a href="#bundles">“更新”</a>。</li>
 </ol>
 <h3 class="pet-info" id="flower-care">先授粉，再收获</h3>
@@ -540,7 +540,7 @@ ___V__________·________V__</em></span></pre>
 <h3>全局 → 玩法主题</h3>
 <p>打开<strong>全局</strong>，在“自动播放”上方展开<strong>玩法主题</strong>。这里列出已安装的玩法、版本和文件大小，顶部显示可用空间。第一次装新玩法，可以跟着<a href="#garden">赛博养花</a>做一遍。</p>
 <ol>
-<li><strong>添加</strong>　点“＋ 添加主题”，选择一个完整的玩法 ZIP。3.0 盒子也能安装原来的 2.0 玩法 ZIP。等显示安装完成，再点顶部的玩法名称选择新项目，或展开对应条目点“切换”。</li>
+<li><strong>添加</strong>　点“＋ 添加主题”，选择一个完整的玩法 ZIP。下载前请确认玩法需要的引擎版本。等显示安装完成，再点顶部的玩法名称选择新项目，或展开对应条目点“切换”。</li>
 <li><strong>更新</strong>　展开原玩法，点“更新”，选择相同 ID、相同玩法类型的新版 ZIP 并确认。盒子保留仍适用的设置和元素选择。新包不再提供的专属音效或点缀会取消引用。列表和顶部菜单会一起更新。</li>
 <li><strong>回滚</strong>　更新后，列表底部显示“上一版本”。点“回滚”即可换回旧包，个人设置保持当前状态。整台盒子共用一份备份，再更新任何玩法都会替换它。确定不再需要时，点“释放备份”腾出空间。</li>
 <li><strong>导出或删除</strong>　点“导出”下载完整主题 ZIP，不包含个人设置和资源库的文件。点“删除”并确认后，资源包从闪存和菜单中移除，相关的上一版本也会释放。若删的是当前玩法，盒子会切换到可用玩法。全删后仍能显示基础鱼缸。想恢复时重新添加导出的 ZIP。</li>
@@ -549,7 +549,9 @@ ___V__________·________V__</em></span></pre>
 <p>请用可信来源的原始玩法 ZIP。普通图片压缩包、整套固件或 GitHub 源码 ZIP 都不能安装。3.0 自定义场景可自带背景、动画、互动规则和可选的 Lua 脚本。脚本只在盒子上运行，可读写当前场景的数值，不能联网或读写文件，运行时间和内存也有限制。想自己制作，请看<a href="https://github.com/bigsinger/cyber-fish/blob/main/engine/docs/development/玩法包规范.md">玩法包开发规范</a>。</p>
 <section id="bank">
 <h3>按需选装玩法</h3>
-<p><a href="https://github.com/bigsinger/cyber-fish/tree/main/packages/v3">3.0 玩法目录</a>里除了赛博养花，还有原来九种玩法的新版 ZIP。它们沿用盒子里的原生动画，包里可以调整互动名称、操作提示和自动事件。可单独更新其中一种，其他玩法继续用旧包。安装养花也无需先更新这九种玩法。</p>
+<p><strong>在 3.2 上更新一个玩法</strong>　从<a href="https://github.com/bigsinger/cyber-fish/tree/main/packages/v3">玩法目录</a>下载对应 ZIP。展开已安装的玩法，点“更新”，选 ZIP，等待完成，再从顶部菜单切换过去。网页和实屏会使用同包的动画版本。只想换星海时，其他九个玩法不用重装。</p>
+<p>烟花、农场、萌宠、草原、星海、夜市、之城和信仰之光的新版包需要 3.2 引擎。只用可信发布者提供的模块。旧的自定义换肤包需先安装同类型的官方模块。赛博鱼缸保留内置绘制，赛博养花仍可在 3.0 上安装。</p>
+<p><strong>试试关键帧和粒子</strong>　3.2 可选装<a href="https://raw.githubusercontent.com/bigsinger/cyber-fish/main/themes/lantern/lantern.zip">星灯小渡示例</a>。点“＋ 添加主题”安装，切换后试一试互动。示例占用一个自定义槽位，可单独删除。主题还可引用公共文案、音频和点缀，并自带图片或音效。你的选择在“互动”里按玩法分别保存。</p>
 <p>例如要玩赛博农场，先下载 <code>packages/v3/farm.zip</code>。列表里已有“赛博农场”就点这一项的<strong>“更新”</strong>，没有才点<strong>“＋ 添加主题”</strong>。还在用 2.0 固件的盒子，请从<a href="https://github.com/bigsinger/cyber-fish/tree/main/packages">原来的选包目录</a>选择兼容的 2.0 玩法 ZIP。</p>
 <p><strong>只想加玩法？</strong>上面的单个玩法 ZIP 就够了。引擎、公共底座和声音包供电脑组装固件使用，不能上传到“玩法主题”。带喇叭的小智版要添加自己的声音，请用<a href="#upload">资源 → 语音声效</a>。</p>
 <h3 class="pet-info">怎样区分两个可用空间？</h3>
@@ -596,9 +598,9 @@ ___V__________·________V__</em></span></pre>
 <p>鱼缸补测实屏为 25.35 和 33.15 帧/秒，较低的一轮恰逢投喂，两个完整窗口的平均绘制耗时分别为 39.1 和 38.0 毫秒。烟花网页两次补测的最长帧间隔为 656 和 508 毫秒，主测为 727 毫秒，三轮均出现超过半秒的画面间隔。仅凭这几次采样无法区分画面内容重复、局域网传输与绘制等待各占多少。</p>
 <p>使用 Chrome 模拟手机视口，每个玩法独立运行约 8.5 秒，预览预热 3 秒后采样约 9.2 秒。实际表现受场景动作、浏览器和无线网络影响。<a href="https://github.com/bigsinger/cyber-fish/blob/main/engine/docs/development/CBR1实机对比.md">查看完整数据和测试方法</a></p>
 </details>
-<details id="upgrade" class="case"><summary>只有旧版盒子，怎样升级到 3.0？</summary>
-<p>先刷新实机控制台，展开“全局 → 玩法主题”。若已经显示可上传 3.0 玩法 ZIP，可直接<a href="#garden">安装养花</a>。包名旁的版本号只表示单个玩法的版本。</p>
-<p>如果没有这个入口，或只支持 2.0 包，需先升级盒子的固件。按<a href="https://github.com/bigsinger/cyber-fish/blob/main/engine/docs/编译与烧录.md">S3 编译与烧录指南</a>核对机型、屏幕、扬声器和分区布局，使用相匹配的程序和资源。玩法 ZIP 无法升级固件。</p>
+<details id="upgrade" class="case"><summary>只有旧版盒子，怎样升级到 3.2？</summary>
+<p>先刷新实机控制台，展开“全局 → 玩法主题”。若已支持 3.0 玩法 ZIP 或 3.0 场景包，可直接<a href="#garden">安装养花</a>。看到“支持 3.2 模块包”即可安装新的八个模块包。包名旁的版本号只表示单个玩法的版本。</p>
+<p>从 3.0 或之前版本迁移这八个玩法，请先备份，按<a href="https://github.com/bigsinger/cyber-fish/blob/main/engine/docs/development/3.2独立玩法与实测.md">3.2 迁移说明</a>同时准备新引擎和新版玩法包。只刷应用会让旧的八个官方包缺少模块。按<a href="https://github.com/bigsinger/cyber-fish/blob/main/engine/docs/编译与烧录.md">S3 编译与烧录指南</a>核对机型、屏幕、扬声器和分区布局，使用相匹配的程序和资源。玩法 ZIP 无法升级固件。</p>
 <p><strong>请先备份。</strong>首次初始化用的出厂玩法库会覆盖已有玩法和回滚备份。日常增删、更新玩法只用控制台。不同分区布局之间迁移，请按对应说明操作。</p>
 </details>
 </article>
@@ -868,6 +870,6 @@ glimmer　微光</pre>
 <a class="back-index" href="#directory">返回操作目录 ↑</a>
 </section>
 </main>
-<footer class="wrap"><span>赛博盒子 3.0 · ESP32-S3 离线说明</span><a href="#top">回到顶部 ↑</a></footer>
+<footer class="wrap"><span>赛博盒子 3.2 · ESP32-S3 离线说明</span><a href="#top">回到顶部 ↑</a></footer>
 </body>
 </html>

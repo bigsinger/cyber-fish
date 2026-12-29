@@ -1,6 +1,9 @@
 """S3 包状态与按玩法存档回归，不接硬件。使用开发者终端或 CXX 指定编译器。"""
 from pathlib import Path
 import argparse
+import json
+import wave
+import zlib
 import os
 import shutil
 import subprocess
@@ -26,17 +29,29 @@ def main():
     if not compiler:
         cli.error("请使用 C++ 开发者命令行")
     msvc = Path(compiler).stem.lower() in ("cl", "clang-cl")
-    base = Path("E:/temp") if os.name == "nt" else Path(tempfile.gettempdir())
+    base = Path(tempfile.gettempdir())
     with tempfile.TemporaryDirectory(prefix="cbp-profile-", dir=base) as tmp:
         work = Path(tmp)
         for name in ("esp_partition.h", "esp_rom_crc.h"):
             (work / name).write_text("#pragma once\n", encoding="ascii")
-        # 仅使用无图的真实 ZIP，避免依赖设备专用的 ROM 解压器。
+        # 基础玩法均无图，主题小图另用固定图块校验。
         for i in (0, 1, 2, 5):
             (work / f"{i}.zip").write_bytes(pack.build(pack.manifest(i), []))
         for key, i, mask in (("a", 2, 3), ("b", 2, 5), ("c", 2, 9), ("fish", 0, 7)):
             meta = dict(pack.manifest(i), id="test." + key, name=key, elements=mask)
             (work / (key + ".zip")).write_bytes(pack.build(meta, []))
+        (work / "element.rgbz").write_bytes(zlib.compress(bytes(8192)))
+        with wave.open(str(work / "effect.wav"), "wb") as effect:
+            effect.setparams((1, 2, 16000, 0, "NONE", ""))
+            effect.writeframes(bytes(3200))
+        refs = ["public/notes/2", "public/notes/3", "public/audio/2", "public/audio/5",
+                "theme/effect.wav", "theme/element.rgbz"]
+        refs.extend(dict(ref=f"public/decor/{n}", x=110, y=132) for n in (10, 11, 32, 40, 41))
+        (work / "resources.json").write_text(json.dumps(refs), encoding="utf8")
+        meta = dict(pack.manifest(2), id="test.resources")
+        (work / "refs.zip").write_bytes(pack.build(meta, [], pack.attachments(work)))
+        (work / "resources.json").write_text('["public/audio/6"]', encoding="utf8")
+        (work / "update.zip").write_bytes(pack.build(meta, [], pack.attachments(work)))
         src = ROOT / "src"
         logic = (src / "boxgame.h").read_text("utf8")
         logic = logic[logic.index("enum Mode {"):logic.index("} // namespace boxgame")]

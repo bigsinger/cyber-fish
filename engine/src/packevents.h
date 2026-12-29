@@ -40,6 +40,10 @@ static void useAudio(const Interaction &p,const Progress *q){
     if(!next.enabled&&plan.enabled&&!isRinging())speakerDriver::disable();
     plan=next;resetOrder();localTurn=false;
 }
+static unsigned availableSounds(){
+    static_assert(boxSound::Custom==11,"REF1 sound IDs");
+    return boxSound::visible();
+}
 static void checkAudio(bool restore){
     static_assert(boxFiles::slots==20,"audio identities");
     unsigned available=boxSound::visible();

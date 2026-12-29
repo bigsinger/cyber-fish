@@ -1244,7 +1244,7 @@ static void worldDraw(float dt){
 }
 #endif
 
-#ifndef CYBERBOX_C3
+#if !defined(CYBERBOX_C3) && !defined(CYBER_PLAY_MODULE)
 #include "hearth.h"
 
 // 32–39 是群体点缀。由共同时钟和触摸进度推导每只个体的位置，

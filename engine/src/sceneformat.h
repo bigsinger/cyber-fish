@@ -3,10 +3,11 @@
 constexpr uint8_t sceneMode=9;
 struct SceneInfo {
     File program,atlas,script;
-    uint8_t backgrounds,styles,elements,sprites,rules,click,automatic;
+    uint8_t backgrounds,styles,elements,sprites,rules,click,automatic,fxCount;
     unsigned names()const{return backgrounds+styles+elements+8+3;}
     unsigned offset()const{return 24+32*names();}
 };
+#include "scenefxformat.h"
 inline bool label(const uint8_t *s,unsigned length=32){
     unsigned n=0;
     while(n<length&&s[n]){
@@ -24,9 +25,11 @@ inline bool sceneDefinition(const uint8_t *p,unsigned size,SceneInfo &info){
        !p[6]||p[6]>16||p[7]!=8||!p[8]||p[8]>160||p[9]>64||(p[10]!=255&&p[10]>=8))return false;
     info.backgrounds=p[4];info.styles=p[5];info.elements=p[6];
     info.sprites=p[8];info.rules=p[9];info.click=p[10];info.automatic=p[11];
-    if(info.offset()+30*info.sprites+8*info.rules!=size)return false;
+    const unsigned base=info.offset()+30*info.sprites+8*info.rules;
+    if(base>size)return false;
     for(unsigned i=0;i<info.names();i++)if(!label(p+24+32*i))return false;
     p+=info.offset();
+    const uint8_t *sprites=p;
     for(int i=0;i<info.sprites;i++,p+=30){
         unsigned w=u16(p+4),h=u16(p+6);
         if(!w||!h||w>240||h>240||!p[12]||p[12]>16||u16(p)+w*p[12]>512||u16(p+2)+h>512||
@@ -39,5 +42,5 @@ inline bool sceneDefinition(const uint8_t *p,unsigned size,SceneInfo &info){
     }
     for(int i=0;i<info.rules;i++,p+=8)
         if(p[0]>10||(p[1]!=255&&p[1]>=12)||p[2]>p[3]||p[4]>=12||p[5]>3||!p[7]||p[7]>100)return false;
-    return true;
+    return sceneEffects(sprites,p,size-base,info);
 }

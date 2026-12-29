@@ -169,6 +169,7 @@ static unsigned ripe(){
     unsigned n=0;for(auto &p:data.plots)n+=p.crop&&p.age>=100;return n;
 }
 // 自动互动只从已选的常驻元素中取角色。主动点击可做一次演示，不会改动勾选。
+#ifndef CYBER_PLAY_ABI
 static unsigned ambient(unsigned m,unsigned mask){
     if(!mask)return 0;
     if(m==Grass)return 0x61u|(mask&0x1eu); // 放牧、细雨、落花与各类已选动物
@@ -181,6 +182,7 @@ static unsigned ambient(unsigned m,unsigned mask){
     }
     return 0;
 }
+#endif
 static bool validSet(unsigned mode,unsigned mask){
     return mode<ModeCount&&mask<=choices(mode);
 }
@@ -447,6 +449,12 @@ static void skyUpdate(const SkySet &set){
     else if(!set.has(data.star))skyNext();
     else starAt=t()+12;
 }
+#ifdef CYBER_PLAY_ABI
+namespace modules {
+static bool prepare(unsigned slot);
+static int call(int event,int a=0,int b=0,float dt=0);
+}
+#else
 static void plant(int i){
     if(!data.game[Farm].mask)return;
     auto &p=data.plots[i];p.crop=1+pick(data.game[Farm].mask);p.age=5;water[i]=4;
@@ -481,6 +489,7 @@ static void farmOp(int op,int target){
     }
     if(op==5)rainUntil=rainUntil>t()?0:t()+8;
 }
+#endif
 static void start(int op,int x=120,int y=76,int target=-1);
 static void tap(int x,int y);
 static bool tapProp(int x,int y);
@@ -553,8 +562,13 @@ static bool command(unsigned op,unsigned a,unsigned b){
             if(m==Space)skyUpdate(SkySet{{a,0,0}}); // 兼容旧页面的 24 位指令
             else if(g.mask!=a){
                 g.mask=a;
+#ifdef CYBER_PLAY_ABI
+                if(m==Farm)modules::call(playabi::Choose);
+                if((m==Grass||m==Faith||m==Market)&&action[m]>=0&&!(modules::call(playabi::Pool)&(1u<<action[m]))){
+#else
                 if(m==Farm)chooseCrops(a);
                 if((m==Grass||m==Faith||m==Market)&&action[m]>=0&&!(ambient(m,a)&(1u<<action[m]))){
+#endif
                     effectAt[m]=-100;action[m]=-1;
                 }
                 if(m==Fireworks){resetShow();nextAuto[m]=t()+.1f;}

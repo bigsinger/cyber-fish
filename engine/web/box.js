@@ -1,6 +1,9 @@
 // S3 专用。所有动作都等待 /control 的真实应答，以板端返回的状态刷新界面。
 const box=(()=>{
  const split=s=>s.split(' ');
+ const modes=viewCatalog.menu;
+ modes.fish.list=kinds;
+ let stars=[],charts=[],waiting=false;
  /* PLAYLIST */
  const ids=Object.keys(modes),games=Object.values(modes);
  const holidays=split('原景 春节 圣诞 中秋 生日 国庆'),props=split('圣诞树 雪人 小企鹅 垂耳兔 小狐狸 水豚 小号蛋糕 中号蛋糕 大号蛋糕').concat(window.sceneAccents.names);
@@ -20,9 +23,9 @@ const box=(()=>{
  }
  const effects=['随机喂食、钓鱼和鱼群来访','按选中的花型自动燃放烟花','随机晴雨和小动物来访','伙伴自主玩耍','牧群漫步与风雨变化','随机轮播选中的星座，流星不时划过','夜市开张与游客走动','当前站点载具进出','光影和花雨交替'];
  const firstIcon=[0,1,16,22,0,36],firstScene=[0,66,69,72,0,78];
- function picture(k){
+ function picture(url){
   const a=document.createElement('i');a.className='tile worldThumb';
-  a.style.backgroundImage='url('+worldTiles[k]+')';a.setAttribute('aria-hidden','true');return a
+  a.style.backgroundImage='url('+url+')';a.setAttribute('aria-hidden','true');return a
  }
  const fishDock=document.querySelector('.dock>svg path').getAttribute('d');
  const actions=[...all('.actions button')],fishIcons=actions.map(b=>b.firstElementChild);
@@ -94,7 +97,11 @@ const box=(()=>{
  }
  const gameName=()=>S?.bundles?.items?.find(x=>x.slot===info()?.bundle)?.name||(info()?.bundle===255?'基础鱼缸':m.name);
  const direct=()=>{const g=info();return !!g&&!!(g.mode||g.localActive||g.fest||(g.props.length&&(!S.dynamic||g.props.some(p=>p[0]<9||window.sceneAccents.custom(p[0]))))||g.fx||g.burst||S?.sound?.power?.enabled)};
- const svg=d=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+d+'"/></svg>';
+ function svg(d){
+  const node=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(node.namespaceURI,'path');
+  node.setAttribute('viewBox','0 0 24 24');node.setAttribute('aria-hidden','true');node.setAttribute('stroke-linejoin','round');
+  path.setAttribute('d',d);node.append(path);return node
+ }
  let n=-1,m,slot,bundleTitle,actionNames,extraName,hint,group=1,atlas,drag=null,skipTap=false;
  function tile(i,cls=''){
   const el=document.createElement('i');el.className='tile '+cls;el.setAttribute('aria-hidden','true');
@@ -113,14 +120,14 @@ const box=(()=>{
    current?.focus({preventScroll:true})
   }
  }
- function hide(){fireCue.stop();menu(false);$('play').disabled=true}
+ function hide(){nativeViews.cancel();fireCue.stop();menu(false);$('play').disabled=true}
  games.forEach((d,i)=>{
   const b=add($('modes'),'',()=>{
    menu(false);$('play').focus();if(n!==i)send(0,i)
-  },'',d.tiles?-1:firstScene[i]);
+  },'',d.cover?-1:firstScene[i]);
   const label=document.createElement('div'),sub=document.createElement('small');
   sub.textContent=d.desc;label.append(d.name,sub);b.append(label);
-  if(d.tiles)b.prepend(picture(d.tiles[0]));b.setAttribute('role','option')
+  if(d.cover)b.prepend(picture(d.cover));b.setAttribute('role','option')
  });
  bindModeMenu(menu);
  // 通用类型可与当前玩法共同轮播。手动选取玩法类型时，以屏幕上的勾选为准。
@@ -143,7 +150,7 @@ const box=(()=>{
  }
  $('elementsAll').onclick=()=>bulk(true);
  $('elementsNone').onclick=()=>bulk(false);
- const selectedCount=()=>n===5?stars.reduce((sum,_,i)=>sum+!!(info().skyMasks[i>>>5]&(1<<(i&31))),0):
+ const selectedCount=()=>waiting?0:n===5?stars.reduce((sum,_,i)=>sum+!!(info().skyMasks[i>>>5]&(1<<(i&31))),0):
    m.list.reduce((sum,_,i)=>sum+!!(info().mask&(1<<i)),0);
  // 仅绘制当前页的缩略图。沿用 S3 的星点与连线，不再扩展静态图集。
  function starIcon(ctx,i){
@@ -221,7 +228,7 @@ const box=(()=>{
     b.prepend(pic);return
    }
    const full=n===5?1:m.bg.length-3;
-   const pic=i<full&&m.tiles?picture(m.tiles[i]):tile(i<full?firstScene[n]+i:0);
+   const pic=i<full&&m.cover?picture(i?m.thumbs[i-1]:m.cover):tile(i<full?firstScene[n]+i:0);
    if(i>=full){pic.classList.add('solid');pic.style.setProperty('--base',['#092334','#fff','#000'][i-full])}
    b.prepend(pic)
   });
@@ -250,7 +257,6 @@ const box=(()=>{
  const fireCue=(()=>{
   let active=-1,stamp,until=0,total=1,timer=0,idle='';
   const tip=$('care');
-  const tips=['点亮选中的花型','两翼依次升空，中央接力','五发同时绽放','三颗爱心一起跳动','彩色流星划过夜空','蓝粉双环环绕金色花心','金色星光倾泻而下','火树银花、彩虹与锦冠'];
   function stop(){
    clearTimeout(timer);
    if(active>=0){
@@ -276,7 +282,7 @@ const box=(()=>{
     stop();active=i;stamp=g.pulse;
     tip.dataset.idle=idle;
     const status=document.createElement('span');
-    status.textContent='正在播放'+actionNames[i]+(n===1?' · '+tips[i]:'');
+    status.textContent='正在播放'+actionNames[i]+(n===1?' · '+m.tips[i]:'');
     tip.replaceChildren(status);
     actions[i].setAttribute('aria-current','true');
     total=g.duration>0?g.duration:g.remain
@@ -291,16 +297,21 @@ const box=(()=>{
  function enter(s,reset){
   const g=s.game,d=g.scene,custom=g.mode===sceneMode,policy=custom?null:g.policy;
   // 同槽、同名更新和回滚也必须重建控件。状态数值变化不重建，保留焦点和滚动位置。
-  const token=custom||policy?JSON.stringify([g.bundle,s.bundles?.revision,d?.bg,d?.style,d?.elements,d?.actions,d?.labels,policy]):g.bundle??g.mode;
+  const ready=nativeViews.select(s);
+  const token=!ready?'waiting:'+g.bundle:custom||policy?JSON.stringify([g.bundle,s.bundles?.revision,d?.bg,d?.style,d?.elements,d?.actions,d?.labels,policy]):g.bundle??g.mode;
   if(!reset&&n===g.mode&&slot===token&&bundleTitle===gameName())return;
-  slot=token;
+  slot=token;waiting=!ready;
   fireCue.stop();
-  if(custom||n===sceneMode){
+  if(custom||n===sceneMode||waiting){
    ctx.clearRect(0,0,frame.width,frame.height);
    // 切走期间可能只用实屏或鱼缸高清预览，下次仍须按当前包重新取场景。
    if(assets?.world)assets.world.pack=undefined
   }
-  n=g.mode;m=custom?sceneData(d):games[n];group=g.quiz?1:g.star>=0&&g.star<88?skyGroup(g.star):0;
+  n=g.mode;
+  m=waiting?{name:games[n].name,glyph:sceneGlyph,bg:[],look:[],list:[],act:Array.from({length:8},(_,i)=>'动作 '+(i+1)),extra:'互动',hint:nativeViews.status()}:
+   custom?sceneData(d):games[n];
+  if(n===5&&ready){stars=m.stars;charts=m.charts}
+  group=g.quiz?1:g.star>=0&&g.star<88?skyGroup(g.star):0;
   // 保留原生玩法对象及其身份判断（如信仰分组），文案只对当前槽位生效。
   actionNames=titles(policy?.actions,8,8)?policy.actions:m.act;
   hint=titleText(policy?.hint)?policy.hint:m.hint;
@@ -322,10 +333,10 @@ const box=(()=>{
   $('autoHelp').textContent=title+' · '+(custom?'同时开启「互动 → 自动互动」后，按玩法设定自动触发动作。':effects[n]);
   actions.forEach((b,i)=>{
    b.classList.remove('fired');
-   if(custom){
+   if(custom||waiting){
     const index=document.createElement('i');index.setAttribute('aria-hidden','true');index.dataset.number=i+1;
     b.replaceChildren(index)
-   }else if(n)b.innerHTML=modeIcons[ids[n]][i];
+   }else if(n)b.replaceChildren(svg(m.icons[i]));
    else b.replaceChildren(fishIcons[i]);
    b.append(actionNames[i]);b.title=actionNames[i];
    b.onclick=()=>{
@@ -333,10 +344,14 @@ const box=(()=>{
     if(n)send(6,i);else command(b.dataset.op)
    }
   });
-  if(n)extra.innerHTML=svg(m.glyph);else extra.replaceChildren(fishExtra);
+  if(n)extra.replaceChildren(svg(m.glyph));else extra.replaceChildren(fishExtra);
   extra.append(extraName);$('air').setAttribute('aria-label',extraName);
   $('air').onclick=()=>n?send(4,+!info().extra):command('air',+!S.air);
-  items();layout();markNotes()
+  if(waiting){
+   $('skyTools')?.remove();$('faithGroups')?.remove();
+   for(const id of ['themes','styles','tank','progress','tcount','tip'])$(id).replaceChildren();
+  }else{items();layout()}
+  markNotes()
  }
  function paint(s){
   const g=s.game,r=s.resources;
@@ -363,18 +378,18 @@ const box=(()=>{
   $('actStatus').textContent=s.paused?'黑屏休眠中':failed()?'加载失败':n===sceneMode&&g.scene.fault===1?'脚本已暂停':'';
   frame.setAttribute('aria-disabled',String(!!s.paused||failed()));
   if(n){
-   if(n===8&&$('themes').dataset.faith!==String(g.bg)){
+   if(!waiting&&n===8&&$('themes').dataset.faith!==String(g.bg)){
     $('themes').dataset.faith=String(g.bg);faithTabs(m,g.bg)
    }
    $('where').textContent=m.bg[g.bg]||'';
-   $('caption').textContent=failed()?'场景加载失败':m.bg[g.bg]+' · '+m.look[g.style];
+   $('caption').textContent=waiting?nativeViews.status():failed()?'场景加载失败':m.bg[g.bg]+' · '+m.look[g.style];
    all('#themes button').forEach((b,i)=>choose(b,g.bg===i));
    all('#styles button').forEach((b,i)=>choose(b,g.style===i));
    $('air').setAttribute('aria-checked',String(!!g.extra));
    $('activity').textContent=gameName();
   }
-  selection();
-  if(s.paused||failed()){fireCue.stop();$('care').textContent=s.paused?'黑屏期间暂停场景互动。请在「全局」调整屏幕显示或免打扰时段。':''}
+  if(!waiting)selection();
+  if(waiting||s.paused||failed()){fireCue.stop();$('care').textContent=s.paused?'黑屏期间暂停场景互动。请在「全局」调整屏幕显示或免打扰时段。':''}
   else fireCue.paint(g,!n&&s.oxygen<35?'溶氧偏低，建议开启'+extraName+'。':hint+(n===1&&g.bg>=3?' 素色背景不显示水面倒影。':
    n===sceneMode&&g.extra&&!s.automatic?' 自动互动需在「全局」开启自动事件。':''));
   refreshRefs();
@@ -402,7 +417,7 @@ const box=(()=>{
    actions.forEach(b=>b.disabled=true);$('react').disabled=true
   }
   if(!n)return;
-  if(failed()){
+  if(waiting||failed()){
    all('#themes button,#styles button,#tank input,#elementsAll,#elementsNone,.actions button,#air,#fxPlay').forEach(b=>b.disabled=true);
    return
   }

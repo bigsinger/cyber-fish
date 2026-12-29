@@ -158,6 +158,10 @@ struct Store {
     bool remove(unsigned s){
         if(!ready||upload||s>slots||!disk.bytes[s])return false;
         next=disk;
+#ifdef CYBER_PLAY_ABI
+        if(s&&s<sceneMode)for(unsigned i=9;i<slots;i++)
+            if(disk.bytes[i]&&items[i].mode==s&&!items[i].play.bytes)return false;
+#endif
         bool both=int(s)==rollbackSlot();
         if(both)discard(undo);
         discard(s);
@@ -167,6 +171,9 @@ struct Store {
     }
     bool rollback(unsigned s){
         if(!ready||upload||s>=slots||int(s)!=rollbackSlot())return false;
+#ifdef CYBER_PLAY_ABI
+        if(s&&s<sceneMode&&!items[undo].play.bytes)return false;
+#endif
         next=disk;
         for(auto &v:next.owner)if(v==s+1||v==undo+1)v=v==s+1?undo+1:s+1;
         next.bytes[s]=disk.bytes[undo];next.crc[s]=disk.crc[undo];
@@ -178,6 +185,10 @@ struct Store {
     // expected 为 none 表示只添加。更新只能覆盖用户确认的同 ID、同渲染器槽位。
     bool begin(uint8_t *body,unsigned bytes,unsigned expected,uint32_t revision){
         if(!ready||upload||revision!=disk.serial||bytes>freeBytes()||!parse(body,bytes,incoming,true))return false;
+#ifdef CYBER_PLAY_ABI
+        if(incoming.mode&&incoming.mode<sceneMode&&!incoming.play.bytes&&
+           (!strncmp(incoming.id,"cyber.",6)||!items[incoming.mode].play.bytes))return false;
+#endif
         int id=locate(incoming.id);
         if(id<0){
             if(expected!=none)return false;

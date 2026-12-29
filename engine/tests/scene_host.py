@@ -17,6 +17,7 @@ import zlib
 from PIL import Image
 from test_scene_pack import sample, scene_pack
 import native_pack
+from test_resource_refs import check_packages
 
 ENGINE = Path(__file__).resolve().parents[1]
 GARDEN = ENGINE.parent / "packages/v3/garden.zip"
@@ -114,13 +115,23 @@ def run(library, preview):
         row = json.loads((root / "themes/native" / (name + ".json")).read_text("utf8"))
         base = root / "packages" / (name + ".zip")
         raw = native_pack.build(row, base)
-        if raw != (GARDEN.parent / (name + ".zip")).read_bytes() or not test(raw, len(raw), 0, inflate, None):
+        upgraded = native_pack.build(row, base, modules=True)
+        published = (GARDEN.parent / (name + ".zip")).read_bytes()
+        if published != upgraded or not test(raw, len(raw), 0, inflate, None):
             raise AssertionError(f"{name} 策略与发布包不一致或解析失败")
         with ZipFile(BytesIO(raw)) as z, ZipFile(base) as old:
             files = {k: z.read(k) for k in z.namelist()}
             for k in old.namelist():
-                if k != "manifest.json" and files[k] != old.read(k):
+                if k != "manifest.json" and k not in native_pack.bp.MODULE_NAMES and files[k] != old.read(k):
                     raise AssertionError(f"{name} 迁移改变了 {k}")
+        if not test(upgraded, len(upgraded), 0, inflate, None):
+            raise AssertionError(f"{name} 追加策略模块后解析失败")
+        with ZipFile(BytesIO(upgraded)) as z:
+            if any(z.read(k) != v for k, v in files.items()):
+                raise AssertionError(f"{name} 追加模块改变已有策略或素材")
+            for key in native_pack.bp.MODULE_NAMES:
+                if name != "aquarium" and z.read(key) != (root / "themes/modules" / name / key).read_bytes():
+                    raise AssertionError(f"{name} 模块与源码目录不符")
         if name == "farm":
             policy = files["policy.bin"]
             for pos, val in ((0, 0), (6, 61), (8, 8), (16, 0), (304, 0)):
@@ -129,6 +140,7 @@ def run(library, preview):
     damaged = bytearray(garden)
     damaged[30+len("manifest.json")] ^= 1
     invalid.extend([("内容校验", bytes(damaged)), ("目录截断", garden[:-1])])
+    check_packages(archive, lambda raw: test(raw, len(raw), 0, inflate, None))
     for reason, broken in invalid:
         if test(broken, len(broken), 0, inflate, None):
             raise AssertionError(f"应拒绝：{reason}")

@@ -1,6 +1,6 @@
 # 赛博盒子 · 文档导航
 
-[3.0 玩法制作](development/3.0玩法开发.md) · [3.0 实机验证](development/3.0实机验证.md) · [C3 容量评估](development/3.0小容量评估.md)
+[3.2 模块迁移与十玩法实测](development/3.2独立玩法与实测.md) · [3.0 玩法制作](development/3.0玩法开发.md) · [3.0 实机验证](development/3.0实机验证.md) · [C3 容量评估](development/3.0小容量评估.md)
 
 [项目首页](../../README.md) · [ESP32-S3 方案](../S3.md) · [S3 固件 ZIP](../../firmware/esp32-s3-local.zip) · **[在线使用说明](https://bigsinger.github.io/cyber-fish/guide/)**　·　**[在线试玩](https://bigsinger.github.io/cyber-fish/demo/)**
 

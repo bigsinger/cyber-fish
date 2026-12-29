@@ -48,7 +48,7 @@ struct Player {
     }
     void sprites(uint16_t *dst,unsigned mask,unsigned bg,unsigned style,int op,unsigned elapsed,unsigned duration)const{
         if(!program||!atlas||!info||fault==2)return;
-        drawSprites(program+info->offset(),info->sprites,atlas,vars,ms,dst,mask,bg,style,op,elapsed,duration);
+        drawSprites(program+info->offset(),*info,atlas,vars,ms,dst,mask,bg,style,op,elapsed,duration);
     }
 };
 } // namespace scene3

@@ -57,15 +57,19 @@ assets=['index.html','garden.png','abyss.png','lagoon.png','ocean.png','pcyber.p
 box_site=(here.parent/'art/box.bin').is_file() and (here.parent/'.cyber-fish-work').read_text().strip() in ('local','public','local-xiaozhi-154','public-xiaozhi-154','local-speaker-xiaozhi-154','public-speaker-xiaozhi-154')
 if box_site:
     from box import enhance
+    from zipfile import ZipFile
+    # 构建的分区标记在资源组装之后才写入，出厂玩法包此时已经就绪。
+    with ZipFile(here.parent/'bundles/fireworks.zip') as package:
+        modules='view.bin' in package.namelist()
     index=here/'index.html'
-    html=enhance(index.read_text('utf-8'))
+    html=enhance(index.read_text('utf-8'),modules)
     frame=(here/'boxframe.js').read_text('utf-8')
     html=html.replace('<script>', '<script>\n'+frame+'\n',1)
     if 'function boxFrame(' not in html:
         raise ValueError('缺少多玩法预览解码器')
     index.write_bytes(html.encode('utf-8'))
     import base64
-    wasm=base64.b64decode((here/'worldlive.js').read_text('utf8').split("'")[1],validate=True)
+    wasm=base64.b64decode((here/('worldbase.js' if modules else 'worldlive.js')).read_text('utf8').split("'")[1],validate=True)
     (here/'world.wasm').write_bytes(wasm)
     assets.extend(['box.webp','world.wasm'])
 extras={name+'.png':indexed_png(here/(name+'.png')) for name in ('meadow','garden','abyss','lagoon','ocean')}

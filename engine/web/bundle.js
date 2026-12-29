@@ -145,7 +145,7 @@ window.bundles=(()=>{
   const c=s.bundles;
   const info=$('bankInfo');
   info.hidden=!s.bank;
-  $('packHelp').textContent='可上传赛博盒子 3.0 玩法 ZIP，兼容 2.0 玩法 ZIP，单包最大 1 MiB。'+(s.bank?'也可选同版资源 ZIP（上限 4 MiB）。':'')+'展开一项可更新、导出或删除。';
+  $('packHelp').textContent=c.playAbi?'支持 3.2 模块包、鱼缸和 3.0 场景包（最大 1 MiB）。旧自定义玩法需先装同类官方模块。同版资源 ZIP 最大 4 MiB。':'可上传赛博盒子 3.0 玩法 ZIP，兼容 2.0 玩法 ZIP，单包最大 1 MiB。'+(s.bank?'也可选同版资源 ZIP（上限 4 MiB）。':'')+'展开一项可更新、导出或删除。';
   if(s.bank)info.textContent='固定素材 '+fmt(s.bank.bytes)+' / '+fmt(s.bank.capacity)+' · '+s.bank.layout+'。网页只更新玩法运行包。公共素材和固定图集随资源镜像更新。';
   count.textContent=c.ready?c.items.length+' 个':'存储不可用';
   capacity.textContent='可用 '+fmt(c.free)+' / '+fmt(c.total);

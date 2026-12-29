@@ -47,11 +47,11 @@ def workspace(path, mode):
     return work
 
 
-def prepare(work, local, speaker=False):
+def prepare(work, local, speaker=False, *, modules=False):
     paths = [Path(name) for name in ("platformio.ini", "partitions.csv", "src/main.cpp",
              "web/index.html", "web/pack.py", "web/pcyber.png", "web/meadow.png", "web/garden.png", "web/abyss.png", "web/lagoon.png", "web/ocean.png", "web/pond-atlas.png", "preview/preview.cpp")]
     paths += [Path("docs/prototype")/n for n in ("index.html","controls.js","space.js","icons.js","quiet.js","prototype.css")]
-    paths += [Path("web")/n for n in ("box.py","box.js","box.css","resources.js","bundle.js","bundle.css","box.webp","boxframe.js","worldlive.js","worldsync.js","fishlayer.js")]
+    paths += [Path("web")/n for n in ("box.py","box.js","box.css","resources.js","bundle.js","bundle.css","box.webp","boxframe.js","worldbase.js","worldlive.js","view.js","worldsync.js","fishlayer.js")]
     if speaker:
         paths.append(Path("web/speaker.js"))
         paths.append(Path("third_party/minimp3/minimp3.h"))
@@ -100,7 +100,7 @@ def prepare(work, local, speaker=False):
             raise ValueError(f"输出位置超出构建目录 {rel}")
     from bundlepack import IMAGES
     tiles=pack_worlds(ROOT,work)
-    seed(official(tiles),work)
+    seed(official(tiles,modules=modules),work)
     art_crc=",".join("{"+",".join(str(zlib.crc32(tiles[k]))+"u" for k in ids)+"}" for ids in IMAGES)
     packet=box_package(work/"art/box.z")
     if len(packet)>0xa0000 or len(theme_archive(themes))>0x60000:

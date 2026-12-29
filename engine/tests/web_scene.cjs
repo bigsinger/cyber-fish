@@ -13,7 +13,7 @@ const next={bg:['午夜海岸'],style:['蓝调'],elements:['灯塔'],actions:sce
  labels:['能量','照明','里程'],values:[200,100,1],fault:0};
 const old={...game(10),scene},updated={...game(10),scene:next},inert='<i>海星</i>';
 const games={2:game(2,2),10:old,14:{...game(14),scene:{...next,bg:[inert],style:[inert],elements:[inert],actions:Array(8).fill(inert),labels:Array(3).fill(inert)}}};
-const c={scope:2,ready:1,revision:1,free:1984000,total:3000000,undo:-1,reserved:0,items};
+const c={viewApi:1,playAbi:1,scope:2,ready:1,revision:1,free:1984000,total:3000000,undo:-1,reserved:0,items};
 const s={game:old,bundles:c,scene:0,style:0,locked:0,live:1,dynamic:1,automatic:0,saved:1,assets:1,
  angle:0,brightness:70,nearby:[],tank:[],quiet:{enabled:0,synced:1,periods:Array(6).fill(null)},
  notes:{enabled:1,mask:1,effective:1,follow:0,rev:1,playing:-1,folder:0,next:0,wait:30,minutes:1,count:1}};
@@ -91,6 +91,7 @@ function post(body){
    if(live&&path==='/world.wasm')return binary(wasm,'application/wasm');
    if(live&&path==='/world'&&!u.search)return binary(worldPacket());
    if(path==='/control')post(req.postData());
+   if(path==='/bundle'&&u.searchParams.get('live')==='view')return binary(require('./web_views.cjs')(u,s));
    if(path==='/bundle'){
     if(req.method()==='GET'){
      const i=+u.searchParams.get('bg'),slot=+u.searchParams.get('slot');
@@ -125,7 +126,7 @@ function post(body){
    requests.push(path);return route.abort()
   });
   const $=q=>page.locator(q),click=async q=>{await $(q).click();await page.waitForFunction(()=>!busy&&online)};
-  const go=async n=>{await click('#play');await click('#modes button[data-slot="'+n+'"]');await page.waitForFunction(n=>S.game.bundle===n,n)};
+  const go=async n=>{await click('#play');await click('#modes button[data-slot="'+n+'"]');await page.waitForFunction(n=>S.game.bundle===n&&(typeof nativeViews==='undefined'||nativeViews.ready(S.game.mode)),n)};
   const refresh=()=>page.evaluate(()=>refresh());
   const shot=async name=>{
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&$('pane').scrollWidth<=$('pane').clientWidth+2));
@@ -202,7 +203,7 @@ function post(body){
   delete old.scene;await refresh();assert.equal(await $('#caption').textContent(),'场景加载失败');
   old.scene=scene;scene.fault=0;old.remain=0;s.dynamic=1;await refresh();await ready();
   await click('#tab-global');await click('#bundleBox summary.packHead');
-  assert.match(await $('#packHelp').textContent(),/3\.0.*2\.0/);
+  assert.match(await $('#packHelp').textContent(),/3\.2 模块包.*3\.0 场景包/);
   await click('[data-id="test.sea"] summary');
   const chooser=page.waitForEvent('filechooser');await click('[data-id="test.sea"] .packActions button:nth-child(2)');
   await (await chooser).setFiles({name:'海底探险.zip',mimeType:'application/zip',buffer:zip});

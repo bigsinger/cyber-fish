@@ -24,7 +24,7 @@ inline int lroundf(float value){
 #include "scenesprites.h"
 
 namespace scene3 {
-static uint8_t program[8192],records[160*30];
+static uint8_t program[8192],records[8192];
 static uint16_t sheet[512*512];
 static packages::SceneInfo info;
 static SceneFrame snapshot;
@@ -38,7 +38,7 @@ OUT(defineScene) int defineScene(unsigned length){
     packages::SceneInfo next={};
     if(length>sizeof(program)||!packages::sceneDefinition(program,length,next))return 0;
     // 隔离 JS 可写的暂存区。新包分段写入时不会破坏上次校验过的坐标。
-    memcpy(records,program+next.offset(),next.sprites*30);
+    memcpy(records,program+next.offset(),length-next.offset());
     info=next;
     return 1;
 }
@@ -55,7 +55,7 @@ static void draw(unsigned bg,unsigned style,unsigned mask,int op,float age){
     const int clock=age>=-1.f&&age<120.f?int(lroundf(age*1000.f)):snapshot.duration;
     const unsigned elapsed=clock>0?unsigned(clock):0;
     const unsigned ms=snapshot.ms+uint32_t(clock-snapshot.elapsed);
-    drawSprites(records,info.sprites,sheet,snapshot.vars,ms,frame,mask,bg,style,op,
+    drawSprites(records,info,sheet,snapshot.vars,ms,frame,mask,bg,style,op,
                 elapsed,snapshot.duration);
 }
 } // namespace scene3

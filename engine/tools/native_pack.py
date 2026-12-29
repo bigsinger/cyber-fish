@@ -32,7 +32,7 @@ def policy(row):
             b"".join(label(x) for x in actions) + label(row["extra"]) + label(row["hint"], 160))
 
 
-def build(row, source):
+def build(row, source, *, assets=None, modules=False):
     data = policy(row)
     meta = row["manifest"]
     mode = bp.IDS.index(meta["renderer"])
@@ -40,8 +40,10 @@ def build(row, source):
         if json.loads(z.read("manifest.json"))["renderer"] != meta["renderer"]:
             raise ValueError("源包与原生渲染器不匹配")
         tiles = [z.read(f"scenes/{k}.rgbz") for k in range(len(bp.IMAGES[mode]))]
-        extras = {k: z.read(k) for k in ("effect.wav", "element.rgbz") if k in z.namelist()}
-    return bp.build(meta, tiles, {"policy.bin": data, **extras})
+        extras = {k: z.read(k) for k in ("effect.wav", "element.rgbz", "refs.bin") if k in z.namelist()}
+    if assets is not None:
+        extras = bp.attachments(assets, extras)
+    return bp.build(meta, tiles, {"policy.bin": data, **extras}, modules=modules)
 
 
 def main():
@@ -49,7 +51,11 @@ def main():
     cli.add_argument("--source", type=Path, help="单份策略 JSON，默认打包全部九份")
     cli.add_argument("--base", type=Path, default=ROOT / "packages", help="原生底图包所在目录")
     cli.add_argument("--out", type=Path, required=True, help="输出目录，不能与原始包目录相同")
+    cli.add_argument("--assets", type=Path, help="单份策略的 resources.json、element.png、effect.wav 所在目录")
+    cli.add_argument("--modules", action="store_true", help="为鱼缸以外的八个官方 ID 加入实机和网页模块")
     args = cli.parse_args()
+    if args.assets is not None and (not args.source or not args.assets.is_dir()):
+        cli.error("请为 --assets 指定现有目录，并用 --source 选择一份策略")
     if args.out.resolve() == args.base.resolve():
         cli.error("请保留原始包，另选输出目录")
     args.out.mkdir(exist_ok=True, parents=True)
@@ -59,7 +65,7 @@ def main():
         name = row["manifest"]["renderer"]
         if name not in bp.IDS:
             cli.error("渲染器不存在")
-        blob = build(row, args.base / (name + ".zip"))
+        blob = build(row, args.base / (name + ".zip"), assets=args.assets, modules=args.modules)
         dest = args.out / (path.stem + ".zip")
         dest.write_bytes(blob)
         print(dest.name, len(blob), hashlib.sha256(blob).hexdigest())

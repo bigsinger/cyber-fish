@@ -49,6 +49,26 @@ class Distribution(unittest.TestCase):
         total = sum(len(b) for name, b in files.items() if name.endswith(".bin"))
         self.assertEqual(json.loads(files["清单.json"])["total"], total)
 
+    def test_play_modules(self):
+        legacy = pack.play.official()
+        upgraded = pack.play.official(modules=True)
+        self.assertEqual(legacy["aquarium"], upgraded["aquarium"])
+        for mode, name in enumerate(pack.play.IDS):
+            with self.subTest(name=name):
+                plain = pack.adapter.check_play(mode, upgraded[name], modules=True)
+                self.assertEqual(plain, legacy[name])
+                self.assertEqual((SOURCE/(name+".zip")).read_bytes(),
+                                 (upgraded if "playABI" in MANIFEST else legacy)[name])
+                if mode:
+                    with self.assertRaises(ValueError):
+                        pack.adapter.check_play(mode, legacy[name], modules=True)
+                    with self.assertRaises(ValueError):
+                        pack.adapter.check_play(mode, upgraded[name], modules=False)
+                    with self.assertRaises(ValueError):
+                        pack.adapter.check_play(mode, upgraded[name], modules=True, app=b"legacy")
+        farm = dict(pack.play.manifest(2), id="test.farm")
+        self.assertEqual(pack.play.build(farm, [], modules=True), pack.play.build(farm, []))
+
     def test_factory(self):
         for audio in ([False, True] if PAIRED else [False]):
             bins, stat = pack.compose(SOURCE, selected=pack.play.IDS, audio=audio)
@@ -164,7 +184,9 @@ class Distribution(unittest.TestCase):
             for ids in (["space"],["farm","space"]):
                 files, s = pack.compose(d, ids, 16)
                 self.assertNotIn(pack.SLOTS[1], files)
-                self.assertEqual(s["occupied"], 4096*len(ids))
+                page = pack.play.SECTOR
+                expected = sum(((d/(name+".zip")).stat().st_size+page-1)//page*page for name in ids)
+                self.assertEqual(s["occupied"], expected)
                 self.assertEqual(s["themes"], ids)
                 self.assertEqual(s["total"], sum(s[k] for k in ("engine","common","directory","occupied")))
             with self.assertRaises(FileNotFoundError):

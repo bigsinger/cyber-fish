@@ -23,7 +23,14 @@ static void packageList(Json &j){
         j.append(",\"version\":");j.string(m.version);j.append(",\"custom\":%u}",custom);
         comma=true;
     }
-    j.append("],\"scope\":2,\"sceneApi\":3,\"sceneLive\":1,\"hidden\":%llu,\"decor\":[",valid?(unsigned long long)packages::hiddenDecor(db->disk):0ull);
+#ifdef CYBER_PLAY_ABI
+    j.append("],\"viewApi\":1,\"playAbi\":1,\"module\":%u,\"moduleError\":%u,\"codeBytes\":%u,\"dataBytes\":%u,",
+             boxgame::modules::loaded,boxgame::modules::failure,boxgame::modules::capacity,boxgame::modules::localBytes);
+    j.append("\"scope\":2,");
+#else
+    j.append("],\"scope\":2,");
+#endif
+    j.append("\"sceneApi\":3,\"sceneLive\":1,\"hidden\":%llu,\"decor\":[",valid?(unsigned long long)packages::hiddenDecor(db->disk):0ull);
     for(unsigned i=0;i<packages::decorCount;i++){
         if(i)j.append(",");
         j.string(valid?db->disk.picture[i].name:"");
@@ -34,9 +41,16 @@ static esp_err_t downloadPackage(httpd_req_t *r){
     if(catalogBusy())return fail(r,"503 Service Unavailable","busy");
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");
     char query[64],id[5];
-    if(httpd_req_get_url_query_str(r,query,sizeof(query))!=ESP_OK||
-       httpd_query_key_value(query,"slot",id,sizeof(id))!=ESP_OK)return fail(r,"400 Bad Request","slot");
+    if(httpd_req_get_url_query_str(r,query,sizeof(query))!=ESP_OK)return fail(r,"400 Bad Request","slot");
+#ifdef CYBER_PLAY_ABI
+    const bool byMode=httpd_query_key_value(query,"mode",id,sizeof(id))==ESP_OK;
+    if(!byMode)
+#endif
+    if(httpd_query_key_value(query,"slot",id,sizeof(id))!=ESP_OK)return fail(r,"400 Bad Request","slot");
     char *e=nullptr;unsigned long slot=strtoul(id,&e,10);
+#ifdef CYBER_PLAY_ABI
+    if(byMode&&(e==id||*e||slot==0||slot>=9))return fail(r,"400 Bad Request","mode");
+#endif
     if(e!=id&&!*e&&packages::isPicture(slot)&&packages::hasDecoration(slot)){
         httpd_resp_set_type(r,"application/octet-stream");
         httpd_resp_set_hdr(r,"Cache-Control","no-store");
@@ -53,6 +67,37 @@ static esp_err_t downloadPackage(httpd_req_t *r){
         if(version!=ESP_OK||strcmp(expected,rev))return fail(r,"409 Conflict","changed");
     }
     const esp_err_t asset=httpd_query_key_value(query,"live",kind,sizeof(kind));
+#ifdef CYBER_PLAY_ABI
+    const bool proof=asset==ESP_OK&&!strcmp(kind,"proof");
+    if(asset==ESP_OK&&(proof||!strcmp(kind,"view"))&&(byMode||version==ESP_OK)){
+        unsigned m=db->items[slot].mode;
+        const unsigned source=db->items[slot].preview.bytes?slot:m;
+        if(!m||m>=9||!packages::has(source))return fail(r,"404 Not Found","view");
+        auto file=db->items[source].preview;
+        auto *data=proof?nullptr:db->load(source,file);
+        httpd_resp_set_type(r,"application/octet-stream");
+        if(proof||!data||!playabi::pictureModule(data,file.bytes,m)){
+            auto code=db->items[source].play;
+            auto *raw=db->load(source,code);
+            playabi::Header h;
+            if(!raw||!playabi::authenticate(raw,code.bytes,m,h)||
+               (!proof&&(!data||!playabi::matchesView(raw,code.bytes,data,file.bytes)))){
+                free(raw);free(data);return fail(r,"503 Service Unavailable","view");
+            }
+            if(proof){
+                httpd_resp_set_hdr(r,"Cache-Control","no-store");
+                auto rc=httpd_resp_send(r,(const char*)raw+code.bytes-137,64);
+                free(raw);return rc;
+            }
+            free(raw);
+        }
+        httpd_resp_set_hdr(r,"Content-Encoding","deflate");
+        httpd_resp_set_hdr(r,"Cache-Control","no-store");
+        auto rc=httpd_resp_send(r,(const char*)data,file.bytes);
+        free(data);return rc;
+    }
+    if(byMode)return fail(r,"400 Bad Request","mode");
+#endif
     if(asset!=ESP_ERR_NOT_FOUND){
         const auto &m=db->items[slot];
         if(asset!=ESP_OK||version!=ESP_OK||m.mode!=packages::sceneMode)

@@ -98,6 +98,10 @@ OUT(frameAddress) void *frameAddress(){return frame;}
 OUT(baseAddress) void *baseAddress(){return base;}
 OUT(draw) void draw(int mode,int bg,int style,int extra,unsigned mask,float now,int op,float age,int x,int y,int brightness,int mirror,
                     uint32_t prop0,uint32_t prop1,uint32_t prop2){
+#if defined(WORLD_MODE)
+    // 实机把公共预览和各原生玩法分开链接，让编译器删除无关的绘制分支。
+    if(WORLD_MODE?(mode!=WORLD_MODE):(mode!=Fish&&mode!=Scene))return;
+#endif
     canvas=frame;
     memcpy(frame,base,sizeof(frame));
     if(unsigned(mode)>Scene||unsigned(style)>2)return;

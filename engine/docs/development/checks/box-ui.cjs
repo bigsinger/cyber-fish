@@ -149,6 +149,7 @@ assert.ok(html.includes('function boxFrame('));
   const body=(body,contentType='application/octet-stream')=>route.fulfill({body,contentType});
   if(path==='/')return body(html,'text/html; charset=utf-8');
   if(path==='/notes')return route.fulfill({json:lib});
+  if(path==='/bundle'&&u.searchParams.get('live')==='view')return body(require('../../../tests/web_views.cjs')(u,s));
   if(path==='/bundle')return packs.transfer(route,u);
   if(Object.hasOwn(reads,path))reads[path]++;
   if(path==='/world.wasm')return body(readFileSync(worldPath),'application/wasm');
@@ -210,7 +211,7 @@ assert.ok(html.includes('function boxFrame('));
   if(await category.count()&&!await el.isVisible())await category.locator('summary').click();
   await el.click();await p.waitForFunction(()=>!busy&&online)
  };
- const mode=async n=>{await click('#play');await click($('#modes button').nth(n));await p.waitForFunction(i=>S.game.mode===i,n)};
+ const mode=async n=>{await click('#play');await click($('#modes button').nth(n));await p.waitForFunction(i=>S.game.mode===i&&(typeof nativeViews==='undefined'||nativeViews.ready(i)),n)};
  await p.goto('http://box.invalid/');
  await p.waitForFunction(()=>online&&!!library);
  if(packs){await packs.run(p,!!ipad);assert.deepEqual(errors,[]);return}

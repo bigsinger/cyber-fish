@@ -48,8 +48,13 @@ struct Preferences {
 } prefs;
 namespace sceneStorage {
 static struct Book {unsigned bytes;} head={256},*book=&head;
-// 只装无图 ZIP。若误调用解码，立即失败。
-static void *decode(const uint8_t*,unsigned,unsigned,bool){CHECK(false);return nullptr;}
+// 对照 Python 已压缩的 64×64 全零测试图。实际 zlib 校验在 scene_host.py 执行。
+static void *decode(const uint8_t *p,unsigned n,unsigned bytes,bool compressed){
+    std::ifstream file("element.rgbz",std::ios::binary);
+    Bytes tile((std::istreambuf_iterator<char>(file)),std::istreambuf_iterator<char>());
+    CHECK(compressed&&bytes==8192&&n==tile.size()&&!memcmp(p,tile.data(),n));
+    return calloc(1,bytes);
+}
 }
 using esp_partition_subtype_t=int;
 enum {ESP_OK=0,ESP_PARTITION_TYPE_DATA=1,esp_flash_default_chip=0};
@@ -135,17 +140,17 @@ static bool start(int id,bool byTimer){
 #include "packevents.h"
 using namespace boxgame;
 namespace pk=packages;
-static void install(const char *name,int dest,bool running=true){
+static void install(const char *name,int dest,bool running=true,bool update=false){
     std::ifstream in(std::string(name)+".zip",std::ios::binary);
     CHECK(in);
     Bytes zip((std::istreambuf_iterator<char>(in)),std::istreambuf_iterator<char>());
     auto &db=*pk::db;
-    CHECK(db.begin(zip.data(),unsigned(zip.size()),pk::none,db.disk.serial));
+    CHECK(db.begin(zip.data(),unsigned(zip.size()),update?unsigned(dest):pk::none,db.disk.serial));
     int status=0;
     do{status=db.step();}while(status==0);
     CHECK(status==1&&db.target==dest);
     db.upload=nullptr;
-    if(running)packageChanged(dest,false);
+    if(running)packageChanged(dest,update);
 }
 static void erase(unsigned s){
     CHECK(pk::manage(1,s,pk::db->disk.serial));
@@ -407,6 +412,39 @@ static void flockTest(){
     CHECK(!pk::hiddenDecor(pk::db->disk)&&!decor().num);
     selectSlot(original);
 }
+static void resourceTest(){
+    namespace snd=boxSound;
+    const unsigned original=pk::selected;
+    // 隐藏音效和点缀、用户编辑的预置分类不会被作者的默认值选中。
+    CHECK(pk::manage(4,11,pk::db->disk.serial));
+    snd::library&=~(1u<<5);
+    auto &id=notes::book->library.id[notes::book->library.offset[3]];
+    auto before=id;id=0;
+    install("refs",11);
+    id=before;snd::library|=1u<<5;
+    CHECK(pk::manage(5,11,pk::db->disk.serial));
+    selectSlot(11);
+    CHECK(pk::refs()[0]==4&&pk::refs()[1]==4&&!pk::refs()[2]&&pk::refs()[3]&&pk::refs()[4]);
+    CHECK(pk::overlay()&&decor().num==4&&decor().props[0].k==10&&decor().props[3].k==41);
+    CHECK(decor().props[3].x==110&&decor().props[3].y==132);
+    CHECK(!snd::plan.enabled);
+    CHECK(snd::plan.update(snd::Enable,1,millis())&&speakerDriver::enable());
+    pk::trigger(1);pk::dispatch();
+    CHECK(notes::playing==2&&snd::track==34&&pk::clip);
+    snd::stop();pk::trigger(1);pk::dispatch();
+    CHECK(snd::track==2&&!pk::clip);
+    snd::stop();flush();reboot();
+    CHECK(pk::selected==11&&pk::overlay()&&decor().num==4&&pk::refs()[1]==4);
+    CHECK(command(8,0,2)&&pk::assign(11,4,0)&&pk::assign(11,3,0)&&pk::assign(11,1,8));
+    CHECK(pk::assign(11,0,0));
+    flush();install("update",11,true,true);
+    CHECK(!pk::overlay()&&!decor().num&&!pk::refs()[0]&&pk::refs()[1]==8);
+    CHECK(pk::manage(2,11,pk::db->disk.serial));
+    flush();reboot();
+    CHECK(!pk::overlay()&&!decor().num&&!pk::refs()[0]&&pk::refs()[1]==8&&!pk::refs()[3]);
+    selectSlot(original);erase(11);flush();
+    puts("PASS REF1 defaults, hidden and personal resources, mix, update, rollback and reboot");
+}
 static void tourTest(){
     CHECK(data.mode==Space&&data.tour);
     CHECK(pk::nextSlot(5)==9&&pk::nextSlot(10)==0);
@@ -423,7 +461,7 @@ static void tourTest(){
     CHECK(pk::selected==pk::none&&!pk::meta()&&data.mode==Fish&&!data.tour);
 }
 int main(int argc,char**){
-    setup();fishTest();farmTest(argc>1);profileTest();flockTest();tourTest();
+    setup();fishTest();farmTest(argc>1);profileTest();flockTest();resourceTest();tourTest();
     if(argc>1)puts("PASS mixed-age box5 / cbp2 restart after 1600 ms");
     puts("PASS S3 profile migration, two custom farms, NVS restart, refs, cue, rotation, removal");
 }

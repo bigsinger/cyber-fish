@@ -13,7 +13,7 @@ static void enter(unsigned slot){
     player.program=db.load(slot,v.program);
     packages::SceneInfo checked{};
     if(!player.program||!packages::sceneDefinition(player.program,v.program.bytes,checked)||
-       checked.sprites!=v.sprites||checked.rules!=v.rules||checked.backgrounds!=v.backgrounds||
+       checked.fxCount!=v.fxCount||checked.sprites!=v.sprites||checked.rules!=v.rules||checked.backgrounds!=v.backgrounds||
        checked.styles!=v.styles||checked.elements!=v.elements)return;
     auto *z=db.load(slot,v.atlas);
     if(!z)return;

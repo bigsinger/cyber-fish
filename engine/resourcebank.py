@@ -73,6 +73,34 @@ def choose(plan, selected):
     return ["common"]+[s for s in plan["themes"] if s in take]
 
 
+def layout_id(plan):
+    # play.zip 位于 CBP2，不映射到 CBR1。仅追加独立模块时沿用原基础包的布局标识。
+    # 新包的实际长度、CRC 和 SHA 仍由 entries 检查。适配层还会逐包复原并检查基础记录。
+    if "basePlays" not in plan:
+        return digest(encode(plan))[:8]
+    rows=plan["entries"].copy()
+    bases=plan["basePlays"]
+    if not isinstance(bases,dict) or not bases:
+        raise ValueError("基础玩法目录无效")
+    used=set()
+    for i,item in enumerate(rows):
+        owner=item["owner"]
+        if item["path"]!="play.zip" or owner not in bases:
+            continue
+        base=bases[owner]
+        if (item["key"] or owner not in plan["themes"] or not isinstance(base,dict)
+                or set(base)!=set(item) or not 0<base["size"]<item["size"]
+                or any(base[k]!=item[k] for k in ("owner","path","key"))):
+            raise ValueError("只能沿用同一非映射玩法的基础记录")
+        used.add(owner)
+        rows[i]=base
+    if used!=set(bases):
+        raise ValueError("基础玩法缺少对应的运行包")
+    legacy={k:v for k,v in plan.items() if k!="basePlays"}
+    legacy["entries"]=rows
+    return digest(encode(legacy))[:8]
+
+
 def read(folder, selected=None):
     folder=Path(folder)
     if (folder/"plan.json").stat().st_size>LIMIT:
@@ -82,7 +110,7 @@ def read(folder, selected=None):
             len(plan["entries"])>4096):
         raise ValueError("资源清单规格无效")
     layout=plan.pop("layout")
-    if layout!=digest(encode(plan))[:8]:
+    if layout!=layout_id(plan):
         raise ValueError("清单与布局标识不匹配")
     plan["layout"]=layout
     owners=choose(plan,selected)
@@ -171,7 +199,7 @@ def headers(work, plan):
     (work/"src/resource_bank.h").write_bytes((HERE/"resource_bank.h").read_bytes())
 
 
-def build(work, target, files, capacity, partition, selected=None, *, extra=None, required=(), themes=IDS):
+def build(work, target, files, capacity, partition, selected=None, *, extra=None, required=(), themes=IDS, base_plays=None):
     """files 为 {C++ 枚举名: (归属, 相对路径, 内容)}。extra 由目标适配层重组到其他分区。"""
     work=Path(work)
     if not re.fullmatch("[a-z][a-z0-9_]{0,14}",partition) or not files:
@@ -192,7 +220,9 @@ def build(work, target, files, capacity, partition, selected=None, *, extra=None
     for owner,entries in sorted((extra or {}).items()):
         for name,data in sorted(entries.items()):
             put(owner,name,data)
-    plan["layout"]=digest(encode(plan))[:8]
+    if base_plays:
+        plan["basePlays"]={k:file_record(k,"play.zip",data) for k,data in base_plays.items()}
+    plan["layout"]=layout_id(plan)
     dest=work/"resources"
     for d in (dest,work/"src",work/"art"):
         d.mkdir(exist_ok=True,parents=True)

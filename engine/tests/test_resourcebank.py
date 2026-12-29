@@ -108,6 +108,26 @@ class ResourceBank(unittest.TestCase):
             with self.subTest(options=options), self.assertRaises(ValueError):
                 make(self.work / "bad", **options)
 
+    def test_extended_play_keeps_original_layout(self):
+        base = EXTRA["farm"]["play.zip"]
+        upgraded = base + b"+CBM1+VWX1"
+        extra = {"farm": dict(EXTRA["farm"], **{"play.zip": upgraded})}
+        other = self.work / "extra"
+        plan = make(other, extra=extra, base_plays={"farm": base})
+        self.assertEqual(plan["layout"], self.plan["layout"])
+        self.assertEqual(bank.link(other / "resources"), self.full)
+        self.assertEqual(bank.read(other / "resources")[1]["farm"]["play.zip"], upgraded)
+        with self.assertRaises(ValueError):
+            make(other, extra=extra, base_plays={"city": base})
+        # 已映射的文件永远不能用附加包的旧记录替代。
+        mapped = dict(FILES, ITEM03=("farm", "play.zip", upgraded))
+        with self.assertRaises(ValueError):
+            make(other, files=mapped, extra={}, base_plays={"farm": base})
+        plan["basePlays"]["farm"]["crc"] ^= 1
+        (other / "resources/plan.json").write_bytes(bank.encode(plan))
+        with self.assertRaises(ValueError):
+            bank.read(other / "resources")
+
     def test_target_registry(self):
         work=self.work/"independent"
         assets={"A":("common","图片/a",b"1"),"B":("clock","图片/b",b"2"),

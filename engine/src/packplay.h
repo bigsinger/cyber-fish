@@ -8,13 +8,17 @@ static void rememberInteraction(unsigned slot,bool migrating=false){
     p.notes=c.mask;p.interval=c.minutes;p.direction=c.direction;
     p.autoText=c.enabled;p.mixText=c.shuffle;
     const auto &d=decor();
-    p.fire=d.mask;p.fest=data.fest;p.num=d.num;
+    p.fire=d.mask;p.fest=data.fest;
     static_assert(sizeof(Prop)==3&&placementLimit==9,"portable decoration coordinates");
     auto &tail=packages::record->tail[slot];
     const auto oldTail=tail;
-    memset(p.props,0,sizeof(p.props));
-    tail={};
-    for(unsigned i=0;i<p.num;++i)memcpy(propAt(slot,i),d.props+i,sizeof(Prop));
+    // 无旧玩法档案时，保留新包刚在 bind 中放好的公共点缀。
+    if(!migrating||!p.num){
+        p.num=d.num;
+        memset(p.props,0,sizeof(p.props));
+        tail={};
+        for(unsigned i=0;i<p.num;++i)memcpy(propAt(slot,i),d.props+i,sizeof(Prop));
+    }
     Progress *progress=migrating?nullptr:&packages::queue[slot];
     if(progress){
         progress->saved=true;progress->textLeft=notes::remaining;
@@ -157,6 +161,9 @@ static bool activate(unsigned slot,bool reset=false){
     using namespace packages;
     if(!has(slot)&&slot!=none)return false;
     if(slot==selected&&!reset)return true;
+#ifdef CYBER_PLAY_ABI
+    if(!modules::prepare(slot))return false;
+#endif
     rememberPackage();
     const int old=data.mode;
     if(old==Scene)scene3::player.release();
@@ -210,6 +217,12 @@ static void mountPackages(Preferences &store,bool nv){
     for(uint8_t i=0;i<propCount;++i)if(!hasDecoration(i))unlinkDecoration(i);
     data.mode=old;
     selected=has(settings->selected)?settings->selected:nextSlot(none);
+#ifdef CYBER_PLAY_ABI
+    if(!modules::prepare(selected)){
+        Serial.println("CBM1: unavailable module, holding aquarium");
+        selected=has(0)?0:none;
+    }
+#endif
     if(has(selected)){
         data.mode=meta()->mode;
         // 即使两个玩法共用同一渲染器，配置也要服从同一条已提交的 cbp2 记录。
@@ -242,8 +255,16 @@ static void packageChanged(unsigned slot,bool replaced){
         unsigned next=nextSlot(none);
         if(next==none)data.tour=0;
         activate(next,true);
-    }else if(slot==selected){
+    }else if(slot==selected
+#ifdef CYBER_PLAY_ABI
+             ||(slot>0&&slot<Scene&&slot==data.mode&&!meta()->play.bytes)
+#endif
+    ){
+        // 旧自定义场景借用同类型的官方模块，更新提供方时也要同步。
         // 资源更新保持已有用户选择，弃用已解压的旧底图和上一版本的互动图。
+#ifdef CYBER_PLAY_ABI
+        if(!modules::prepare(selected))return;
+#endif
         forgetWorld();resetEffects();useBadge(refs()[4]!=0);resetShow();
         if(data.mode==Scene){
             rememberPackage();useProfile(selected);resetTour(millis());

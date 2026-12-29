@@ -52,8 +52,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true', help='只检查生成脚本是否已同步')
     parser.add_argument('--live', action='store_true', help='生成实机预览 web/worldlive.js')
+    parser.add_argument('--modules', action='store_true', help='同时生成公共预览、八个原生 view.bin 和校验表')
     parser.add_argument('--out', type=Path, help='覆盖输出路径，可在临时目录验证构建')
     args = parser.parse_args()
+    if args.modules and (args.out or not args.live):
+        parser.error('--modules 需要 --live，且不能与 --out 同用')
     output = args.out or (ROOT / 'web/worldlive.js' if args.live else OUTPUT)
     extra = []
     if args.live:
@@ -73,12 +76,15 @@ def main():
     with tempfile.TemporaryDirectory(prefix='worldview-') as folder:
         env = dict(os.environ, ZIG_GLOBAL_CACHE_DIR=str(Path(folder)/'zig-cache'),
                    ZIG_LOCAL_CACHE_DIR=str(Path(folder)/'zig-local'))
-        subprocess.run([zig, 'c++', '-target', 'wasm32-freestanding', '-std=c++14', '-Oz',
+        command = [zig, 'c++', '-target', 'wasm32-freestanding', '-std=c++14', '-Oz',
                         '-ffreestanding', '-mbulk-memory', '-nostdlib', '-fno-exceptions',
                         '-fno-rtti', '-fno-threadsafe-statics', '-Wl,--no-entry', '-Wl,--strip-all',
-                        '-I'+str(ROOT/'web/viewer/include'), '-I'+str(ROOT/'src'),
-                        *extra, str(ROOT/'tools/worldview.cpp'), '-o', 'worlds.wasm'],
+                   '-I'+str(ROOT/'web/viewer/include'), '-I'+str(ROOT/'src'), *extra]
+        subprocess.run([*command, str(ROOT/'tools/worldview.cpp'), '-o', 'worlds.wasm'],
                        cwd=folder, env=env, check=True)
+        if args.modules:
+            from worldmodules import generate
+            generate(ROOT, Path(folder), env, command, args.check)
         data = Path(folder, 'worlds.wasm').read_bytes()
     wrapper = "const worldWasm='MODULE';\n" if args.live else WRAPPER
     src = wrapper.replace('MODULE', base64.b64encode(data).decode('ascii')).encode('utf8')

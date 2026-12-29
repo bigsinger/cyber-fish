@@ -68,6 +68,45 @@ class ScenePack(unittest.TestCase):
                 self.assertEqual(len(zlib.decompress(z.read("element.rgbz"))), 8192)
                 self.assertEqual(len(z.read("effect.wav")), 3244)
 
+    def test_fx01(self):
+        _, scene, *_ = sample()
+        plain = scene_pack.scene_bin(scene)
+        sprite = scene["sprites"][0]
+        sprite.update(w=8, h=8, playback="pingpong", particles=dict(count=64),
+                      keyframes=[dict(atMs=0, ease="smoothstep"), dict(atMs=1000, dx=-12)])
+        program = scene_pack.scene_bin(scene)
+        self.assertEqual(program[len(plain):len(plain)+9], b"FX01"+bytes([1, 0, 2, 2, 1]))
+        self.assertEqual(len(program)-len(plain), 5+4+2*8+20)
+        for patch in [
+            dict(keyframes=[]), dict(keyframes=[dict(atMs=0), dict(atMs=0)]),
+            dict(playback="slow"), dict(keyframes=[dict(atMs=0), dict(atMs=1, ease="unknown")]),
+            dict(keyframes=[dict(atMs=0), dict(atMs=1, dx=-513)]), dict(particles=dict(count=0)),
+            dict(particles=dict(count=65)), dict(particles=dict(count=1, lifeMs=500, fadeMs=501)),
+            dict(particles=dict(count=5, gravity=1025)), dict(particles=dict(count=4, mode="rain")),
+            dict(w=33), dict(w=32, h=32)
+        ]:
+            with self.subTest(patch=patch), self.assertRaises(ValueError):
+                scene_pack.scene_bin(dict(scene, sprites=[dict(sprite, **patch)]))
+        with self.assertRaises(ValueError):
+            scene_pack.scene_bin(dict(scene, sprites=[sprite]*3))
+
+    def test_lantern(self):
+        src = Path(__file__).resolve().parents[2] / "themes/lantern"
+        with tempfile.TemporaryDirectory(prefix="lantern-") as tmp:
+            folder = Path(tmp)
+            out = folder / "lantern.zip"
+            subprocess.run([sys.executable, "-B", src / "build.py", "--out", out,
+                            "--export", folder], check=True)
+            self.assertEqual(out.read_bytes(), scene_pack.pack(folder))
+            with ZipFile(src / "lantern.zip") as release, ZipFile(out) as rebuilt:
+                self.assertNotIn("main.lua", release.namelist())
+                self.assertEqual(release.namelist(), rebuilt.namelist())
+                for entry in release.namelist():
+                    a, b = release.read(entry), rebuilt.read(entry)
+                    if entry.endswith(".rgbz"):
+                        a, b = zlib.decompress(a), zlib.decompress(b)
+                    self.assertTrue(a == b, entry)
+
     def test_garden(self):
         root = Path(__file__).resolve().parents[2]
         with tempfile.TemporaryDirectory(prefix="garden-") as tmp:

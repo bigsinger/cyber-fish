@@ -67,8 +67,8 @@ def export(work,output):
     if (("CBR1-"+plan["layout"]).encode() not in app or b"CBP2-S3" not in app
             or b"CBR1: install matching resources.bin" not in app):
         raise ValueError("应用与固定资源版本不匹配")
-    data=s3.assemble(work/"resources")
-    official=s3.bundlepack.official()
+    data=s3.assemble(work/"resources",app=app)
+    official=s3.bundlepack.official(modules="basePlays" in plan)
     for clip,check in zip(("bundles-a-0x860000.bin","bundles-b-0xba0000.bin"),
                           s3.bundlepack.seed_data(official)):
         if data[clip]!=check:

@@ -1,5 +1,6 @@
 """独立的 S3 通用资源构建。输出到仓库外的新目录，无串口或在线安装操作。"""
 import argparse
+import hashlib
 from functools import lru_cache
 from pathlib import Path
 import re
@@ -41,25 +42,32 @@ def partition_table(work):
                                   "resources, data, 0x43, 0x400000, 0x400000,").encode())
 
 
-def check_play(mode,data):
+def check_play(mode,data,modules=False,app=None):
     # 链接出厂运行包时只接受规范化的官方目录。自定义包走控制台导入。
     from io import BytesIO
     from zipfile import ZipFile, ZIP_STORED
     if not 100<=len(data)<=bundlepack.MAX_SIZE:
         raise ValueError("运行包大小异常")
     names=["manifest.json"]+[f"scenes/{i}.rgbz" for i in range(len(bundlepack.IMAGES[mode]))]
+    extra=list(bundlepack.MODULE_NAMES) if modules and mode else []
     with ZipFile(BytesIO(data)) as z:
-        if z.namelist()!=names or any(f.file_size>len(data) or f.compress_type!=ZIP_STORED
+        if z.namelist()!=names+extra or any(f.file_size>len(data) or f.compress_type!=ZIP_STORED
                                     for f in z.infolist()):
             raise ValueError("运行包目录不匹配")
         scenes=[z.read(n) for n in names[1:]]
+        payload={k:z.read(k) for k in extra}
     for scene in scenes:
         split_art._inflate(scene,240*240*2)
-    if bundlepack.build(bundlepack.manifest(mode),scenes)!=data:
+    meta=bundlepack.manifest(mode)
+    if bundlepack.build(meta,scenes,payload)!=data:
         raise ValueError("运行包与当前原生玩法不一致")
+    # 模块更新不改 CBR1 layout。空板组合仍须匹配这次构建编入应用的官方摘要。
+    if extra and app is not None and hashlib.sha256(payload["play.bin"]).digest() not in app:
+        raise ValueError(bank.IDS[mode]+" 运行包不是该引擎配套的出厂模块")
+    return bundlepack.build(meta,scenes) if extra else data
 
 
-def assemble(folder,install=None):
+def assemble(folder,install=None,*,app=None):
     """从十个包生成只读区、两个基础图集和两段出厂目录。热安装使用 play.zip。"""
     plan,parts=bank.read(folder)
     if (plan["target"] not in ("s3-"+v for v in VARIANTS) or plan["partition"]!=LABEL or
@@ -71,8 +79,13 @@ def assemble(folder,install=None):
     if len(box)>0xa0000 or len(fish)>0x60000:
         raise ValueError("基础图集越过玩法区")
     active={name:parts[name]["play.zip"] for name in bank.IDS}
+    bases=plan.get("basePlays",{})
+    if bases and set(bases)!=set(bank.IDS[1:]):
+        raise ValueError("独立玩法基础包数量不符")
     for mode,name in enumerate(bank.IDS):
-        check_play(mode,active[name])
+        plain=check_play(mode,active[name],modules=bool(bases),app=app)
+        if name in bases and bank.file_record(name,"play.zip",plain)!=bases[name]:
+            raise ValueError(name+" 运行包基础内容与原版不一致")
     a,b=bundlepack.seed_data(active,install)
     result={"resources-0x400000.bin":mapped, "themes-0x800000.bin":fish,
             "box-0xb00000.bin":box,"bundles-a-0x860000.bin":a,"bundles-b-0xba0000.bin":b}
@@ -84,7 +97,7 @@ def configure(work,variant,themes,art):
     if variant not in VARIANTS:
         raise ValueError("未知板型")
     ini=work/"platformio.ini"
-    flags=[]
+    flags=["CYBER_PLAY_ABI"]
     if variant!="external":
         flags.append("CYBERBOX_XIAOZHI_154")
     if variant=="speaker":
@@ -102,10 +115,14 @@ def configure(work,variant,themes,art):
         raise ValueError("未找到唯一的 CBX1 编译标识")
     version.write_bytes(data.encode())
     extra=split_art.split(box,themes,art)
-    for name in bank.IDS:
-        extra[name]["play.zip"]=(work/"bundles"/(name+".zip")).read_bytes()
+    bases={}
+    for mode,name in enumerate(bank.IDS):
+        data=(work/"bundles"/(name+".zip")).read_bytes()
+        extra[name]["play.zip"]=data
+        if mode:
+            bases[name]=check_play(mode,data,modules=True)
     files=extract(work,extra)
-    plan=bank.build(work,"s3-"+variant,files,CAPACITY,LABEL,extra=extra,required=bank.IDS)
+    plan=bank.build(work,"s3-"+variant,files,CAPACITY,LABEL,extra=extra,required=bank.IDS,base_plays=bases)
     linked=assemble(work/"resources")
     checks=[(box,"box-0xb00000.bin"),(art,"themes-0x800000.bin"),
             ((work/"art/bundles-a.bin").read_bytes(),"bundles-a-0x860000.bin"),
@@ -130,7 +147,7 @@ def prepare(work,variant,local):
         f=work/path
         if f.is_symlink() or work not in f.resolve().parents:
             raise ValueError(f"工作目录中不应包含外部链接 {path}")
-    themes=build.prepare(work,local,variant=="speaker")
+    themes=build.prepare(work,local,variant=="speaker",modules=True)
     configure(work,variant,themes,archive(themes))
     return work
 

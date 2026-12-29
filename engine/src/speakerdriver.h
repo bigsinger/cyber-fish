@@ -291,9 +291,8 @@ static void worker(void *){
         if(job){
             network=nullptr;argument=nullptr;
             portEXIT_CRITICAL(&mux);
-            // 网络接收与 Opus 解码须优先于回声消除和唤醒推理。两者都可能与
-            // 屏幕 DMA 共用 CPU0，原优先级 2 会使 60 ms 的音频包等数百毫秒。
-            vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+5);
+            // 上传时保证麦克风采集优先。进入下行回放后由语音任务提升解码优先级。
+            vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+2);
             job(arg);
             vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+8);
             // 即使通知被合并，网络结束后也必须检查有无待响的闹钟。

@@ -203,6 +203,8 @@ struct Session {
         if (!sentStart || !n) return true;
         phase.store(Speaking);
         if (!dec) {
+            // 下行 Opus 一帧 60 ms。解码优先于回声消除和唤醒推理，低于屏幕和音频 DMA。
+            vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+5);
             if (enc) {esp_opus_enc_close(enc); enc=nullptr;}
             // Opus 可直接解码到 16 kHz。服务端以 24/48 kHz 合成时也无需另做重采样。
             esp_opus_dec_cfg_t cfg={};
@@ -339,6 +341,7 @@ struct Session {
                 if(!again.exchange(false)){delay(6);continue;}
                 if(enc){esp_opus_enc_close(enc);enc=nullptr;}
                 if(dec){esp_opus_dec_close(dec);dec=nullptr;}
+                vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+2);
                 b->mic.tail.store(b->mic.head.load());
                 b->speaker.tail.store(b->speaker.head.load());
                 memset(b->heard,0,sizeof b->heard);
@@ -399,7 +402,7 @@ static bool speaking() {return wire::phase.load()==wire::Speaking;}
 // tts.start 只表示服务准备合成。在真正收到音频前不启动功放和双工检测。
 static bool buffered(){
     const auto *s=wire::session;
-    return s&&(s->eof.load()||s->b->speaker.count()>=wire::frame*12);
+    return s&&(s->eof.load()||s->b->speaker.count()>=wire::frame*18);
 }
 static bool start(const char *url,const char *token,Transcript onText,const char *clientId=nullptr) {
     using namespace wire;

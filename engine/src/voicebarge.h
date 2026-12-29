@@ -11,12 +11,13 @@ namespace voiceBarge {
 constexpr unsigned frame=256, capacity=4096;
 static std::atomic<unsigned> blocks{0},hits{0},failures{0},stack{0},elapsed{0};
 static std::atomic<bool> active{false};
+static std::atomic<unsigned> rawMax{0},cleanMax{0};
 
 struct alignas(16) Monitor {
     alignas(16) int16_t ref[capacity]{},mic[frame],far[frame],nearby[frame];
     std::atomic<unsigned> written{0},depth{0};
     std::atomic<bool> end{false},done{false},cut{false};
-    unsigned pos=0,seen=0;
+    unsigned pos=0,seen=0,envelope=2000;
     bool started=false,trial=false;
 
     bool process(aec_handle_t aec){
@@ -37,8 +38,19 @@ struct alignas(16) Monitor {
         blocks.store(++seen);
         // 前端先按原始量程做回声消除，之后再恢复待机模型使用的电平。
         if(seen<7)return false;
+        // 快速抑制大音量，约半秒缓慢恢复。只调节唤醒模型输入，避免回声
+        // 过强削顶或人声经 AEC 后过弱。统计不含音频内容的电平峰值。
+        unsigned loud=0,clean=0;
+        for(unsigned i=0;i<frame;++i){
+            loud=max(loud,unsigned(abs(int(mic[i]))));
+            clean=max(clean,unsigned(abs(int(nearby[i]))));
+        }
+        if(loud>rawMax.load())rawMax.store(loud);
+        if(clean>cleanMax.load())cleanMax.store(clean);
+        envelope=max(clean,envelope-envelope/32);
+        const int scale=int(20000u*256/max(1250u,envelope));
         for(auto &v:nearby){
-            const int x=int(v)*8;
+            const int x=(int(v)*scale)>>8;
             v=int16_t(x>32767?32767:x< -32768?-32768:x);
         }
         if(!voicewake::feed(nearby,frame))return false;
@@ -49,7 +61,7 @@ struct alignas(16) Monitor {
     static void run(void *arg){
         auto &m=*static_cast<Monitor*>(arg);
         auto aec=aec_pro_create(16,1,5);
-        if(!aec||!voicewake::begin())failures.fetch_add(1);
+        if(!aec||!voicewake::begin(true))failures.fetch_add(1);
         else{
             const uint32_t start=millis();
             active.store(true);
@@ -72,7 +84,7 @@ struct alignas(16) Monitor {
 static Monitor *monitor;
 static bool listening(){return monitor&&monitor->cut.load();}
 static void begin(bool trial){
-    blocks.store(0);elapsed.store(0);
+    blocks.store(0);elapsed.store(0);rawMax.store(0);cleanMax.store(0);
     if(monitor||!voicewake::available()||ESP.getFreePsram()<1024*1024||
        heap_caps_get_free_size(MALLOC_CAP_8BIT|MALLOC_CAP_INTERNAL)<48000){failures.fetch_add(1);return;}
     auto *raw=heap_caps_aligned_alloc(16,sizeof(Monitor),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);

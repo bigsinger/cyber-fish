@@ -20,11 +20,17 @@ static int voiceConfig(const char *data){
     Config v;
     v.idle=seconds->valueint;
     v.follow=cfg.follow;
-    v.noBarge=cfg.noBarge;
+    bool barge=cfg.barge();
+    uint8_t volume=cfg.replyVolume();
     if(auto b=get("barge")){
         if(!cJSON_IsBool(b))return 400;
-        v.noBarge=cJSON_IsFalse(b);
+        barge=cJSON_IsTrue(b);
     }
+    if(auto n=get("replyVolume")){
+        if(!cJSON_IsNumber(n)||n->valueint!=n->valuedouble||n->valueint<0||n->valueint>100)return 400;
+        volume=uint8_t(n->valueint);
+    }
+    v.setBarge(barge,volume);
     if(auto f=get("follow")){
         if(!cJSON_IsNumber(f)||f->valueint!=f->valuedouble)return 400;
         int n=f->valueint;
@@ -92,9 +98,10 @@ static esp_err_t voiceHttp(httpd_req_t *r){
         j.append(",\"follow\":%u,\"remaining\":%u,\"turns\":%u,\"reused\":%u",
             unsigned(s.follow),v::remaining(),v::turns.load(),v::reused.load());
         j.append(",\"recognized\":%u,\"switched\":%u",v::recognized.load(),v::switched.load());
-        j.append(",\"barge\":%s,\"interruptions\":%u,\"bargeActive\":%s,\"bargeFrames\":%u,\"bargeHits\":%u,\"bargeErrors\":%u,\"bargeStack\":%u",
-            yes(!s.noBarge),v::interruptions.load(),yes(voiceBarge::active.load()),voiceBarge::blocks.load(),
+        j.append(",\"replyVolume\":%u,\"barge\":%s,\"interruptions\":%u,\"bargeActive\":%s,\"bargeFrames\":%u,\"bargeHits\":%u,\"bargeErrors\":%u,\"bargeStack\":%u",
+            unsigned(s.replyVolume()),yes(s.barge()),v::interruptions.load(),yes(voiceBarge::active.load()),voiceBarge::blocks.load(),
             voiceBarge::hits.load(),voiceBarge::failures.load(),voiceBarge::stack.load());
+        j.append(",\"bargeRawMax\":%u,\"bargeCleanMax\":%u",voiceBarge::rawMax.load(),voiceBarge::cleanMax.load());
         j.append(",\"bargeMs\":%u,\"decodeMaxUs\":%u,\"underruns\":%u",
             voiceBarge::elapsed.load(),voicewire::wire::maxDecodeUs.load(),voicewire::wire::underruns.load());
         j.append(",\"wireStack\":%u}",voicewire::wire::stackFree.load());

@@ -1,7 +1,7 @@
 // 只控制盒子的麦克风。浏览器不采音，不保存令牌；面板关闭时不轮询。
 const voiceUI=(()=>{
  const body=$('voiceBoxContent'),talk=$('voiceTalk'),stop=$('voiceAbort'),test=$('voiceTest');
- const sample=$('voiceSample'),follow=$('voiceFollow');
+ const sample=$('voiceSample'),follow=$('voiceFollow'),cap=$('voiceCap');
  const official=$('voiceOfficial'),custom=$('voiceCustom'),pair=$('voicePair'),code=$('voiceCode');
  const isOfficial=()=>official.getAttribute('aria-pressed')==='true';
  const url=$('voiceUrl'),token=$('voiceToken'),clear=$('voiceClear'),save=$('voiceSave'),notice=$('voiceNotice');
@@ -31,11 +31,14 @@ const voiceUI=(()=>{
   options();
   const blocked=!v||busy||!!task||active()||press!==null;
   for(const el of [test,url,token,clear,idle,theme,follow,official,custom,...Object.values(flags)])el.disabled=!!blocked;
+  $('voiceCapRow').hidden=flags.barge.getAttribute('aria-checked')!=='true';
+  cap.disabled=blocked||$('voiceCapRow').hidden;
+  $('voiceCapValue').textContent=cap.value+'%';
   flags.wake.disabled=blocked||!v.wakeAvailable;
   flags.say.disabled=blocked||isOfficial();
   $('voiceReadRow').hidden=isOfficial()||flags.say.getAttribute('aria-checked')!=='true';
   $('voiceRead').disabled=blocked||dirty||isOfficial()||!v.enabled||!v.say||!v.online||!v.url||S?.sound?.volume===0;
-  sample.disabled=blocked||dirty||!v.enabled||!v.online||!isOfficial()&&!v.url||S?.sound?.volume===0;
+  sample.disabled=blocked||dirty||!v.enabled||!!v.barge&&v.replyVolume===0||!v.online||!isOfficial()&&!v.url||S?.sound?.volume===0;
   pair.disabled=blocked||dirty||!v.enabled||!isOfficial();
   $('voiceFooter').classList.toggle('pending',dirty);
   talk.disabled=press===null&&(blocked||dirty||!v.enabled||!isOfficial()&&!v.url);
@@ -67,7 +70,7 @@ const voiceUI=(()=>{
   el.setAttribute('aria-checked',String(el.getAttribute('aria-checked')!=='true'));edit()
  };
  for(const el of [theme,idle,url,token])el.oninput=()=>{if(el===token&&token.value)remove=false;edit()};
- theme.onchange=follow.onchange=edit;
+ theme.onchange=follow.onchange=cap.oninput=edit;
  clear.onclick=()=>{remove=!remove;token.value='';edit()};
  function render(data){
   v=data;
@@ -79,14 +82,14 @@ const voiceUI=(()=>{
   $('voiceLevel').textContent=v.level+'% · 峰值 '+v.peak+'%';
   $('voiceHint').textContent=prompt?prompt+'，直接对着盒子追问即可。':v.state==='test'?'正在本地自检，请对着盒子说话。':!v.enabled?'启用后按住上方按钮，对着盒子说话。':
    !v.official&&!v.url?'尚未配置语音服务。可先验证本地唤醒。':!v.online?'请先在「设置」连接家庭网络。':'按住上方按钮，对着盒子说话。';
-  $('voiceMute').textContent=S?.sound?.volume===0?'音量为 0%，请在「全局 → 扬声器音量」调高音量后再试听。':S?.quiet?.mute?'免打扰时段已静音。':'';
+  $('voiceMute').textContent=S?.sound?.volume===0?'音量为 0%，请在「全局 → 扬声器音量」调高音量后再试听。':S?.quiet?.mute?'免打扰时段已静音。':v.barge&&v.replyVolume===0?'回答与试听已静音，语音切换玩法仍可用。':'';
   $('voiceWakeHint').textContent=v.wakeAvailable?'启用对话和唤醒后，试说「你好小智」。本次开机已唤醒 '+(v.wakes||0)+' 次。':'当前设备未加载唤醒模型。';
   $('voicePairStatus').textContent=v.pairing?'检查配对中…':v.code?'等待绑定':v.paired?'已获取服务配置':v.enabled&&v.official?'首次对话时自动连接':'启用并保存后检查配对';
   code.hidden=!visible()||!v.official||!v.code;code.textContent=code.hidden?'':'激活码 '+v.code;
   if(!dirty){
    provider(!!(v.official??true));
    for(const [k,el] of Object.entries(flags))el.setAttribute('aria-checked',String(k==='barge'?v[k]!==false:!!v[k]));
-   url.value=v.url||'';idle.value=v.idle||60;follow.value=v.follow??6;
+   url.value=v.url||'';idle.value=v.idle||60;follow.value=v.follow??6;cap.value=v.replyVolume??10;
    options();theme.value=v.theme||'';if(!theme.value)theme.value='';
    service()
   }
@@ -151,7 +154,7 @@ const voiceUI=(()=>{
    }
   }
   if(key&&(!addr||!/^(Bearer )?[\x21-\x7e]+$/.test(key)||key.length>256)){token.focus();return say('填写令牌前请先设置地址，令牌最多 256 字节。',true)}
-  const data={official:selected,url:addr,token:key,clearToken:!selected&&!key&&(remove||!!v.hasToken&&addr!==v.url),theme:theme.value,idle:idle.checkValidity()?+idle.value:v.idle,follow:+follow.value};
+  const data={official:selected,url:addr,token:key,clearToken:!selected&&!key&&(remove||!!v.hasToken&&addr!==v.url),theme:theme.value,idle:idle.checkValidity()?+idle.value:v.idle,follow:+follow.value,replyVolume:+cap.value};
   for(const [k,el] of Object.entries(flags))data[k]=el.getAttribute('aria-checked')==='true';
   if(selected)data.say=!!v.say;
   send(data)

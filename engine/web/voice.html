@@ -24,6 +24,11 @@
 <small id="voiceHint"></small>
 <div class="row"><h3>唤醒词打断</h3><button type="button" class="wSwitch" id="voiceBarge" role="switch" aria-label="唤醒词打断" aria-describedby="voiceBargeHint" aria-checked="true"></button></div>
 <small id="voiceBargeHint">小智回答时说“你好小智”，等屏幕出现“请说话”再说新指令。打断时只在本机识别唤醒词。回答结束后可在倒计时内直接接话。此开关独立于待机唤醒。试听、玩法播报和普通音效不触发打断。</small>
+<div id="voiceCapRow">
+<div class="row"><label for="voiceCap">回答音量上限</label><output id="voiceCapValue" for="voiceCap">10%</output></div>
+<input type="range" id="voiceCap" min="0" max="100" step="1" value="10" aria-describedby="voiceCapHint" style="width:100%">
+<small id="voiceCapHint">上限越低，越容易听到你说“你好小智”。只限制回答和试听，实际音量不超过全局音量。0% 静音，仍能语音切换玩法。保存后可点“试听播报”。</small>
+</div>
 <div class="row"><label for="voiceFollow">回答后等我接话</label><select id="voiceFollow" style="width:auto" aria-describedby="voiceFollowHint"><option value="0">关闭</option><option value="3">3 秒</option><option value="6" selected>6 秒</option><option value="10">10 秒</option><option value="15">15 秒</option></select></div>
 <small id="voiceFollowHint">回答结束后，看到“请说话”即可直接追问。超时无人说话时盒子自动退出，短按机身键或点“停止”也可退出。试听和播报后不等待接话。</small>
 <small id="voiceCounts"></small>

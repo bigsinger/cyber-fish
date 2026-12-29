@@ -33,14 +33,15 @@ inline void end() {
     filled = chunk = 0;
 }
 
-inline bool begin() {
+inline bool begin(bool playback=false) {
     if (model) return true;
     // 避免在 OTA、包切换或内存紧张时触发预编译库内部的分配断言。
     if (heap_caps_get_free_size(MALLOC_CAP_SPIRAM) < 512 * 1024 ||
         heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) < 64 * 1024 ||
         heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < 24 * 1024) return false;
     const auto &net = esp_sr_wakenet9_quantized;
-    model = net.create("wn9_nihaoxiaozhi_tts", DET_MODE_90);
+    // 回放时近端声音会被喇叭遮盖，只在此阶段用高灵敏度模式。
+    model = net.create("wn9_nihaoxiaozhi_tts", playback?DET_MODE_95:DET_MODE_90);
     if (!model) return false;
     const int n = net.get_samp_chunksize(model);
     if (n < 1 || n > 2048 || net.get_samp_rate(model) != 16000 || net.get_channel_num(model) != 1) {
@@ -78,7 +79,7 @@ inline bool feed(const int16_t *pcm, size_t count) {
 }
 #else
 inline bool available() { return false; }
-inline bool begin() { return false; }
+inline bool begin(bool=false) { return false; }
 inline bool feed(const int16_t *, size_t) { return false; }
 inline void end() {}
 #endif

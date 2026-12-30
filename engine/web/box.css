@@ -108,15 +108,39 @@
 #interact .row:not(.foldHead){min-height:42px}
 #pane #interact .folded #clearProps{display:none}
 #interact #friends .foldBody small,#interact #soundBox .foldBody small,#components .foldBody small,#global #alarmBox small{display:block;font-size:13px;line-height:1.55;color:var(--quiet)}
-#interact .useNav{display:flex;align-items:stretch;background:#071e2c;border-radius:12px;padding:4px;gap:4px;margin-bottom:10px}
-#interact .useNav button{flex:1;border:1px solid transparent;min-height:36px;border-radius:9px;background:none;padding:5px 2px;font-size:14px;font-weight:500;color:#b9ceda}
-#interact .useNav button.sel{background:#124349;color:var(--glow);border-color:#296161}
-#pane #interact .useNav button small{display:inline;color:inherit;font-size:inherit;margin:0}
+/* 提示与声效使用同样的引用、播放器和计时行。 */
+#pane #interact .refControls{display:flex;align-items:center;gap:8px;margin:4px 0;min-height:42px;font-size:14px}
+#pane #interact .refControls>span{margin-left:auto}
+#pane #interact .refControls>span:first-child{margin:0 auto 0 0}
+#pane #interact .refControls>label{display:flex;align-items:center;gap:5px;color:inherit;margin:0;font-size:14px}
+#pane #interact .refControls input{font-size:16px;text-align:center;width:64px;min-height:36px;margin:0;padding:3px;appearance:textfield}
+#pane #interact .refControls input::-webkit-inner-spin-button{appearance:none}
+#pane #interact .refControls select{width:auto;color:inherit;font-size:15px}
+#pane #interact .refControls.refAdd{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:6px 0 9px}
+#pane #interact .refAdd button{padding:6px 0;font-size:14px;color:var(--glow);min-height:39px}
+#pane #interact .refAdd button[aria-expanded=true]{background:#103f44;border-color:var(--glow)}
+#pane #interact .refItems{border-radius:11px;background:#081f2c;padding:0 10px;margin:0;border:1px solid var(--rim)}
+#pane #interact .refItems .emptyList{margin:10px 0;text-align:center}
+#pane #interact .refItems .refEntry:last-child{border:0}
+#pane #interact .refEntry{min-height:54px;gap:6px}
+#pane #interact .refEntry small{display:block;margin:2px 0 0;font-size:12px;line-height:1.35;color:var(--quiet)}
+#pane #interact .refEntry .refAction,#pane #interact .refEntry .remove{flex:none;color:var(--glow);padding:4px 9px;min-height:35px;border-radius:9px;font-size:13px}
+#pane #interact .refEntry .remove{background:transparent;color:#c4d3dc}
+#pane #interact .refEntry .remove:hover{color:#ffb097}
+#pane #interact .refEntry.current>span{color:var(--glow)}
+#pane #interact .refHelp,#pane #interact .refStatus,#pane #interact .playMore{display:block;color:var(--quiet);font-size:13px;line-height:1.55;margin:2px 0 5px}
+#pane #interact .refStatus{white-space:normal;overflow-wrap:anywhere}
+#pane #interact .refStatus:empty{display:none}
+#pane #interact .playMore summary{cursor:pointer;font-size:14px;color:#c5dce5;padding:7px 0}
+#pane #notes #noteFollowRow{border:0}
+#pane #interact #noteDir{min-width:0;width:auto}
+#pane #interact .libraryNotice:empty{display:none}
+@media(max-width:360px){
+ #pane #interact .refControls,#pane #interact .refControls>label,#pane #interact .refAdd button{font-size:13px;gap:4px}
+ #pane #interact .refControls input{width:51px}
+ #pane #interact .refEntry .remove,#pane #interact .refEntry .refAction{padding:4px 6px}
+}
 #pane .refHint,#pane .emptyList{font-size:13px;color:var(--quiet);margin:5px 0 10px;display:block;line-height:1.6}
-#pane #interact #noteOptions{margin:4px 0 0}
-#pane #interact #noteGroups{border:0}
-#pane #interact #soundHint{margin:5px 0 8px}
-#pane #interact #soundControls .timing{display:flex;gap:6px}
 #pane .refList label,#pane .inventoryItem{padding:6px 2px;min-height:44px;display:flex;align-items:center;gap:10px;margin:0;width:100%;border:0;border-bottom:1px solid var(--rim);background:none;text-align:left;color:inherit;border-radius:0;font-size:14px;font-weight:500;overflow-wrap:anywhere}
 #pane .inventoryItem>span:first-child,#pane .refList label>span{flex:1;min-width:0}
 #pane .inventoryItem .editLabel,#pane .libraryTools button{font-weight:500;color:var(--glow);font-size:14px;white-space:nowrap}
@@ -157,7 +181,6 @@
  #pane #friends #fxBox .row button{font-size:13px;padding-inline:7px}
  #pane #friends #fxBox .row h3{font-size:14px}
  #pane #interact .foldHead small,#pane #layout .foldHead small,#pane #components .foldHead small{font-size:11px}
- #pane #interact .useNav button{font-size:13px}
  #pane .accentGrid .accentCard,#pane #props.accentGrid button{font-size:12px}
 }
 /* 五个页签共用标题、选中态与键盘焦点。保留原生表单语义，点击整张卡片。 */
@@ -176,29 +199,25 @@
 #pane .assetGroup>summary:focus-visible{outline:2px solid var(--glow);outline-offset:-3px}
 #pane .assetItems{display:grid;gap:6px;padding:8px;grid-template-columns:minmax(0,1fr)}
 #pane .assetItems .inventoryItem:last-child{border:0}
-#pane #notes .noteGroup{border:0;gap:6px}
-#pane #notes .noteGroup button{flex:0 0 auto;gap:2px;color:var(--glow);font-size:13px}
-#pane #notes .noteGroup button.current{font-weight:700}
-#pane #interact :is(.noteGroup,.audioChoice,.refList) label{
+#pane #interact .refList label{
  flex:1;display:flex;align-items:center;padding:7px 10px;min-width:0;min-height:41px;gap:6px;position:relative;
  font-weight:500;font-size:14px;margin:0;border-radius:9px;cursor:pointer
 }
-#pane #interact .noteGroup label small{flex:none;margin:0}
 #pane #interact #localProp label{margin-top:9px}
-#pane :is(.pet,.noteGroup,.refList,.audioChoice) input[type=checkbox]{
+#pane :is(.pet,.refList) input[type=checkbox]{
  position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;padding:0;min-height:0;cursor:pointer;z-index:1
 }
 #pane .skyItem{padding:0;gap:3px;background:none;border:0}
 #pane .skyPick{border-radius:10px}
 #pane .starVisit{padding:1px 4px;font-size:19px;border:0;background:none;color:#8dacbe}
 #pane .skyItem:has(.current) .starVisit{color:var(--glow)}
-#pane :is(#layout,#interact,#global,#components,#settings) :is(button[aria-pressed],.elementCard,.refList label,.audioChoice label,.noteGroup label){
+#pane :is(#layout,#interact,#global,#components,#settings) :is(button[aria-pressed],.elementCard,.refList label){
  border:1px solid #355365;background-color:#102c3a;color:#d7e7ed;box-shadow:none;
  transition:background-color .14s,color .14s,border-color .14s,box-shadow .14s
 }
-#pane :is(#layout,#interact,#global,#components,#settings) :is(button[aria-pressed],.elementCard,.refList label,.audioChoice label,.noteGroup label).sel{
+#pane :is(#layout,#interact,#global,#components,#settings) :is(button[aria-pressed],.elementCard,.refList label).sel{
  background-color:#103f44;border-color:var(--glow);color:var(--glow);box-shadow:inset 0 0 0 1px var(--glow)
 }
 #pane :is(#layout,#interact,#global,#components,#settings) .sel:after{content:none}
-#pane :is(.pet,.noteGroup,.audioChoice,.refList) label:has(input:focus-visible),#pane .elementCard:has(input:focus-visible){outline:2px solid #f7e6ab;outline-offset:1px}
+#pane :is(.pet,.refList) label:has(input:focus-visible),#pane .elementCard:has(input:focus-visible){outline:2px solid #f7e6ab;outline-offset:1px}
 @media(prefers-reduced-motion:reduce){#pane *{transition:none!important}}

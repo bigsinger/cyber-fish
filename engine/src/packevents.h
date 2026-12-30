@@ -16,12 +16,25 @@ static void unlinkDecoration(uint8_t id){
 }
 #ifdef CYBERBOX_SPEAKER
 static uint8_t *clip=nullptr;
-static bool localTurn;
+static unsigned availableSceneSounds(){return boxSound::sceneAvailable();}
+static void unlinkSceneSound(unsigned id){
+    if(!settings||id<31||id>=34)return;
+    for(unsigned i=0;i<slots;++i){
+        auto &p=settings->play[i];
+        const unsigned bit=1u<<(id-31);
+        if(p.reserved&bit){
+            p.reserved&=~bit;
+            if(!p.sounds&&!(p.reserved&7u)&&!settings->row[i].refs[3])p.timer=0;
+            if(queue[i].lastSound==int(id))queue[i].lastSound=-1;
+            dirty();
+        }
+    }
+}
 static void rememberAudio(Interaction &p,Progress *q){
     const auto &a=boxSound::plan;
-    p.sounds=a.mask;p.minutes=a.minutes;
+    p.sounds=a.mask;p.minutes=a.minutes;p.reserved=playlistVersion|(a.layers&7u);
     p.speaker=a.enabled;p.timer=a.timer;p.mixSound=a.shuffle;p.linked=a.linked;
-    if(q){q->soundElapsed=millis()-a.start;q->lastSound=a.last;}
+    if(q){q->soundElapsed=boxSound::track>=0?0:millis()-a.start;q->lastSound=a.last;}
 }
 static void useAudio(const Interaction &p,const Progress *q){
     using namespace boxSound;
@@ -30,15 +43,16 @@ static void useAudio(const Interaction &p,const Progress *q){
     Program next;
     next.volume=plan.volume;
     next.mask=p.sounds&visible();
-    next.minutes=p.minutes&&p.minutes<=1440?p.minutes:5;
+    next.layers=(p.reserved&availableSceneSounds())|(refs()[3]?8u:0u);
+    next.minutes=p.minutes<=1440?p.minutes:5;
     next.enabled=p.speaker&&speakerDriver::enable();
-    next.timer=next.enabled&&p.timer&&next.mask;
+    next.timer=next.enabled&&p.timer&&next.playlist();
     next.linked=next.enabled&&p.linked;
     next.shuffle=p.mixSound;
     next.start=millis()-(q?q->soundElapsed:0u);
-    if(q&&q->lastSound>=0&&q->lastSound<int(boxSound::count))next.last=q->lastSound;
+    if(q&&q->lastSound>=0&&q->lastSound<int(boxSound::count+4))next.last=q->lastSound;
     if(!next.enabled&&plan.enabled&&!isRinging())speakerDriver::disable();
-    plan=next;resetOrder();localTurn=false;
+    plan=next;resetOrder(plan.last);
 }
 static unsigned availableSounds(){
     static_assert(boxSound::Custom==11,"REF1 sound IDs");
@@ -55,10 +69,11 @@ static void checkAudio(bool restore){
     }
     if(restore)for(unsigned i=0;i<slots;++i){
         auto &p=settings->play[i];
+        if(owned(i,true)&~available){ownerLinks(i,true,owned(i,true)&available);dirty();}
         auto &mask=settings->row[i].refs[1];
         if((mask|p.sounds)&~available){
             mask&=available;p.sounds&=available;
-            if(!p.sounds)p.timer=0;
+            if(!p.sounds&&!(p.reserved&7u)&&!settings->row[i].refs[3])p.timer=0;
             dirty();
         }
     }
@@ -68,20 +83,17 @@ static void releaseAudio(){
         free(clip);clip=nullptr;
     }
 }
-static void playReference(){
+static bool playLocal(bool byTimer){
     using namespace boxSound;
-    if(!plan.enabled||running||isRinging()||quiet::state.mute||speakerDriver::playing())return;
-    uint32_t mask=refs()[1]&visible();
-    if(refs()[3]&&meta()&&meta()->sound.bytes&&!clip&&(!mask||(localTurn=!localTurn))){
-        const auto &f=meta()->sound;
-        clip=db->load(selected,f);
-        if(clip&&speakerDriver::play(clip,f.bytes/2,plan.volume,presetSample)){
-            track=34;timed=false;return;
-        }
-        free(clip);clip=nullptr;
+    if(!meta()||!meta()->sound.bytes||speakerDriver::playing())return false;
+    releaseAudio();
+    if(clip)return false;
+    const auto &f=meta()->sound;
+    clip=db->load(selected,f);
+    if(clip&&speakerDriver::play(clip,f.bytes/2,plan.volume,presetSample)){
+        track=34;timed=byTimer;return true;
     }
-    int id=rotate(1,mask);
-    if(id>=0)start(id,false);
+    free(clip);clip=nullptr;return false;
 }
 #endif
 static void dispatch(){
@@ -90,10 +102,8 @@ static void dispatch(){
 #endif
     if(!cue.pending)return;
     cue.pending=false;
+    // 这里只处理画面和提示，自动剧情绝不进入扬声器通路。
     visual();
-#ifdef CYBERBOX_SPEAKER
-    playReference();
-#endif
 }
 static bool manage(unsigned op,unsigned slot,uint32_t seq){
     if(!db||!db->ready||db->upload||db->disk.serial!=seq)return false;

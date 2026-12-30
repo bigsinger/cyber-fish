@@ -86,7 +86,13 @@ inline Config defaults(){
     Config c={};c.version=format;c.mask=4;c.direction=4;c.minutes=5;c.seed=1;
     return c;
 }
-inline bool interval(unsigned n){return n==1||n==5||n==10||n==15||n==30;}
+inline bool interval(unsigned n){
+#if defined(CYBERBOX_S3)
+    return n<=255; // 配置和各主题均以 uint8_t 保存整数分钟。
+#else
+    return n==1||n==5||n==10||n==15||n==30;
+#endif
+}
 inline bool valid(const Config& c){
     return c.version==format&&c.enabled<=1&&c.shuffle<=1&&c.direction<=4&&
            manual(c)<(1u<<groups)&&interval(c.minutes)&&c.cursor<tracks;
@@ -223,7 +229,7 @@ inline void resetQueue(){
 inline void reselect(){
     bool resume=running;
     stop();config.cursor=0;++config.round;
-    rebuild();running=resume&&book&&book->total;dirty=true;
+    rebuild();running=resume&&book&&book->total;if(running)remaining=0;dirty=true;
 }
 inline void setMode(unsigned mode){
     if(mode>=themeEnd-baseGroups||theme==baseGroups+mode)return;
@@ -309,31 +315,38 @@ inline bool advance(uint32_t now,bool automatic,bool previous=false){
     if(!play(f,i,now,automatic))return false;
     if(++config.cursor==book->total){config.cursor=0;++config.round;rebuild();}
     // 每几秒的连续试看不写 NVS。仅保存自动轮播进度及用户明确修改的设置。
-    if(automatic)dirty=true;
+    if(automatic&&config.minutes)dirty=true; // 零间隔不按每条写闪存。
     remaining=duration();
     return true;
 }
 inline void tick(uint32_t now,bool autoEvents){
     const uint32_t dt=now-last;last=now;
+#if defined(CYBERBOX_S3)
+    // 手动轮播与自动轮播使用同一间隔。从上一条最后一页结束后才开始计时。
+    (void)autoEvents;
+    if(playing>=0||(!running&&!config.enabled)||!book||!book->total)return;
+    remaining=dt<remaining?remaining-dt:0;
+    if(!remaining&&!advance(now,!running))stop();
+#else
     if(running){
         if(playing<0&&!advance(now,false))stop();
         return;
     }
-#if defined(CYBERBOX_S3)
-    // 新版定时留言是独立组件。关闭随机互动不应打断留言播放。
-    autoEvents=true;
-#endif
     if(!autoEvents||!config.enabled||!book||!book->total){
         if(automaticCard)stop();
         return;
     }
     remaining=dt<remaining?remaining-dt:0;
     if(!remaining&&playing<0)advance(now,true);
+#endif
 }
 inline void POND_FAST draw(){
     if(playing>=0&&!noteart::draw(book->card,last-started)){
         if(noteart::nextPage(book->card)){started=last;return;}
         playing=indexNow=heading=-1;automaticCard=false;
+#if defined(CYBERBOX_S3)
+        remaining=duration();
+#endif
     }
 }
 inline Status status(){

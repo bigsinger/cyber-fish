@@ -27,7 +27,7 @@ static void settings() {
     assert(p.wait(1)==0 && p.next(300000,1)==-1);
     const uint64_t factory=0xffu | (5ull<<16) | (25ull<<27);
     assert(p.pack()==factory);
-    for(unsigned op=Timer;op<=Linked;++op)if(op!=Mask&&op!=Shuffle&&op!=Volume)rejected(p,op,1);
+    for(unsigned op=Timer;op<=Linked;++op)if(op!=Mask&&op!=Minutes&&op!=Shuffle&&op!=Volume)rejected(p,op,1);
     assert(p.update(Mask,0x81,1)&&p.update(Shuffle,1,1));
     assert(!p.enabled&&!p.timer&&p.update(Mask,255,1)&&p.update(Shuffle,0,1));
     rejected(p,Enable,2);
@@ -49,11 +49,11 @@ static void settings() {
     assert(p.wait(1234)==86400 && p.start==1234);
     assert(p.next(86401234,1)==7);
     const unsigned invalid[][2]={{Enable,2},{Timer,2},{Volume,~0u},{Volume,101},
-        {Minutes,0},{Minutes,1441},{Mask,256},{Mask,~0u},{Shuffle,2},{Linked,2},
+        {Minutes,1441},{Mask,256},{Mask,~0u},{Shuffle,2},{Linked,2},
         {Play,0},{Stop,0},{99,0}};
     for(const auto &item:invalid)rejected(p,item[0],item[1]);
-    const uint64_t corrupt[]={0,~0ull,factory|(1ull<<38),factory|256,
-        factory&~(2047ull<<16),(factory&~(2047ull<<16))|(1441ull<<16),
+    const uint64_t corrupt[]={~0ull,factory|(1ull<<38),factory|256,
+        (factory&~(2047ull<<16))|(1441ull<<16),
         (factory&~(127ull<<27))|(101ull<<27),
         factory|(1ull<<35),factory|(1ull<<37),saved&~0xffffull};
     for(uint64_t bad:corrupt){
@@ -61,6 +61,14 @@ static void settings() {
         assert(p.pack()==saved && p.last==7 && p.start==86401234);
     }
     assert(p.restore(factory,42) && p.pack()==factory && p.last==-1);
+    assert(p.update(Minutes,0,2)&&p.restore(p.pack(),3)&&p.minutes==0);
+    Plan<31> extended;
+    extended.layers=15;extended.mask=1u<<30;
+    assert(extended.restore(extended.pack(),4)&&extended.layers==15&&extended.mask==1u<<30);
+    Order<31> order;
+    order.reset(extended,1);
+    for(int id=30;id<=34;id++)assert(order.step(true)==id);
+    assert(order.step(true)==30);
 }
 
 static void deadlines(unsigned minutes) {

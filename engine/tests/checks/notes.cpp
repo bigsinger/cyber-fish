@@ -350,6 +350,23 @@ static void playlist(){
     assert(cmd(NOTE_STOP)==ACCEPT&&ns::playing==-1);
 }
 #if defined(CYBERBOX_S3)
+static void intervals(){
+    ns::last=0;nvs.clear();flash.assign(span,255);boot();
+    assert(cmd(NOTE_MASK,1u<<6,ns::revision,1)==ACCEPT);
+    assert(ns::interval(0)&&ns::interval(1)&&ns::interval(255)&&!ns::interval(256));
+    for(unsigned minutes:{1u,0u})for(bool timer:{true,false}){
+        assert(cmd(NOTE_MINUTES,minutes)==ACCEPT);
+        assert(cmd(timer?NOTE_AUTO:NOTE_RUN,1)==ACCEPT);
+        step(ns::last+1,false);assert(ns::playing==6);
+        const int current=ns::indexNow;
+        step(ns::started+ns::book->card.durationMs,false);
+        assert(ns::playing<0&&ns::remaining==minutes*60000);
+        if(minutes){step(ns::last+59999,false);assert(ns::playing<0&&ns::remaining==1);}
+        step(ns::last+1,false);assert(ns::playing==6&&ns::indexNow!=current);
+        assert(cmd(NOTE_STOP)==ACCEPT);
+        step(ns::last+600000,false);assert(ns::playing<0&&!ns::running&&!ns::config.enabled);
+    }
+}
 static void followNotes(){
     ns::last=0;nvs.clear();flash.assign(span,255);boot();
     ns::setMode(0);
@@ -360,6 +377,7 @@ static void followNotes(){
     assert(cmd(NOTE_FOLLOW,2)==INVALID&&cmd(NOTE_FOLLOW,1)==ACCEPT);
     assert(ns::status().mask==selection&&ns::status().count==16&&ns::status().effective==66);
     assert(ns::status().folder==6&&ns::status().follow);
+    assert(cmd(NOTE_MINUTES,5)==ACCEPT);
     step(241000,false);assert(ns::remaining==59000);
     ns::setMode(5);assert(ns::status().folder==11&&ns::remaining==59000);
     step(300000,false);assert(ns::playing==11&&ns::automaticCard);
@@ -409,7 +427,7 @@ static void followNotes(){
     assert(cmd(NOTE_MASK,0,ns::revision,1)==ACCEPT);
     assert(!ns::status().follow&&!ns::status().running&&ns::status().playing<0);
     boot();ns::setMode(3);step(ns::last+600000);
-    assert(ns::status().enabled&&!ns::status().follow&&!ns::status().mask);
+    assert(!ns::status().enabled&&!ns::status().follow&&!ns::status().mask);
     assert(ns::status().playing<0&&ns::status().count==0&&cmd(NOTE_RUN,1)==NOTE_EMPTY);
     assert(cmd(NOTE_FOLLOW,1)==ACCEPT&&ns::status().effective==(1u<<9));
     const unsigned all=(1u<<ns::book->library.folders)-1;
@@ -547,7 +565,7 @@ static void escapedLines(){
 int main() {
     canvas=target;
 #if defined(CYBERBOX_S3)
-    records();boxNotes();followNotes();
+    records();boxNotes();followNotes();intervals();
     printf("PASS notes S3: %zu B host, 22 folders, 144 presets, migration, 176 tracks, follow mode and custom playlists\n",sizeof(ns::Book));
 #else
     schedule();presets();records();library();powerAndConcurrency();playlist();

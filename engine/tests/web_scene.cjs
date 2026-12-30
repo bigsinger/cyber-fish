@@ -114,6 +114,7 @@ function post(body){
   assert.equal(v,c.revision);
   if(code===2){assert.equal(i,10);change(old)}
   else{assert.equal(code,0);s.game=games[i];s.dynamic=+(s.game.mode===9)}
+ }else if(op==='sound'){assert.equal(code,8);g.linked=i;s.sound.linked=i
  }else if(op==='refs'){
   assert.equal(code,g.bundle);g.refs[i]=v
  }else{
@@ -215,7 +216,7 @@ function post(body){
   await click('#elementsNone');await click('#tank .elementCard:last-child input');assert.equal(old.mask,32768);
   await click('#elementsAll');assert.equal(old.mask,65535);
   await click('#tab-interact');assert.deepEqual(await $('.actions button').allTextContents(),scene.actions);
-  assert.ok(await $('#noteFollowRow').isHidden());assert.equal(await $('#noteGroups .match').count(),0);
+  assert.ok(await $('#noteFollowRow').isHidden());assert.equal(await $('#noteGroups .refEntry').count(),1);
   assert.deepEqual(await $('#sceneMeters meter').evaluateAll(a=>a.map(b=>[b.max,b.value])),[[255,128],[255,255],[255,0]]);
   await shot('interact');
   // 同一包版本的 SCX1 能力固定。这里只在纯控件测试中模拟尚未校时的状态。
@@ -234,16 +235,16 @@ function post(body){
   await click('#frame');assert.match(posts.at(-1),/^@10:\d+\nbox\n7\n(119|120)\n(119|120)$/);
   await ready();
   const download=page.waitForEvent('download');await click('#capture');assert.match((await download).suggestedFilename(),/\.png$/);assert.equal(shots,1);
-  await click('[aria-controls="refGroup0"]');await click('#refGroup0 input[value="0"]');
-  if(sound){await click('[aria-controls="refGroup1"]');await click('#refGroup1 input[value="0"]')}
-  assert.deepEqual(old.refs,[1,+sound,0,0,0]);
+  await click('#noteLink');
+  if(sound){await click('#soundLink');assert.equal(old.linked,1)}
+  assert.deepEqual(old.refs,[1,0,0,0,0]);
   await go(14);await ready();
   for(const selector of ['#play b','#themes button','#styles button','#tank b','.actions button','#sceneMeters span']){
    assert.equal(await $(selector).first().textContent(),selector==='#play b'?items[2].name:inert);
    assert.equal(await $(selector+' > i:not([aria-hidden]),'+selector+' > b').count(),0)
   }
-  assert.equal(await $('.triggerChoices input:checked').count(),0);
-  await go(2);assert.ok(await $('#sceneMeters').isHidden());assert.equal(await $('#noteGroups .match').count(),1);
+  assert.equal(await $('#noteLink').getAttribute('aria-checked'),'false');
+  await go(2);assert.ok(await $('#sceneMeters').isHidden());assert.equal(await $('#noteGroups .refEntry').count(),1);
   assert.ok(!await $('#noteFollowRow').evaluate(el=>el.hidden));assert.equal(await $('.actions svg').count(),8);
   // 原生包可单独更新文案。原图标、操作编号与 2.0 模板均保留。
   const original=await $('.actions button').allTextContents();
@@ -257,7 +258,7 @@ function post(body){
   await click('#cast');assert.equal(posts.at(-1),'@2:'+c.revision+'\nbox\n6\n1\n0');assert.match(await $('#care').textContent(),/新上浮/);
   delete games[2].policy;games[2].remain=0;c.revision++;await refresh();
   assert.deepEqual(await $('.actions button').allTextContents(),original);assert.equal(await $('#air').getAttribute('aria-label'),'自动浇水');
-  await go(10);assert.equal(await $('.triggerChoices input:checked').count(),1+Number(sound));
+  await go(10);assert.equal(await $('#noteLink').getAttribute('aria-checked'),'true');
   await ready();old.remain=0;scene.fault=1;s.dynamic=0;await refresh();
   assert.match(await $('#sceneWarning').textContent(),/已暂停/);assert.ok(await $('#feed').isEnabled());
   await click('#feed');assert.equal(old.show,0);

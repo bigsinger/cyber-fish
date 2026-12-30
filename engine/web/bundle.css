@@ -1,5 +1,7 @@
+#defaultsBox small{display:block;line-height:1.6;color:var(--quiet)}
+#defaultsBox #restoreDefaults{margin-top:10px;width:100%}
 /* 玩法目录与其余全局分组等宽，整行可折叠，日常操作不占用预览空间。 */
-#bundleBox .packs{border:1px solid #254553;border-radius:15px;overflow:hidden;background:#091d2880;margin:0 0 13px}
+#bundleBox .packs{border:1px solid #254553;border-radius:15px;overflow:hidden;background:#091d2880;margin:0}
 #bundleBox summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:9px;user-select:none;min-height:46px}
 #bundleBox summary::-webkit-details-marker{display:none}
 #bundleBox summary:after{content:"";width:7px;height:7px;flex:none;border:solid currentColor;border-width:0 1.65px 1.65px 0;transform:rotate(45deg);margin:0 4px 4px}

@@ -132,21 +132,6 @@ const box=(()=>{
   if(d.cover)b.prepend(picture(d.cover));b.setAttribute('role','option')
  });
  bindModeMenu(menu);
- // 通用类型可与当前玩法共同轮播。手动选取玩法类型时，以屏幕上的勾选为准。
- const themeBits=((1<<games.length)-1)<<6;
- function followNotes(z){
-  const on=n!==sceneMode&&!!z.follow;
-  $('noteFollow').setAttribute('aria-checked',String(on));
-  $('notes').classList.toggle('follow',on);
-  if(n===sceneMode)return;
-  $('noteFollowHint').textContent=z.follow?gameName()+'提示语与已选通用类型一起播放。全选、全不选或手动更改玩法类型会关闭跟随。':'切换玩法时更换提示语，保留已选通用类型。'
- }
- function chooseNote(f){
-  const z=S.notes,bit=1<<f,manual=!!(themeBits&bit);
-  selectNotes((manual?z.effective:z.mask)^bit,manual)
- }
- $('noteFollow').onclick=()=>n!==sceneMode&&command('notefollow',+!S.notes.follow);
- function markNotes(){all('#noteGroups .noteGroup').forEach((row,k)=>row.classList.toggle('match',n!==sceneMode&&k===6+n))}
  function bulk(all){
   return n===5?send(15,6,+all):send(3,all?(1<<m.list.length)-1:0)
  }
@@ -171,7 +156,9 @@ const box=(()=>{
   atlas=null;$('skyTools')?.remove();tank.replaceChildren();
   tank.classList.toggle('collection',!!n);tank.classList.toggle('pack',n===3);tank.classList.toggle('skyList',n===5);
   $('tip').textContent=n===6?'摊位和游客可以分别勾选。':n===7?'每种载具在对应的站点出现。':
-   n===1?'勾选花型参与自动燃放。':n===2?'勾选要种植的作物。':n?'勾选要显示的元素。':'点卡片选择鱼种，点等级可查看详情、改名和互动。';
+   n===1?'勾选花型参与自动燃放。':n===2?'勾选要种植的作物。':n?'':'点卡片选择鱼种，点等级可查看详情、改名和互动。';
+  if(!n)$('tip').textContent+='新鱼随机配色，同时随机切换整缸画风。';
+  else if(m.look.length>1)$('tip').textContent+='添加元素时随机切换整组画风。';
   if(n===5){
    atlas=skyGrid(group,stars,starIcon,i=>{group=i;items();selection();locks()},i=>send(10,i),(i,bits)=>send(15,i,bits),message)
   }else{
@@ -371,7 +358,6 @@ const box=(()=>{
    $('skyTools')?.remove();$('faithGroups')?.remove();
    for(const id of ['themes','styles','tank','progress','tcount','tip'])$(id).replaceChildren();
   }else{items();layout(artMask)}
-  markNotes()
  }
  function paint(s){
   const g=s.game,r=s.resources;
@@ -505,5 +491,5 @@ const box=(()=>{
  };
  frame.onlostpointercapture=frame.onpointercancel=cancelDrag;
  hide();
- return {chartAt:i=>charts[i],control,conflict,direct,enter,paint,refreshRefs,markNotes,chooseNote,followNotes,locks,hide,tap,report}
+ return {chartAt:i=>charts[i],control,conflict,direct,enter,paint,refreshRefs,locks,hide,tap,report}
 })();

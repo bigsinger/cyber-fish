@@ -42,7 +42,8 @@ assert.ok(html.includes('function boxFrame('));
   '烟花绽放','生日欢呼和彩炮','鱼缸泡泡','农场咯咯鸡','猫咪撒娇','小狗问好','流星划过','圣诞铃铛 · 原创','生日快乐 · 音乐盒','木鱼与寺钟','生日快乐'],
   total:3000000,free:3000000,bytes:[113920,72960,68160,34240,44480,29760,74720,210560,308160,160000,0],hidden:0,mp3:0,
   alarms:[],alarm:{enabled:0,rev:1,limit:8,active:-1,ringing:0,synced:1,year:2026,firstYear:2025,lastYear:2027},power:{enabled:0,percent:65,mv:3900}};
- // 48 kHz 静音帧，交替 128/160 kbps，检查可变码率、字节保真及去标签。
+ if(speaker){Object.assign(s.sound.names,{31:'草原鸟鸣',32:'铁板滋响',33:'列车掠过'});s.sound.sceneMask=0}
+ // 48 kHz 静音帧，检查可变码率、字节保真及去标签。
  const frames=Buffer.concat(Array.from({length:42},(_,i)=>{
   const buf=Buffer.alloc(i%2?480:384);buf.set([255,251,i%2?0xa4:0x94,192]);return buf
  }));
@@ -50,16 +51,16 @@ assert.ok(html.includes('function boxFrame('));
  const modes=Array.from({length:9},(_,mode)=>({mode,ready:true,bg:0,style:0,mask:mode===5?0xffffffff:mode?3:1<<18,refs:[0,0,0,0,0],localAudio:mode===4?'风声':'',localProp:mode===4?'小木屋':'',skyMasks:[0xffffffff,0xffffffff,0xffffff],extra:1,fest:0,star:12,quiz:false,props:[],pats:1,harvest:1,ripe:3}));
  const shared={tour:1,fest:0,props:[],fx:0,fxMask:0,burst:0};
  function switchGame(i){
-  s.game=modes[i];Object.assign(s.game,shared,{step:1,total:i===5?3:i?18:243})
+  s.game=modes[i];Object.assign(s.game,shared,{bundle:i,step:1,total:i===5?3:i?18:243})
  }
  switchGame(0);let seq=0,delta=0;
- const packs=process.argv.includes('--bundles')&&require('./bundle-ui.cjs')(s,modes,switchGame,!!fishUI);
+ const packs=require('./bundle-ui.cjs')(s,modes,switchGame,!!fishUI);
  const reads={'/motion':0,'/screen':0,'/plate':0,'/viewer':0,'/sprites':0};
  const lib={rev:1,names,lists,defaults:lists.map((a,i)=>i>0&&i<16?a:[]),used:2,custom:lists.map(()=>[0])};
  function post(txt){
   if(txt.startsWith('@')){
    const pos=txt.indexOf('\n');
-   assert.equal(+txt.slice(1,pos),s.game.bundle);txt=txt.slice(pos+1)
+   assert.equal(+txt.slice(1,pos).split(':')[0],s.game.bundle);txt=txt.slice(pos+1)
   }
   posts.push(txt);const [k,...v]=txt.split('\n'),[op,a,c]=v.map(Number),g=s.game;
   if(k==='bundle')return packs.manage(op,a,c);
@@ -84,7 +85,7 @@ assert.ok(html.includes('function boxFrame('));
    assert.ok(z&&v.length===2&&Number.isInteger(a)&&([0,3,4,5].includes(op)||op>=7||z.enabled));
    if(prop)z[prop]=a;
    else if(op===6){z.running=0;z.playing=a}
-   else if(op===7){z.playing=-1;z.running=0;z.alarm.ringing=0}
+   else if(op===7){z.playing=-1;z.running=0;if(!z.alarm.ringing)z.timer=0;z.alarm.ringing=0}
    else if(op===9){
     if(z.playing===a){z.playing=-1;z.running=0}
     if(a<11)z.hidden|=1<<a;
@@ -95,14 +96,15 @@ assert.ok(html.includes('function boxFrame('));
    else if(op===11)z.power.enabled=a;
    else if(op>=12&&op<=15)z.alarm[['enabled','minute','seconds','clip'][op-12]]=a;
    else if(op===16||op===17){
-    const ids=z.names.flatMap((name,i)=>(name&&(z.mask&(1<<i)))?[i]:[]);
+    const ids=z.names.flatMap((name,i)=>(name&&(i>=31?z.sceneMask&(1<<(i-31)):z.mask&(1<<i)))?[i]:[]);
     assert.ok(z.enabled&&!z.alarm.ringing&&ids.length);
     if(op===16){z.running=a;z.playing=a?ids[0]:-1}
     else z.playing=ids[(ids.indexOf(z.playing)+(a?1:-1)+ids.length)%ids.length]
    }
+   else if(op===18)z.sceneMask=a;
    else assert.fail('声效指令无效');
-   if(!z.enabled||(z.running&&!z.mask)){z.playing=-1;z.running=0}
-   if(!z.mask)z.timer=0;
+   if(!z.enabled||(z.running&&!z.mask&&!z.sceneMask)){z.playing=-1;z.running=0}
+   if(!z.mask&&!z.sceneMask)z.timer=0;
    z.wait=z.timer?z.minutes*60:0
   }
   if(k==='auto')s.automatic=op;
@@ -113,6 +115,7 @@ assert.ok(html.includes('function boxFrame('));
    if(c===1)s.notes.follow=0;
    s.notes.mask=s.notes.follow?(s.notes.mask&0x7fc0)|(op&~0x7fc0):op
   }
+  if(k==='noteminutes')s.notes.minutes=op;
   if(k==='notefollow')s.notes.follow=op;
   if(k==='noteauto')s.notes.enabled=op;
   if(k==='refs'){
@@ -217,6 +220,12 @@ assert.ok(html.includes('function boxFrame('));
   if(await category.count()&&!await el.isVisible())await category.locator('summary').click();
   await el.click();await p.waitForFunction(()=>!busy&&online)
  };
+ const importRef=async(prefix,id)=>{
+  const panel=prefix+'ImportList';
+  if(await $('#'+panel).isHidden())await click('[aria-controls="'+panel+'"]');
+  await click('#'+panel+' .refEntry[data-asset="'+id+'"] .refAction')
+ };
+ const unlink=(root,id)=>click('#'+root+' .refEntry[data-asset="'+id+'"] .remove');
  const mode=async n=>{await click('#play');await click($('#modes button').nth(n));await p.waitForFunction(i=>S.game.mode===i&&(typeof nativeViews==='undefined'||nativeViews.ready(i)),n)};
  await p.goto('http://box.invalid/');
  await p.waitForFunction(()=>online&&!!library&&nativeViews.ready(S.game.mode));
@@ -233,7 +242,7 @@ assert.ok(html.includes('function boxFrame('));
   assert.equal(await $('#soundPercent').textContent(),'39%');
   assert.equal(s.sound.enabled,0);
  }
- if(packs){
+ if(process.argv.includes('--bundles')){
   if(speaker){await click('#tab-global');await checkVolume()}
   await packs.run(p,!!ipad);assert.deepEqual(errors,[]);return
  }
@@ -311,7 +320,7 @@ assert.ok(html.includes('function boxFrame('));
  assert.equal(await $('#rail > #player').count(),0);
  await click('#tab-global');
  const globalHeads=$('#global > :not(#bundleBox) .panelFold');
- assert.equal(await $('#global #bundleBox + #autoBox').count(),1);
+ assert.equal(await $(html.includes('id="voiceBox"')?'#global #bundleBox + #voiceBox + #autoBox':'#global #bundleBox + #autoBox').count(),1);
  assert.equal(await $('#screenModes .sel').textContent(),'正常');
  for(const i of [1,2,0]){
   s.quiet.enabled=s.quiet.active=+(i===0);
@@ -336,7 +345,10 @@ assert.ok(html.includes('function boxFrame('));
   assert.equal(posts.at(-1),'bright\n'+value);
   assert.equal(await $('#percent').textContent(),value+'%');
  }
- assert.deepEqual(await globalHeads.allTextContents(),['自动播放',...(speaker?['闹钟']:[]),'免打扰模式','屏幕信息','屏幕显示',...(speaker?['扬声器音量']:[])]);
+ assert.deepEqual(await globalHeads.allTextContents(),[...(html.includes('id="voiceBox"')?['智能语音']:[]),'自动播放',...(speaker?['闹钟']:[]),'免打扰模式','屏幕信息','屏幕显示',...(speaker?['扬声器音量']:[]),...(html.includes('id="defaultsBox"')?['恢复默认配置']:[])]);
+ if(html.includes('id="defaultsBox"')){
+  const before=posts.length;p.once('dialog',d=>d.dismiss());await click('#restoreDefaults');assert.equal(posts.length,before)
+ }
  assert.equal(await $('#components #soundVolume').count(),0);
  assert.equal(await $('#global #soundVolume').count(),speaker?1:0);
  for(const id of ['autoBox','screenBox',...(speaker?['volumeBox']:[])]){
@@ -372,7 +384,7 @@ assert.ok(html.includes('function boxFrame('));
    await click(fold);assert.ok(await content.isVisible())
   }
  }
- assert.equal(await $('#components input[type=checkbox],#components [role=switch],#components .componentPlayer,#components .listen,#interact .remove,#interact input[type=file]').count(),0);
+ assert.equal(await $('#components input[type=checkbox],#components [role=switch],#components .componentPlayer,#components .listen,#interact .refEntry input,#interact input[type=file]').count(),0);
  assert.equal(await $('#noteInventory .inventoryItem').count(),names.length);
  const first=$('#noteInventory .assetGroup').first();
  assert.equal(await first.locator('summary span').textContent(),'通用');
@@ -419,48 +431,36 @@ assert.ok(html.includes('function boxFrame('));
   assert.equal(await $('#soundBox .foldBody #soundPlayer').count(),1);
   assert.ok(await $('#soundPlay').isDisabled());
   // 木鱼与寺钟复用 9 号位，按分类排序时保留声效编号。
-  const presetMask=0x7ff;
+
   assert.deepEqual(await $('#alarmClip option').evaluateAll(a=>a.map(el=>+el.value)),[0,1,7,8,2,3,4,5,6,9,10]);
   assert.deepEqual((await $('#alarmClip option').allTextContents()).slice(-2),['木鱼与寺钟','生日快乐']);
-  assert.deepEqual(await $('#soundList .assetGroup>summary span').allTextContents(),['节日庆典','自然与动物','星空','佛教禅音','代码合成','互动环境音 · 单独试听']);
-  assert.equal(await $('#soundList input').count(),11);
+  const songs=$('#soundList .refEntry .refAction');
+  assert.equal(await songs.count(),2);
+  assert.equal(await $('#soundList input').count(),0);
   assert.equal(await $('#soundRestore button').count(),0);
-  await click('#soundAll');assert.equal(s.sound.mask,presetMask);
-  assert.equal(s.sound.mask&(1<<9),512);
-  assert.equal(await $('#soundList input:checked').count(),11);
-  await click('#soundNone');assert.equal(s.sound.mask,0);
-  assert.ok(await $('#soundNext').isDisabled()&&await $('#soundPrev').isDisabled());
-  await $('#soundMode').selectOption('1');await p.waitForFunction(()=>!busy&&S.sound.shuffle===1);
-  await $('#soundMode').selectOption('0');await p.waitForFunction(()=>!busy&&S.sound.shuffle===0);
-  await click($('#soundList input').nth(0));await click($('#soundList input').nth(1));
-  assert.equal(await $('#noteBox + #soundBox').count(),1);
   assert.equal(await $('#soundEnable').getAttribute('aria-checked'),'false');
-  assert.ok(await $('#soundOptions').isHidden());
-  await click('#soundEnable');
-  assert.ok(await $('#soundBox .foldBody').isVisible());
-  assert.equal(posts.at(-1),'sound\n0\n1');
-  assert.equal(await $('#soundTimer').getAttribute('aria-checked'),'false');
+  await click('#soundEnable');assert.equal(s.sound.enabled,1);
   await click('#soundLink');assert.equal(s.sound.linked,1);
-  const songs=$('#soundList .listen'),selected=$('#soundList input');
-  await click($('#soundList .sceneAuditions button').first());assert.equal(s.sound.playing,31);
-  await click($('#soundList .sceneAuditions button').first());assert.equal(s.sound.playing,-1);
-  await click(songs.last());assert.equal(posts.at(-1),'sound\n6\n10');
-  await click(songs.last());assert.equal(posts.at(-1),'sound\n7\n0');
+  await importRef('sound',31);assert.equal(s.sound.sceneMask,1);
+  await click(songs.last());assert.equal(s.sound.playing,31);
+  await click(songs.last());assert.equal(s.sound.playing,-1);
+  await unlink('soundList',31);assert.equal(s.sound.sceneMask,0);
+  assert.equal(s.sound.names[31],'草原鸟鸣');
   await click(songs.nth(1));assert.equal(posts.at(-1),'sound\n6\n1');
   assert.equal(await songs.nth(1).textContent(),'停止');
   await click(songs.nth(1));assert.equal(posts.at(-1),'sound\n7\n0');
   await click('#soundTimer');assert.equal(s.sound.timer,1);
+  await click('#soundPlay');assert.equal(posts.at(-1),'sound\n7\n0');assert.equal(s.sound.timer,0);
   await click('#soundPlay');assert.equal(posts.at(-1),'sound\n16\n1');
-  assert.match(await $('#soundHint').innerText(),/连播中/);
+  assert.match(await $('#soundHint').innerText(),/正在播放/);
   await click('#soundNext');assert.equal(s.sound.playing,1);assert.equal(s.sound.running,1);
   await click('#soundPrev');assert.equal(posts.at(-1),'sound\n17\n0');assert.equal(s.sound.playing,0);
-  await click('#soundPlay');assert.equal(posts.at(-1),'sound\n16\n0');assert.equal(s.sound.timer,1);
+  await click('#soundPlay');assert.equal(posts.at(-1),'sound\n7\n0');assert.equal(s.sound.timer,0);
   await click('#soundNext');assert.equal(s.sound.running,0);assert.equal(s.sound.playing,0);
   await click('#soundPlay');assert.equal(posts.at(-1),'sound\n7\n0');
-  await click('#soundPlay');await click('#soundNone');assert.equal(s.sound.timer+s.sound.running,0);
-  assert.ok(await $('#soundPlay').isDisabled());
-  await click(selected.nth(0));await click(selected.nth(1));await click('#soundTimer');
+  assert.equal(s.sound.timer,0);
   const input=$('#soundMinutes');
+  await input.fill('0');await input.press('Enter');await p.waitForFunction(()=>!busy&&S.sound.minutes===0);
   await input.fill('17');
   await p.evaluate(()=>speaker.paint(S.sound));
   assert.equal(await input.inputValue(),'17');
@@ -468,12 +468,10 @@ assert.ok(html.includes('function boxFrame('));
   await p.waitForFunction(()=>!busy&&S.sound.minutes===17);
   await input.fill('1441');await input.press('Enter');assert.equal(await input.inputValue(),'17');
   await $('#soundMode').selectOption('1');await p.waitForFunction(()=>!busy&&S.sound.shuffle===1);
-  await click(selected.nth(0));await click(selected.nth(1));
-  assert.equal(s.sound.mask,0);assert.equal(s.sound.timer,0);assert.ok(await $('#soundTimer').isDisabled());
-  assert.deepEqual(await $('#soundOptions button').evaluateAll(bs=>bs.map(b=>b.id)),['soundLink','soundTimer']);
-  await click(songs.nth(4));assert.equal(s.sound.playing,2);
-  assert.equal(await $('#soundState').innerText(),'播放中');
-  await click('#soundEnable');assert.equal(s.sound.playing,-1);assert.ok(await $('#soundOptions').isHidden());assert.ok(await songs.first().isDisabled());
+  await unlink('soundList',0);await unlink('soundList',1);
+  assert.equal(s.sound.mask,0);assert.equal(s.sound.timer,0);
+  assert.ok(await $('#soundPlay').isDisabled());
+  await click('#soundEnable');assert.equal(s.sound.playing,-1);
   await click('#tab-global');
   await click('#powerEnable');assert.equal(s.sound.power.enabled,1);assert.match(await $('#powerState').innerText(),/65%/);
   const alarmSwitch=$('#alarmList [role=switch]'),editAlarm=$('#alarmList .alarmEdit');
@@ -518,22 +516,22 @@ assert.ok(html.includes('function boxFrame('));
   wave.writeUInt16LE(1,22);wave.writeUInt32LE(16000,24);wave.writeUInt32LE(32000,28);wave.writeUInt16LE(2,32);
   wave.writeUInt16LE(16,34);wave.write('data',36);wave.writeUInt32LE(32000,40);
   for(let i=0;i<16000;i++)wave.writeInt16LE(Math.round(2000*Math.sin(i/7)),44+2*i);
-  await click('#tab-interact');await click(selected.nth(1));await click('#tab-components');
+
   const priorMask=s.sound.mask;
   await load(wave);await p.waitForFunction(()=>!busy&&S.sound.names[11]);
   assert.equal(s.sound.enabled,0);assert.equal(s.sound.timer,0);
-  assert.equal(s.sound.mask,priorMask);assert.ok(!await selected.last().isChecked());
+  assert.equal(s.sound.mask,priorMask);assert.equal(await $('#soundList [data-asset="11"]').count(),0);
   assert.match(await $('#uploadState').innerText(),/已保存/);
   assert.equal(s.sound.free,s.sound.total-16384);assert.equal(s.sound.names[11],'我的铃声');
-  p.once('dialog',d=>d.dismiss());await click($('#clipInventory .remove').last());
+  p.once('dialog',d=>d.dismiss());await click($('#clipInventory .remove[aria-label^="删除"]'));
   assert.equal(s.sound.free,s.sound.total-16384);assert.equal(s.sound.names[11],'我的铃声');
-  await click('#tab-interact');await click('#soundAll');assert.equal(s.sound.mask,presetMask|(1<<11));await click('#soundNone');
+  await click('#tab-interact');await importRef('sound',11);assert.equal(s.sound.mask,2048);
   await click('#tab-global');await click(editAlarm.first());await $('#alarmClip').selectOption('11');await click('#alarmSave');assert.equal(s.sound.alarms[0].clip,11);
-  await click('#tab-components');await click($('#clipInventory .remove').last());assert.equal(s.sound.names[11],'我的铃声');
+  await click('#tab-components');await click($('#clipInventory .remove[aria-label^="删除"]'));assert.equal(s.sound.names[11],'我的铃声');
   await click('#tab-global');await click(editAlarm.first());await $('#alarmClip').selectOption('10');await click('#alarmSave');assert.equal(s.sound.alarms[0].clip,10);
   await click('#tab-interact');await click('#soundEnable');await click(songs.last());assert.equal(s.sound.playing,11);
-  await click(selected.last());await click('#soundTimer');assert.equal(s.sound.mask,2048);assert.equal(s.sound.timer,1);
-  await click('#tab-components');p.once('dialog',d=>d.accept());await click($('#clipInventory .remove').last());assert.equal(s.sound.free,s.sound.total);assert.equal(s.sound.timer,0);
+  await click('#soundTimer');assert.equal(s.sound.mask,2048);assert.equal(s.sound.timer,1);
+  await click('#tab-components');p.once('dialog',d=>d.accept());await click($('#clipInventory .remove[aria-label^="删除"]'));assert.equal(s.sound.free,s.sound.total);assert.equal(s.sound.timer,0);
   assert.equal(s.sound.mask,0);assert.equal(s.sound.names[11],'');assert.match(await $('#uploadState').innerText(),/已删除/);
   const mp3=buffer=>$('#soundFile').setInputFiles({name:'静音测试.MP3',mimeType:'audio/mpeg',buffer});
   const uploadMessage=text=>p.waitForFunction(t=>!busy&&$('uploadState').textContent.includes(t),text);
@@ -553,11 +551,11 @@ assert.ok(html.includes('function boxFrame('));
   refuseMp3=true;await mp3(tagged);await uploadMessage('盒子无法读取');
   assert.ok(!s.sound.names[11]&&await $('#soundUpload').isEnabled());
   refuseMp3=false;await mp3(tagged);await uploadMessage('已保存');
-  assert.equal(s.sound.bytes[11],frames.length);assert.ok(!await selected.last().isChecked());
-  assert.match(await $('#soundList label').last().textContent(),/原生 MP3/);
+  assert.equal(s.sound.bytes[11],frames.length);assert.equal(await $('#soundList [data-asset="11"]').count(),0);
+  assert.match(await $('#clipInventory').textContent(),/原生 MP3/);
   assert.equal(await $('#alarmClip option').last().textContent(),'静音测试');
-  await click('#tab-interact');await click(songs.last());assert.equal(s.sound.playing,11);await click(songs.last());await click('#tab-components');
-  p.once('dialog',d=>d.accept());await click($('#clipInventory .remove').last());
+  await click('#tab-interact');await importRef('sound',11);await click(songs.last());assert.equal(s.sound.playing,11);await click(songs.last());await click('#tab-components');
+  p.once('dialog',d=>d.accept());await click($('#clipInventory .remove[aria-label^="删除"]'));
   assert.equal(s.sound.mp3,0);assert.equal(s.sound.free,s.sound.total);
   await $('#mp3Mode').selectOption('convert');await mp3(frames);await uploadMessage('浏览器不支持');
   await p.evaluate(()=>{
@@ -567,12 +565,12 @@ assert.ok(html.includes('function boxFrame('));
   });
   if(!ipad){
    await mp3(frames);await uploadMessage('已保存');
-   assert.equal(s.sound.mp3,0);assert.match(await $('#soundList label').last().textContent(),/已转码/);
-   p.once('dialog',d=>d.accept());await click($('#clipInventory .remove').last());
+   assert.equal(s.sound.mp3,0);assert.match(await $('#clipInventory').textContent(),/已转码/);
+   p.once('dialog',d=>d.accept());await click($('#clipInventory .remove[aria-label^="删除"]'));
    assert.equal(s.sound.free,s.sound.total)
   }
   p.once('dialog',d=>d.accept());await click($('#clipInventory .remove').nth(4));assert.equal(s.sound.hidden,4);
-  await click('#tab-interact');await click('#soundAll');assert.equal(s.sound.mask,presetMask&~(1<<2));await click('#soundNone');
+  await click('#tab-interact');assert.equal(await $('#soundImportList [data-asset="2"]').count(),0);
   await click('#tab-components');await click('#soundRestore summary');await click('#soundRestore button');assert.equal(s.sound.hidden,0);
   await click('#tab-interact');await click('#soundEnable');
   await p.evaluate(()=>speaker.paint(null));assert.ok(await $('#soundBox').isHidden());
@@ -625,19 +623,18 @@ assert.ok(html.includes('function boxFrame('));
  await click('#cycle');await click('#styleCycle');assert.equal(s.cycle+s.styleCycle,0);
  await click('#tour');assert.equal(posts.at(-1),'box\n11\n1\n0');
  assert.ok(await $('#cycle').isDisabled());assert.equal(s.cycle+s.styleCycle,2);
- const groups=$('.noteGroup input');
- const checked=async()=>$('.noteGroup input:checked').evaluateAll(a=>a.map(el=>+el.value));
+ const checked=async()=>$('#noteGroups .refEntry').evaluateAll(a=>a.map(el=>+el.dataset.asset));
  await click('#tab-interact');
  assert.equal(await $('#noteFollow').getAttribute('aria-checked'),'false');
- await click(groups.nth(9));await click(groups.nth(16));await click('#noteFollow');
+ await importRef('note',9);await importRef('note',16);await click('#noteBox .playMore summary');await click('#noteFollow');
  assert.equal(posts.at(-1),'notefollow\n1');
  assert.deepEqual(await checked(),[2,6,16]);assert.equal(s.notes.mask,66052);
- assert.equal(await $('.noteGroup input:disabled').count(),0);
- await click($('.noteGroup button').nth(9));assert.ok(await $('#noteList').isVisible());await click('#noteClose');
+ assert.equal(await $('#noteGroups input').count(),0);
+ await click('#noteGroups [data-asset="6"] .refAction');assert.ok(await $('#noteList').isVisible());await click('#noteClose');
  await click('#noteAuto');assert.equal(s.notes.follow,1);assert.equal(s.notes.enabled,0);
  assert.ok(await p.evaluate(()=>!box.direct()&&$('noteBox').previousElementSibling.id==='decor'));
- const native=()=>p.waitForFunction(()=>box.direct()&&stream.ready&&!stream.live&&frame.width===240);
- const aquarium=()=>p.waitForFunction(live=>!box.direct()&&stream.ready&&stream.live===live&&frame.width===(live?480:240),high);
+ const native=()=>p.waitForFunction(()=>box.direct()&&stream?.ready&&!stream.live&&frame.width===240);
+ const aquarium=()=>p.waitForFunction(live=>!box.direct()&&stream?.ready&&stream.live===live&&frame.width===(live?480:240),high);
  await aquarium();
  assert.equal(await $('#friends #fxBox').count(),1);
  assert.ok(await $('#festBox').isVisible()&&await $('#fxBox').isHidden());
@@ -669,7 +666,7 @@ assert.ok(html.includes('function boxFrame('));
  await p.mouse.click(frame.x+37*u,frame.y+51*u);await p.waitForFunction(()=>!busy);
  assert.match(posts.at(-1),/^tap\n(36|37)$/);
  await click($('#fests button').nth(3));switchGame(5);s.game.step=2;
- await p.waitForFunction(()=>S.game.mode===5&&stream.ready);
+ await p.waitForFunction(()=>S.game.mode===5&&stream?.ready);
  assert.equal(await $('#play b').innerText(),'赛博星海');
  assert.equal(await $('#tourStep').textContent(),'2 / 3 组');
  assert.deepEqual(await checked(),[2,11,16]);
@@ -801,29 +798,19 @@ assert.ok(html.includes('function boxFrame('));
   },start);
   s.game.remain=0;await p.evaluate(()=>refresh());assert.equal(await $('.actions button[aria-current=true]').count(),0);
   const before=[s.notes.mask,s.sound?.mask,shared.props.length];
-  assert.equal(await $('#references').isVisible(),true);
+  assert.ok(await $('#noteLink').isVisible());
   // 自定义玩法可复用原生渲染器，引用应保存到安装槽而非渲染器编号。
-  if(n===4){s.game.bundle=13;await p.evaluate(()=>refresh())}
-  for(const kind of speaker?[0,1]:[0]){
-   const id='#refGroup'+kind;
-   await click('[aria-controls="refGroup'+kind+'"]');
-   const picks=$(id+' input[data-type="'+kind+'"]');
-   if(!kind)assert.equal(await picks.first().getAttribute('value'),'0');
-   const idx=+(await picks.first().getAttribute('value'));
-   await click(picks.first());assert.equal(s.game.refs[kind],1<<idx);
-   await click(picks.last());assert.equal(await $(id+' input:checked').count(),2);
-   if(n===4&&kind){
-    await click(id+' input[data-type="'+(kind+2)+'"]');assert.equal(s.game.refs[kind+2],1)
-   }
-   await click('[aria-controls="playlist'+kind+'"]')
-  }
+  if(n===4){Object.assign(s.game,{bundle:13,localAudio:'风声',localProp:'小木屋'});s.bundles.items[n].slot=13;await p.evaluate(()=>refresh())}
+  await click('#noteLink');assert.equal(s.game.refs[0],s.notes.effective);
+  await click('#noteLink');assert.equal(s.game.refs[0],0);
+  if(n===4&&speaker){await importRef('sound',34);assert.equal(s.game.refs[3],1)}
   if(n===4){await click('#localProp input');assert.equal(s.game.refs[4],1)}
   assert.deepEqual([s.notes.mask,s.sound?.mask,shared.props.length],before);
-  if(n===4){delete s.game.bundle;await p.evaluate(()=>refresh())}
+  if(n===4){s.game.bundle=n;s.bundles.items[n].slot=n;await p.evaluate(()=>refresh())}
   if(n===5){await click('#tab-layout');assert.equal(await $('.skyPick.current').count(),0)}
-  await click('#tab-interact');assert.equal(await $('.noteGroup.match span').innerText(),names[n+6]);
+  await click('#tab-interact');assert.ok((await $('#noteGroups').textContent()).includes(names[n+6]));
   assert.deepEqual(await checked(),[2,n+6,16]);assert.equal(s.notes.mask,66052);
-  assert.equal(await $('#noteCount').innerText(),'已选 3 类 · 3 条');
+  assert.equal((await checked()).length,3);
   assert.match(await $('#noteLine').innerText(),new RegExp(names[n+6]+'测试'));
   assert.equal(await $('#noteAuto').getAttribute('aria-checked'),'false');
   await click('#tab-global');
@@ -832,21 +819,16 @@ assert.ok(html.includes('function boxFrame('));
  assert.ok(delta>0);await mode(5);
  await click('#tab-interact');
  // 单选通用类型不影响跟随。主动关闭跟随后，原先的手选玩法仍在。
- await click(groups.nth(3));assert.deepEqual(await checked(),[2,3,11,16]);assert.equal(s.notes.follow,1);
+ await importRef('note',3);assert.deepEqual(await checked(),[2,3,11,16]);assert.equal(s.notes.follow,1);
  await click('#noteFollow');assert.deepEqual(await checked(),[2,3,9,16]);
- await click('#noteFollow');await click('#noteAll');assert.equal(posts.at(-1),'notemask\n131071\n1\n1');
- assert.equal(s.notes.mask,131071);assert.equal(s.notes.follow,0);assert.equal((await checked()).length,17);
- assert.equal(await $('#noteAll').isDisabled(),true);
- await click('#noteFollow');await click('#noteNone');assert.equal(posts.at(-1),'notemask\n0\n1\n1');
+ for(const id of await checked())await unlink('noteGroups',id);
  assert.deepEqual(await checked(),[]);assert.equal(s.notes.follow,0);assert.equal(s.notes.mask,0);
- assert.equal(await $('#noteCount').innerText(),'已选 0 类 · 0 条');
- for(const id of ['noteNone','notePlay','noteNext','notePrev'])assert.ok(await $('#'+id).isDisabled());
+ for(const id of ['notePlay','noteNext','notePrev'])assert.ok(await $('#'+id).isDisabled());
  await click('#noteFollow');assert.deepEqual(await checked(),[11]);
- await click(groups.nth(11));assert.deepEqual(await checked(),[]);assert.equal(s.notes.follow,0);
- await click('#noteFollow');await click(groups.nth(9));assert.deepEqual(await checked(),[9,11]);
- assert.equal(s.notes.follow,0);await click('#noteNone');assert.deepEqual(await checked(),[]);
- await click('#noteAll');assert.equal(s.notes.mask,131071);await click('#noteFollow');
- await click($('.noteGroup button').nth(11));assert.ok(await $('#noteList').isVisible());
+ await unlink('noteGroups',11);assert.deepEqual(await checked(),[]);assert.equal(s.notes.follow,0);
+ await click('#noteFollow');await importRef('note',9);assert.deepEqual(await checked(),[9,11]);
+ assert.equal(s.notes.follow,0);await click('#noteFollow');
+ await click('#noteGroups [data-asset="11"] .refAction');assert.ok(await $('#noteList').isVisible());
  assert.ok(await $('#noteSecondary').isHidden());assert.ok(await $('#noteList [data-preview]').count());await click('#noteClose');
  await click('#tab-components');await click($('#noteInventory .inventoryItem').nth(11));
  assert.equal(await $('#noteList [data-preview]').count(),0);
@@ -862,8 +844,8 @@ assert.ok(html.includes('function boxFrame('));
   for(const key of ['layout','interact','components','global','settings']){
    await click('#tab-'+key);
    if(key==='interact'){
-    for(const state of ['refGroup','playlist']){
-     await $('#interact .useNav button[aria-controls^="'+state+'"]').evaluateAll(a=>a.forEach(b=>b.click()));
+    for(const state of ['展开','收起']){
+     await $('#interact .refAdd [aria-controls]').evaluateAll(a=>a.forEach(b=>b.click()));
      assert.ok(await p.evaluate(()=>$('pane').scrollWidth<=$('pane').clientWidth+2),state+' '+width)
     }
    }
@@ -882,9 +864,9 @@ assert.ok(html.includes('function boxFrame('));
  await click('#tab-interact');await p.waitForFunction(()=>!!library);
  await emptyFx();
  assert.equal(await $('#noteFollow').getAttribute('aria-checked'),'true');
- assert.deepEqual(await checked(),[0,1,2,3,4,5,11,15,16]);
+ assert.deepEqual(await checked(),[11]);
  await click('#tab-settings');assert.match(await $('#alias').innerText(),/^http:\/\/lagoon.*\.local\//);
- s.game=modes[0];s.game.ready=false;
+ s.game=modes[0];s.game.ready=false;s.bundles.ready=0;
  await p.reload();await p.waitForFunction(()=>online&&stream?.ready);
  assert.ok(await $('#play').isDisabled());assert.match(await $('#issues').innerText(),/美术包/);
  await click('#tab-interact');assert.equal(await $('#decor').isVisible(),false);

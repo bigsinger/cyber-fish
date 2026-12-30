@@ -213,8 +213,10 @@ static void displayTask(void *) {
 static void note(const char *s) {
     if(Serial)Serial.printf("pond %s\n",s);
 }
+#include "layoutsave.h"
 #ifdef CYBERBOX_S3
 #include "packevents.h"
+#include "defaults.h"
 #endif
 #include "actions.h"
 #ifdef CYBERBOX_S3
@@ -251,7 +253,6 @@ bool boxVoice::applyVoice(const voiceintent::Action &a){
 }
 #endif
 #endif
-#include "layoutsave.h"
 #if defined(CYBERBOX_S3)
 static uint32_t quietReveal;
 static void updateQuiet(){
@@ -308,10 +309,21 @@ static void handleRemote() {
 #endif
 #ifdef CYBERBOX_SPEAKER
     static uint32_t ticket;
+    static uint8_t ownerSlot=packages::none;
     if(boxFiles::upload){
         int state=boxSound::uploadStep();
         if(state){
             free(boxFiles::upload);boxFiles::upload=nullptr;
+            if(state>0&&ownerSlot!=packages::none){
+                // 上传的数秒内可能发生自动换景，仍绑定点击时选定的玩法。
+                const unsigned bit=1u<<(boxSound::Custom+boxFiles::slot);
+                packages::ownerLinks(ownerSlot,true,packages::owned(ownerSlot,true)|bit);
+                if(ownerSlot==packages::selected)boxSound::command(boxSound::Mask,boxSound::plan.mask|bit);
+                else packages::settings->play[ownerSlot].sounds|=bit;
+                packages::dirty();
+                if(!hasNvs||!boxgame::savePackages(prefs,millis(),true))state=-1;
+            }
+            ownerSlot=packages::none;
             remote::respond(ticket,state>0?remote::ACCEPT:remote::NO_SAVE);
         }
         return;
@@ -334,7 +346,13 @@ static void handleRemote() {
 #endif
 #ifdef CYBERBOX_SPEAKER
     if(q.op==remote::SOUND_UPLOAD){
-        if(boxFiles::begin(q.body,q.a,q.b!=0)){ticket=q.id;return;}
+        if(q.privateEdit&&(!packages::record||!packages::has(packages::selected)||
+           q.scope!=packages::selected+1||q.revision!=packages::db->disk.serial)){
+            free(q.body);remote::respond(q.id,remote::INVALID);return;
+        }
+        if(boxFiles::begin(q.body,q.a,q.b!=0)){
+            ticket=q.id;ownerSlot=q.privateEdit?packages::selected:packages::none;return;
+        }
         free(q.body);remote::respond(q.id,remote::INVALID);return;
     }
 #endif

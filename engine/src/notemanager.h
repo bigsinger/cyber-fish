@@ -529,8 +529,19 @@ inline remote::Reply handle(const remote::Request &q){
         case NOTE_SHUFFLE:config.shuffle=q.a;resetQueue();break;
         case NOTE_MINUTES:config.minutes=q.a;remaining=duration();dirty=true;break;
         case NOTE_DIR:config.direction=q.a;dirty=true;break;
-        case NOTE_AUTO:enable(q.a!=0);break;
-        case NOTE_STOP:stop();break;
+        case NOTE_AUTO:
+#if defined(CYBERBOX_S3)
+            if(q.a&&!config.enabled){
+                if(!book->total)return NOTE_EMPTY;
+                running=false;remaining=0; // 首条立即播，此后的间隔从上一条结束算起。
+            }
+#endif
+            enable(q.a!=0);break;
+        case NOTE_STOP:
+#if defined(CYBERBOX_S3)
+            if(config.enabled)enable(false);
+#endif
+            stop();break;
         case NOTE_PLAY:
             if(q.c!=revision)return NOTE_STALE;
             if(!play(q.a,q.b,millis(),false))return NOTE_EMPTY;

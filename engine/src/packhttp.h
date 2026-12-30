@@ -38,7 +38,9 @@ static void packageList(Json &j){
         if(i)j.append(",");
         j.string(valid?db->disk.picture[i].name:"");
     }
-    j.append("]},");
+    j.append("],\"own\":[%u,%u],\"private\":[%u,%u]},",
+             unsigned(packages::owned(packages::selected,false)),unsigned(packages::owned(packages::selected,true)),
+             unsigned(packages::privateMask(false)),unsigned(packages::privateMask(true)));
 }
 #ifdef CYBER_FISH_ABI
 // 两个端点共用签名检查。只服务与当前代相符的只读副本，写入后强制重取。

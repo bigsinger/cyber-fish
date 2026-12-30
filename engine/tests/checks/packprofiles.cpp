@@ -130,7 +130,8 @@ static int track=-1;
 static bool running,timed,alarm;
 static bool isRinging(){return alarm;}
 static void stop(){CHECK(!alarm);speakerDriver::active=running=timed=false;track=-1;}
-static void resetOrder(){order.reset(plan,esp_random());}
+static unsigned sceneAvailable(){return 7;}
+static void resetOrder(int anchor=-1){order.reset(plan,esp_random(),anchor);}
 static int presetSample(const uint8_t*,uint32_t){return 0;}
 static bool start(int id,bool byTimer){
     if(!plan.enabled||!(library&(1u<<id))||alarm)return false;
@@ -197,6 +198,43 @@ static void setup(){
     selectSlot(Space);CHECK(command(15,6,0)&&command(10,83,0));
     selectSlot(Farm);CHECK(data.plots[4].age==92&&view().style==1);
     install("a",9);install("b",10);
+}
+static void elementAppearanceTest(){
+    selectSlot(Fish);
+    const unsigned mask=care::elementMask(),extra=mask|(1u<<23);
+    const int original=pond::style;
+    const care::Pet first=care::data.tank[0];
+    CHECK(extra!=mask&&command(3,extra,0)&&pond::style!=original);
+    auto &last=care::data.tank[care::data.count-1];
+    last.level=4;last.xp=2;
+    CHECK(last.species==23&&care::rename(last.id,"金龙"));
+    const care::Pet saved=last;
+    const int next=pond::style;
+    CHECK(command(3,extra,0)&&pond::style==next&&last.color==saved.color);
+    CHECK(command(3,mask,0)&&pond::style==next);
+    CHECK(command(3,extra,0)&&pond::style!=next&&last.color!=saved.color);
+    CHECK(last.id==saved.id&&last.level==4&&last.xp==2&&!strcmp(last.name,"金龙"));
+    CHECK(!memcmp(&first,&care::data.tank[0],sizeof(first)));
+    CHECK(!command(3,0x1000000,0)&&care::elementMask()==extra);
+    CHECK(command(3,0xffffff,0)&&care::valid(care::data));
+    CHECK(command(3,mask,0));const int savedStyle=pond::style;
+    selectSlot(Space);
+    unsigned skyStyle=view().style;
+    CHECK(command(10,83,0)&&view().style==skyStyle);
+    CHECK(command(15,5,(1u<<11)|1)&&view().style!=skyStyle);
+    skyStyle=view().style;
+    CHECK(command(15,5,1u<<11)&&view().style==skyStyle);
+    selectSlot(Fireworks);
+    CHECK(command(3,0,0)&&command(2,1,0));
+    CHECK(command(3,7,0)&&view().style!=1);
+    unsigned style=view().style;
+    CHECK(command(3,7,0)&&command(3,3,0)&&view().style==style);
+    CHECK(command(2,1,0)&&view().style==1);
+    flush();reboot();
+    selectSlot(Fish);
+    CHECK(care::elementMask()==mask&&pond::style==savedStyle);
+    selectSlot(Farm);
+    puts("PASS random additions, stable colors, manual overrides, constellation groups and reload");
 }
 static void fishTest(){
     const unsigned old=care::elementMask();
@@ -289,7 +327,7 @@ static void profileTest(){
     for(unsigned slot:{5u,9u,10u}){
         selectSlot(slot);
         CHECK(data.fest==2&&decor().num==1&&decor().props[0].k==8&&decor().mask==5);
-        CHECK(notes::config.mask==common&&notes::theme==notes::baseGroups+data.mode);
+        CHECK(notes::config.mask==(4u|(1u<<(notes::baseGroups+data.mode)))&&notes::theme==notes::baseGroups+data.mode);
         CHECK(notes::config.minutes==10&&notes::config.shuffle&&notes::config.direction==1);
         CHECK(snd::plan.enabled&&snd::plan.linked&&snd::plan.minutes==7&&snd::plan.mask==12);
     }
@@ -302,7 +340,7 @@ static void profileTest(){
     CHECK(snd::plan.update(snd::Enable,0,millis()));
     snd::plan.mask=1;
     selectSlot(9);
-    CHECK(!notes::running&&notes::config.mask==common&&data.fest==2&&decor().mask==5);
+    CHECK(!notes::running&&notes::config.mask==(4u|(1u<<8))&&data.fest==2&&decor().mask==5);
     CHECK(snd::plan.enabled&&snd::plan.mask==12&&snd::plan.timer&&speakerDriver::on);
     snd::plan.start=millis()-80000;snd::plan.last=2;snd::plan.volume=13;
     snd::alarm=speakerDriver::active=true;
@@ -394,7 +432,7 @@ static void flockTest(){
         CHECK(!command(8,1,1)&&decor().num==9);
         CHECK(command(9,43,(int(slot*10)<<8)|120));
     }
-    flush();CHECK(prefs.nv.at("cbp2").size()==sizeof(pk::StoredSettings));reboot();
+    flush();CHECK(prefs.nv.at("cbp2").size()==pk::propsBytes);reboot();
     for(unsigned slot:{9u,10u}){
         selectSlot(slot);
         CHECK(decor().num==9&&decor().props[5].k==43&&decor().props[5].y==slot*10);
@@ -424,17 +462,19 @@ static void resourceTest(){
     id=before;snd::library|=1u<<5;
     CHECK(pk::manage(5,11,pk::db->disk.serial));
     selectSlot(11);
-    CHECK(pk::refs()[0]==4&&pk::refs()[1]==4&&!pk::refs()[2]&&pk::refs()[3]&&pk::refs()[4]);
+    CHECK(pk::refs()[0]==4&&snd::plan.mask==4&&!pk::refs()[2]&&pk::refs()[3]&&pk::refs()[4]);
     CHECK(pk::overlay()&&decor().num==4&&decor().props[0].k==10&&decor().props[3].k==41);
     CHECK(decor().props[3].x==110&&decor().props[3].y==132);
     CHECK(!snd::plan.enabled);
     CHECK(snd::plan.update(snd::Enable,1,millis())&&speakerDriver::enable());
+    snd::plan.linked=true;
     pk::trigger(1);pk::dispatch();
-    CHECK(notes::playing==2&&snd::track==34&&pk::clip);
+    CHECK(notes::playing==2&&snd::track==-1&&!pk::clip&&!speakerDriver::playing());
+    CHECK(pk::playLocal(false)&&snd::track==34&&pk::clip);
     snd::stop();pk::trigger(1);pk::dispatch();
-    CHECK(snd::track==2&&!pk::clip);
+    CHECK(snd::track==-1&&!pk::clip&&!speakerDriver::playing());
     snd::stop();flush();reboot();
-    CHECK(pk::selected==11&&pk::overlay()&&decor().num==4&&pk::refs()[1]==4);
+    CHECK(pk::selected==11&&pk::overlay()&&decor().num==4&&snd::plan.mask==4);
     CHECK(command(8,0,2)&&pk::assign(11,4,0)&&pk::assign(11,3,0)&&pk::assign(11,1,8));
     CHECK(pk::assign(11,0,0));
     flush();install("update",11,true,true);
@@ -444,6 +484,44 @@ static void resourceTest(){
     CHECK(!pk::overlay()&&!decor().num&&!pk::refs()[0]&&pk::refs()[1]==8&&!pk::refs()[3]);
     selectSlot(original);erase(11);flush();
     puts("PASS REF1 defaults, hidden and personal resources, mix, update, rollback and reboot");
+}
+static void playlistTest(){
+    const auto original=pk::selected;
+    const auto saved=pk::settings->row[Farm].harvest;
+    resetInteractionDefaults();
+    for(unsigned slot:{0u,1u,2u,5u}){
+        selectSlot(slot);
+        constexpr unsigned audio[]={2,0,3,4,31,6};
+        CHECK(notes::effective()==(1u<<(notes::baseGroups+slot)));
+        CHECK(boxSound::plan.playlist()==(1ull<<audio[slot]));
+        CHECK(!boxSound::plan.linked&&!boxSound::plan.timer&&!notes::config.enabled);
+    }
+    CHECK(pk::settings->row[Farm].harvest==saved);
+    selectSlot(0);
+    notes::config.mask=0;boxSound::plan.mask=0;
+    notes::config.minutes=boxSound::plan.minutes=0;
+    flush();reboot();
+    CHECK(!notes::effective()&&!boxSound::plan.playlist());
+    CHECK(!notes::config.minutes&&!boxSound::plan.minutes);
+    boxSound::plan.layers=7;changed();flush();reboot();
+    CHECK(boxSound::plan.layers==7);
+    pk::unlinkSceneSound(32);
+    CHECK((pk::settings->play[0].reserved&7u)==5);
+    resetInteractionDefaults();flush();reboot();
+    CHECK(notes::effective()==64&&boxSound::plan.playlist()==4);
+    // 删除前面的全局分类后，专属引用跟随新编号。移除声音不影响文字。
+    auto &lib=notes::book->library;
+    lib.folders=18;lib.offset[17]=lib.offset[18]=lib.offset[16];
+    strcpy(lib.names[16],"first");strcpy(lib.names[17],"private");
+    boxFiles::files[19].check=5678;boxSound::library|=1u<<30;
+    pk::ownerLinks(0,false,1u<<17);pk::ownerLinks(0,true,1u<<30);
+    CHECK(!pk::privateMask(false,0)&&pk::privateMask(true,1)==(1u<<30));
+    pk::unlink(0,16,true);--lib.folders;strcpy(lib.names[16],"private");flush();reboot();
+    CHECK(pk::owned(0,false)==(1u<<16)&&pk::owned(0,true)==(1u<<30));
+    pk::unlink(1,30,false);CHECK(!pk::owned(0,true)&&pk::owned(0,false)==(1u<<16));
+    pk::unlink(0,16,true);CHECK(!pk::privateMask(false));
+    selectSlot(original);
+    puts("PASS per-theme references, defaults, zero interval, empty lists, scene audio and restart");
 }
 static void tourTest(){
     CHECK(data.mode==Space&&data.tour);
@@ -461,7 +539,7 @@ static void tourTest(){
     CHECK(pk::selected==pk::none&&!pk::meta()&&data.mode==Fish&&!data.tour);
 }
 int main(int argc,char**){
-    setup();fishTest();farmTest(argc>1);profileTest();flockTest();resourceTest();tourTest();
+    setup();elementAppearanceTest();fishTest();farmTest(argc>1);profileTest();flockTest();resourceTest();playlistTest();tourTest();
     if(argc>1)puts("PASS mixed-age box5 / cbp2 restart after 1600 ms");
     puts("PASS S3 profile migration, two custom farms, NVS restart, refs, cue, rotation, removal");
 }

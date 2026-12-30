@@ -1,7 +1,7 @@
-// S3 资源目录只管素材。每个主题分别保存常驻 / 播放列表和互动触发的选择。
+// 全局只管原件，每个玩法独立管理提示、语音与点缀的引用。
 const resourceUI=(()=>{
  const {groups,custom:isCustom,kind}=window.sceneAccents;
- const audio={groups:['节日庆典','自然与动物','星空','佛教禅音','代码合成','自定义音频'],group:[0,0,1,1,1,1,2,0,0,3,4]};
+ const audio={groups:['节日庆典','自然与动物','星空','佛教禅音','代码合成','自定义音频','环境音效'],group:[0,0,1,1,1,1,2,0,0,3,4]};
  const gallery=[],uses=[],images=new Map();
  let art,propKey,refKey,refs=[],uploading=false;
  function el(tag,cls='',text){
@@ -31,50 +31,184 @@ const resourceUI=(()=>{
   if(!root)return;
   for(const group of root.children){
    const items=group.lastElementChild,count=group.firstElementChild.lastElementChild;
-   const n=items.querySelector('.sceneAuditions')?.childElementCount??items.childElementCount;
-   const selected=items.querySelectorAll('input:checked').length;
-   const text=selected?'已选 '+selected+' / '+n:n+' 项';
+   const text=items.childElementCount+' 项';
    if(count.textContent!==text)count.textContent=text
   }
  }
- function noteHeading(root,i){
-  const title=i===0?'通用':i===6?'玩法':i===15?'专题':i===16?'自定义':'';
-  return title?category(root,title):root.lastElementChild.lastElementChild
+ // 每项只有一个引用。导入后立即出现在本玩法的手动互动与轮播列表。
+ const slot=()=>S?.game?.bundle,scope=()=>slot()<16?slot()+':'+S.bundles.revision:'';
+ function scopeValid(owner){
+  if(owner&&owner===scope())return true;
+  message('玩法或资源已更新，请重新打开后再试。');return false
+ }
+ const owns=(k,i)=>i<31&&!!(S.bundles?.own?.[k]&(1<<i));
+ const personal=(k,i)=>i<31&&!!(S.bundles?.private?.[k]&(1<<i));
+ function removeNote(i,rev,owner=''){
+  return owner?refresh(['@'+owner,'noteremove',i,rev].join('\n'),false,owner):command('noteremove',i,rev)
  }
  function notes(lib){
   const list=$('noteInventory');list.replaceChildren();
-  let total=0;
-  lib.names.forEach((name,f)=>{
-   const sub=noteHeading(list,f);
+  let total=0,names=0;
+  lib?.names.forEach((name,f)=>{
+   if(personal(0,f))return;
+   const sub=groupFor(list,noteKind(f));
    const n=lib.lists[f].length;
    const row=button('',()=>openGroup(f),'inventoryItem');
    row.append(el('span','',name),el('small','',n+' 条'),el('span','editLabel','编辑'));
    row.setAttribute('aria-label','管理「'+name+'」共 '+n+' 条');
-   sub.append(row);total+=n
+   sub.append(row);total+=n;names++
   });
   totals(list);
-  $('noteTotal').textContent=lib.names.length+' 类 · '+total+' 条'
+  $('noteTotal').textContent=lib?names+' 类 · '+total+' 条':'正在读取…'
  }
- // 各分组内两个列表独立。换页签、刷新状态或换玩法时保留当前展开区域。
- function useSection(id,kind,label){
-  const parent=$(id+'Content');
-  if(!parent)return;
-  const nav=el('div','useNav'),body=el('div','playlist'),trigger=el('div','triggerChoices');
-  trigger.id='refGroup'+kind;body.id='playlist'+kind;
-  const hint=el('small','refHint'),count=el('small'),list=el('div','refList');
-  list.id='refList'+kind;
-  const select=on=>{
-   trigger.hidden=!on;body.hidden=on;
-   choose(main,!on);choose(ref,on);
+ const noteKind=i=>i<6?'通用':i<15?'玩法':i===15?'专题':'自定义';
+ const soundKind=i=>i===34?'当前玩法包':audio.groups[i>=31?6:audio.group[i]??5];
+ const hiddenSound=(s,i)=>i>=31?!!(s.sceneHidden&(1<<(i-31))):!!(s.hidden&(1<<i));
+ const playingSound=s=>!!(s?.mask||s?.sceneMask||S.game?.refs?.[3]);
+ function groupFor(container,label){
+  const last=container.lastElementChild;
+  return last?.firstElementChild.firstElementChild.textContent===label?last.lastElementChild:category(container,label)
+ }
+ function useSection(id,k){
+  const root=$(id+'Content');
+  if(!root)return;
+  const prefix=k?'sound':'note',title=k?'声效':'提示',row=()=>el('div','row refControls');
+  const list=$(k?'soundList':'noteGroups'),picker=el('div','refPicker'),tools=row(),status=el('small','libraryNotice');
+  list.className='refItems';picker.id=prefix+'ImportList';status.id=prefix+'UseState';status.setAttribute('role','status');
+  const toggle=on=>{
+   picker.hidden=!on;
+   chooseImport.setAttribute('aria-expanded',String(on));
+   chooseImport.textContent=on?'收起全局资源':'＋ 从全局导入'
   };
-  const main=button(label,()=>select(false)),ref=button('互动触发',()=>select(true));
-  ref.append(count);nav.append(main,ref);
-  main.setAttribute('aria-controls',body.id);ref.setAttribute('aria-controls',trigger.id);
-  nav.setAttribute('role','group');nav.setAttribute('aria-label',$(id).querySelector('.panelFold').textContent+'使用方式');
-  while(parent.firstChild)body.append(parent.firstChild);
-  trigger.append(hint,list);parent.append(nav,body,trigger);
-  uses[kind]={nav,select,list,trigger,hint,count};
-  select(false)
+  const chooseImport=button('',()=>toggle(picker.hidden));
+  chooseImport.setAttribute('aria-controls',picker.id);toggle(false);
+  const create=button('＋ 自定义添加',()=>{
+   const owner=scope();if(!owner)return;
+   if(k)speaker.upload(owner);
+   else if(library?.rev===S.notes.rev)openGroup(library.names.length,true,owner)
+  });
+  tools.classList.add('refAdd');tools.append(chooseImport,create);
+  const player=$(k?'soundPlayer':'player'),line=$(k?'soundHint':'noteLine');
+  const timer=row(),gap=el('label'),minutes=el('input'),automatic=$(k?'soundTimer':'noteAuto'),timing=el('span','','自动轮播');
+  const limit=k?1440:255;
+  Object.assign(minutes,{id:prefix+'Minutes',type:'number',inputMode:'numeric',min:'0',max:String(limit),step:'1',required:true});
+  minutes.setAttribute('aria-label',title+'轮播间隔（分钟）');
+  minutes.onfocus=()=>{minutes.dataset.scope=scope()};
+  minutes.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();minutes.blur()}};
+  minutes.onchange=async()=>{
+   const current=k?S.sound:S.notes;
+   if(minutes.dataset.scope&&minutes.dataset.scope!==scope()){minutes.value=current.minutes;return}
+   if(!minutes.validity.valid){
+    minutes.value=current.minutes;message('间隔请输入 0～'+limit+' 的整数。');return
+   }
+   const value=+minutes.value;
+   if(!await (k?command('sound',2,value):command('noteminutes',value)))minutes.value=current.minutes
+  };
+  gap.append('间隔',minutes,'分钟');
+  timer.append(gap,timing,automatic);
+  const link=row(),follow=k?$('soundLink'):button('',()=>{
+   const g=S.game;
+   command('refs',g.bundle,0,g.refs[0]?0:S.notes.effective??S.notes.mask)
+  },'wSwitch');
+  if(!k){
+   follow.id='noteLink';follow.setAttribute('role','switch');
+   follow.setAttribute('aria-label','互动时播放提示');
+   $('noteFollow').onclick=()=>command('notefollow',+!S.notes.follow)
+  }
+  link.append(el('span','',k?'手动互动时播放音效':'互动时播放提示'),follow);
+  const small=el('small','refHelp','播完后计时，0 分钟连续播放。');
+  const nodes=[list,tools,picker,status,player,timer,small,link];
+  if(!k){
+   const more=el('details','playMore'),dir=row(),f=$('noteFollowRow');
+   dir.append(el('span','','文字方向'),$('noteDir'));
+   $('noteFollowHint').textContent='自动使用本玩法文案，保留通用类型。';
+   more.append(el('summary','','提示样式与跟随'),dir,f);
+   nodes.push(more)
+  }
+  line.classList.add('refStatus');nodes.push(line);
+  root.replaceChildren(...nodes);
+  uses[k]={k,list,picker,toggle,minutes,chooseImport,create,automatic,follow,player,status}
+ }
+ function scoped(owner,...parts){
+  return refresh(['@'+owner,...parts].join('\n'),false,owner)
+ }
+ async function changeRef(k,item,add){
+  const {i,owner,rev,name}=item;
+  if(!scopeValid(owner)||busy||!online)return;
+  if(!k&&rev!==S.notes.rev){message('提示库已更新，请重新打开。');return}
+  if(!add&&owns(k,i)){
+   if(!confirm('永久删除本玩法专用的「'+name+'」？删除后无法恢复。'))return;
+   const ok=k?await scoped(owner,'sound',9,i):await removeNote(i,rev,owner);
+   if(ok)message('已删除「'+name+'」。');
+   return
+  }
+  const update=(mask,n=i)=>(add?mask|(1<<n):mask&~(1<<n))>>>0;
+  let ok;
+  if(!k){
+   const n=S.notes;
+   // 变更具体的玩法语录时退出自动跟随。操作通用语录时继续保留跟随。
+   const explicit=n.follow&&i>=6&&i<15;
+   ok=await command('notemask',update(explicit?n.effective:n.mask),rev,...(explicit?[1]:[]))
+  }else if(i===34)ok=await command('refs',slot(),3,+add);
+  else if(i>=31)ok=await command('sound',18,update(S.sound.sceneMask,i-31));
+  else ok=await command('sound',4,update(S.sound.mask));
+  if(ok)message(add?'已导入「'+name+'」。':'已解除引用，原件保留。')
+ }
+ function displayList(ui,entries){
+  const {k,list,picker}=ui;
+  list.replaceChildren();picker.replaceChildren();
+  const included=entries.filter(e=>e.used),remaining=entries.filter(e=>!e.used);
+  const candidates=new Map();
+  for(const item of entries){
+   const {i,name,used,owner,detail,group}=item;
+   const row=el('div','inventoryItem refEntry'),text=el('span','',name);
+   row.dataset.asset=i;
+   const mine=owns(k,i),local=k&&i===34;
+   const source=mine?'本玩法专用':local?'玩法包':'全局引用';
+   const desc=[used?source:'',detail].filter(Boolean).join(' · ');
+   if(desc)text.append(el('small','',desc));
+   row.append(text);
+   if(used){
+    const action=button(k?'播放':mine?'编辑':'查看',()=>{
+     if(!scopeValid(owner))return;
+     if(k)command('sound',S.sound.playing===i?7:6,S.sound.playing===i?0:i);
+     else if(library?.rev===item.rev)openGroup(i,mine,mine?owner:'')
+    },'refAction');
+    action.setAttribute('aria-label',action.textContent+name);
+    const remove=button(mine?'删除':'移除',()=>changeRef(k,item,false),'remove');
+    remove.setAttribute('aria-label',remove.textContent+name);
+    row.append(action,remove);list.append(row)
+   }else{
+    if(!candidates.has(group))candidates.set(group,category(picker,group));
+    const add=button('导入',()=>changeRef(k,item,true),'refAction');
+    add.setAttribute('aria-label','导入'+name);row.append(add);
+    candidates.get(group).append(row)
+   }
+  }
+  totals(picker);
+  if(!included.length)list.append(el('small','emptyList',!k&&!library?'正在读取提示语…':'暂无内容，请导入或添加。'));
+  if(!remaining.length)ui.toggle(false);
+  ui.available=!!remaining.length
+ }
+ function renderReferences(lib,g,sound){
+  const owner=scope(),items=[],audioItems=[];
+  lib?.names.forEach((name,i)=>{
+   const mine=owns(0,i);
+   if(!name||personal(0,i)&&!mine)return;
+   items.push({i,name,owner,rev:lib.rev,used:!!((S.notes.effective??S.notes.mask)&(1<<i)),
+    detail:lib.lists[i].length+' 条',group:mine?'本玩法专用':noteKind(i)})
+  });
+  displayList(uses[0],items);
+  if(sound&&uses[1]){
+   sound.names.forEach((name,i)=>{
+    const mine=owns(1,i);
+    if(!name||hiddenSound(sound,i)||personal(1,i)&&!mine)return;
+    const used=i>=31?sound.sceneMask&(1<<(i-31)):sound.mask&(1<<i);
+    audioItems.push({i,name,owner,used:!!used,group:mine?'本玩法专用':soundKind(i)})
+   });
+   if(g.localAudio)audioItems.push({i:34,name:g.localAudio,owner,used:!!g.refs[3],group:soundKind(34)});
+   displayList(uses[1],audioItems)
+  }
  }
  // 同一套点缀分类和缩略图。资源页仅提供导入、移除和恢复，互动页直接摆放选中的点缀。
  function galleryFor(root,grid,id){
@@ -134,7 +268,7 @@ const resourceUI=(()=>{
   }
   const reset=el('details');reset.id='propRestore';reset.hidden=true;
   reset.append(el('summary','','恢复已移除的点缀'),el('div'));inventory.append(reset);
-  useSection('notes',0,'定时与轮播');useSection('soundBox',1,'定时与轮播')
+  useSection('notes',0);useSection('soundBox',1)
  }
  function thumb(k){
   const i=el('i','accentArt imported');
@@ -243,63 +377,25 @@ const resourceUI=(()=>{
   $('clearProps').textContent='清空 '+S.game.props.length+'/9';
   gallery[0].show()
  }
- function refRow(parent,type,i,name,extra){
-  const row=el('label'),check=el('input'),text=el('span','',name);
-  check.type='checkbox';check.value=i;check.dataset.type=type;
-  check.setAttribute('aria-label',(type===4?'摆放':'互动时使用')+name);
+ function drawLocal(g){
+  const local=$('localProp');local.replaceChildren();refs=[];
+  if(!g.localProp)return;
+  const row=el('label'),check=el('input'),text=el('span','',g.localProp);
+  check.type='checkbox';
+  check.setAttribute('aria-label','摆放'+g.localProp);
   check.onchange=async()=>{
-   const g=S.game;
-   if(!online||busy||!g?.refs||!row.isConnected)return updateRefs();
-   const next=(g.refs[type]^(1<<i))>>>0;
-   if(!await command('refs',g.bundle??g.mode,type,next))updateRefs()
+   if(!online||busy||!row.isConnected)return;
+   if(!await command('refs',g.bundle,4,+check.checked))updateLocal(S.game)
   };
-  if(extra)text.append(el('small','',extra));
-  row.append(check,text);parent.append(row);refs.push({type,i,row,check})
+  text.append(el('small','','当前玩法包'));row.append(check,text);local.append(row);
+  refs.push({row,check})
  }
- function drawRefs(lib,sound,g){
-  const {list:notes}=uses[0],local=$('localProp');
-  refs=[];notes.replaceChildren();local.replaceChildren();
-  if(lib){
-   lib.names.forEach((name,i)=>{
-    const sub=noteHeading(notes,i);
-    if(name)refRow(sub,0,i,name,lib.lists[i].length+' 条')
-   })
+ function updateLocal(g){
+  for(const {row,check} of refs){
+   check.checked=!!g.refs[4];row.classList.toggle('sel',check.checked)
   }
-  if(sound&&uses[1]){
-   const {list}=uses[1];list.replaceChildren();
-   if(g.localAudio){
-    refRow(category(list,'当前玩法包'),3,0,g.localAudio)
-   }
-   audio.groups.forEach((label,n)=>{
-    let sub;
-    sound.names.forEach((name,i)=>{
-     if(!name||(audio.group[i]??5)!==n||sound.hidden&(1<<i))return;
-     if(!sub)sub=category(list,label);
-     refRow(sub,1,i,name)
-    })
-   })
-  }
-  if(g.localProp)refRow(local,4,0,g.localProp,'当前玩法包')
  }
- function updateRefs(){
-  const g=S?.game;
-  if(!g?.refs)return;
-  const r=g.refs,counts=[0,0];
-  for(const {type,i,row,check} of refs){
-   const selected=!!(r[type]&(1<<i));
-   if(selected&&type!==4)counts[type===3?1:type]++;
-   if(check.checked!==selected)check.checked=selected;
-   row.classList.toggle('sel',selected)
-  }
-  uses.forEach(({count,hint,list},i)=>{
-   totals(list);
-   count.textContent=counts[i]?' · '+counts[i]:'';
-   hint.textContent=i===0&&!library?'正在读取提示语…':
-    i===1&&!S.sound?.enabled?'请先开启语音声效。选中后，每次互动轮流播放一条。':
-    i===1&&S.quiet?.mute?'免打扰时段已静音。':
-    ['每次互动轮流播放一条提示，无需打开定时播放。','每次互动轮流播放一条。不选时按「跟随互动」设置播放。'][i]
-  });
- }
+ let inventoryKey,lastSlot;
  function paint(title){
   const g=S.game,c=S.bundles,sound=S.sound,lib=library?.rev===S.notes?.rev?library:null;
   const show=!!g.refs&&(!c||c.items.some(x=>x.slot===g.bundle));
@@ -307,17 +403,61 @@ const resourceUI=(()=>{
   if($('refScope').textContent!==title)$('refScope').textContent=title;
   $('noteLibrary').hidden=!S.notes;$('propLibrary').hidden=!g.ready;
   props();
-  uses.forEach(({nav,select})=>{nav.hidden=!show;if(!show)select(false)});
-  if(!show)return;
-  const key=JSON.stringify([g.bundle,g.mode,lib?.rev,sound?.names,sound?.hidden,g.localAudio,g.localProp,propKey]);
-  if(key!==refKey){refKey=key;drawRefs(lib,sound,g)}
-  updateRefs()
+  const stock=JSON.stringify([lib?.rev,c?.private?.[0]]);
+  if(stock!==inventoryKey){inventoryKey=stock;notes(lib)}
+  if(g.bundle!==lastSlot){
+   uses.forEach(ui=>{ui.toggle(false);ui.status.textContent='';ui.minutes.blur()});
+   lastSlot=g.bundle
+  }
+  const n=S.notes;
+  const key=JSON.stringify([g.bundle,g.mode,lib?.rev,n?.effective,n?.mask,sound?.names,sound?.hidden,sound?.sceneHidden,
+    sound?.mask,sound?.sceneMask,g.refs?.[3],g.localAudio,g.localProp,propKey,c?.private,c?.own]);
+  if(key!==refKey){
+   refKey=key;
+   drawLocal(g);renderReferences(lib,g,sound)
+  }
+  if(show)updateLocal(g);
+  if(n){
+   $('noteFollow').setAttribute('aria-checked',String(!!n.follow));
+   $('noteLink').setAttribute('aria-checked',String(!!g.refs?.[0]))
+  }
+  uses.forEach(({k,list,minutes})=>{
+   const s=k?sound:n;if(!s)return;
+   if(document.activeElement!==minutes)minutes.value=s.minutes;
+   for(const row of list.querySelectorAll('.refEntry')){
+    const i=+row.dataset.asset,active=i===s.playing;
+    row.classList.toggle('current',active);
+    if(k){
+     const play=row.querySelector('.refAction'),label=active?'停止':'播放';
+     if(play.textContent!==label){
+      play.textContent=label;play.setAttribute('aria-label',label+(i===34?g.localAudio:s.names[i]))
+     }
+    }
+   }
+  })
  }
  function locks(off=busy||!online){
   const c=S?.bundles,blocked=off||uploading||!c?.ready;
   $('propUpload').disabled=blocked||!c?.decor?.includes('');
   all('#propStock button,#propRestore button').forEach(b=>b.disabled=blocked);
   for(const {check} of refs)check.disabled=off;
+  const n=S?.notes,a=S?.sound;
+  uses.forEach(({k,minutes,chooseImport,create,available,follow,automatic,list})=>{
+   const disabled=off||!scope()||!(k?a:n&&library?.rev===n.rev);
+   chooseImport.disabled=disabled||!available;
+   minutes.disabled=disabled;
+   create.disabled=disabled||!c?.own||(k?$('soundUpload').disabled:$('noteAdd').disabled);
+   if(k){
+    follow.disabled=disabled||!a.enabled;
+    for(const btn of list.querySelectorAll('.refAction')){
+     btn.disabled=disabled||!a.enabled||!!S.quiet?.mute||!!a.alarm?.ringing
+    }
+   }else{
+    automatic.disabled=disabled||(!n.count&&!n.enabled);
+    follow.disabled=disabled||(!n.count&&!S.game.refs?.[0]);
+    for(const b of list.querySelectorAll('.refEntry button'))b.disabled=disabled
+   }
+  })
  }
- return {catalog:data=>art=data,bind,thumb,paint,notes,noteHeading,category,totals,audio,locks}
+ return {catalog:data=>art=data,bind,thumb,paint,category,totals,audio,locks,personal,hiddenSound,playingSound,scopeValid,removeNote}
 })();

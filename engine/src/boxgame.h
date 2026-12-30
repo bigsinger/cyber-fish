@@ -539,9 +539,36 @@ static void changeBg(int i){
 #ifdef CYBER_NATIVE_PACKS
 #include "packplay.h"
 #endif
+// 所有玩法的画风/配色都由当前包的单个 style 决定。只在用户点选新增元素时
+// 抽一次，批量全选不重复切换。还原存档、换包和重复提交都不消耗随机数。
+static void addedElements(unsigned added){
+    if(!added)return;
+    if(data.mode==Fish){
+        // 已经在缸里的鱼保持颜色。重新放入的鱼保留养成记录，换一个不同的色号。
+        unsigned palette=(1u<<care::colorCount)-1;
+        for(int i=0;i<care::data.count;++i){
+            auto &p=care::data.tank[i];
+            if(!(added&(1u<<p.species)))continue;
+            const unsigned previous=1u<<p.color;
+            if(!(palette&~previous))palette=(1u<<care::colorCount)-1;
+            p.color=pick(palette&~previous);
+            palette&=~(1u<<p.color);
+        }
+    }
+    const unsigned n=styles();
+    if(n<2)return;
+    const unsigned next=(styleId()+1+rnd(n-1))%n;
+    if(data.mode==Fish)pond::style=looks[next];
+    else view().style=next;
+    const uint32_t now=millis();
+    pond::rotationPlan.styleAt=now;
+    resetTour(now);
+}
 static bool command(unsigned op,unsigned a,unsigned b){
     if(data.mode==Fish&&op==3){
+        const unsigned before=care::elementMask();
         if(b||!pond::selectElements(a))return false;
+        addedElements(a&~before);
         ::changed();return true;
     }
     if(!art||op>15)return false;
@@ -589,6 +616,8 @@ static bool command(unsigned op,unsigned a,unsigned b){
         case 2:if(a>=styles())return false;g.style=a;pond::rotationPlan.styleAt=millis();resetTour(millis());break;
         case 3:
             if(b||(m==Scene?(a>>scene3::spec().elements)!=0:!validSet(m,a)))return false;
+            // 点选和全选只会增加位；整组替换的旧接口仍尊重用户指定的画风。
+            if(!(g.mask&~a))addedElements(a&~g.mask);
             if(m==Space)skyUpdate(SkySet{{a,0,0}}); // 兼容旧页面的 24 位指令
             else if(g.mask!=a){
                 g.mask=a;
@@ -660,12 +689,14 @@ static bool command(unsigned op,unsigned a,unsigned b){
         case 10:{
             if(m!=Space||a>=SkySet::size||b)return false;
             auto set=skySet(current);
-            if(!set.has(a)){set.set(a,true);setSky(set);}
+            if(!set.has(a)){set.set(a,true);setSky(set);addedElements(1);}
             skySelect(a);break;
         }
         case 15:{
-            auto set=skySet(current);
+            const auto before=skySet(current);
+            auto set=before;
             if(m!=Space||!set.group(a,b))return false;
+            if(set.count()>before.count())addedElements(1);
             skyUpdate(set);break;
         }
         default:return false;

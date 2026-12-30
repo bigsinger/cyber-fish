@@ -102,7 +102,7 @@ def enhance(html, modules=True):
 <small>最低值为本次启动以来的可用空间低点</small></section>
 <p>点顶部玩法名称切换。在「全局 → 玩法主题」管理主题包。「布置」中可勾选元素，支持全选和全不选。「互动」中可引用提示语、声音和场景点缀。点画面互动，右下角可截图、放大或临时收起预览。设置自动保存，请等 3 秒再断电。</p>
 <p>在「全局」开启自动切换主题，依次体验各玩法。关闭后可分别设置换景和换画风。在「互动 → 场景点缀」里，选「节日」更换节日背景，选「烟花」挑选花型。点选一种或多种花型即可燃放。点「放一朵」立即试放，清空后停止。</p>
-<p>「资源」管理所有玩法共用的素材。点提示类型可查看、编辑或批量导入。请在「互动」中选择点缀、调整提示语和声效的播放方式，也可分别设置互动时播放的提示与声音。闹钟和屏幕信息在「全局」。</p>""")
+<p>「资源」管理所有玩法共用的素材。点提示类型可查看、编辑或批量导入。在「互动」中导入全局资源或添加本玩法专用内容。移除全局引用会保留原件，删除专用内容会释放对应空间。轮播间隔从播完后计算，0 分钟连续播放。自动互动不会触发音效。闹钟和屏幕信息在「全局」。</p>""")
     speaker = (here.parent / '.cyber-fish-work').read_text().strip().endswith('-speaker-xiaozhi-154')
     css = (proto / 'prototype.css').read_text('utf8')
     # 在各自面板内共用播放器结构和图标，复用基础版的文字播放逻辑。
@@ -173,30 +173,27 @@ def enhance(html, modules=True):
         change("await get(net?'/network'", "await get(net==='sound'||net==='mp3'?'/'+net:net?'/network'")
         change('undefined,body instanceof Uint8Array?25000:5500', "undefined,net==='sound'||net==='mp3'?90000:body instanceof Uint8Array?25000:5500")
         change("  if(e===400||e===403){message(", """  if(net==='sound'||net==='mp3'){
-   $('uploadState').textContent=({400:net==='mp3'?'盒子无法读取这段 MP3，请尝试「兼容转码」。':'音频格式或名称无效。',403:'请通过设备控制台上传。',409:'列表或空间已变化，请刷新后重试。',413:'文件过大，或剩余空间不足。',503:'存储区忙或暂不可用，请稍后再试。'})[e]||'未收到确认，请刷新列表后再试。';
+   $(owner?'soundUseState':'uploadState').textContent=({400:net==='mp3'?'盒子无法读取这段 MP3，请尝试「兼容转码」。':'音频格式或名称无效。',403:'请通过设备控制台上传。',409:'列表或空间已变化，请刷新后重试。',413:'文件过大，或剩余空间不足。',503:'存储区忙或暂不可用，请稍后再试。'})[e]||'未收到确认，请刷新列表后再试。';
    return
   }
   if(e===400||e===403){message(""")
         tail = '</section>\n<section id="interact" hidden>'
         change(tail, """<div id="soundBox" class="div" hidden>
 <div class="row"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z M16 9q3 3 0 6 M19 6q6 6 0 12"/></svg>语音声效</h2>
-<small id="soundState" role="status"></small><button class="wSwitch" role="switch" id="soundEnable" aria-controls="soundOptions" aria-label="语音声效" aria-checked="false"></button></div>
+<small id="soundState" role="status"></small><button class="wSwitch" role="switch" id="soundEnable" aria-controls="soundBoxContent" aria-label="语音声效" aria-checked="false"></button></div>
 <div id="soundControls">
-<small>在「全局 → 扬声器音量」调节声效和闹钟的音量。</small>
-<div id="soundOptions" hidden>
-<div class="row"><h3>跟随互动</h3><button class="wSwitch" role="switch" id="soundLink" aria-label="声效跟随互动" aria-checked="false"></button></div>
-<small>开启后，喂食、放烟花等互动会触发对应声效。</small>
-<div class="row timing div"><h3>定时播放</h3><label>每 <input type="number" inputmode="numeric" id="soundMinutes" min="1" max="1440" step="1" required aria-label="声效播放间隔（分钟）"> 分钟</label><button class="wSwitch" role="switch" id="soundTimer" aria-label="定时播放声效" aria-checked="false"></button></div>
 
+<div id="soundOptions">
+<button class="wSwitch" role="switch" id="soundLink" aria-label="手动互动时播放音效" aria-checked="false"></button>
+<button class="wSwitch" role="switch" id="soundTimer" aria-label="自动轮播声效" aria-checked="false"></button>
 </div>
 <div class="row" id="soundStorage"><div><h3>我的音频</h3><small id="soundFree"></small></div>
 <button type="button" id="soundUpload">＋ 上传</button><input hidden id="soundFile" type="file" accept=".wav,.mp3,audio/wav,audio/mpeg"></div>
 <div class="row" id="mp3Row"><label for="mp3Mode">MP3 上传方式</label><select id="mp3Mode" aria-describedby="uploadHint"><option value="native">原生播放</option><option value="convert">兼容转码</option></select></div>
-<small id="uploadHint">MP3 原生播放会去掉封面和标签，音频限 256～1,920,000 字节。WAV 和兼容转码的源文件限 12 MiB。每条 0.1～120 秒，最多 20 条。保存后可在「互动」中选择，删除自定义音频会释放空间。</small>
+<small id="uploadHint">MP3 原生播放会去掉封面和标签，音频限 256～1,920,000 字节。WAV 和兼容转码的源文件限 12 MiB。每条 0.1～120 秒，最多 20 条。保存后可在「互动」中导入，删除自定义音频会释放空间。</small>
 <small id="uploadState" role="status"></small>
 <div id="soundPlayer" class="componentPlayer" role="group" aria-label="声效播放器"></div>
 <small id="soundHint"></small>
-<div class="row" id="soundSelection"><small id="soundCount"></small><button id="soundAll">全选</button><button id="soundNone">全不选</button></div>
 <div id="soundList" role="group" aria-label="声效列表"></div>
 <details id="soundRestore" hidden><summary>恢复已移除的预置声音</summary><div></div></details>
 </div></div>""" + tail)
@@ -207,9 +204,6 @@ def enhance(html, modules=True):
 #soundBox .row{min-height:42px}
 #soundVolume{display:block;width:100%;padding:0;accent-color:var(--glow);min-height:32px}
 #volumeBox #soundPercent{min-width:45px;text-align:right;color:var(--glow);font-variant-numeric:tabular-nums}
-#soundSelection button{padding:0;min-height:36px;min-width:44px;font-size:14px;color:var(--glow);border:0;background:transparent}
-#soundCount{flex:1}
-#soundPlayer{margin-top:12px}
 #soundHint{overflow-wrap:anywhere}
 #soundHint{margin:4px 0 8px}
 #powerRow{order:2;min-height:42px}
@@ -254,13 +248,6 @@ def enhance(html, modules=True):
 #soundRestore summary{padding:10px 0;cursor:pointer;color:var(--glow)}
 #soundRestore button{margin:4px 5px 0 0}
 #uploadState{margin-top:4px;color:#ffda99;overflow-wrap:anywhere}
-#soundList .audioChoice,#soundList label{display:flex;align-items:center;gap:7px}
-#soundList label{flex:1;margin:0;min-height:45px;cursor:pointer;color:inherit;font-size:15px;overflow-wrap:anywhere}
-#soundList input{flex:none;accent-color:var(--glow);width:18px;height:18px;min-height:0;margin:0;padding:0}
-#soundList button{flex:none;min-height:35px;font-size:14px;padding:4px 13px;color:var(--glow);border-radius:10px}
-#soundList label{min-width:0;padding:6px 0;font-size:14px}
-#soundList .remove{padding:4px;background:transparent;border:0;color:var(--quiet)}
-#soundList .playing{color:#062433;background:var(--glow)}
 """
     # 从共用模板中抽出唯一一份控件。切换玩法只重绘选择，不重绑事件或复制编辑器。
     def take(start, end):
@@ -282,6 +269,10 @@ def enhance(html, modules=True):
     change(end, use + end)
     sound = ("""<div id="clipLibrary" hidden><div class="row"><h2>语音声效</h2>
 <small id="clipTotal"></small></div>""" + upload + '</div>') if speaker else ''
+    last_global = html.index('</section>', html.index('<section id="global" hidden>'))
+    html = html[:last_global] + """<div id="defaultsBox"><div class="row"><h2>恢复默认配置</h2></div>
+<small>重置所有玩法的布置、互动和轮播，以及自动播放、屏幕信息与亮度""" + ("、音量" if speaker else "") + """。保留存档、资源、闹钟、免打扰和设备校正。</small>
+<button type="button" id="restoreDefaults" disabled>恢复默认配置</button></div>""" + html[last_global:]
     change('<section id="components" hidden>', """<section id="components" hidden>
 <div class="shared">所有玩法共用，选择素材和播放方式请到「互动」</div>
 <div id="propLibrary"><div class="row"><h2>场景点缀</h2><small id="propTotal"></small></div>
@@ -355,40 +346,55 @@ def enhance(html, modules=True):
     change(" $('disconnect').disabled=S.scan===1;", " $('disconnect').disabled=S.scan===1;\n box.locks();")
     change(" $('cinema').close();$('helpBox').close();", " box.hide();$('cinema').close();$('helpBox').close();")
     change("s.setup?'已连接 · 热点':'已连接 · 局域网'", "s.setup?'直连热点':'局域网'")
-    # 仅 S3 支持随玩法选取提示语，手动勾选与实际播放列表由设备分别返回。
+    # S3 两个播放面板使用同一套引用列表与控制条。编辑器和点阵编码仍与通用版共用。
     heading = '<div class="row"><h3>播放内容</h3>'
     change(heading + '</div>', between(page, '<div class="row" id="noteFollowRow">', heading))
-    change("['noteAuto','noteDir'", "['noteFollow','noteAuto','noteDir'")
-    change("check.onchange=()=>selectNotes(S.notes.mask^(1<<f));", "check.onchange=()=>box.chooseNote(f);")
-    change("button.title='查看或编辑「'+name+'」';","button.title='查看或试播「'+name+'」';")
-    change("button.onclick=()=>openGroup(f);", "button.onclick=()=>openGroup(f,false);")
-    change("function openGroup(f){", "function openGroup(f,manage=true){")
-    change("noteDraft={f,rev:lib.rev,lib,lines,name,fresh};","noteDraft={f,rev:lib.rev,lib,lines,name,fresh,manage};")
+    change('aria-label="自动温馨提示"', 'aria-label="自动轮播温馨提示"')
+    change('<select id="noteMinutes" aria-label="定时间隔"></select>', '')
+    change(between(html,selection,'<div id="noteGroups">'),'')
+    change('<div id="noteGroups"></div>', '<div id="noteGroups" role="group" aria-label="提示类型"></div>')
+    change('>循环播放</option>', '>顺序轮播</option>')
+    change('>随机播放</option>', '>随机轮播</option>')
+    change("['noteAuto','noteDir','noteMinutes','noteMode']", "['noteFollow','noteAuto','noteDir','noteMinutes','noteMode']")
+    change(between(html," const selected=n.follow?n.effective:n.mask;", " $('notePlay').disabled="),"")
+    change(" $('notePlay').disabled=off||(!n.count&&n.playing<0&&!n.running);"," $('notePlay').disabled=off||(!n.count&&n.playing<0&&!n.running&&!n.enabled);")
+    change(" all('#noteGroups button,#noteGroups input')", " all('#noteInventory button,#noteGroups button')")
+    change(" $('noteGroups').replaceChildren();", " $('noteInventory').replaceChildren();$('noteGroups').replaceChildren();")
+    change(between(html,'function showGroups(){','async function loadLibrary(){'),'')
+    change('library=data;showGroups();paintNotes(S);noteLocks();',
+           'library=data;paintNotes(S);box.refreshRefs();locks();')
+    change(between(html,"[1,5,10,15,30].forEach", "function noteFeedback(s)"),'')
+    change(" $('noteDir').value=n.direction;$('noteMinutes').value=n.minutes;", " $('noteDir').value=n.direction;")
+    change("const active=n.playing>=0,on=active||n.running,", "const active=n.playing>=0,on=active||n.running||n.enabled,")
+    change('播完全部已选内容再重排','播完本轮再重排')
+    change('连续播放已选内容','开始轮播')
+    change(between(html," $('noteState').textContent=n.running?", " if(!library||library.rev!==n.rev)"),
+           " $('noteState').textContent=active?'播放中':!n.count?'暂无内容':on?(n.wait?remaining+' 后播放':'轮播中'):'轮播关闭';\n")
+    change(between(html, " const checks=all('#noteGroups input');", " const text=library.lists[f]?.[i];"),'')
+    change("(checked?'请勾选有内容的类型':'未选内容，已暂停播放')", "''")
+    change(between(html, 'async function selectNotes(', "$('noteAuto').onclick="), '')
+    change("[['noteMinutes','noteminutes'],['noteMode','noteshuffle']", "[['noteMode','noteshuffle']")
+    change("S.notes.playing>=0||S.notes.running?", "S.notes.playing>=0||S.notes.running||S.notes.enabled?")
+    change("function openGroup(f){", "function openGroup(f,manage=true,owner=''){")
+    change("noteDraft={f,rev:lib.rev,lib,lines,name,fresh};","noteDraft={f,rev:lib.rev,lib,lines,name,fresh,manage,owner};")
     change(" $('noteTitle').textContent=d.name;", " $('noteSecondary').parentNode.hidden=!d.manage;\n $('noteTitle').textContent=d.name;")
     change(" d.form=true;noteFeedback('');", " d.form=true;$('noteSecondary').parentNode.hidden=false;noteFeedback('');")
-    change("  button(row,'试播',async()=>{if(await command('noteplay',f,i,d.rev))noteClose()}).dataset.preview='1';", """  if(!d.manage){
+    change("  button(row,'试播',async()=>{if(await command('noteplay',f,i,d.rev))noteClose()}).dataset.preview='1';", """  if(!d.manage||d.owner){
    const play=button(row,'试播',async()=>{if(await command('noteplay',f,i,d.rev))noteClose()});
-   play.dataset.preview='1';item.append(row);list.append(item);return
+   play.dataset.preview='1';
+   if(!d.manage){item.append(row);list.append(item);return}
   }""")
     change("存储区不可写，仍可查看和试播。","存储区不可写，仍可查看内容。")
-    change(" all('#noteGroups button,#noteGroups input')", " all('#noteInventory button,#noteGroups button,#noteGroups input')")
-    change(" $('noteGroups').replaceChildren();", " $('noteInventory').replaceChildren();$('noteGroups').replaceChildren();")
-    change(" const parent=$('noteGroups');parent.replaceChildren();"," const parent=$('noteGroups');parent.replaceChildren();resourceUI.notes(library);")
-    change("  const row=document.createElement('div'),label=document.createElement('label'),check=document.createElement('input');",
-           "  const sub=resourceUI.noteHeading(parent,f);\n  const row=document.createElement('div'),label=document.createElement('label'),check=document.createElement('input');")
-
-    change("button.append(title,size);label.append(check);row.append(label,button);parent.append(row);",
-           "button.textContent='查看';button.setAttribute('aria-label',button.title);label.append(check,title,size);row.append(label,button);sub.append(row);")
-    change("el.parentNode.nextSibling.classList.toggle('current',active&&k===n.playing);",
-           "el.parentNode.classList.toggle('sel',el.checked);el.parentNode.nextSibling.classList.toggle('current',active&&k===n.playing);")
-    change(" $('noteCount').textContent='已选 '", " resourceUI.totals($('noteGroups'));\n $('noteCount').textContent='已选 '")
-    change(" $('noteAuto').setAttribute", " box.followNotes(n);\n $('noteAuto').setAttribute")
-    change("el.checked=!!(n.mask&", "el.checked=!!(n.effective&")
     change('library.names.length>=12', 'library.names.length>=22')
-    change('hidden=fresh||f<6', 'hidden=fresh||!f||!!d.lib.defaults[f]?.length')
-    change("!s.automatic?'自动事件已关':", '')
-    change('library=data;showGroups();paintNotes(S);noteLocks();',
-           'library=data;showGroups();box.markNotes();paintNotes(S);noteLocks();box.refreshRefs();')
+    change('hidden=fresh||f<6', 'hidden=fresh||f<16')
+    change("fresh?'添加类型'", "fresh?(d.owner?'本玩法专用提示':'添加类型')")
+    change("if(await command('noteremove',d.f,d.rev))", "if(await resourceUI.removeNote(d.f,d.rev,d.owner))")
+    change("const ok=await refresh(packet);", "const ok=await refresh(packet,false,d.owner);")
+    # 专属上传保留打开编辑器时的玩法编号与目录版本，切换玩法后不误存到新主题。
+    change("limit=5500,cache='no-store'){", "limit=5500,cache='no-store',owner=''){")
+    change("  if(secret)headers['X-Pin']=secret;", "  if(owner)headers['X-Box-Owner']=owner;\n  if(secret)headers['X-Pin']=secret;")
+    change("async function refresh(body,net=false){","async function refresh(body,net=false,owner=''){\n if(owner&&!resourceUI.scopeValid(owner))return;")
+    change('body instanceof Uint8Array?25000:5500);', "body instanceof Uint8Array?25000:5500,'no-store',owner);")
 
     # 共享绘制器的玩法只同步动作，其余画面跟随实屏。全分辨率快照一直取自设备。
     change("  const r=await get(net", "  const r=await get(net==='bundle'?'/bundle':net")
@@ -479,6 +485,7 @@ def enhance(html, modules=True):
 })();
 """).replace(' window.sceneAccents.bind();', """
  Object.assign(foldPaths,{
+  defaultsBox:'M3 4v6h6M3 10a9 9 0 1 1 .5 6M12 7v5l4 2',
   backdropBox:'M4 5h16v14H4ZM4 16l4-4 3 3 4-5 5 6M10 9a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
   stylesBox:'M3 10V7q0-3 3-3h12v6H3ZM18 7h3v7h-9v3M10 17h4v5h-4Z',
   elementBox:'M12 3l9 5-9 5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5',

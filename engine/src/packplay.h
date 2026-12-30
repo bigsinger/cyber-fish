@@ -88,6 +88,8 @@ static void catalogLinks(bool restore){
             };
             for(unsigned i=0;i<slots;++i){
                 relink(settings->play[i].notes);relink(settings->row[i].refs[0]);
+                uint32_t own=owned(i,false);
+                relink(own);ownerLinks(i,false,own);
             }
         }
         memcpy(settings->folders,tags,sizeof(tags));
@@ -193,14 +195,35 @@ static void mountPackages(Preferences &store,bool nv){
     packages::record=&session->stored;
     settings=&packages::record->base;packages::queue=session->queue;
     const size_t bytes=nv?store.getBytesLength("cbp2"):0;
-    const bool validSettings=(bytes==sizeof(StoredSettings)||bytes==sizeof(Settings)||bytes==legacyBytes)&&
+    const bool validSettings=(bytes==sizeof(StoredSettings)||bytes==propsBytes||bytes==sizeof(Settings)||bytes==legacyBytes)&&
         store.getBytes("cbp2",packages::record,bytes)==bytes&&settings->magic==signature;
     const bool migrate=!validSettings||bytes==legacyBytes;
     if(!validSettings){
         *packages::record={};settings->magic=signature;settings->selected=data.mode;
     }
-    const uint8_t maxSaved=bytes==sizeof(StoredSettings)?placementLimit:3;
+    const uint8_t maxSaved=bytes>=propsBytes?placementLimit:3;
     for(auto &p:settings->play)if(p.num>maxSaved)p.num=maxSaved;
+    // 早期迁移曾将同一套全局列表抄给所有主题。只在首次升级整理跨
+    // 多个主题重复、没有开启轮播也没有单独指定互动引用的旧清单。
+    if(!migrate){
+        unsigned inheritedText=0,inheritedAudio=0;
+        for(unsigned i=0;i<slots;++i){
+            const auto &p=settings->play[i];
+            if(!has(i)||(p.reserved&playlistVersion))continue;
+            unsigned texts=0,sounds=0;
+            for(unsigned j=0;j<slots;++j)if(has(j)&&!(settings->play[j].reserved&playlistVersion)){
+                texts+=settings->play[j].notes==p.notes;
+                sounds+=settings->play[j].sounds==p.sounds;
+            }
+            auto *r=settings->row[i].refs;
+            if(texts>=3&&!p.autoText&&!r[0])inheritedText|=1u<<i;
+            if(sounds>=3&&!p.timer&&!r[1]&&!r[3])inheritedAudio|=1u<<i;
+        }
+        for(unsigned i=0;i<slots;++i){
+            if(inheritedText&(1u<<i))settings->play[i].notes=0;
+            if(inheritedAudio&(1u<<i))settings->play[i].sounds=0;
+        }
+    }
     // 旧存档中的原生选择、农田、星座和鱼缸按原值迁移；自定义玩法只继承渲染器。
     unsigned old=data.mode;
     for(unsigned i=0;i<slots;++i)if(has(i)){
@@ -211,8 +234,20 @@ static void mountPackages(Preferences &store,bool nv){
             data.mode=selected=i;rememberPackage(true);
         }
         // 2.0 各玩法共用一套定时和点缀。仅在首次升级给已安装玩法各复制一份。
-        if(migrate)rememberInteraction(i,true);
+        if(migrate){
+            const auto preset=settings->play[i];
+            rememberInteraction(i,true);
+            auto &p=settings->play[i];
+            if(!p.sounds||((p.sounds&2047u)==2047u)){
+                p.sounds=preset.sounds;p.reserved=preset.reserved;
+            }
+            if(!p.notes||(p.notes==4&&!p.autoText))p.notes=preset.notes;
+            if(p.notes&notes::followBit)
+                p.notes=(p.notes&~(notes::followBit|notes::themeBits))|
+                        (1u<<(notes::baseGroups+db->items[i].mode%9));
+        }
     }
+    for(unsigned s=0;s<slots;s++)if(!has(s))packages::record->owners[s]=0;
     catalogLinks(!migrate);
     for(uint8_t i=0;i<propCount;++i)if(!hasDecoration(i))unlinkDecoration(i);
     data.mode=old;
@@ -236,6 +271,26 @@ static void mountPackages(Preferences &store,bool nv){
     useInteraction(selected,true);
     if(migrate)packages::dirty();
 }
+// 仅重建各主题的互动设置及默认引用，不改动玩法存档、用户音频和语录库。
+static void resetInteractionDefaults(){
+    using namespace packages;
+    if(!settings)return;
+    resetEffects();
+    for(unsigned s=0;s<slots;++s){
+        auto &p=settings->play[s];
+        p={};p.minutes=p.interval=5;p.direction=4;
+        packages::record->tail[s]={};packages::queue[s]={};
+        auto &profile=settings->row[s];
+        memset(profile.refs,0,sizeof(profile.refs));
+        if(!has(s))continue;
+        const Meta &m=db->items[s];
+        if(!m.resources.empty())defaultRefs(s,m.resources);
+        initPlaylist(s);
+    }
+    useInteraction(selected);
+    notes::dirty=true;
+    beginEffects();packages::dirty();change();::changed();
+}
 static bool savePackages(Preferences &store,uint32_t now,bool checkpoint=false){
     using namespace packages;
     if(!settings)return true;
@@ -247,13 +302,15 @@ static bool savePackages(Preferences &store,uint32_t now,bool checkpoint=false){
     catalogLinks(false);
     saveAt=0;
     size_t bytes=sizeof(Settings);
-    for(const auto &p:settings->play)if(p.num>3){bytes=sizeof(StoredSettings);break;}
+    for(const auto &p:settings->play)if(p.num>3){bytes=propsBytes;break;}
+    for(auto bits:packages::record->owners)if(bits){bytes=sizeof(StoredSettings);break;}
     if(store.putBytes("cbp2",packages::record,bytes)==bytes)return true;
     saveAt=(now+60000u)|1u;return false;
 }
 static void packageChanged(unsigned slot,bool replaced){
     using namespace packages;
     if(has(slot))packages::bind(slot);
+    else if(slot<slots&&packages::record)packages::record->owners[slot]=0;
     if(!has(selected)){
         unsigned next=nextSlot(none);
         if(next==none)data.tour=0;

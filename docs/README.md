@@ -31,19 +31,20 @@
 | 用家里多台设备遥控 | [家庭网络、六位访问码](https://bigsinger.github.io/cyber-fish/guide/#lan) | 直连热点后打开「设置」，接入 2.4 GHz Wi-Fi，记下数字地址 |
 | iPad 选了玩法没切换 | [Safari 触屏菜单](https://bigsinger.github.io/cyber-fish/guide/#ipad) | 刷新页面，点顶部玩法名再选目标。使用旧版实机时先[升级 S3](history/2.0编译与烧录.md) |
 | 管理主题包 | [玩法 ZIP](https://bigsinger.github.io/cyber-fish/guide/#bundles) | 在「全局 → 玩法主题」添加、更新、回滚、导出、删除。[按需下载玩法 ZIP](../packages/) |
-| 布置金龙鱼 | [布置和互动](https://bigsinger.github.io/cyber-fish/guide/#fish) | 先选「生态鱼缸」和「仿真」，在「布置 → 元素」勾选金龙鱼，观察游鱼转身 |
+| 布置金龙鱼 | [布置和互动](https://bigsinger.github.io/cyber-fish/guide/#fish) | 选「生态鱼缸」，在「布置 → 元素」添加金龙鱼，最后选择「仿真」画风 |
 | 让闹钟重响 | [闹钟重响与取消](https://bigsinger.github.io/cyber-fish/guide/#rerings) | 不操作会在首响后第 10、20 分钟各重响一次。按键或网页可以停止和取消重响 |
 | 用一个按键轮流互动 | [BOOT 快捷操作](https://bigsinger.github.io/cyber-fish/guide/#screen) | 短按依次执行下一项，双击固定执行第二项。播放声音或响铃时，短按优先停止 |
 | 用语音控制盒子 | [小智语音和自动待机](https://bigsinger.github.io/cyber-fish/guide/#voice) | 在「全局 → 智能语音」启用对话。回答与试听统一用「全局 → 扬声器音量」调节，范围为 0%–100%。回答时说“你好小智”打断，看到“请说话”再问。回答结束后的倒计时内可以直接追问。换玩法只显示新画面和“已切换” |
 | 让玩法朗读文字 | [自定义服务与玩法播报](https://bigsinger.github.io/cyber-fish/guide/#voice-say) | 选择支持文字转语音的自定义服务，打开「允许玩法播报」并保存，再点「试听朗读」。小智官方模式不提供这一项 |
-| 让互动发声 | [小智扬声器版](https://bigsinger.github.io/cyber-fish/guide/#sound) | 先在「全局 → 扬声器音量」调低音量，打开「互动 → 语音声效」，展开分类选择引用的音效，或沿用「跟随互动」 |
+| 让互动发声 | [小智扬声器版](https://bigsinger.github.io/cyber-fish/guide/#sound) | 调低全局音量，开启「互动 → 语音声效」和「手动互动时播放音效」。自动事件不会触发音效 |
+| 设置改乱了 | [恢复默认配置](https://bigsinger.github.io/cyber-fish/guide/#reset-config) | 在「全局」确认重置所有玩法的布置和互动，保留个人内容与联网设置 |
 | 做生日贺卡 | [生日祝福](https://bigsinger.github.io/cyber-fish/guide/#birthday) | 42 款内置点缀，另可上传 2 张图片。每个玩法最多同时摆九件。选小号、中号或大号蛋糕，搭配生日背景、爱心烟花和留言 |
 | 固定当前鱼缸或星空 | [轮换与固定](https://bigsinger.github.io/cyber-fish/guide/#global) | 「全局」先关自动切换主题，再按需关闭自动换景和自动换画风 |
 | 摆一群小动物 | [场景点缀](https://bigsinger.github.io/cyber-fish/guide/#scene-decor) | 「互动 → 场景点缀」中，鸟群在「飞鸟」，蝶群和蜂群在「蝴蝶」。拖动一处可移动整群 |
 | 学认星座 | [全天 88 星座](https://bigsinger.github.io/cyber-fish/guide/#sky) | 「布置 → 元素」选择星座分组和卡片，「互动」描星或认星 |
 | 在鱼缸里放烟花 | [共用组件](https://bigsinger.github.io/cyber-fish/guide/#global-fire) | 「互动 → 场景点缀 → 烟花」选择花型，清空后停止自动燃放 |
-| 选择或暂停留言 | [播放内容](https://bigsinger.github.io/cyber-fish/guide/#tips) | 「全选」「全不选」都会退出跟随。全不选会停播并保存空列表，重新勾选或打开跟随后可恢复 |
-| 只播自己的留言 | [导入留言](https://bigsinger.github.io/cyber-fish/guide/#write-note) | 先在「资源 → 温馨提示」编辑内容，再到「互动 → 温馨提示」点「全不选」，再勾选「我的留言」或自己创建的类型 |
+| 轮播留言 | [播放内容](https://bigsinger.github.io/cyber-fish/guide/#tips) | 在「互动 → 温馨提示」导入所需类型。选择顺序或随机轮播，间隔 0 分钟表示连续播放 |
+| 只播自己的留言 | [导入留言](https://bigsinger.github.io/cyber-fish/guide/#write-note) | 移除不需要的全局引用，再导入「我的留言」，或用「自定义添加」创建本玩法专用提示 |
 | 收起预览 | [预览与截图](https://bigsinger.github.io/cyber-fish/guide/#fish) | 点预览右下角的收起按钮。收起后仍可操作，点「展开预览」恢复 |
 | 查帧率或内存 | [预览与截图](https://bigsinger.github.io/cyber-fish/guide/#fish) | 点右上角的「？」。网页帧率和实屏帧率分别统计 |
 

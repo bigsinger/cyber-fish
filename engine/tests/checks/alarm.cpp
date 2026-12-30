@@ -438,7 +438,7 @@ int main(int argc,char **argv){
         for(unsigned j=0;j<data.bytes;++j)assert(data.read(data.data,j)==boxChime::sample(&id,j));
         assert(snd::command(7,0));
     }
-    assert(!snd::command(18,0)&&!speakerDriver::playing()); // 已移除的编号不能触发播放
+    assert(!snd::command(18,8)&&!speakerDriver::playing()); // 已移除的编号不能触发播放
     assert(snd::command(6,4));
     auto stored=speakerDriver::detail::snapshot();
     assert(stored.bytes==soundArt::clips[4].frames&&stored.read==snd::presetSample);
@@ -490,6 +490,9 @@ int main(int argc,char **argv){
     assert(snd::running&&snd::track==0);
     assert(snd::command(17,0)&&snd::track==10&&snd::running);
     drain();snd::tick(now+=900000u);
+    assert(snd::track<0&&snd::running&&snd::plan.wait(now,true)==300);
+    snd::tick(now+=299999);assert(!speakerDriver::playing());
+    snd::tick(++now);
     assert(snd::track==0&&snd::running&&snd::plan.last==-1);
     assert(snd::command(17,1)&&snd::track==2);
     assert(snd::command(4,0x400)&&snd::running&&snd::track==10);
@@ -508,29 +511,31 @@ int main(int argc,char **argv){
     assert(snd::command(4,0)&&speakerDriver::playing()&&snd::press(0));
     assert(!snd::isRinging()&&!snd::running);
     // 开启跟随前按键只操作画面。播放期间不抢占，按下消音后才能开始下一声。
-    boxgame::data.mode=boxgame::Farm;
-    snd::game(6,0);assert(!speakerDriver::playing());
-    assert(snd::command(snd::Linked,1));
-    const unsigned farm[]={snd::Hen,snd::Bubbles,snd::Meteor,snd::Meteor,
-                           snd::Hen,snd::Bubbles,snd::Hen,snd::Firework};
-    for(unsigned i=0;i<8;++i){
-        snd::game(6,i);
-        assert(speakerDriver::playing()&&unsigned(snd::track)==farm[i]);
-        snd::game(6,(i+1)%8);
-        assert(unsigned(snd::track)==farm[i]);
+    assert(snd::command(4,(1u<<snd::Hen)|(1u<<snd::Bubbles)));
+    snd::manualEvent();assert(!speakerDriver::playing());
+    assert(snd::command(snd::Linked,1)&&snd::command(18,7));
+    const unsigned selected[]={snd::Bubbles,snd::Hen,snd::Birds,snd::Grill,snd::Express,snd::Bubbles};
+    for(unsigned id:selected){
+        snd::manualEvent();
+        assert(speakerDriver::playing()&&unsigned(snd::track)==id);
+        snd::manualEvent();
+        assert(unsigned(snd::track)==id);
         assert(snd::press(0)&&!speakerDriver::playing()&&!snd::press(0));
     }
-    const unsigned theme[]={snd::Bubbles,snd::Firework,snd::Hen,snd::Cat,snd::Birds,snd::Meteor,snd::Grill,snd::Meteor,snd::Woodbell};
-    for(unsigned m=0;m<9;++m){
-        boxgame::data.mode=m;snd::game(6,0);
-        assert(speakerDriver::playing()&&unsigned(snd::track)==theme[m]);
-        assert(snd::press(0));
-    }
-    boxgame::data.mode=boxgame::Space;
-    assert(snd::command(9,snd::Meteor));
-    snd::game(6,3);assert(!speakerDriver::playing()); // 尊重已移除的预置音
-    assert(snd::command(10,snd::Meteor)&&snd::command(snd::Enable,0));
-    snd::game(6,3);assert(!speakerDriver::playing());
+    assert(snd::command(4,0)&&snd::command(18,1));
+    assert(snd::command(9,snd::Birds)&&!snd::plan.playlist());
+    assert(!snd::command(18,1)&&!snd::command(snd::Play,snd::Birds));
+    snd::manualEvent();assert(!speakerDriver::playing());
+    assert(snd::persist(prefs));reboot(prefs);
+    assert(snd::sceneHidden==1&&snd::command(10,snd::Birds));
+    assert(snd::command(18,3)&&snd::command(snd::Minutes,0));
+    assert(snd::command(snd::Timer,1));snd::tick(now);
+    assert(snd::track==snd::Birds&&snd::timed);drain();snd::tick(++now);
+    assert(snd::track==snd::Grill&&snd::timed);
+    assert(snd::command(snd::Stop,0)&&!snd::plan.timer);
+    snd::tick(++now);assert(!speakerDriver::playing());
+    assert(snd::command(snd::Enable,0));
+    snd::manualEvent();assert(!speakerDriver::playing());
     // 进入免打扰立即结束普通音效。被禁止的闹钟当日不补响，次日允许豁免。
     assert(snd::command(0,1)&&snd::command(6,4)&&speakerDriver::playing());
     quiet::state.mute=quiet::state.blockAlarm=true;

@@ -1,7 +1,7 @@
 // 仅在扬声器扩展版打包。原生 MP3 保留音频帧，其他音频在浏览器内转码。
 const speaker=(()=>{
- const panel=$('soundBox'),list=$('soundList'),restore=$('soundRestore'),status=$('uploadState');
- const minutes=$('soundMinutes'),volume=$('soundVolume'),percent=$('soundPercent'),file=$('soundFile'),mode=$('mp3Mode');
+ const panel=$('soundBox'),restore=$('soundRestore'),status=$('uploadState');
+ const volume=$('soundVolume'),percent=$('soundPercent'),file=$('soundFile'),mode=$('mp3Mode');
  const hours=$('alarmHour'),mins=$('alarmMinute'),seconds=$('alarmSeconds'),clip=$('alarmClip');
  const switches=[['soundEnable','enabled',0],['soundTimer','timer',1],['soundLink','linked',8]];
  const pad=i=>String(i).padStart(2,'0'),size=b=>b>=1048576?(b/1048576).toFixed(2)+' MiB':(b/1024).toFixed(1)+' KiB';
@@ -13,15 +13,12 @@ const speaker=(()=>{
   return ok
  }
  for(const [id,field,op] of switches)$(id).onclick=()=>set(op,+!S.sound[field]);
- const available=()=>tracks.reduce((mask,t)=>mask|(1<<t.i),0)>>>0;
  $('soundMode').onchange=e=>set(5,+e.target.value);
- $('soundAll').onclick=()=>set(4,available());
- $('soundNone').onclick=()=>set(4,0);
  $('soundPrev').onclick=()=>set(17,0);
  $('soundNext').onclick=()=>set(17,1);
  $('soundPlay').onclick=()=>{
   const a=S.sound;
-  if(a.alarm?.ringing||(!a.running&&a.playing>=0))set(7,0);
+  if(a.alarm?.ringing||a.timer||a.running||a.playing>=0)set(7,0);
   else set(16,+!a.running)
  };
  function showVolume(value){
@@ -32,11 +29,6 @@ const speaker=(()=>{
  volume.oninput=()=>{sliding=true;showVolume(+volume.value)};
  volume.onchange=()=>{sliding=false;set(3,+volume.value)};
  volume.onpointercancel=()=>{sliding=false;paint(S?.sound)};
- minutes.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();minutes.blur()}};
- minutes.onchange=()=>{
-  if(!minutes.validity.valid){minutes.value=S.sound.minutes;message('播放间隔请输入 1 到 1440 的整数。');return}
-  set(2,+minutes.value)
- };
  for(let i=0;i<60;i++){
   if(i<24)hours.add(new Option(pad(i),i));
   mins.add(new Option(pad(i),i))
@@ -153,60 +145,45 @@ const speaker=(()=>{
  $('alarmStop').onclick=()=>set(7,0);
  $('powerEnable').onclick=()=>set(11,+!S.sound.power.enabled);
  function catalog(a){
-  const chosen=clip.value;
-  list.replaceChildren();restore.lastElementChild.replaceChildren();clip.replaceChildren();
+  const chosen=clip.value,stock=$('clipInventory');
+  restore.lastElementChild.replaceChildren();clip.replaceChildren();stock.replaceChildren();
   tracks=[];
   const {groups,group}=resourceUI.audio;
-  const stock=$('clipInventory');stock.replaceChildren();
+  let total=0;
   for(let g=0;g<groups.length;g++){
-   let playlist,inventory;
+   let inventory;
    a.names.forEach((name,i)=>{
-    if(!name||g!==(group[i]??5))return;
-    const custom=i>=11,label=document.createElement('label'),btn=document.createElement('button');
+    if(!name||resourceUI.personal(1,i)||g!==(i>=31?6:group[i]??5))return;
+    const custom=i>=11&&i<31,btn=document.createElement('button');
     btn.type='button';
-    if(a.hidden&(1<<i)){
+    if(resourceUI.hiddenSound(a,i)){
      btn.textContent='恢复 · '+name;
      btn.onclick=()=>set(10,i);
      restore.lastElementChild.append(btn);
      return
     }
-    if(!playlist){
-     playlist=resourceUI.category(list,groups[g]);inventory=resourceUI.category(stock,groups[g])
-    }
-    clip.add(new Option(name,i));
-    const row=document.createElement('div'),check=document.createElement('input'),play=document.createElement('button'),text=document.createElement('span');
-    check.type='checkbox';check.setAttribute('aria-label','加入声效歌单'+name);
-    check.onchange=()=>set(4,(S.sound.mask^(1<<i))>>>0);
+    if(!inventory)inventory=resourceUI.category(stock,groups[g]);
+    if(i<31){clip.add(new Option(name,i));tracks.push({i,name})}
+    const text=document.createElement('span');
     text.textContent=name;
     if(a.bytes?.[i]){
      const info=document.createElement('small');
-     info.textContent=(a.mp3&(1<<i)?'原生 MP3 · ':custom?'已转码 · ':'')+size(a.bytes[i]);text.append(info)
+     info.textContent=(a.mp3&(1<<i)&&custom?'原生 MP3 · ':custom?'已转码 · ':'')+size(a.bytes[i]);text.append(info)
     }
-    label.append(check,text);play.type='button';play.className='listen';
-    play.onclick=()=>S.sound.playing===i?set(7,0):set(6,i);
     btn.className='remove';btn.textContent=custom?'删除':'移除';btn.setAttribute('aria-label',btn.textContent+name);
     btn.onclick=async()=>{
      const a=S.sound;
      if((a.alarms??[a.alarm]).some(r=>r?.clip===i)){message('有闹钟使用这条铃声，请先更换铃声或删除对应闹钟。');return}
-     if(!confirm(custom?'从盒子永久删除「'+name+'」并释放空间？所有玩法中的对应引用将同时取消。':'从列表移除「'+name+'」？预置声音可在下方恢复，不会释放上传空间。'))return;
+     if(!confirm(custom?'从盒子永久删除「'+name+'」并释放空间？所有玩法中的对应引用将同时取消。':'从全局资源移除「'+name+'」？所有玩法将解除引用，可在下方恢复原件。'))return;
      status.textContent='';
      if(await set(9,i)&&custom)status.textContent='已删除「'+name+'」，剩余可用 '+size(S.sound.free)+'。'
     };
     const entry=document.createElement('div');
-    entry.className='inventoryItem';entry.append(text.cloneNode(true),btn);inventory.append(entry);
-    row.className='audioChoice';row.append(label,play);playlist.append(row);
-    tracks.push({i,check,play,name})
+    entry.className='inventoryItem';entry.append(text,btn);inventory.append(entry);total++
    })
   }
-  $('clipTotal').textContent=tracks.length+' 条';
+  $('clipTotal').textContent=total+' 条';
   resourceUI.totals(stock);
-  const scene=document.createElement('section');scene.className='choices sceneAuditions';
-  ['草原鸟鸣','铁板滋响','列车掠过'].forEach((name,i)=>{
-   const b=document.createElement('button');b.type='button';b.textContent=name;
-   b.onclick=()=>S.sound.playing===31+i?set(7,0):set(6,31+i);
-   scene.append(b)
-  });
-  resourceUI.category(list,'互动环境音 · 单独试听').append(scene);
   if(draft)clip.value=chosen;
   restore.hidden=!restore.lastElementChild.childElementCount
  }
@@ -215,7 +192,7 @@ const speaker=(()=>{
   const b=a?.power,r=a?.alarm;
   $('powerRow').hidden=!b;$('alarmBox').hidden=!r;
   if(!a)return;
-  const names=JSON.stringify([a.names,a.hidden,a.bytes,a.mp3]);
+  const names=JSON.stringify([a.names,a.hidden,a.bytes,a.mp3,a.sceneHidden,S.bundles?.private?.[1]]);
   if(names!==key){key=names;catalog(a)}
   if(b){
    $('powerEnable').setAttribute('aria-checked',String(!!b.enabled));
@@ -223,42 +200,30 @@ const speaker=(()=>{
   }
   if(r&&a.alarms)paintAlarms(a);
   else $('alarmBox').hidden=true;
-  $('soundOptions').hidden=!a.enabled;
+
   for(const [id,field] of switches)$(id).setAttribute('aria-checked',String(!!a[field]));
-  $('soundState').textContent=a.volume===0?'全局静音':r?.ringing?'闹钟响铃中':!a.enabled?'已关闭':S?.quiet?.mute?'免打扰静音':a.error?'扬声器异常':a.running?'连续播放中':a.playing>=0?'播放中':a.timer?'定时开启':'已开启';
+  $('soundState').textContent=a.volume===0?'全局静音':r?.ringing?'闹钟响铃中':!a.enabled?'已关闭':S?.quiet?.mute?'免打扰静音':a.error?'扬声器异常':a.playing>=0?'播放中':a.timer||a.running?'轮播中':'已开启';
   if(!sliding){volume.value=a.volume;showVolume(a.volume)}
-  if(document.activeElement!==minutes)minutes.value=a.minutes;
+
   $('soundMode').value=+a.shuffle;
   $('soundOrder').innerHTML=orderIcon(!!a.shuffle);
-  $('soundMode').title=a.shuffle?'每轮打乱已选曲目':'按歌单顺序循环';
-  const stop=!!(a.running||a.playing>=0||r?.ringing),button=$('soundPlay');
-  button.title=r?.ringing?'停止闹钟':stop?'停止播放声效':'连续播放已选声效';
+  $('soundMode').title=a.shuffle?'每轮打乱播放顺序':'按歌单顺序循环';
+  const stop=!!(a.running||a.timer||a.playing>=0||r?.ringing),button=$('soundPlay');
+  button.title=r?.ringing?'停止闹钟':stop?'停止播放声效':'开始轮播声效';
   button.setAttribute('aria-label',button.title);
   button.innerHTML=transportIcon(stop);
-  let count=0,custom=0;
-  tracks.forEach(({i,check,play,name})=>{
-   const active=i===a.playing;
-   check.checked=!!(a.mask&(1<<i));
-   check.parentElement.classList.toggle('sel',check.checked);
-   if(check.checked)count++;
-   if(i>=11)custom++;
-   const action=active?'停止':'播放';
-   if(play.textContent!==action){play.textContent=action;play.setAttribute('aria-label',action+name);play.classList.toggle('playing',active)}
-  });
+  const custom=a.names.slice(11,31).filter(Boolean).length;
   $('soundFree').textContent=!a.total?'上传区暂不可用':custom+' / 20 条 · 可用 '+size(a.free)+' / '+size(a.total);
-  resourceUI.totals(list);
-  $('soundCount').textContent='已选 '+count+' / '+tracks.length;
   const wait=Math.max(0,a.wait||0);
   const next=(wait>=60?Math.floor(wait/60)+' 分 ':'')+(wait%60)+' 秒';
-  const name=a.names[a.playing]||['草原鸟鸣','铁板滋响','列车掠过','玩法包音效'][a.playing-31]||'';
-  $('soundHint').textContent=a.volume===0?'全局静音中，可在「全局 → 扬声器音量」调高音量。':
-   r?.ringing?'闹钟响铃中，点中间的停止键可关闭本次响铃。':
-   S?.quiet?.mute?'免打扰静音中，可在「全局 → 免打扰模式」更改。':
-   a.error?'扬声器未就绪，请检查连接后重试。':
-   a.running?('连播中 · '+name+(a.timer?'，停止后重新计时。':'')):
-   !a.enabled?'可先勾选歌单，开启语音声效后即可播放。':
-   a.playing>=0?'单曲播放 · '+name:
-   !count?'未选声效，仍可单独播放。':a.timer?'约 '+next+' 后播放下一条。':'中间的播放键连续播放歌单，每行的播放键只听这一条。'
+  const name=a.names[a.playing]||(a.playing===34?S.game.localAudio:'');
+  $('soundHint').textContent=a.volume===0?'全局静音，可在「全局」调整音量。':
+   r?.ringing?'闹钟响铃中，点停止键可关闭本次响铃。':
+   S?.quiet?.mute?'免打扰时段已静音。':
+   a.error?'扬声器未就绪，请检查连接。':
+   !a.enabled?'开启语音声效后可播放。':
+   a.playing>=0?'正在播放 · '+name:
+   !resourceUI.playingSound(a)?'':a.timer||a.running?(wait?'约 '+next+' 后播放下一条。':'轮播中'):'自动事件不会触发音效。'
  }
  function locks(){
   const a=S?.sound,off=!online||busy||!a;
@@ -268,16 +233,12 @@ const speaker=(()=>{
   if(a.alarms)alarmLocks(a);
   mode.disabled=converting;
   $('soundFile').disabled=converting;
-  $('soundUpload').disabled=converting||!a.total||a.free<(mode.value==='native'?256:1600)||a.names.slice(11).filter(Boolean).length>=20;
-  list.querySelectorAll('.sceneAuditions button').forEach(b=>b.disabled=!a.enabled||!!S?.quiet?.mute||!!a.alarm?.ringing);
-  $('soundTimer').disabled=!a.enabled||(!a.mask&&!a.timer);
-  const mask=available(),ring=!!a.alarm?.ringing;
-  $('soundAll').disabled=(a.mask&mask)===mask;
-  $('soundNone').disabled=!(a.mask&mask);
-  const skip=!a.enabled||S?.quiet?.mute||ring||!(a.mask&mask);
+  $('soundUpload').disabled=converting||!a.total||a.free<256||a.names.slice(11,31).filter(Boolean).length>=20;
+  const ready=resourceUI.playingSound(a),ring=!!a.alarm?.ringing;
+  $('soundTimer').disabled=!a.enabled||(!ready&&!a.timer);
+  const skip=!a.enabled||S?.quiet?.mute||ring||!ready;
   $('soundPrev').disabled=$('soundNext').disabled=skip;
-  $('soundPlay').disabled=skip&&!ring&&!a.running&&a.playing<0;
-  for(const {play,i} of tracks)play.disabled=(!a.enabled||S?.quiet?.mute||ring)&&a.playing!==i
+  $('soundPlay').disabled=skip&&!ring&&!a.running&&!a.timer&&a.playing<0
  }
  // 两条上传路径都用 64 字节的 UTF-8 名称头，按字符边界截断。
  function packet(f,length){
@@ -379,22 +340,32 @@ const speaker=(()=>{
   return out
  }
  mode.onchange=()=>{status.textContent='';locks()};
- $('soundUpload').onclick=()=>file.click();
+ let destination='';
+ function upload(owner=''){
+  if(converting||!online||busy||$('soundUpload').disabled)return;
+  destination=owner;file.click()
+ }
+ $('soundUpload').onclick=()=>upload();
  file.onchange=async()=>{
-  const f=file.files[0];file.value='';
-  if(!f||busy||converting||!online)return;
-  converting=true;locks();
+  const f=file.files[0],owner=destination;
+  file.value='';destination='';
+  if(!f||busy||converting||!online||owner&&!resourceUI.scopeValid(owner))return;
+  const info=owner?$('soundUseState'):status;
+  converting=true;locks();resourceUI.locks();
   const native=mode.value==='native'&&/\.mp3$/i.test(f.name);
-  status.textContent=native?'正在检查 MP3 音频帧…':'正在本地转换音频…';
+  info.textContent=native?'正在检查 MP3 音频帧…':'正在本地转换音频…';
   try{
    const bytes=await (native?nativeMp3(f):convertFile(f));
    if(!online||busy)throw Error('控制台忙，请稍后重新上传。');
-   status.textContent='正在写入盒子 · '+size(bytes.length-64)+'，请勿断电。';
-   const ok=await refresh(bytes,native?'mp3':'sound');
-   if(ok)status.textContent='已保存，可在「互动 → 语音声效」中选择。';
-   else if(status.textContent.startsWith('正在'))status.textContent='未收到确认，请刷新列表后再试。'
-  }catch(e){status.textContent=e.message||'音频转换失败，请尝试其他文件。'}
-  finally{converting=false;locks()}
+   if(owner&&!resourceUI.scopeValid(owner)){info.textContent='';return}
+   info.textContent='正在写入盒子 · '+size(bytes.length-64)+'，请勿断电。';
+   const ok=await refresh(bytes,native?'mp3':'sound',owner);
+   if(ok){
+    info.textContent=owner?'':'已保存，可在「互动 → 语音声效」中导入。';
+    if(owner)message('已添加本玩法专用音频。')
+   }else if(info.textContent.startsWith('正在'))info.textContent='未收到确认，请刷新列表后重试。'
+  }catch(e){info.textContent=e.message||'音频转换失败，请尝试其他文件。'}
+  finally{converting=false;locks();resourceUI.locks()}
  };
- return {paint,locks}
+ return {paint,locks,upload}
 })();

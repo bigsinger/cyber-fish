@@ -671,6 +671,21 @@ static esp_err_t post(httpd_req_t *r){
     }
 #endif
     char body[80];Request item={};
+#ifdef CYBERBOX_S3
+    // 二进制上传的头部与旧版完全相同，归属单独跟随 HTTP 请求。
+    uint8_t owner=0;uint32_t ownerRev=0;
+    if(httpd_req_get_hdr_value_len(r,"X-Box-Owner")){
+        char h[24]={};
+        if(httpd_req_get_hdr_value_str(r,"X-Box-Owner",h,sizeof(h))!=ESP_OK)
+            return fail(r,"400 Bad Request","owner");
+        char *end=nullptr;unsigned long slot=strtoul(h,&end,10);
+        if(!isdigit((unsigned char)h[0])||slot>=packages::slots||*end!=':'||!isdigit((unsigned char)end[1]))
+            return fail(r,"400 Bad Request","owner");
+        unsigned long long revision=strtoull(end+1,&end,10);
+        if(*end||revision>UINT32_MAX)return fail(r,"400 Bad Request","revision");
+        owner=slot+1;ownerRev=uint32_t(revision);
+    }
+#endif
 #ifdef CYBERBOX_SPEAKER
     const bool native=!strcmp(r->uri,"/mp3");
 #endif
@@ -744,6 +759,18 @@ static esp_err_t post(httpd_req_t *r){
             free(item.body);return fail(r,"400 Bad Request","invalid note");
         }
     }else if(!readBody(r,body,sizeof(body))||!parse(body,item))return fail(r,"400 Bad Request","invalid command");
+#ifdef CYBERBOX_S3
+    if(owner){
+        bool ok=item.op==NOTE_TEXT||item.op==NOTE_REMOVE;
+#ifdef CYBERBOX_SPEAKER
+        ok|=item.op==SOUND_UPLOAD||(item.op==SOUND_CMD&&item.a==9);
+#endif
+        if(!ok||(item.scope&&item.scope!=owner)||(item.versioned&&item.revision!=ownerRev)){
+            free(item.body);return fail(r,"400 Bad Request","owner");
+        }
+        item.scope=owner;item.versioned=true;item.revision=ownerRev;item.privateEdit=true;
+    }
+#endif
     item.id=++sequence;
     // The main loop owns the binary upload once it enters the queue, even on timeout.
     if(xQueueSend(requests,&item,0)!=pdTRUE){free(item.body);return fail(r,"503 Service Unavailable","busy");}

@@ -18,6 +18,11 @@ window.bundles=(()=>{
  }
  function init(){
   root=$('bundleBox');
+  $('restoreDefaults').onclick=async()=>{
+   if(busy||writing||!online||!S?.bundles?.ready)return;
+   if(!confirm('恢复所有玩法的布置和互动，以及全局播放和显示偏好？本玩法专用的自定义内容会保留到全局资源。\n\n不会删除玩法、养成进度、留言、音频、闹钟、免打扰、网络或语音配对。'))return;
+   if(await command('restoreDefaults','confirm'))message('已恢复默认配置，个人内容已保留。')
+  };
   const body=el('details','packs'),head=el('summary','packHead');
   head.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5zM3 7v10l9 5 9-5V7M12 12v10M7.5 4.5l9 5"/></svg>玩法主题';
   count=el('small');head.append(count);
@@ -46,15 +51,15 @@ window.bundles=(()=>{
   if(!root||!S?.bundles)return;
   const blocked=!online||busy||writing||!S.bundles.ready;
   root.querySelectorAll('button').forEach(b=>b.disabled=blocked||b.dataset.active==='1');
-  $('play').disabled=blocked||!S.bundles.items.length;
+  $('restoreDefaults').disabled=$('play').disabled=blocked||!S.bundles.items.length;
   if(blocked)input.disabled=true;else input.disabled=false
  }
  async function control(action,item){
   const c=S.bundles;
   const slot=item?.slot??16;
   if(writing||busy||!online||item&&!c.items.includes(item)&&!c.items.some(b=>b.id===item.id&&b.slot===slot))return;
-  if(action===1&&!confirm(item?'删除「'+item.name+'」的资源包并释放空间？如需保留，请先导出。':'释放上一版本的备份？之后将无法回滚。'))return;
-  if(action===2&&!confirm('将「'+item.name+'」切回上一版本？'))return;
+  if(action===1&&!confirm(item?'删除「'+item.name+'」的资源包并释放空间？如需保留，请先导出。':'只删除上一版玩法包并释放空间？当前版本和存档会保留，删除后无法回滚。'))return;
+  if(action===2&&!confirm('将「'+item.name+'」切回上一版本？当前版本会成为新的备份。'))return;
   const ok=await command('bundle',action,slot,c.revision);
   if(ok)notify(action===0?'已切换到「'+item.name+'」。':action===1?(item?'已删除「'+item.name+'」。':'已释放备份空间。'):'已恢复上一版本。');
   else notify('目录已变化或写入未完成，请刷新核对。',true)
@@ -171,7 +176,8 @@ window.bundles=(()=>{
   else if(!c.items.length)list.append(el('small','packGuide',c.fishApi?'请先安装玩法。点「＋ 添加主题」选择玩法包。':'当前显示基础鱼缸。添加主题后即可切换。'));
   const old=c.items.find(i=>i.slot===c.undo);
   if(old){
-   rollback.append(el('small','','上一版本 · '+old.name+' · '+fmt(c.reserved)),btn('回滚',()=>control(2,old)),btn('释放备份',()=>control(1,null)))
+   rollback.append(el('small','','上一版本 · '+old.name+' · '+fmt(c.reserved)),btn('回滚',()=>control(2,old)),btn('释放备份',()=>control(1,null)),
+    el('small','packGuide','回滚会交换当前版和上一版。释放备份只删除上一版，保留当前玩法与存档。所有玩法共用一个备份位，下次更新时会替换。'))
   }
  }
  // 仅为已修改且可见的背景读取原图，各次只发一个请求。官方图块继续用随网页下发的缩略图。

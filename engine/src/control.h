@@ -13,7 +13,7 @@ namespace remote {
 // Commands refer to permanent pet IDs, never the current grid position.
 enum Op {FEED,CAST,VISIT,MEET,SCENE,STYLE,AUTO,AIR,ROTATE,MIRROR,BRIGHT,LOCK,ADD,NAME,REACT,STORE,TAKE,RELEASE,CLASSIC,WHALE,SCARE,NAP,HEARTS,TREASURE,TAP,DESIGN,CLOCK,CYCLE,STYLE_CYCLE,SCENE_MIN,STYLE_MIN,DEMO,ADMIT,WIDGET,SETTIME,NOTE_AUTO,NOTE_MASK,NOTE_DIR,NOTE_PLAY,NOTE_STOP,NOTE_REMOVE,NOTE_SHUFFLE,NOTE_MINUTES,NOTE_STEP,NOTE_RUN,SYNC,
 #ifdef CYBERBOX_S3
-BOX_CMD,NOTE_FOLLOW,QUIET_CMD,SCREEN_MODE,PACK_OP,PACK_UPLOAD,REF_CMD,
+BOX_CMD,NOTE_FOLLOW,QUIET_CMD,SCREEN_MODE,PACK_OP,PACK_UPLOAD,REF_CMD,RESTORE_DEFAULTS,
 #ifdef CYBERBOX_XIAOZHI_154
 PRISM,REFLECT,
 #ifdef CYBERBOX_SPEAKER
@@ -31,13 +31,14 @@ struct Request {uint32_t id;Op op;uint32_t a,b,c;char name[33];
 #ifdef CYBERBOX_S3
     uint32_t revision;
     bool versioned;
+    bool privateEdit;
     uint8_t scope; // 0 兼容旧控制台，其他值为调用时的主题槽位 + 1。
 #endif
     uint8_t *body;};
 
 static bool parse(char *body,Request &q){
 #ifdef CYBERBOX_S3
-    q.scope=0;q.versioned=false;
+    q.scope=0;q.versioned=false;q.privateEdit=false;
     if(*body=='@'){
         if(!isdigit((unsigned char)body[1]))return false;
         char *end=nullptr;
@@ -71,7 +72,7 @@ static bool parse(char *body,Request &q){
         if(!isdigit((unsigned char)body[6]))return false;
         char *end=nullptr;
         unsigned long op=strtoul(body+6,&end,10);
-        if(op>17||*end!='\n'||!isdigit((unsigned char)end[1]))return false;
+        if(op>18||*end!='\n'||!isdigit((unsigned char)end[1]))return false;
         unsigned long v=strtoul(end+1,&end,10);
         if(*end||v>0x7fffffffu)return false;
         q.op=SOUND_CMD;q.a=op;q.b=v;return true;
@@ -82,6 +83,9 @@ static bool parse(char *body,Request &q){
         q.op=PRISM;q.a=body[6]-'0';return true;
     }
 #endif
+    if(!strcmp(body,"restoreDefaults\nconfirm")){
+        q.op=RESTORE_DEFAULTS;return true;
+    }
     if(!strncmp(body,"bundle\n",7)||!strncmp(body,"refs\n",5)){
         q.op=body[0]=='b'?PACK_OP:REF_CMD;
         const char *p=body+(q.op==PACK_OP?7:5);

@@ -291,10 +291,10 @@ ___V__________·________V__</em></span></pre>
 <div class="steps">
 <article class="scan"><div>
 <h3>连接盒子 Wi-Fi</h3>
-<p class="hotspot">CyberBox</p>
+<p class="hotspot">CyberBox/XXXX</p>
 <p class="key">密码 <code>12345678</code></p>
-<p>先扫这个码，或在手机的 Wi-Fi 设置中手动连接。提示无互联网时，选<strong>“保持连接”</strong>。</p>
-</div><img class="qr" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUgAAAFIAQAAAAAab1qeAAABiklEQVR42u3a23LDMAhFUf7/p+m4ERwkXyKc1520acZZeaEaBMjmuw9DIpFI5Crt8/Dj6ePN8UefIFtyhPbfHT/69Rkh92SG+0PHS15DvpMeQFeQP8j8cLxBvpTjdVxWarjLIchHWXau5fmwxyHvpIqnEeyRau9rMOSjzLwQC3nKGTXyyA0ZcTaVAQr8nGmRW7IkVou9asm3yIZ0VQFZsUaKmDtT5Ja06KTie/lFX9c88pt0iwXt6u+zr6qZF7kjTXnW05Y9y5A9qVWsAstOV5GbMvJCZFWbxyaG7Mol7lrTp/YVuSFz84pkG+H2qLGQPRk7V80Fy76G3JVWK37TArYyzUfuS5X4poo1D0oc2ZTKCWV4Uv4dhmzJaJksj+7U7DuyLbVblQOSMnZG9mQZjliZPWsIjWzJPBmJTt9tPm1G9qTirpYq7yU5Hd8hv8rppL6e0l/kEOSudJ9ne+qykG/kRYbQqBTZkDnf06QvS4GrHIJ8lJkCos+vQ2i/uEcC+SS56xiJRCLb8g8T70eXctQf4wAAAABJRU5ErkJggg==" width="164" height="164" alt="连接 CyberBox 热点的二维码"></article>
+<p>在手机 Wi-Fi 设置中选择对应热点。后四位为每台盒子首次随机生成的编号，例如 <strong>09AF</strong>。重启后不变。提示无互联网时选择“保持连接”。</p>
+</div></article>
 <article class="scan"><div>
 <h3>打开控制台</h3>
 <a class="address" href="http://192.168.4.1/">http://192.168.4.1/</a><br>
@@ -322,14 +322,14 @@ ___V__________·________V__</em></span></pre>
 <p>手机和电脑的“设置”页都分为三部分，从上到下依次是<strong>家庭网络、直连设备、六位访问码</strong>。从“家庭网络”查看醒目标出的局域网网址。只用盒子热点时，请找“直连设备”中的地址。</p>
 <h3 class="pet-info">让家里的设备一起访问</h3>
 <ol>
-<li>手机保持连接 <strong>CyberBox</strong>，在遥控器的“设置”页找到“家庭网络”。</li>
+<li>手机保持连接 <strong>CyberBox/XXXX</strong>，在遥控器的“设置”页找到“家庭网络”。</li>
 <li>点“重新扫描 Wi-Fi”，选择家里的 <strong>2.4 GHz Wi-Fi</strong>，也可以手动输入名称。填入家庭 Wi-Fi 密码，点“连接路由器”。</li>
-<li>等页面显示局域网网址，<strong>先复制网址，再把手机切回家中 Wi-Fi</strong>。用浏览器打开刚才复制的网址。电脑接入同一局域网后也可以使用。</li>
+<li>连接成功后约 8 秒热点关闭。<strong>复制局域网网址，把手机切回家中 Wi-Fi</strong>。若没来得及复制，按下面的方法查看屏幕。</li>
 </ol>
 <p class="banner" id="home-network"><strong>找回家庭网络网址</strong>　盒子运行时，未启用语音就按住 <kbd>BOOT</kbd> 约 3 秒。已启用语音则<strong>快速连按两次，第二次按住约 3 秒</strong>。已联网时屏幕会显示数字地址。如果启用了六位访问码，先显示约 12 秒的访问码，再显示约 12 秒的地址。在同一局域网的浏览器中输入 <code>http://</code> 加屏幕上的数字地址。</p>
-<p class="hint">已保存家庭网络后，盒子每次通电会自动重连。路由器可能分配新的地址。家里有多台盒子时，请使用各自的数字地址。支持 mDNS 的设备还可以尝试盒子的 <code>.local</code> 地址。</p>
-<p class="hint">若要更换路由器或切回“只用热点”，请先连回盒子热点。选择“只用热点”会清除盒子保存的家庭 Wi-Fi 信息。</p>
-<aside class="banner" id="access"><strong>热点密码和访问码分别用在哪里？</strong><br>八位热点密码用于连接 Wi-Fi，随公开说明提供。六位访问码用来限制谁能操作遥控器。默认关闭验证，能访问网页的人都能操作盒子。若附近还有其他用户，可在“设置”页开启验证，按提示输入盒子屏幕上的六位数。访问码会在重启后更换。</aside>
+<p class="hint">盒子优先连接已保存的家庭网络，连接成功就不再开热点。未设置家庭网络时立即开放热点。启动约 20 秒仍连不上时自动开放热点并继续重试。不同盒子有各自的局域网地址，例如 <code>CyberBox/09AF</code> 可尝试 <code>http://lagoon-09af.local/</code>。</p>
+<p class="hint">换网时打开「设置 → 直连设备 → 临时开启热点」，或快速按两次 BOOT，第二次持续按住 6 秒。临时热点在家庭网络正常时开放 5 分钟。连上热点后可更换路由器。选择“只用热点”会清除已保存的家庭 Wi-Fi 信息。</p>
+<aside class="banner" id="access"><strong>热点密码和访问码分别用在哪里？</strong><br>八位热点密码用于连接 Wi-Fi，随公开说明提供。六位访问码用来限制谁能操作遥控器。开启和关闭前都会要求确认，取消不改变设置。默认关闭验证，能访问网页的人都能操作盒子。若附近还有其他用户，可在“设置”页开启验证，按提示输入盒子屏幕上的六位数。访问码会在重启后更换。</aside>
 <a class="back-index" href="#directory">返回操作目录 ↑</a>
 </section>
 <section id="control">
@@ -344,7 +344,7 @@ ___V__________·________V__</em></span></pre>
 <div id="games">
 <h3>九种原生玩法都可以点画面互动</h3>
 <p>点<strong>布置 → 背景</strong>或<strong>画风</strong>切换选项。“元素”里点卡片加入，再点一次撤下，支持全选、全不选。</p>
-<p class="hint"><strong>新元素沿用当前画风。</strong>点选或全选时，只给新加入的元素随机配色。原有元素保留各自的颜色，切换玩法或重启也会记住。移除再添加会重新配色。添加元素不会重置换景或换画风的倒计时。若希望画风一直不变，请关闭“全局”里的自动切换主题和自动换画风。</p>
+<p class="hint"><strong>元素保留原色。</strong>点选、全选、移除再加入都沿用当前画风。折叠或展开时标题尽量停留在原位。</p>
 <div class="tablebox">
 <table aria-label="赛博盒子九种玩法与操作">
 <thead><tr><th scope="col">玩法</th><th scope="col">第一次可以这样玩</th></tr></thead>
@@ -357,7 +357,7 @@ ___V__________·________V__</em></span></pre>
 <tr><th scope="row">赛博星海</th><td>从六组图鉴学习<a href="#sky">全天 88 个星座</a>。明亮的星核、星芒和发光连线随银蓝、琥珀、薄荷三种配色变化。点选星座，按高亮范围轮播。到“互动”试试描星、流星雨和认星。</td></tr>
 <tr><th scope="row">赛博夜市</th><td>在“布置 → 元素”选摊位，卖烧烤、面、奶茶、花、水果或玩具。下方可以分别勾选背包客、情侣、学生、亲子、老人和外卖员。试试<strong>迎客 → 出餐 → 打包</strong>，或打开灯串看灯会。</td></tr>
 <tr><th scope="row">赛博之城</th><td>在“布置 → 元素”挑飞机、汽车、列车和轮船。点“互动”里的<strong>起飞、驶入、进站、靠港</strong>，画面会自动前往机场、停车场、高铁站、外滩港湾。如果看不到车船，请先勾选对应载具。<ul><li>机场有跑道指示灯、滑行和起降的飞机。打开“空中飞行器”还可看到直升机。</li><li>停车场分两排共十个车位，大小车辆会从左右两侧随机进出。</li><li>高铁沿轨道从远处进站，车门打开后旅客先下后上。等约 6 秒再点“发车”，看车门合上、列车离开。</li><li>外滩港湾里有客轮、货轮、快艇和江上的灯影。</li></ul></td></tr>
-<tr><th scope="row">信仰之光</th><td>在“布置”选<strong>红色纪念、佛教、基督教或素色</strong>。红色纪念有天安门和万里长城。佛教有阿弥陀佛和观音菩萨。基督教有耶稣和彩窗圣堂。打开“光影与生息”，在广场和长城看游人，在教堂看彩色投影。在阿弥陀佛或观音菩萨场景勾选“烛火”会出现漂流莲灯。轻点画面放飞白鸽或触发其他光影，点“互动 → 静观”让本玩法的动效暂停 9 秒。</td></tr>
+<tr><th scope="row">信仰之光</th><td>在“布置”选<strong>红色纪念、佛教、基督教或素色</strong>。红色纪念有天安门和万里长城。佛教有阿弥陀佛和观音菩萨。基督教有十字架和彩窗圣堂。打开“光影与生息”，在广场和长城看游人，在教堂看彩色投影。在阿弥陀佛或观音菩萨场景勾选“烛火”会出现漂流莲灯。轻点画面放飞白鸽或触发其他光影，点“互动 → 静观”让本玩法的动效暂停 9 秒。</td></tr>
 </tbody></table>
 </div>
 <p class="hint"><strong>切换后，鱼和作物会怎样？</strong>　切离鱼缸后，宠物饥饿度和溶氧的变化暂停。作物只在农场显示时生长。点地块可以照料单块地，在“互动”页点播种、浇水、施肥或收获会处理所有适用的地块。只关闭浏览器不会暂停当前玩法。</p>
@@ -828,10 +828,10 @@ glimmer　微光</pre>
 <h3>语音声效 · 从盒子的喇叭播放</h3>
 <p>仅小智 1.54 英寸一体机的<strong>扬声器扩展版</strong>提供这项功能。打开设备自己的控制台，进入<strong>“互动”</strong>，在“温馨提示”下方找到<strong>“语音声效”</strong>。声音从盒子发出，手机和电脑只负责遥控。普通版固件和在线试玩没有这个开关。</p>
 <ol>
-<li><strong>先听一条。</strong>到<a href="#volume">“全局 → 扬声器音量”</a>调低音量，再打开“互动 → 语音声效”总开关。点某条右侧的“播放”试听，点“停止”结束。</li>
+<li><strong>先试播，再决定是否导入。</strong>在<a href="#volume">“全局 → 扬声器音量”</a>调低音量。打开“资源 → 语音声效”，或在“互动 → 语音声效”展开“从全局导入”。点条目上的<strong>试播</strong>，盒子会播放一次，点<strong>停止</strong>可提前结束。无需先导入或打开当前玩法的声效开关。试播不添加引用、不改轮播设置。音量为 0、免打扰静音或闹钟响铃期间不能试播。已导入的条目仍可直接点“播放”。</li>
 <li><strong>整理列表。</strong>点“＋ 从全局导入”，从分类中导入想听的声音。也可点“＋ 自定义添加”上传本玩法专用音频。列表中的条目都会参与播放，无需再勾选。请留意<a href="#references">“移除”和“删除”的区别</a>。</li>
 <li><strong>设定轮播。</strong>选顺序或随机轮播，在下方填 <strong>0～1440 分钟</strong>的整数，默认 5 分钟。上一条实际播完后才开始计时。设 0 会紧接着播放下一条。点中间的播放键立即开始，左右按钮可切歌。希望盒子自行循环时，打开“自动轮播”。</li>
-<li><strong>仅在手动互动时响。</strong>关闭“自动轮播”，停止已开始的轮播，打开“手动互动时播放音效”。试试在鱼缸点“喂食”，或<a href="#screen">短按机身功能键</a>。互动按当前播放列表取声，不抢占正在播放的声音或闹钟。<strong>自动事件不触发互动音效。</strong></li>
+<li><strong>默认只在手动互动时响。</strong>带喇叭的盒子默认开启语音声效和手动互动音效，关闭自动轮播。首次升级时，已安装的玩法也会统一这三个开关。之后逐个玩法修改，重启仍会保留。自动事件始终静音。在鱼缸点“喂食”即可试听。</li>
 </ol>
 <dl class="options">
 <dt>重复一首</dt><dd>例如只保留“生日快乐 · 音乐盒”这条引用，间隔设 0，点播放键就会把 12.32 秒的完整旋律循环播放。也可换成“圣诞铃铛 · 原创”。</dd>
@@ -885,6 +885,7 @@ glimmer　微光</pre>
 <tr><th scope="row">快速按两次</th><td>固定执行第二项，例如鱼缸钓鱼、烟花三连发、星海下一座。双击不改变单击顺序。</td></tr>
 <tr><th scope="row">启用语音后按住</th><td>按住约 1 秒开始<a href="#voice">语音对话</a>。按住说话，松开结束收音。短按结束对话。</td></tr>
 <tr><th scope="row">切换背景</th><td>语音关闭时按约 1 秒后松开。开启语音后快速连按两次，第二次按约 1 秒后松开。星海改为切到下一个星座。</td></tr>
+<tr><th scope="row">临时开启热点</th><td>快速按两次，第二次按住约 6 秒。已联网时开放 5 分钟，不会清除家庭网络。</td></tr>
 <tr><th scope="row">显示访问码或地址</th><td>语音关闭时按住约 3 秒。开启语音后快速连按两次，第二次按住约 3 秒。详见<a href="#home-network">找回家庭网络网址</a>。</td></tr>
 </tbody>
 </table>
@@ -895,9 +896,9 @@ glimmer　微光</pre>
 <section id="help">
 <h2><span>08</span>遇到问题</h2>
 <dl>
-<dt>热点提示无互联网</dt><dd>直连时遇到这个提示，选“保持连接”，确认手机仍连着 <strong>CyberBox</strong>。在浏览器地址栏打开 <a href="http://192.168.4.1/">http://192.168.4.1/</a>，保留开头的 http://。</dd>
+<dt>热点提示无互联网</dt><dd>直连时遇到这个提示，选“保持连接”，确认手机仍连着 <strong>CyberBox/XXXX</strong>。在浏览器地址栏打开 <a href="http://192.168.4.1/">http://192.168.4.1/</a>，保留开头的 http://。</dd>
 <dt>家庭网络打不开</dt><dd>确认设备接入同一局域网，避开会隔离设备的访客网络。如果 .local 地址无响应，用<a href="#home-network">机身按键</a>或连回热点查看当前数字地址，再切回家里网络。</dd>
-<dt>提示网络地址冲突</dt><dd>如果路由器分配给盒子的地址是 <code>192.168.4.x</code>，盒子会断开这条家庭网络连接，以免与直连热点冲突。连回 <strong>CyberBox</strong>，改选分配其他网段地址的 2.4 GHz Wi-Fi，或继续直连。</dd>
+<dt>提示网络地址冲突</dt><dd>如果路由器分配给盒子的地址是 <code>192.168.4.x</code>，盒子会断开这条家庭网络连接，以免与直连热点冲突。连回 <strong>CyberBox/XXXX</strong>，改选分配其他网段地址的 2.4 GHz Wi-Fi，或继续直连。</dd>
 <dt id="ipad">iPad 上点了玩法没反应</dt><dd>在 Safari 中刷新控制台，轻点顶部的玩法名称，再点要切换的玩法。新版改进了触屏菜单，也兼顾了旧版 Safari。如果实机仍在使用旧版固件，请先按项目中的“编译与烧录”指南升级 S3 程序和配套资源，再打开设备网址。若菜单只有鱼缸，请检查机型和<a href="#bundles">玩法主题列表</a>。</dd>
 <dt>能试播却不轮播</dt><dd>检查当前玩法的列表是否有内容，打开“自动轮播”。间隔从上一条播完后开始算，想连续播放请设为 0。仍无声时检查总开关、音量和免打扰。</dd>
 <dt>想只播自己的留言</dt><dd>在“互动 → 温馨提示”移除其他全局引用，导入“我的留言”或自建类型。若要暂时停播专用提示，请关闭轮播，别点“删除”。</dd>

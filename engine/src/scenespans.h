@@ -1,6 +1,6 @@
 #pragma once
 // 仅动画线程访问。复杂场景把稀疏图集中的不透明段顺序排放，避免逐行跨 1024 字节读 PSRAM。
-// 裁切、细小粒子、内存不足时使用相同配色的通用绘制路径。
+// 不改变层序或 RGB565 颜色。裁切、细小粒子、内存不足时原样使用通用绘制路径。
 struct SpanCache {
     const uint8_t *base=nullptr;
     uint16_t *data=nullptr;
@@ -60,7 +60,7 @@ struct SpanCache {
             v={0,0,uint16_t(i)};
             unsigned w=u16(s+4),h=u16(s+6),frames=s[12];
             if(w*h<512)continue;
-            for(unsigned j=0;j<i;j++)if(!memcmp(s,p+j*30,8)&&s[12]==p[j*30+12]&&s[13]==p[j*30+13]){
+            for(unsigned j=0;j<i;j++)if(!memcmp(s,p+j*30,8)&&s[12]==p[j*30+12]){
                 v=strips[j];break;
             }
             if(v.alias!=i||inspected+w*h*frames>maxWords)continue;
@@ -88,26 +88,12 @@ struct SpanCache {
         }
         free(strips);
     }
-    // 帧偏移的高字节保存配色号。换色时只对当前帧的不透明段重新取色，
-    // 始终从只读图集取原色，避免多次换色后累积偏差。日常逐帧复用原来的复制循环。
-    static_assert(maxWords+2*160*(1+16)<(1u<<24),"span offset overflow");
     template<bool Fade>
-    inline bool draw(const uint8_t *p,int frame,uint16_t *dst,int alpha,const uint16_t *atlas,
-                     unsigned variant)const{
-        auto *idx=reinterpret_cast<unsigned*>(data);
+    inline bool draw(const uint8_t *p,int frame,uint16_t *dst,int alpha)const{
+        const auto *idx=reinterpret_cast<const unsigned*>(data);
         unsigned k=idx[(p-base)/30];
         if(!k)return false;
-        auto &entry=idx[k+frame];
-        auto *s=data+(entry&0xffffffu);
-        if((entry>>24)!=variant){
-            using packages::u16;
-            const auto *tile=atlas+u16(p)+u16(p+2)*512+frame*u16(p+4);
-            for(auto *row=s;*row!=0xffff;row+=2+row[1]){
-                const auto *src=tile+(row[0]>>8)*512+(row[0]&255);
-                for(unsigned i=0;i<row[1];++i)row[i+2]=elementink::tint(src[i],variant);
-            }
-            entry=(entry&0xffffffu)|(variant<<24);
-        }
+        auto *s=data+idx[k+frame];
         while(*s!=0xffff){
             unsigned at=s[0],n=s[1];
             auto *d=dst+(at>>8)*240+(at&255);

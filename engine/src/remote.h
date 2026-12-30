@@ -40,7 +40,7 @@ struct State {
     lan::Network network;
     unsigned caught,escaped;
     int scene,style,activity,result,kind,meeting,angle,brightness;
-    bool automatic,visiting,mirror,locked,saved,assets;
+    bool automatic,visiting,mirror,locked,saved,assets,apActive;
 #ifdef CYBERBOX_XIAOZHI_154
     uint8_t prism;
     bool reflect;
@@ -224,7 +224,7 @@ static void live(State& s){
 #endif
 #endif
 #endif
-    s.pets=care::data;s.network=lan::current;s.caught=pond::caught;s.escaped=pond::escaped;
+    s.pets=care::data;s.network=lan::current;s.apActive=lan::apActive;s.caught=pond::caught;s.escaped=pond::escaped;
     s.scene=pond::scene;s.style=pond::style;s.activity=int(pond::action);
     s.result=pond::lastResult;s.kind=pond::lastKind;s.meeting=pond::pair.type;
     s.angle=(rotation+2)%4;s.brightness=pond::brightness;s.automatic=pond::autoPlay;
@@ -416,6 +416,8 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
     j.append("\"widgetMask\":%d,\"positions\":[%d,%d,%d],",c.mask,c.pos[0],c.pos[1],c.pos[2]);
     j.append("\"design\":%d,\"clock\":%d,\"cycle\":%d,\"whale\":%d,\"sleep\":%d,\"shake\":%d,\"synced\":%d,",
         s.design,s.clock,s.cycle,s.whale,s.sleep,s.shake,s.synced);
+    j.append("\"apName\":");j.string(lan::apName);
+    j.append(",\"apActive\":%s,\"mdns\":\"%s\",",s.apActive?"true":"false",lan::localName);
     j.append("\"setup\":%s,\"net\":%d,\"ip\":\"%s\",\"oxygen\":%d,\"air\":%d,\"meeting\":%d,\"angle\":%d,\"mirror\":%d,\"brightness\":%d,\"locked\":%d,\"saved\":%d,\"assets\":%d,\"scan\":%d,\"nearby\":[",
         setup?"true":"false",s.network.phase,s.network.ip?IPAddress(s.network.ip).toString().c_str():"",
         s.pets.oxygen,s.pets.aerator,s.meeting,s.angle,s.mirror,s.brightness,s.locked,s.saved,s.assets,s.scan);
@@ -560,12 +562,15 @@ static bool readBody(httpd_req_t *r,char *p,size_t size){
 #endif
 static esp_err_t configure(httpd_req_t *r){
     if(catalogBusy())return fail(r,"503 Service Unavailable","busy");
-    if(!lan::setupLink(r)||!lan::localRequest(r))return fail(r,"403 Forbidden","hotspot only");
+    if(!lan::localRequest(r))return fail(r,"403 Forbidden","local controls only");
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");
     char data[98];lan::Profile p={};auto &s=work->http.state;
     if(!readBody(r,data,sizeof(data)))return fail(r,"400 Bad Request","invalid network");
     if(xQueuePeek(snapshots,&s,0)!=pdTRUE)return fail(r,"503 Service Unavailable","starting");
-    if(!strcmp(data,"scan")){
+    // 家庭网只允许申请临时热点。扫描、写入和清除凭据仍限热点直连。
+    if(!strcmp(data,"setup"))p.key[0]='a';
+    else if(!lan::setupLink(r))return fail(r,"403 Forbidden","hotspot only");
+    else if(!strcmp(data,"scan")){
         p.key[0]='s';s.scan=1;
     }else if(!strcmp(data,"offline")){
         s.network={0,lan::IDLE};
@@ -1001,11 +1006,11 @@ void status(){
     Serial.printf("Boot reason=%d uptime=%u minHeap=%u txQuarterDbm=%d rssi=%d\n",
         int(esp_reset_reason()),millis(),ESP.getMinFreeHeap(),int(WiFi.getTxPower()),int(WiFi.RSSI()));
     wifi_config_t cfg={};
-    bool ok=esp_wifi_get_config(WIFI_IF_AP,&cfg)==ESP_OK;
+    bool ok=lan::apActive&&esp_wifi_get_config(WIFI_IF_AP,&cfg)==ESP_OK;
     Serial.printf("Hotspot %s AP=%s URL=http://%s/ wpa2=%d matches=%d clients=%u reads=%u updates=%u internal=%u\n",
-        online?"READY":"FAIL",ok?(char*)cfg.ap.ssid:"?",WiFi.softAPIP().toString().c_str(),
+        online?(ok?"READY":"OFF"):"FAIL",lan::apName,ok?WiFi.softAPIP().toString().c_str():"-",
         (int)(ok&&cfg.ap.authmode==WIFI_AUTH_WPA2_PSK),ok&&!strcmp((char*)cfg.ap.password,lagoon_ap::password),
-        WiFi.softAPgetStationNum(),reads,updates,(unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT));
+        ok?WiFi.softAPgetStationNum():0u,reads,updates,(unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT));
     Serial.printf("Network phase=%d LAN=%s mdns=%d assets=%d saved=%d pets=%d stack=%u\n",lan::current.phase,
         IPAddress(lan::current.ip).toString().c_str(),lan::mdns,themes::available(),saved,care::data.count,uxTaskGetStackHighWaterMark(nullptr));
 }

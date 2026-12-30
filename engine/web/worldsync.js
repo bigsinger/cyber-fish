@@ -13,9 +13,16 @@ const worldSync=(()=>{
   if(!s.world)return;
   cancelAnimationFrame(s.raf);s.raf=0;s.world=null;s.baseId=0;
  }
+ // 只在同一场景等待新动作包时短暂续绘。换包、切景、暂停或实屏独占立即失效。
+ const context=()=>[S.game.mode,S.game.bundle,S.bundles?.revision,S.game.bg,S.game.style,S.scene,S.style].join('/');
+ function waiting(s,now){
+  const w=s.world;
+  return w?.pending&&now-w.stamp<=1450&&w.context===context()&&
+   !S.paused&&!S.game.localActive&&!S.game.props?.some(p=>unavailable(p[0]));
+ }
  function draw(s,now){
   const {p,time,stamp}=s.world,dt=Math.max(0,now-stamp);
-  if(p[0]!==S.game.mode||dt>(p[0]===1?960:480))return null;
+  if(p[0]!==S.game.mode||(dt>(p[0]===1?960:480)&&!waiting(s,now)))return null;
   if(p[0]===9&&(!sceneLive()||!sceneFrame(p)))return null;
   const {v,rgb}=assets.world;
   if(p[0]===0&&!fishLayer.base(s,now,assets.world))return null;
@@ -37,7 +44,7 @@ const worldSync=(()=>{
  }
  async function load(s){
   const split=typeof nativeViews!=='undefined';
-  const ext=split&&typeof scenePatch!=='undefined'&&S.game.mode===9&&(S.game.scene?.features||S.game.ink);
+  const ext=split&&typeof scenePatch!=='undefined'&&S.game.mode===9&&S.game.scene?.features;
   const kind=ext?9:split?nativeViews.modeOf(S.game.mode):0;
   const version=split?nativeViews.version?.(kind):undefined;
   if(assets.world?.kind===kind&&assets.world.version===version)return assets.world;
@@ -82,7 +89,7 @@ const worldSync=(()=>{
   }
   const core=scene?96:mode===1?176:mode===2?104:mode===5?312:64;
   for(let pass=0;pass<3;pass++){
-   const packet=await binary(s,'/world',1100);
+   const packet=await binary(s,'/world',s.world?.pending?580:1100);
    if(packet.byteLength<core||!current())return false;
    const head=new Int32Array(packet.buffer,packet.byteOffset,16),flags=head[11];
    const tail=core+((flags&2)?16:0)+((flags&4)?112:0);
@@ -174,17 +181,6 @@ const worldSync=(()=>{
    }
    if(length>64)copy(a,v.extrasAddress(),packet.subarray(64,length));
    if(!v.setExtras(mode,flags,p[5]))return false;
-   // 仅在玩法配色变化时重建三个位面，不给逐帧动画增加开销。
-   const ink=S.game.ink||'';
-   if(a.ink!==ink){
-    if(ink&&(!v.inkAddress||!/^[0-7]{1,88}$/.test(ink)))return false;
-    if(v.inkAddress){
-     const color=new Uint8Array(v.memory.buffer,v.inkAddress(),33);color.fill(0);
-     for(let i=0;i<ink.length;i++)for(let k=0;k<3;k++)
-      if(+ink[i]&(1<<k))color[k*11+(i>>3)]|=1<<(i&7);
-    }
-    a.ink=ink;
-   }
    if(typeof worldHud!=='undefined'){
     if(!worldHud.apply(a,packet,length))return false;
    }else if(packet.length!==length)return false;
@@ -198,7 +194,7 @@ const worldSync=(()=>{
      time=scene?Math.max(prev.last??prev.time,corrected,time-p[7]*.001):corrected;
     }
    }
-   s.world={p,stamp,time};
+   s.world={p,stamp,time,context:context()};
    if(!s.raf)tick(s,stamp);
    if(!s.world)return false;
    $('shot').textContent='动作同步 · '+frame.title;
@@ -212,10 +208,15 @@ const worldSync=(()=>{
   // 当前引擎无法在浏览器重绘的私有点缀直接走实屏，避免每帧额外请求两次。
   if(enabled&&!S.game.localActive&&!S.game.props?.some(p=>unavailable(p[0]))&&(typeof worldHud!=='undefined'||!S.widgetMask&&!(S.notes?.playing>=0)&&!S.sound?.power?.enabled)&&
       typeof WebAssembly==='object'&&!(performance.now()<s.worldRetry)){
+   if(s.world)s.world.pending=s.world.context===context();
    try{if(await sync(s))return true}
    catch(e){
     if(s!==stream||e===401)throw e;
-    s.worldRetry=performance.now()+6000;
+    // 短时网络拥堵只重取小包，不因一次超时切到持续传输像素差分。
+    if(e?.name==='AbortError'||e?.previewNetwork||[408,429,502,503,504].includes(e)){
+     if(waiting(s,performance.now())&&s.raf)return true;
+     s.worldRetry=performance.now()+350;
+    }else s.worldRetry=performance.now()+6000;
    }
   }
   stop(s);return false;

@@ -1,7 +1,6 @@
 // 两个入口共享相同的绘制过程。试玩只输出透明前景，实机预览在 RGB565LE 底图上作画。
 // 模型、时钟、互动参数由调用方提供。这里不推进事件或改变设备状态。
 #include <stdint.h>
-#include "elementink.h"
 #include <math.h>
 #include <string.h>
 #ifdef WORLDLIVE
@@ -96,9 +95,6 @@ static void render(int mode,int bg,int style,int extra,unsigned mask,float now,i
 }
 OUT(frameAddress) void *frameAddress(){return frame;}
 #ifdef WORLDLIVE
-#if !defined(WORLD_MODE) || WORLD_MODE || defined(SCENE_EXTENSIONS)
-OUT(inkAddress) void *inkAddress(){return &elementink::active;}
-#endif
 OUT(baseAddress) void *baseAddress(){return base;}
 OUT(draw) void draw(int mode,int bg,int style,int extra,unsigned mask,float now,int op,float age,int x,int y,int brightness,int mirror,
                     uint32_t prop0,uint32_t prop1,uint32_t prop2){
@@ -115,7 +111,7 @@ OUT(draw) void draw(int mode,int bg,int style,int extra,unsigned mask,float now,
     }else if(mode==Fireworks||mode==Farm||mode==Space||mode==Fish){
         data.mode=mode;options={mask,bg,style,extra};
         clockTime=now;effectAt[mode]=now-age;action[mode]=op;
-        if(mode==Fireworks)drawStage(stage,now,bg==4,bg<3,extra&&bg<3,style,true);
+        if(mode==Fireworks)drawStage(stage,now,bg==4,bg<3,extra&&bg<3,style);
         if(mode==Farm){
             if(bg>=3)for(int i=0;i<12;i++)sprite(134,49+i%4*46,138+i/4*32);
             farm(0);

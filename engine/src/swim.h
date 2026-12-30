@@ -780,7 +780,7 @@ void POND_FAST frame(uint16_t *target,float elapsed) {
         const auto &p=care::data.tank[i];
         float x=carried?fight.drawX:f.x,y=carried?fight.drawY:f.y-4*wiggle;
         bool asleep=ascii::sleep>0&&ascii::sleepy==i;
-        drawResident(f.kind,p.color,style,x,surfaceY(y),f.length,f.face(),f.pitch+.19f*wiggle,
+        drawResident(f.kind,0,style,x,surfaceY(y),f.length,f.face(),f.pitch+.19f*wiggle,
                      f.phase,255,f.bite,p.hunger,asleep
 #ifndef FISH_C3
                      ,f.turningLeft

@@ -126,7 +126,6 @@ extern "C" int play(const Host *services,State *state,int event,int a,int b,floa
     if(event==Auto)return automatic();
     if(event==Available)return available(a);
     if(event==Reset)return -1;
-    if(g.pad==0x71)elementink::active=s->colors;
     float now=t(),age=now-s->effect;
     if(m==Space){
         action[Space]=s->op;effectAt[Space]=s->effect;

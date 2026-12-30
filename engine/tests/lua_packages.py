@@ -16,8 +16,7 @@ def run(library):
     host.sceneStep.argtypes = [ct.c_int]*5 + [ct.POINTER(ct.c_int)]
     host.sceneShot.argtypes = [ct.c_uint, ct.c_uint, ct.c_int, ct.c_uint, ct.c_uint,
                               ct.POINTER(ct.c_uint16)]
-    host.sceneTint.argtypes = [ct.c_uint,ct.c_uint]
-    host.sceneTint.restype = host.sceneShot.restype = host.sceneEnd.restype = None
+    host.sceneShot.restype = host.sceneEnd.restype = None
     state = (ct.c_int*13)()
     screen = (ct.c_uint16*(240*240))()
 
@@ -26,43 +25,9 @@ def run(library):
         assert cue != -2, (event, x, y, dt, wall)
         return cue
 
-    def frame(mask):
-        host.sceneShot(0, 0, action, mask, elapsed, screen)
-        return bytes(screen)
-
-    for name, count in (("garden",8), ("solar",13), ("clock",6), ("cube",4), ("hearth",8)):
+    for name in ("garden", "solar", "clock", "cube", "hearth"):
         raw = (ENGINE.parent / "packages/themes" / (name+".zip")).read_bytes()
         assert host.sceneOpen(raw, len(raw), inflate), name
-        # 固定时刻逐项比较。已有颜色、公共图层和其他元素均不受新元素配色影响。
-        # 宿主还会按像素比较压缩段缓存和普通精灵绘制，覆盖换色及恢复原色。
-        step(dt=1675, wall=66118)
-        action, elapsed = -1, 0
-        if name == "hearth":
-            action, elapsed = 4, 3470  # 煮茶才会出现热汽
-        if name == "solar":
-            step(4)  # 派出探针，叠加划过的彗星
-            step(5)
-            action, elapsed = 5, 930
-        full = (1 << count) - 1
-        initial = frame(full)
-        for k in range(count):
-            omitted = full ^ (1 << k)
-            others = frame(omitted)
-            assert others != initial, (name, k, "元素未显示")
-            host.sceneTint(k, 1 + k % 7)
-            assert frame(omitted) == others, (name, k, "其他元素改变")
-            assert frame(full) != initial, (name, k, "新元素没有变色")
-            host.sceneTint(k, 0)
-            assert frame(full) == initial, (name, k, "原色未恢复")
-        # 为已着色的元素逐个添加邻居，尤其覆盖复用图集区域的粒子与星芒。
-        for k in range(count):
-            before = frame((1 << k) - 1)
-            host.sceneTint(k, 1 + k % 7)
-            assert frame((1 << k) - 1) == before, (name, k, "已着色的元素改变")
-        assert frame(full) != initial
-        for k in range(count):
-            host.sceneTint(k, 0)
-        assert frame(full) == initial
         for i in range(128):
             step(i % 8, dt=1000, wall=3600+i)
             step(10, i*7 % 240, i*19 % 240)
@@ -97,7 +62,7 @@ def run(library):
             step(dt=1000, wall=wall)
             assert state[2] == (wall//3600 if enabled and wall >= 0 else 255)
         host.sceneEnd()
-    print("五个原版 SCN3 包、39 项元素独立配色与缓存一致性、轨道点击与冷却、时钟授权与失效回退通过")
+    print("五个原版 SCN3 包、轨道点击与冷却、时钟授权与失效回退通过")
 
 
 if __name__ == "__main__":

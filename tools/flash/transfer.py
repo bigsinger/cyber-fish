@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import device as hw
 import firmware as fw
+from timing import operation
 
 PAGE = 4096
 SIZE = 16 * 1024 * 1024
@@ -116,9 +117,20 @@ def changed_segments(before, image):
             start = pos
 
 
-def write_target(tool, esp, before, image, log, progress):
+def write_target(tool, esp, before, image, log, progress, *, timer=None):
+    with operation("目标机差异写入与校验", log, timer) as clock:
+        clock.stage("比较扇区")
+        _write_target(tool, esp, before, image, log, progress, clock)
+
+
+def _write_target(tool, esp, before, image, log, progress, clock):
     blocks = list(changed_segments(before, image))
-    log(f"需要更新 {sum(len(v) for _, v in blocks)//1024:,} KiB。正在写入 B，请勿断电。")
+    if blocks:
+        size = sum(len(v) for _, v in blocks)
+        log(f"仅需更新 {size//1024:,} KiB，占整片闪存的 {size/SIZE:.2%}。正在写入 B，请勿断电。")
+        clock.stage("写入 B 差异扇区", size)
+    else:
+        log("目标内容一致，跳过写入。")
     # 先写数据，最后写目录、设置和启动信息。全空白页由相同的写入过程擦除。
     def order(block):
         pos = block[0]
@@ -142,6 +154,7 @@ def write_target(tool, esp, before, image, log, progress):
                                compress=True, no_compress=False, no_stub=False)
         tool.cmds.write_flash(esp, args)
         progress(69 + 19 * (i+1) / len(blocks))
+    clock.stage("B 全片校验")
     log("正在逐段核对 B 的全部 16 MiB 闪存。")
     for i in range(16):
         pos = i * 1024 * 1024
@@ -149,7 +162,13 @@ def write_target(tool, esp, before, image, log, progress):
         progress(88 + 11 * (i+1) / 16)
 
 
-def migrate(source, target, backup_root: Path, log, progress, *, copy_network=True, dry_run=False):
+def migrate(source, target, backup_root: Path, log, progress, *, copy_network=True, dry_run=False, timer=None):
+    with operation("换机只读演练" if dry_run else "一键换机", log, timer) as clock:
+        clock.stage("核对设备并连接 A")
+        return _migrate(source, target, backup_root, log, progress, copy_network, dry_run, clock)
+
+
+def _migrate(source, target, backup_root, log, progress, copy_network, dry_run, clock):
     hw._require(source.port != target.port and hw._serial(source.serial) != hw._serial(target.serial),
                 "A 和 B 必须选择两台不同的设备。")
     hw._require(hw._BUSY.acquire(blocking=False), "已有任务正在运行。")
@@ -160,15 +179,20 @@ def migrate(source, target, backup_root: Path, log, progress, *, copy_network=Tr
         progress(0)
         log("读取源机 A。两台设备将分别重启，请保持连接。")
         with redirect_stdout(io.StringIO()), hw._connection(source, log) as (_, esp, mac_a):
-            src_dir, raw = hw._backup(esp, mac_a, root, log, lambda p: progress(p*0.54))
+            src_dir, raw = hw._backup(esp, mac_a, root, log, lambda p: progress(p*0.54),
+                                      timer=clock, name="A 源机备份")
+            clock.stage("A 重启与固件核对")
         kind = inspect_source(raw)
         log("已校验 A 的应用、固定资源和玩法库，版本为" +
             ("小智有声版。" if kind == "s3-speaker" else "小智无声版。"))
+        clock.stage("连接 B")
         hw._guard(target)
         with redirect_stdout(io.StringIO()), hw._connection(target, log) as (tool, esp, mac_b):
             hw._require(mac_a != mac_b, "A 与 B 的芯片身份相同，拒绝写入。")
             log("备份目标机 B，原数据可从该机的备份找回。")
-            dst_dir, before = hw._backup(esp, mac_b, root, log, lambda p: progress(33 + p*0.54))
+            dst_dir, before = hw._backup(esp, mac_b, root, log, lambda p: progress(33 + p*0.54),
+                                         timer=clock, name="B 目标机备份")
+            clock.stage("生成迁移镜像")
             if before[PART] == hw._partitions():
                 log("合并设置，保留 B 独立的语音身份与服务配置。")
             else:
@@ -178,7 +202,8 @@ def migrate(source, target, backup_root: Path, log, progress, *, copy_network=Tr
             hw._guard(target)
             hw._require(hw._check_chip(esp, target) == mac_b, "目标机身份发生变化。")
             if not dry_run:
-                write_target(tool, esp, before, image, log, progress)
+                write_target(tool, esp, before, image, log, progress, timer=clock)
+            clock.stage("B 重启")
         log("只读演练完成，两台均未写入。" if dry_run else "换机校验通过，B 已重启。")
         progress(100)
         return src_dir, dst_dir

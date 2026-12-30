@@ -27,7 +27,7 @@ code{{overflow-wrap:anywhere}}strong{{color:#963309}}</style>
 <h2>空板安装</h2><p>核对机型与分区，选择 ESP32-S3。逐段使用文件名末尾的十六进制偏移。
 布局号为 {stats['layout']}。总写入 {stats['total']:,} 字节，不包含地址空隙。</p><table>{rows}</table>
 <p>已有设备请勿用初装目录覆盖原有玩法、留言或个人资源。请勿把不同版本的映射和应用混用。</p>
-<p>初次连接热点 <b>CyberBox</b>，密码 <b>12345678</b>，在浏览器打开
+<p>初次连接热点 <b>CyberBox/XXXX</b>（后四位见设备），密码 <b>12345678</b>，在浏览器打开
 <a href="http://192.168.4.1/">http://192.168.4.1/</a>。
 <a href="使用说明.html">查看完整说明</a>，其中语音和喇叭功能仅适用于有声版。</p>
 <p><a href="LICENSE-Lua.txt">Lua MIT 许可</a>仅供随包查阅，无需写入设备。</p></html>""".encode()

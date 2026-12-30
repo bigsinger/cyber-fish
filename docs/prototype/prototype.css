@@ -207,6 +207,11 @@ header h1 svg{height:36px;width:36px}
 #components #decor,#components #widgets{padding:0}
 #components #decor>.div,#components #noteBox,#components #alarmBox,#components #soundBox{margin:8px 0 0;padding:0;border:0}
 #components #displayBox>.row{margin-top:4px}
+#pane,#noteBody{overflow-anchor:none;scrollbar-gutter:stable}
+#accessPrompt{color:var(--ink);background:var(--card);border:1px solid var(--rim);border-radius:16px;padding:19px;width:min(380px,92vw)}
+#accessPrompt::backdrop{background:#020e17c9}
+#accessPrompt p{color:#c6dce8;line-height:1.65;font-size:14px;margin:10px 0 18px}
+#accessPrompt button{flex:1}
 #pane .foldHead{position:relative;isolation:isolate;background:var(--tint);gap:7px;box-shadow:inset 0 0 0 1px #344e5d;border-radius:10px;padding:1px 10px 1px 12px}
 #pane .foldHead small{color:#adc3ce;font-size:12px;margin:0}
 #pane .foldHead>button{position:relative;z-index:1}
@@ -283,3 +288,26 @@ header h1 svg{height:36px;width:36px}
 #quietWarn{color:#ffd3a1;margin-bottom:6px}
 #quietEditor .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #quietRemove{color:#ffb3ab}
+
+/* 统一一级标题，展开时标题的竖线连接内容边界。二级目录降低明度。 */
+#pane{--section-head:#194b5d;--section-open:#6ef2d9;--section-line:#285063;--section-body:#0b2432}
+#pane :is(.foldHead,#bundleBox .packHead,#settings>.panel>h2){
+ background:var(--section-head);border-radius:11px;color:#f4fcff;
+ min-height:46px;box-shadow:inset 0 0 0 1px #387083,inset 4px 0 #5392a6;
+ font-size:16px;line-height:1.45;font-weight:700;letter-spacing:0
+}
+#pane :not(.folded)>.foldHead,#pane #bundleBox details[open]>.packHead,#pane #settings>.panel>h2{
+ border-radius:11px 11px 0 0;box-shadow:inset 0 0 0 1px #39798a,inset 4px 0 var(--section-open)
+}
+#pane .foldHead .panelFold{color:#f4fcff;font-weight:700}
+#pane .foldHead small,#pane #bundleBox .packHead small{color:#c1dee7;font-size:12px;font-weight:400}
+#pane .panelFold svg,#pane #bundleBox .packHead svg,#pane #settings>.panel>h2 svg{stroke:var(--section-open)}
+#pane .foldHead .panelFold:after,#pane #bundleBox .packHead:after{color:var(--section-open)}
+#pane .foldBody,#pane #settings>.panel,#pane #bundleBox .packs{
+ background:var(--section-body);box-shadow:inset 0 0 0 1px var(--section-line);border-radius:0 0 11px 11px
+}
+#pane #bundleBox .packs,#pane #settings>.panel{border-radius:11px}
+#pane #settings>.panel>h2{display:flex;align-items:center;padding:0 12px;margin:0 0 10px}
+#pane #settings>.panel{padding:0 10px 12px}
+#pane #settings>.panel>h2{margin-inline:-10px}
+@media(hover:hover){#pane :is(.foldHead,#bundleBox .packHead):hover{background:#20596a}}

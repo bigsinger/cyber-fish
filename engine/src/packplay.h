@@ -126,7 +126,6 @@ static void useProfile(unsigned slot){
     using namespace packages;
     if(!settings||!has(slot))return;
     const auto &s=settings->row[slot];
-    elementink::active=packages::record->palette[slot];
     auto &g=view();
     if(!data.mode){
         if(s.bg<pond::sceneCount&&s.style<pond::styleCount){
@@ -171,7 +170,6 @@ static bool activate(unsigned slot,bool reset=false){
     const int old=data.mode;
     if(old==Scene)scene3::player.release();
     selected=slot;data.mode=meta()?meta()->mode:0;
-    elementink::active={};
     resetEffects();resetShow();clear();quiz=false;lit=-1;
     if(settings){
         settings->selected=slot;
@@ -197,8 +195,7 @@ static void mountPackages(Preferences &store,bool nv){
     packages::record=&session->stored;
     settings=&packages::record->base;packages::queue=session->queue;
     const size_t bytes=nv?store.getBytesLength("cbp2"):0;
-    elementink::active={};
-    const bool validSettings=(bytes==sizeof(StoredSettings)||bytes==ownerBytes||bytes==propsBytes||bytes==sizeof(Settings)||bytes==legacyBytes)&&
+    const bool validSettings=(bytes==sizeof(StoredSettings)||bytes==propsBytes||bytes==sizeof(Settings)||bytes==legacyBytes)&&
         store.getBytes("cbp2",packages::record,bytes)==bytes&&settings->magic==signature;
     const bool migrate=!validSettings||bytes==legacyBytes;
     if(!validSettings){
@@ -244,15 +241,15 @@ static void mountPackages(Preferences &store,bool nv){
             if(!p.sounds||((p.sounds&2047u)==2047u)){
                 p.sounds=preset.sounds;p.reserved=preset.reserved;
             }
+            p.reserved&=~soundDefaultsSet;
+            applySoundDefaults(p);
             if(!p.notes||(p.notes==4&&!p.autoText))p.notes=preset.notes;
             if(p.notes&notes::followBit)
                 p.notes=(p.notes&~(notes::followBit|notes::themeBits))|
                         (1u<<(notes::baseGroups+db->items[i].mode%9));
         }
     }
-    for(unsigned s=0;s<slots;s++)if(!has(s)){
-        packages::record->owners[s]=0;packages::record->palette[s]={};
-    }
+    for(unsigned s=0;s<slots;s++)if(!has(s))packages::record->owners[s]=0;
     catalogLinks(!migrate);
     for(uint8_t i=0;i<propCount;++i)if(!hasDecoration(i))unlinkDecoration(i);
     data.mode=old;
@@ -308,18 +305,14 @@ static bool savePackages(Preferences &store,uint32_t now,bool checkpoint=false){
     saveAt=0;
     size_t bytes=sizeof(Settings);
     for(const auto &p:settings->play)if(p.num>3){bytes=propsBytes;break;}
-    for(auto bits:packages::record->owners)if(bits){bytes=ownerBytes;break;}
-    // 旧档保持原始长度。第一次给非鱼缸元素配色后，才原子追加每槽 33 字节的表。
-    for(const auto &table:packages::record->palette)if(!table.empty()){bytes=sizeof(StoredSettings);break;}
+    for(auto bits:packages::record->owners)if(bits){bytes=sizeof(StoredSettings);break;}
     if(store.putBytes("cbp2",packages::record,bytes)==bytes)return true;
     saveAt=(now+60000u)|1u;return false;
 }
 static void packageChanged(unsigned slot,bool replaced){
     using namespace packages;
     if(has(slot))packages::bind(slot);
-    else if(slot<slots&&packages::record){
-        packages::record->owners[slot]=0;packages::record->palette[slot]={};
-    }
+    else if(slot<slots&&packages::record)packages::record->owners[slot]=0;
     if(!has(selected)){
         unsigned next=nextSlot(none);
         if(next==none)data.tour=0;

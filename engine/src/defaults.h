@@ -13,7 +13,7 @@ static remote::Reply restorePreferences(){
     boxgame::rememberPackage();
     // 同一槽仍保留经验、农田、收获和 Lua 状态。专属内容回到全局库，不丢文件。
     for(unsigned i=0;i<packages::slots;i++){
-        packages::record->owners[i]=0;packages::record->palette[i]={};
+        packages::record->owners[i]=0;
         if(!packages::has(i))continue;
         auto &row=packages::settings->row[i];
         const auto &m=packages::db->items[i];

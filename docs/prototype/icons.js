@@ -211,8 +211,74 @@ const foldPaths={
  notes:'M5 3h14q3 0 3 3v9q0 3-3 3h-7l-5 4v-4H5q-3 0-3-3V6q0-3 3-3Z M12 14l-3.7-3.6C6.3 8 10 5.7 12 8.5c2-2.8 5.7-.5 3.7 1.9Z',
  soundBox:'M3 9h4l5-4v14l-5-4H3z M16 9q3 3 0 6 M19 6q6 6 0 12'
 };
+// 实机和离线试玩共用。取消、Esc、返回键都不会执行变更。
+window.confirmAccess=(locked,submit,demo=false)=>{
+ if(document.getElementById('accessPrompt'))return;
+ const action=locked?'关闭':'开启',title=action+'六位访问码？';
+ const hint=(locked?'关闭后，同一网络中的设备无需访问码即可控制盒子。':
+  '开启后，需要输入设备屏幕上的六位访问码。每次重启都会更换，请确认能看到屏幕。')+
+  (demo?' 此操作仅影响本地试玩。':'');
+ const modal=document.createElement('dialog');
+ if(!modal.showModal){if(confirm(title+'\n'+hint))submit();return}
+ modal.id='accessPrompt';
+ modal.setAttribute('aria-labelledby','accessTitle');
+ modal.setAttribute('aria-describedby','accessHint');
+ modal.innerHTML='<h2 id="accessTitle"></h2><p id="accessHint"></p><div class="row">'+
+  '<button type="button" id="accessCancel" autofocus>取消</button>'+
+  '<button type="button" class="primary" id="accessConfirm">确认'+action+'</button></div>';
+ modal.querySelector('h2').textContent=title;
+ modal.querySelector('p').textContent=hint;
+ modal.onclose=()=>modal.remove();
+ modal.querySelector('#accessCancel').onclick=()=>modal.close();
+ modal.querySelector('#accessConfirm').onclick=()=>{if(modal.open){modal.close();submit()}};
+ document.body.append(modal);
+ modal.showModal()
+};
+// 收起页尾内容前先保住当前滚动范围，避免浏览器把标题推离鼠标或手指。
+// 向上滚动时逐步收回临时留白，切换标签或改变窗口尺寸时释放。
+function keepFoldPosition(pane){
+ const dialog=pane.closest('dialog');
+ let pinned;
+ function reset(){
+  release();
+  if(dialog){dialog.style.marginTop='';dialog.style.maxHeight=''}
+ }
+ dialog?.addEventListener('close',reset);
+ function release(){
+  if(pinned){pinned.style.minHeight='';pinned=null}
+ }
+ function floor(){
+  const css=getComputedStyle(pane);
+  return Math.ceil(pane.scrollTop+pane.clientHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom))
+ }
+ pane.addEventListener('scroll',()=>{
+  if(!pinned)return;
+  if(!pane.scrollTop||pinned.hidden){release();return}
+  const limit=floor();
+  if(limit<parseFloat(pinned.style.minHeight))pinned.style.minHeight=limit+'px'
+ },{passive:true});
+ window.addEventListener('resize',reset);
+ pane.addEventListener('click',event=>{
+  const head=event.target.closest('summary,button[aria-expanded]'),section=head?.closest('#pane>section,#noteList');
+  if(!section)return;
+  // 短留言列表展开“更多”时，避免居中的对话框因高度变化而整体上移。
+  if(dialog&&!dialog.style.marginTop){
+   dialog.style.marginTop=dialog.getBoundingClientRect().top+'px';
+   dialog.style.maxHeight='calc(95vh - '+dialog.style.marginTop+')'
+  }
+  const top=head.getBoundingClientRect().top;
+  if(pinned!==section)release();
+  pinned=section;
+  pinned.style.minHeight=floor()+'px';
+  requestAnimationFrame(()=>{
+   if(pinned===section&&head.isConnected&&!section.hidden)
+    pane.scrollTop+=head.getBoundingClientRect().top-top
+  })
+ },true)
+}
 // 仅初始化一次，换玩法或操作面板内容时不重置收起状态。
 window.setupFolds=()=>{
+ for(const id of ['pane','noteBody'])keepFoldPosition(document.getElementById(id));
  window.sceneAccents.bind();
  // 预览仅在当前页面收起。先改变布局，再通知实机流或本地动画暂停、恢复。
  const preview=document.getElementById('previewFold');

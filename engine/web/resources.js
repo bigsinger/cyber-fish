@@ -154,6 +154,16 @@ const resourceUI=(()=>{
   else ok=await command('sound',4,update(S.sound.mask));
   if(ok)message(add?'已导入「'+name+'」。':'已解除引用，原件保留。')
  }
+ function audition(i,name,owner){
+  const b=button('试播',async()=>{
+   if(owner&&!scopeValid(owner))return;
+   const a=S?.sound;if(!a||busy||!online)return;
+   if(!await command('sound',a.preview&&a.playing===i?20:19,i))
+    message('暂时无法试播，请检查设备连接及语音状态。')
+  },'audition');
+  b.dataset.clip=i;b.dataset.name=name;b.setAttribute('aria-label','试播'+name);
+  return b
+ }
  function displayList(ui,entries){
   const {k,list,picker}=ui;
   list.replaceChildren();picker.replaceChildren();
@@ -180,6 +190,7 @@ const resourceUI=(()=>{
     row.append(action,remove);list.append(row)
    }else{
     if(!candidates.has(group))candidates.set(group,category(picker,group));
+    if(k)row.append(audition(i,name,owner));
     const add=button('导入',()=>changeRef(k,item,true),'refAction');
     add.setAttribute('aria-label','导入'+name);row.append(add);
     candidates.get(group).append(row)
@@ -442,6 +453,16 @@ const resourceUI=(()=>{
   all('#propStock button,#propRestore button').forEach(b=>b.disabled=blocked);
   for(const {check} of refs)check.disabled=off;
   const n=S?.notes,a=S?.sound;
+  for(const btn of all('button.audition')){
+   const active=!!a?.preview&&a.playing===+btn.dataset.clip;
+   const label=active?'停止':'试播';
+   if(btn.textContent!==label){
+    btn.textContent=label;btn.setAttribute('aria-label',label+btn.dataset.name)
+   }
+   btn.classList.toggle('current',active);
+   btn.disabled=off||!a||!!a.alarm?.ringing||(!active&&(!a.volume||!!S.quiet?.mute));
+   btn.title=active?'停止试播':!a?.volume?'全局音量为 0':S.quiet?.mute?'免打扰静音中':a.alarm?.ringing?'闹钟响铃中':'在盒子上试播一次'
+  }
   uses.forEach(({k,minutes,chooseImport,create,available,follow,automatic,list})=>{
    const disabled=off||!scope()||!(k?a:n&&library?.rev===n.rev);
    chooseImport.disabled=disabled||!available;
@@ -459,5 +480,5 @@ const resourceUI=(()=>{
    }
   })
  }
- return {catalog:data=>art=data,bind,thumb,paint,category,totals,audio,locks,personal,hiddenSound,playingSound,scopeValid,removeNote}
+ return {catalog:data=>art=data,bind,thumb,paint,category,totals,audio,audition,locks,personal,hiddenSound,playingSound,scopeValid,removeNote}
 })();

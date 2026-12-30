@@ -49,6 +49,16 @@ def run():
         check("frameprep", HERE / "frameprep.cpp")
         check("workdays", HERE / "workdays.cpp")
         check("quiet", HERE / "quiet.cpp", defines=("_CRT_SECURE_NO_WARNINGS",))
+        # 用虚拟时钟和 Wi-Fi 适配器执行真实联网流程，禁止连接真实设备。
+        lan = (root / "src/network.h").read_text(encoding="utf-8")
+        lan = lan[lan.index("namespace lan {"):lan.index("#ifndef FISH_8266\n// IDF can return")] + "}"
+        remote = (root / "src/remote.h").read_text(encoding="utf-8")
+        start = remote.index("static esp_err_t configure(")
+        net = Path(scratch) / "network.cpp"
+        mock = (HERE / "network.cpp").read_text(encoding="utf-8")
+        mock = mock.replace("// INSERT_LAN", lan).replace("// INSERT_CONFIGURE", remote[start:remote.index("// Fetch the text", start)])
+        net.write_bytes(mock.encode("utf-8"))
+        check("network", net, defines=("_CRT_SECURE_NO_WARNINGS",))
         if args.basic:
             return
         if not (root / "src/meadowdata.h").is_file():

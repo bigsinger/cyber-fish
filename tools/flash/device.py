@@ -16,6 +16,7 @@ from types import SimpleNamespace
 from typing import Callable, List, Optional
 
 from firmware import _partitions
+from timing import operation
 
 
 @dataclass(frozen=True)
@@ -219,11 +220,18 @@ def _save(path, data):
     _require(path.read_bytes() == data, "本地备份回读校验失败。")
 
 
-def _backup(esp, mac, root, log, progress):
+def _backup(esp, mac, root, log, progress, *, timer=None, name="整机备份"):
+    with operation(name, log, timer) as clock:
+        clock.stage(name, _SIZE)
+        return _read_backup(esp, mac, root, log, progress, clock)
+
+
+def _read_backup(esp, mac, root, log, progress, clock):
     now = datetime.now().astimezone()
     directory = root / (now.strftime("%Y%m%d-%H%M%S-%f") + "-" + mac.replace(":", ""))
     directory.mkdir(mode=0o700)
     _outside_repo(directory.resolve(strict=True))
+    clock.folders.append(directory)
     log(f"正在读取并核对完整闪存，备份目录 {directory}")
     raw = bytearray()
     block = 1024 * 1024
@@ -275,8 +283,14 @@ def _verify_install(esp, plan, before, progress):
 
 
 def flash(device: Device, plan, backup_root: Path, log: Callable[[str], None],
-          progress: Callable[[float], None], *, dry_run: bool = False) -> Path:
+          progress: Callable[[float], None], *, dry_run: bool = False, timer=None) -> Path:
     """只访问调用方已确认的设备。只读演练也会重启，生成并核验完整备份。"""
+    with operation("刷机只读演练" if dry_run else "一键刷机", log, timer) as clock:
+        clock.stage("连接与设备核对")
+        return _flash(device, plan, backup_root, log, progress, dry_run, clock)
+
+
+def _flash(device, plan, backup_root, log, progress, dry_run, clock):
     _require(_BUSY.acquire(blocking=False), "已有烧录或备份任务，请等待完成。")
     try:
         plan = SimpleNamespace(mode=plan.mode, hardware=plan.hardware, layout=plan.layout,
@@ -290,7 +304,8 @@ def flash(device: Device, plan, backup_root: Path, log: Callable[[str], None],
         output = redirect_stdout(io.StringIO()) if sys.stdout is None else nullcontext()
         with output, _connection(device, log) as (tool, esp, mac):
             progress(5)
-            directory, before = _backup(esp, mac, root, log, progress)
+            directory, before = _backup(esp, mac, root, log, progress, timer=clock)
+            clock.stage("安装方案核对")
             if plan.mode == "upgrade":
                 _can_upgrade(before, plan)
                 log("保留升级核对通过，仅更新应用。")
@@ -302,10 +317,15 @@ def flash(device: Device, plan, backup_root: Path, log: Callable[[str], None],
             if not dry_run:
                 log("正在清空并安装完整固件，请勿断电。" if plan.mode == "factory"
                     else "正在写入应用，请勿断电。")
+                size = (sum(map(len, plan.segments.values())) if plan.mode == "factory"
+                        else len(plan.segments[_APP]))
+                clock.stage("清除并写入" if plan.mode == "factory" else "写入应用", size)
                 _write(tool, esp, plan)
+                clock.stage("写后校验")
                 progress(85)
                 log("正在核验写入结果及其余分区。")
                 _verify_install(esp, plan, before, progress)
+            clock.stage("设备重启")
         log("只读演练通过，未写入闪存，已重启。" if dry_run else "写入和校验完成，已重启。")
         progress(100)
         return directory

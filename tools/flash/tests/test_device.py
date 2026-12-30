@@ -165,6 +165,14 @@ class DeviceTests(unittest.TestCase):
         info = json.loads((folder / "metadata.json").read_text(encoding="utf8"))
         self.assertTrue(info["verified"])
         self.assertEqual(info["sha256"], hashlib.sha256(prior).hexdigest())
+        stats = json.loads((folder / "timing.json").read_text(encoding="utf8"))
+        self.assertTrue(stats["ok"])
+        self.assertEqual(stats["operation"], "一键刷机")
+        sizes = {part["stage"]: part.get("bytes") for part in stats["stages"]}
+        self.assertEqual(sizes["整机备份"], len(prior))
+        self.assertEqual(sizes["写入应用"], len(self.plan.segments[0x10000]))
+        self.assertIn("写后校验", sizes)
+        self.assertIn("总用时", self.logs[-1])
         self.assertEqual(self.percents, sorted(self.percents))
         self.assertEqual((self.percents[0], self.percents[-1]), (0, 100))
         self.esp.hard_reset.assert_called_once()
@@ -179,6 +187,9 @@ class DeviceTests(unittest.TestCase):
 
     def test_dry_run_restarts_and_verifies_without_write(self):
         folder = self.flash(dry_run=True)
+        stats = json.loads((folder / "timing.json").read_text(encoding="utf8"))
+        self.assertEqual(stats["operation"], "刷机只读演练")
+        self.assertNotIn("写入应用", [part["stage"] for part in stats["stages"]])
         self.assertEqual((folder / "flash-0x000000.bin").read_bytes(), self.raw)
         self.tool.cmds.write_flash.assert_not_called()
         self.esp.hard_reset.assert_called_once()
@@ -237,6 +248,13 @@ class DeviceTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "闪存校验"):
             self.flash()
         self.assertEqual(list(self.root.glob("*/metadata.json")), [])
+        stats = json.loads(next(self.root.glob("*/timing.json")).read_text(encoding="utf8"))
+        self.assertFalse(stats["ok"])
+        self.assertFalse(stats["stages"][-1]["ok"])
+        self.assertEqual(stats["stages"][-1]["stage"], "整机备份")
+        self.assertNotIn("bytes", stats["stages"][-1])
+        self.assertIn("未完成", self.logs[-1])
+        self.assertIn("总用时", self.logs[-1])
         self.tool.cmds.write_flash.assert_not_called()
 
     def test_no_fallback_or_stale_application_markers(self):

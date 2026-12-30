@@ -130,5 +130,30 @@ async function reject(){
  state(0);stream.live=true;await reject();stream.live=false;
  state(2,2);switched=true;await reject();
  state(2,2);await show();raf(now+501);assert.equal(raf,null);await show();
+ // 请求还在路上才允许短暂续绘。连续两包超时后恢复，不能降级为像素差分。
+ const request=env.binary;
+ let fault,advance=0;
+ env.binary=async(s,url,limit)=>{
+  if(url==='/world'&&fault){
+   if(stream.world?.pending)assert.equal(limit,580);
+   now+=advance;raf?.(now);throw fault
+  }
+  return request(s,url,limit)
+ };
+ const cached=stream.world,firstFrame=image;
+ advance=580;fault={name:'AbortError'};await show();
+ assert.equal(stream.world,cached);assert.ok(!image.equals(firstFrame));
+ advance=620;fault=503;await show();assert.equal(stream.world,cached);
+ assert.ok(!stream.worldRetry);
+ now+=80;fault=null;await show();assert.notEqual(stream.world,cached);
+ assert.equal(stream.world.stamp,now);
+ // 超过宽限、切换资源包或无权限时不能继续显示过期动作。
+ fault={name:'TypeError',previewNetwork:true};advance=1490;await reject();assert.equal(raf,null);
+ now+=400;fault=null;await show();
+ S.game.bundle=4;fault=503;advance=10;await reject();
+ now+=400;fault=null;await show();
+ fault=401;await assert.rejects(sync.paint(stream),e=>e===401);
+ env.binary=request;await show();
+ console.log('通过超时、503 和断网模拟，验证短时续绘、恢复、超时停绘与切包保护');
  console.log('通过 6 张农场底图、8 个动作、88 张星图和问答、鱼缸混合图层、节日和烟花叠加、HUD、过期帧回退和恢复');
 })().catch(e=>{console.error(e);process.exitCode=1});

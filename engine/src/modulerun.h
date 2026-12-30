@@ -41,7 +41,7 @@ static unsigned burst(int op,int x,int y,int card){
     vars.op=feature.op; // 仅供模块本次调度选择触发器
     return ms;
 }
-static void display(int flags){drawStage(feature,t(),flags&1,flags&2,flags&4,view().style,true);}
+static void display(int flags){drawStage(feature,t(),flags&1,flags&2,flags&4,view().style);}
 static const playabi::Host services={
     sinf,cosf,sqrtf,floorf,fmodf,rnd,sprite,change,
     [](int op,unsigned ms){packages::trigger(op,ms);},
@@ -115,8 +115,7 @@ static int call(int event,int a,int b,float dt){
     const int m=data.mode;
     auto &s=vars;
     auto &g=view();
-    s.pixels=canvas;s.choice={g.mask,g.bg,g.style,g.extra,0x71};
-    s.colors=elementink::active;
+    s.pixels=canvas;s.choice={g.mask,g.bg,g.style,g.extra,0};
     s.now=t();s.effect=effectAt[m];s.next=nextAuto[m];s.op=action[m];
     s.x=aimX[m];s.y=aimY[m];s.target=focus[m];
     s.autoPlay=pond::autoPlay;s.hasPlan=packages::policy()!=nullptr;

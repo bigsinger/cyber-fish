@@ -434,7 +434,7 @@ nav .sel:after{content:"";position:absolute;bottom:-1px;left:16%;width:68%;heigh
 <p id="hint" role="alert" class="warn"></p>
 </form></div>
 <div class="panel"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8.5 16q3.5-3 7 0"/><circle cx="12" cy="19" r="1"/></svg>直连鱼缸</h2>
-<p class="note">连接热点 <b>CyberBox</b> 后访问</p><a class="address" href="http://192.168.4.1/">http://192.168.4.1/</a><small>手机提示无互联网时，选择保持连接。</small></div>
+<p class="note"><span id="apState">热点名称</span> <b id="apName">CyberBox/XXXX</b></p><a class="address" href="http://192.168.4.1/">http://192.168.4.1/</a><small>手机提示无互联网时，选择保持连接。默认密码 12345678。</small><button type="button" id="setupAp" class="full" hidden>临时开启热点 · 5 分钟</button></div>
 <div class="panel"><div class="row"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>六位访问码</h2><button class="wSwitch" id="lock" role="switch" aria-label="六位访问码" aria-checked="false"></button></div>
 <p class="note">开启后，按住 BOOT 约 3 秒，在鱼缸屏幕上查看访问码。每次重启都会更换。</p>
 <small>关闭后，同网设备均可控制鱼缸。请仅在可信网络中使用。</small></div>
@@ -520,7 +520,7 @@ function icon(el,i,style=S?S.style:0){
  else el.style.setProperty('--x',(i*100/13)+'%');
 }
 function locks(){
- all('#pane button,dialog:not(#helpBox) button:not(#close,#shrink)').forEach(el=>el.disabled=!online||busy);
+ all('#pane button,dialog:not(#helpBox):not(#accessPrompt) button:not(#close,#shrink)').forEach(el=>el.disabled=!online||busy);
  $('bright').disabled=!online||busy;
  for(const key of ['sceneMinutes','styleMinutes'])$(key).disabled=!online;
  widgetRows.forEach(([row,i])=>row.querySelector('select').disabled=!online||busy||!S||!widgetOn(i));
@@ -693,7 +693,11 @@ function paint(s){
   if(address)$('address').href=address;else $('address').removeAttribute('href');
  }
  $('alias').hidden=!s.ip;
- $('guide').textContent=s.setup?(s.ip?'先复制地址，再切回家庭网络打开。':'连接成功后自动保存，下次通电自动重连。'):'如需更换网络，请先连接鱼缸热点。';
+ if(s.mdns)$('alias').href=$('alias').textContent='http://'+s.mdns+'/';
+ $('apName').textContent=s.apName||'CyberBox';
+ $('apState').textContent=s.apActive===false?'已关闭 · 备用热点':'连接热点后访问';
+ $('setupAp').hidden=s.apActive!==false||!s.ip;
+ $('guide').textContent=s.setup?(s.ip?'请复制上方地址，切回家庭网络后打开。配网成功后热点会自动关闭。':'连接成功后自动保存，下次通电自动重连。'):s.apActive?'切换到下方热点即可更换家庭网络。':'已连接家庭网络，热点已关闭。换网时可临时开启热点。';
  $('disconnect').hidden=!s.net;
  $('scan').textContent=s.scan===1?'正在扫描…':s.scan===3?'扫描失败，点此重试':s.scan===2&&!s.nearby.length?'附近无网络，再次扫描':'重新扫描 Wi-Fi';
  const key=JSON.stringify(s.nearby);
@@ -791,7 +795,12 @@ async function binary(s,path,limit,resource=false){
  const cached=resource&&assets.version;
  if(cached)path+=(path.includes('?')?'&':'?')+'v='+assets.version;
  s.controller=new AbortController();
- const data=await get(path,null,s.controller,limit,cached?'default':'no-store');
+ let data;
+ try{data=await get(path,null,s.controller,limit,cached?'default':'no-store')}
+ catch(e){
+  if(e?.name==='TypeError')e.previewNetwork=true;
+  throw e;
+ }
  if(s!==stream)throw Error();
  return new Uint8Array(data);
 }
@@ -916,7 +925,7 @@ async function motion(s){
  if(s!==stream)return;
  if(s.scene<0)await backdrop(s,S.scene);
  // 小包超时先重取最新位姿，不让单个丢包占满整个恢复窗口。
- const data=await binary(s,'/motion',s.ready?650:1600),id=data[0];
+ const data=await binary(s,'/motion',s.ready?380:1600),id=data[0];
  const {v,input,base}=assets.viewer;
  if(data.length<8||data.length>input.length||id>=24+extras.length)throw Error('动作数据异常');
  const stamp=new DataView(data.buffer).getUint32(4,true);
@@ -970,7 +979,7 @@ async function pull(s){
   else if(!live){pauseDraw(s,'等待鱼缸数据');delay=900}
   else if(!assets.viewer||++s.errors>=3){
    retryLive(s);delay=0;
-  }else delay=70;
+  }else delay=e?.name==='AbortError'||e?.previewNetwork?12:70;
  }
  if(s!==stream)return;
  s.loading=false;
@@ -1448,14 +1457,21 @@ $('release').onclick=()=>{if(confirm('确定放生“'+$('title').textContent+'�
 $('join').onsubmit=e=>{
  e.preventDefault();const ssid=$('ssid').value,key=$('key').value;
  const len=s=>new Blob([s]).size;
- if(!ssid||len(ssid)>32||ssid==='CyberBox'){$('hint').textContent='请填写家庭网络名称，最多 32 个字节。';return}
+ if(!ssid||len(ssid)>32||ssid===(S.apName||'CyberBox')){$('hint').textContent='请填写家庭网络名称，最多 32 个字节。';return}
  if(len(key)<8||len(key)>63&&!/^[0-9a-fA-F]{64}$/.test(key)){$('hint').textContent='请核对密码长度，通常为 8 到 63 个字节。';return}
  $('hint').textContent='';$('key').value='';refresh(ssid+'\n'+key,true);
 };
+$('setupAp').onclick=()=>refresh('setup',true);
 $('scan').onclick=()=>refresh('scan',true);
 $('nearby').onchange=()=>{$('ssid').value=$('nearby').value};
 $('disconnect').onclick=()=>{if(confirm('清除鱼缸保存的家庭网络并改用热点？'))refresh('offline',true)};
-$('lock').onclick=()=>{if(confirm(S.locked?'关闭后，同一网络里的设备都能控制鱼缸。确定关闭？':'请确认能看见鱼缸的实物屏幕，开启后需要输入屏幕上的六位访问码。'))command('lock',+!S.locked)};
+$('lock').onclick=()=>{
+ if(!online||busy||!S)return;
+ const was=!!S.locked;
+ const apply=()=>{if(online&&!busy&&S&&!!S.locked===was)command('lock',+!was)};
+ if(window.confirmAccess)window.confirmAccess(was,apply);
+ else if(confirm(was?'确定关闭六位访问码，允许同一网络中的设备直接控制盒子？':'开启后需要输入设备屏幕上的六位访问码，确定开启？'))apply()
+};
 $('auth').onsubmit=e=>{e.preventDefault();secret=$('pin').value;refresh()};
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden)stopPreview();else if(!awaiting)refresh();

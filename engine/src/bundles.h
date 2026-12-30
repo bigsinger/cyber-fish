@@ -2,7 +2,6 @@
 #include <esp_partition.h>
 #include <esp_rom_crc.h>
 #include <new>
-#include "elementink.h"
 #define CYBER_NATIVE_PACKS 1
 #ifdef CYBER_PLAY_ABI
 #include "moduletrust.h"
@@ -109,10 +108,9 @@ constexpr unsigned legacyBytes=offsetof(Settings,play);
 // 目录和玩法压缩包的偏移均不变。旧版已保存的配置、农田和播放策略无需改写。
 struct ExtraProps {uint8_t items[6][3];};
 // 私有条目复用全局的存储与编号。仅在有私有资源时附加归属，旧格式可直接读。
-struct StoredSettings {Settings base;ExtraProps tail[slots];uint32_t owners[slots];elementink::Table palette[slots];};
-constexpr size_t ownerBytes=offsetof(StoredSettings,palette);
+struct StoredSettings {Settings base;ExtraProps tail[slots];uint32_t owners[slots];};
 constexpr size_t propsBytes=offsetof(StoredSettings,owners);
-static_assert(legacyBytes==1096&&sizeof(Settings)==1720&&propsBytes==2008&&ownerBytes==2072&&sizeof(StoredSettings)==2600,
+static_assert(legacyBytes==1096&&sizeof(Settings)==1720&&propsBytes==2008&&sizeof(StoredSettings)==2072,
               "cbp2 legacy layout and NVS budget");
 // 切换时暂停计时，切回再继续。定时进度不随每帧更新 NVS。
 struct Progress {
@@ -183,6 +181,18 @@ static void defaultRefs(unsigned slot,const ResourceRefs &r){
 // 利用互动配置最后一个保留字节标记已升级的清单，低三位对应环境音。
 // 用户主动清空的清单在换主题和重启后均保持空白。
 constexpr unsigned playlistVersion=0x80u;
+// reserved 的低三位仍然保存额外音轨。新建、恢复默认和首次升级各应用一次。
+constexpr unsigned soundDefaultsSet=0x40u;
+static void applySoundDefaults(Interaction &p){
+#ifdef CYBERBOX_SPEAKER
+    if(p.reserved&soundDefaultsSet)return;
+    p.speaker=1;p.timer=0;p.linked=1;
+    p.reserved|=soundDefaultsSet;
+    dirty();
+#else
+    (void)p;
+#endif
+}
 static void initPlaylist(unsigned s,bool keep=false){
     auto &p=settings->play[s];
     const auto &item=db->items[s];
@@ -204,6 +214,7 @@ static void initPlaylist(unsigned s,bool keep=false){
     if(p.notes&notes::followBit)p.notes=(p.notes&~(notes::followBit|notes::themeBits))|themed;
     if(ref[0])ref[0]=p.notes;
     p.reserved=playlistVersion;
+    applySoundDefaults(p);
 #ifdef CYBERBOX_SPEAKER
     const unsigned visible=availableSounds();
     const unsigned stock=visible&2047u;
@@ -230,7 +241,7 @@ static void bind(unsigned s){
     const Meta &item=db->items[s];
     unsigned hash=crc32(item.mode,item.id,strlen(item.id))|1u;
     if(profile.key!=hash){
-        record->owners[s]=0;record->palette[s]={};
+        record->owners[s]=0;
         profile={};profile.key=hash;profile.mask=item.elements;profile.extra=1;
         settings->play[s]={};record->tail[s]={};queue[s]={};
         settings->play[s].minutes=settings->play[s].interval=5;
@@ -245,6 +256,7 @@ static void bind(unsigned s){
     if(!item.sound.bytes)profile.refs[3]=0;
     if(!item.prop.bytes)profile.refs[4]=0;
     if(!(settings->play[s].reserved&playlistVersion))initPlaylist(s,true);
+    else applySoundDefaults(settings->play[s]);
 }
 // 主题自带的点缀在勾选或切换时一次解码，持续显示，取消或离开后释放。
 // 旧版本保存的 refs[2] 只保留在档案中，普通点缀统一从 play.props 读取。

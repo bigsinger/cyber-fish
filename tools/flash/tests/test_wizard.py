@@ -58,6 +58,8 @@ class WizardTests(unittest.TestCase):
             self.root.update()
             time.sleep(.01)
         self.assertFalse(form.busy)
+        self.assertIn("总用时", form.total_time.cget("text"))
+        self.assertIn("总用时", form.log.get("1.0", "end"))
 
     def test_cancelling_or_reversing_never_writes(self):
         form = ui.Wizard(self.root, "transfer")
@@ -79,13 +81,32 @@ class WizardTests(unittest.TestCase):
         form.dry.set(True)
         self.run_task(form)
         self.assertEqual(self.move.call_args.args[:2], tuple(self.devices))
-        self.assertEqual(self.move.call_args.kwargs, dict(copy_network=False, dry_run=True))
+        options = self.move.call_args.kwargs.copy()
+        self.assertIsInstance(options.pop("timer"), ui.RunTimer)
+        self.assertEqual(options, dict(copy_network=False, dry_run=True))
         form.back.invoke()
         self.assertFalse(form.network.get())
         self.assertTrue(form.start.instate(["disabled"]))
         self.assertEqual(form.source.current(), -1)
         self.assertEqual(form.target.current(), -1)
         self.flash.assert_not_called()
+
+    def test_live_clock_freezes_after_last_event(self):
+        form = ui.Wizard(self.root, "transfer")
+        self.choose(form)
+        self.run_task(form)
+        end = form.clock[-1]
+        form.tick()
+        self.assertEqual(form.clock[-1], end)
+        form.clock = (10, "A 源机备份", 30, None)
+        with patch.object(ui.time, "monotonic", return_value=70.5):
+            form.tick()
+        self.assertIn("已用时  01:00.5", form.total_time.cget("text"))
+        self.assertIn("A 源机备份   ·   00:40.5", form.stage_time.cget("text"))
+        form.clock = (10, "B 全片校验", 70.5, 75.5)
+        form.tick()
+        self.assertIn("总用时  01:05.5", form.total_time.cget("text"))
+        self.assertIn("B 全片校验   ·   00:05.0", form.stage_time.cget("text"))
 
     def test_switching_file_resets_destructive_mode(self):
         form = ui.Wizard(self.root, "flash")
@@ -111,5 +132,6 @@ class WizardTests(unittest.TestCase):
         self.move.side_effect = RuntimeError("模拟串口断开")
         self.run_task(form)
         self.assertIn("模拟串口断开", form.log.get("1.0", "end"))
+        self.assertIn("一键换机未完成", form.log.get("1.0", "end"))
         self.assertIn("未完成", form.status["text"])
         self.assertTrue(form.back.instate(["!disabled"]))

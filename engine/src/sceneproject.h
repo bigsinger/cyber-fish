@@ -64,7 +64,6 @@ template<class T> inline void draw(const uint8_t *p,const T *v,uint32_t ms,
                                    uint16_t *out,unsigned mask,unsigned style){
     using packages::u16;
     if(p[7]!=255&&!(mask&(1u<<p[7])))return;
-    const unsigned variant=elementink::get(p[7]);
     const int n=p[5],faces=p[6],zoom=limit(v[9],35,160);
     const uint8_t *xyz=p+10,*f=xyz+n*3,*colors=f+4*faces+2*style*(faces+1);
     int s[3],c[3];
@@ -93,8 +92,7 @@ template<class T> inline void draw(const uint8_t *p,const T *v,uint32_t ms,
             for(int j=0,h=k-1;j<k;h=j++)area+=a[h].x*a[j].y-a[j].x*a[h].y;
             if(!area||((area>0)!=bool(pass)))continue;
             x/=k;y/=k;z/=k;
-            const uint16_t color=elementink::tint(u16(colors+2*i),variant);
-            const uint16_t ink=elementink::tint(u16(colors+2*faces),variant);
+            const uint16_t color=u16(colors+2*i),ink=u16(colors+2*faces);
             int shift=flags>>3;
             for(int j=0;j<k&&shift;j++){
                 a[j].x+=(x-p[8])*shift/45;a[j].y+=(y-p[9])*shift/45;

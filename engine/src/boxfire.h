@@ -136,12 +136,9 @@ struct FireLight {
     uint16_t color,accent,core;
     bool white,water,mirror;
     int flicker;
-    unsigned variant;
-    uint16_t shade(uint16_t c)const{return elementink::tint(c,variant);}
     // 所有花型共用水线裁剪与波纹倒影。三角波横移省掉逐粒子正弦。
     void spark(int x,int y,uint16_t c,int alpha,bool hot) const {
         if(alpha<1||y<0||x<0||x>=W||y>=(water?168:H))return;
-        c=shade(c);
         if(hot){
             dot(x,y,1,c,alpha*2/3);
             blend(x,y,core,alpha);
@@ -270,14 +267,14 @@ struct Bloom {
     const uint16_t gold,warm,ice;
     Bloom(const Burst &shell,const FireLight &l):
         f(shell),light(l),r(shell.radius*1.17f),angle((shell.seed%256)*.02454369f),
-        cx(shell.x),cy(shell.y),gold(l.shade(l.white?rgb(216,77,9):rgb(255,174,38))),
-        warm(l.shade(l.white?rgb(152,32,47):rgb(255,233,150))),ice(l.shade(l.white?rgb(21,42,126):65535)){}
+        cx(shell.x),cy(shell.y),gold(l.white?rgb(216,77,9):rgb(255,174,38)),
+        warm(l.white?rgb(152,32,47):rgb(255,233,150)),ice(l.white?rgb(21,42,126):65535){}
     float noise(int i)const{
         uint32_t h=uint32_t(i)*0x9e3779b9u+f.seed*0x7f4a7c15u;
         h=(h^(h>>16))*0x45d9f3bu;
         return (h>>22)*(1.f/1024);
     }
-    uint16_t ink(int i)const{return light.shade(fireHue(i,light.white));}
+    uint16_t ink(int i)const{return fireHue(i,light.white);}
     int flick(int i)const{
         int t=(light.flicker*(2+(i&3))+i*17)&31;
         return 79+11*abs(16-t);
@@ -753,7 +750,7 @@ static void specialShow(const FireLight &light,const FireStage &stage,float age)
     }
 }
 
-static void renderFire(const Burst *queue,int count,float now,bool white,bool water,bool reflection,int style,bool themed){
+static void renderFire(const Burst *queue,int count,float now,bool white,bool water,bool reflection,int style){
     const uint16_t palette[3][4]={
         {rgb(255,164,45),rgb(255,235,153),rgb(242,69,32),rgb(255,215,83)},
         {rgb(254,76,159),rgb(84,242,255),rgb(166,106,255),rgb(255,208,45)},
@@ -765,7 +762,7 @@ static void renderFire(const Burst *queue,int count,float now,bool white,bool wa
         float u=now-f.born;
         if(!f.radius||u<0||u>3.61f)continue;
         uint16_t c=colors[f.seed%4];
-        FireLight light{c,colors[(f.seed+1)%4],white?c:uint16_t(65535),white,water,reflection,int(u*24),themed?elementink::get(f.kind):0};
+        FireLight light{c,colors[(f.seed+1)%4],white?c:uint16_t(65535),white,water,reflection,int(u*24)};
         const float ignition=f.fast?.51f:.94f;
         if(u<ignition){launchFire(f,light,f.fast?(.21f+u*(.73f/.51f)):u);continue;}
         u-=ignition;
@@ -798,20 +795,18 @@ static void renderFire(const Burst *queue,int count,float now,bool white,bool wa
         }else petals(f,light,f.x,f.y,u,f.kind,f.radius,f.kind==0?70:52,angle);
     }
 }
-static void drawStage(const FireStage &stage,float now,bool white,bool water,bool mirror,int style,bool themed=false){
-    renderFire(stage.shells,stage.count,now,white,water,mirror,style,themed);
+static void drawStage(const FireStage &stage,float now,bool white,bool water,bool mirror,int style){
+    renderFire(stage.shells,stage.count,now,white,water,mirror,style);
     if(stage.op<0||now<stage.start||now>=stage.end)return;
     float age=now-stage.start;
-    // 专场编排的主色跟随卡片。全局烟花共用绘图函数，始终保持素材原色。
-    constexpr unsigned card[]={0,1,2,3,4,12,13,8};
     FireLight light{rgb(252,185,65),rgb(20,198,255),white?rgb(112,38,97):uint16_t(65535),
-                    white,water,mirror,int(age*24),themed&&unsigned(stage.op)<8?elementink::get(card[stage.op]):0};
+                    white,water,mirror,int(age*24)};
     specialShow(light,stage,age);
 }
 #ifndef WORLDLIVE
 static void fireworks(){
     const auto &g=view();
-    drawStage(feature,t(),g.bg==4,g.bg<3,g.extra&&g.bg<3,g.style,true);
+    drawStage(feature,t(),g.bg==4,g.bg<3,g.extra&&g.bg<3,g.style);
 }
 
 // 跨玩法烟花不占烟花专场的队列，也不借用鱼缸、农场或星海的计时。

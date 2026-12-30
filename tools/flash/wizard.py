@@ -5,12 +5,14 @@ from pathlib import Path
 import queue
 import re
 import threading
+import time
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
 import device
 import firmware
 import transfer
+from timing import RunTimer, elapsed
 
 ROOT = Path(__file__).resolve().parents[2]
 SETTINGS = ROOT / ".local" / "flash-wizard.json"
@@ -300,6 +302,12 @@ class Wizard:
         self.label(description)
         self.status = ttk.Label(self.body, text=warning, wraplength="420p")
         self.status.pack(fill="x", pady=10)
+        stats = self.row()
+        self.stage_time = ttk.Label(stats, text="正在准备", foreground=MUTED)
+        self.stage_time.pack(side="left")
+        self.total_time = ttk.Label(stats, text="已用时  00:00.0", foreground=TEAL, font=(FONT, 10, "bold"))
+        self.total_time.pack(side="right")
+        self.clock = None
         self.progress = ttk.Progressbar(self.body, mode="determinate", maximum=100)
         self.progress.pack(fill="x", pady=8)
         self.log = tk.Text(self.body, height=8, width=34, font=(FONT, 10), wrap="char",
@@ -316,11 +324,15 @@ class Wizard:
             def percent(value):
                 self.events.put(("bar", value))
             try:
-                if src:
-                    transfer.migrate(src, target, backup, report, percent, copy_network=network, dry_run=dry)
-                else:
-                    plan = firmware.make_plan(fw, mode, expand)
-                    device.flash(target, plan, backup, report, percent, dry_run=dry)
+                title = self.title + (" · 只读演练" if dry else "")
+                with RunTimer(title, report, lambda state: self.events.put(("clock", state))) as clock:
+                    if src:
+                        transfer.migrate(src, target, backup, report, percent,
+                                         copy_network=network, dry_run=dry, timer=clock)
+                    else:
+                        clock.stage("准备固件")
+                        plan = firmware.make_plan(fw, mode, expand)
+                        device.flash(target, plan, backup, report, percent, dry_run=dry, timer=clock)
             except Exception as e:
                 self.events.put(("error", str(e)))
             else:
@@ -329,13 +341,26 @@ class Wizard:
         threading.Thread(target=work, daemon=False).start()
         self.root.after(80, self.poll)
 
+    def tick(self):
+        if self.clock:
+            start, name, changed, end = self.clock
+            now = time.monotonic() if end is None else end
+            self.stage_time.configure(text=f"{name}   ·   {elapsed(now - changed)}")
+            prefix = "已用时" if end is None else "总用时"
+            self.total_time.configure(text=prefix + "  " + elapsed(now - start))
+
     def poll(self):
         while True:
             try:
                 key, value = self.events.get_nowait()
             except queue.Empty:
+                self.tick()
                 self.root.after(100, self.poll)
                 return
+            if key == "clock":
+                self.clock = value
+                self.tick()
+                continue
             if key == "bar":
                 self.progress["value"] = value
                 continue

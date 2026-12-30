@@ -1,5 +1,4 @@
 #pragma once
-#include "elementink.h"
 // 实屏和网页共用，p 指向校验后的精灵表。只遍历裁切后可见的像素。
 // 图集固定 512 像素行距，实屏变量为 int，SLV1 快照变量为 uint8_t。
 namespace scene3 {
@@ -46,11 +45,9 @@ inline void blitSprite(const uint8_t *p,const uint16_t *atlas,uint16_t *dst,
         float phase=p[21]*(1.f/256.f);
         frame=((age/interval)+unsigned(float(age%interval)/interval+phase*p[12]))%p[12];
     }
-    // 同一块素材能被不同元素复用。按记录的元素号挑选颜色，255 的公共层不染色。
-    const unsigned variant=elementink::get(p[13]);
 #ifdef CYBER_SCENE_SPANS
     if(spans.data&&x>=0&&y>=0&&x+w<=240&&y+h<=240&&
-       spans.draw<Fade>(p,frame,dst+y*240+x,alpha,atlas,variant))return;
+       spans.draw<Fade>(p,frame,dst+y*240+x,alpha))return;
 #endif
     const int left=x<0?-x:0,right=x+w>240?240-x:w;
     const int top=y<0?-y:0,bottom=y+h>240?240-y:h;
@@ -58,12 +55,7 @@ inline void blitSprite(const uint8_t *p,const uint16_t *atlas,uint16_t *dst,
     for(int j=top;j<bottom;j++){
         const uint16_t *s=tile+j*512+left;
         uint16_t *d=dst+(y+j)*240+(x+left);
-        if(variant){
-            for(int k=left;k<right;k++,d++,s++)if(*s!=0xf81f){
-                const uint16_t ink=elementink::tint(*s,variant);
-                *d=Fade&&alpha!=255?fx::blend565(*d,ink,alpha):ink;
-            }
-        }else if(Fade&&alpha!=255){
+        if(Fade&&alpha!=255){
             for(int k=left;k<right;k++,d++,s++)if(*s!=0xf81f)*d=fx::blend565(*d,*s,alpha);
         }else{
             // 不透明路径每次处理四个像素，保留精灵边缘不足四个的尾段。

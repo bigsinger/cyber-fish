@@ -78,6 +78,31 @@ class Refresh(unittest.TestCase):
         self.slots[17] = b"p" * 8192
         self.slots[18] = b"q" * 8192
 
+    def test_replace_named_stock_scene_only(self):
+        name="scenes/7.rgbz"
+        path=self.previous/"faith.zip"
+        image=up.entries(path.read_bytes())[name]
+        for target in (path,8):
+            files=up.entries(target.read_bytes() if target==path else self.slots[8])
+            files[name]=b"earlier image"
+            if target==path:
+                path.write_bytes(pack(files))
+            else:
+                self.slots[8]=pack(files)
+        raw=snapshot(self.slots)
+        with self.assertRaises(ValueError):
+            up.plan_refresh(raw,self.new,self.previous,scenes={(8,7):b"unexpected"})
+        out=bytearray(raw)
+        for address,data in up.plan_refresh(raw,self.new,self.previous,scenes={(8,7):image}).items():
+            out[address:address+len(data)]=data
+        h=up.directory(out)[2]
+        self.assertEqual(up.entries(up.payload(out,h,8))[name],image)
+        self.assertEqual(up.plan_refresh(out,self.new,self.previous,scenes={(8,7):image}),{})
+        files[name]=b"user supplied picture"
+        self.slots[8]=pack(files)
+        with self.assertRaises(ValueError):
+            up.plan_refresh(snapshot(self.slots),self.new,self.previous,scenes={(8,7):image})
+
     def test_all_slots_and_old_directory(self):
         raw = snapshot(self.slots)
         rev, pos, h = up.directory(raw)

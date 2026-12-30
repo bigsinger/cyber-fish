@@ -123,14 +123,14 @@ class MigrationTests(unittest.TestCase):
             scalar(7, b'speaker-v1', 100, 8), *blob(7, b'voice-map', b'delta'),
             *blob(7, b'tips4', bytes(67), 34, 128), *blob(7, b'cbp2', bytes(811), 600),
             *blob(7, b'voice-v1', self.form, 120, 128), variable(7, b'voice-uuid', LABEL, 33),
-            *blob(1, b'home', bytes(98), 50)
+            scalar(1, b'apSuffix', 0x8BAD, 2), *blob(1, b'home', bytes(98), 50)
         ]))
         self.dest = voice(2, 1, enabled=0)
         self.target = image(page([
             name(APP, 1), name(NET, 7), name(b'calibration', 3),
             scalar(1, b'view', 12), scalar(1, b'unknown', 9),
             *blob(1, b'voice-v1', self.dest, 200), variable(1, b'voice-uuid', LABEL[:-2]+b'2\0', 33),
-            *blob(7, b'home', b'C'*98), *blob(3, b'raw', b'D'*127)
+            scalar(7, b'apSuffix', 0xBEEF, 2), *blob(7, b'home', b'C'*98), *blob(3, b'raw', b'D'*127)
         ]))
 
     def test_default_retains_opaque_records_and_reindexes(self):
@@ -147,6 +147,15 @@ class MigrationTests(unittest.TestCase):
             rows = after[APP, key]
             self.assertTrue(all(r[0] == 1 for r in rows))
             self.assertTrue([r[8:] for r in rows] == [r[8:] for r in original[APP, key]])
+
+    def test_hotspot_suffix_is_always_device_local(self):
+        key = (NET, b'apSuffix')
+        before = inspect(self, self.target)
+        for copy in (True, False):
+            result = sync.build(self.origin, self.target, copy_network=copy)
+            self.assertEqual(inspect(self, result)[key], before[key])
+            fresh = sync.build(self.origin, image(), copy_network=copy)
+            self.assertNotIn(key, inspect(self, fresh))
 
     def test_optional_network_only(self):
         after = inspect(self, sync.build(self.origin, self.target, copy_network=True))

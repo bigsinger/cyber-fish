@@ -121,6 +121,15 @@ class MigrationTests(unittest.TestCase):
     def test_migrate_writes_only_different_pages_and_verifies_both_backups(self):
         dirs = self.migrate(copy_network=False)
         self.assertNotEqual(*dirs)
+        records = [json.loads((p / "timing.json").read_text(encoding="utf8")) for p in dirs]
+        self.assertEqual(*records)
+        self.assertTrue(records[0]["ok"])
+        sizes = {part["stage"]: part.get("bytes") for part in records[0]["stages"]}
+        self.assertEqual(sizes["A 源机备份"], tx.SIZE)
+        self.assertEqual(sizes["B 目标机备份"], tx.SIZE)
+        self.assertEqual(sizes["写入 B 差异扇区"], 5 * tx.PAGE)
+        self.assertIn("B 全片校验", sizes)
+        self.assertIn("总用时", self.log[-1])
         for directory, raw in zip(dirs, (self.source, self.prior)):
             self.assertEqual((directory / "flash-0x000000.bin").read_bytes(), raw)
             meta = json.loads((directory / "metadata.json").read_text(encoding="utf8"))
@@ -192,7 +201,10 @@ class MigrationTests(unittest.TestCase):
         self.esp_b.hard_reset.assert_called_once()
 
     def test_corrupt_source_prevents_b_connection(self):
-        self.raw_a[0xBA0000] ^= 1  # 跨入第二玩法库的扩展包
+        # 破坏第十四包的实际数据。仅改变空闲扇区不能模拟损坏。
+        page = self.raw_a[0x860000+148:0x860000+914].index(14)
+        offset = 0x862000 + page * 4096
+        self.raw_a[offset if offset < 0xA00000 else offset + 0x1A0000] ^= 1
         with self.assertRaisesRegex(RuntimeError, "玩法"):
             self.migrate()
         self.tool.detect_chip.assert_called_once()
@@ -220,6 +232,13 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(self.raw_a, self.source)
         self.assertEqual(self.raw_b[tx.NVS], self.prior[tx.NVS])
         self.assertEqual(self.raw_b[tx.PART], self.prior[tx.PART])
+        reports = list(self.root.glob("*/timing.json"))
+        self.assertEqual(len(reports), 2)
+        for path in reports:
+            stats = json.loads(path.read_text(encoding="utf8"))
+            self.assertFalse(stats["ok"])
+            self.assertEqual(stats["stages"][-1]["stage"], "写入 B 差异扇区")
+            self.assertFalse(stats["stages"][-1]["ok"])
         self.assertEqual(len(list(self.root.glob("*/metadata.json"))), 2)
         self.esp_b.hard_reset.assert_called_once()
 
@@ -228,6 +247,8 @@ class MigrationTests(unittest.TestCase):
                         self.log.append, self.progress.append)
         self.tool.cmds.write_flash.assert_not_called()
         self.assertEqual(sum(call.args[1] for call in self.esp_b.flash_md5sum.call_args_list), tx.SIZE)
+        self.assertTrue(any("跳过写入" in line for line in self.log))
+        self.assertIn("总用时", self.log[-1])
 
     def test_unexpected_corruption_in_unchanged_area(self):
         def damage(esp, args):

@@ -236,7 +236,7 @@ inline bool select(uint32_t mask){
         if(j<data.count+data.stored){
             Pet p=data.tank[j];data.tank[j]=data.tank[data.count];
             data.tank[data.count++]=p;--data.stored;
-        }else if(!add(k,k%colorCount,""))return false;
+        }else if(!add(k,0,""))return false;
     }
     return true;
 }

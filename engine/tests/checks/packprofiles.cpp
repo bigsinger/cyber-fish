@@ -212,7 +212,7 @@ static void elementAppearanceTest(){
     const int next=pond::style;
     CHECK(command(3,extra,0)&&pond::style==next&&last.color==saved.color);
     CHECK(command(3,mask,0)&&pond::style==next);
-    CHECK(command(3,extra,0)&&pond::style==next&&last.color!=saved.color);
+    CHECK(command(3,extra,0)&&pond::style==next&&last.color==saved.color&&last.color==0);
     CHECK(last.id==saved.id&&last.level==4&&last.xp==2&&!strcmp(last.name,"金龙"));
     CHECK(!memcmp(&first,&care::data.tank[0],sizeof(first)));
     CHECK(!command(3,0x1000000,0)&&care::elementMask()==extra);
@@ -221,35 +221,20 @@ static void elementAppearanceTest(){
     selectSlot(Space);
     unsigned skyStyle=view().style;
     CHECK(command(10,83,0)&&view().style==skyStyle);
-    const auto star=elementink::get(83);
-    CHECK(star&&command(15,5,(1u<<11)|1)&&view().style==skyStyle);
-    CHECK(elementink::get(72)&&elementink::get(83)==star);
-    // 同一批次有移除也有新增，数量未变。包含最高编号 87。
-    CHECK(command(15,5,(1u<<11)|(1u<<15)));
-    CHECK(elementink::get(87)&&elementink::get(83)==star&&view().style==skyStyle);
+    CHECK(command(15,5,(1u<<11)|1)&&view().style==skyStyle);
     skyStyle=view().style;
     CHECK(command(15,5,1u<<11)&&view().style==skyStyle);
     selectSlot(Fireworks);
     CHECK(command(3,0,0)&&command(2,1,0));
-    CHECK(elementink::active.empty());
-    const auto at=pond::rotationPlan.styleAt;
-    const auto tour=route;
     CHECK(command(3,7,0)&&view().style==1);
-    const auto c0=elementink::get(0),c1=elementink::get(1),c2=elementink::get(2);
-    CHECK(c0&&c1&&c2&&!elementink::get(3));
-    CHECK(command(3,3,0)&&command(3,7,0)&&elementink::get(2)!=c2);
-    CHECK(elementink::get(0)==c0&&elementink::get(1)==c1);
-    CHECK(pond::rotationPlan.styleAt==at&&!memcmp(&tour,&route,sizeof(tour)));
     unsigned style=view().style;
     CHECK(command(3,7,0)&&command(3,3,0)&&view().style==style);
-    CHECK(command(2,2,0)&&view().style==2);
+    CHECK(command(2,1,0)&&view().style==1);
     flush();reboot();
-    CHECK(elementink::get(0)==c0&&elementink::get(1)==c1&&view().style==2);
-    selectSlot(Space);CHECK(elementink::get(83)==star&&elementink::get(87));
     selectSlot(Fish);
     CHECK(care::elementMask()==mask&&pond::style==savedStyle);
     selectSlot(Farm);
-    puts("PASS per-ID colors, fixed style/timer, batch replacement, constellation groups and reload");
+    puts("PASS original colors, stable styles, manual overrides, constellation groups and reload");
 }
 static void fishTest(){
     const unsigned old=care::elementMask();
@@ -316,8 +301,8 @@ static void farmTest(bool interrupted){
         Record stillOld={};
         CHECK(prefs.getBytes("box5",&stillOld,sizeof(stillOld))==sizeof(stillOld));
         CHECK(stillOld.state.harvest==234);
-        pk::StoredSettings saved={};
-        CHECK(prefs.getBytes("cbp2",&saved,sizeof(saved))==sizeof(saved)&&saved.base.selected==9);
+        pk::Settings saved={};
+        CHECK(prefs.getBytes("cbp2",&saved,sizeof(saved))==sizeof(saved)&&saved.selected==9);
     }
     reboot();
     CHECK(pk::selected==9&&view().mask==8&&data.harvest==123&&!view().extra);
@@ -346,6 +331,8 @@ static void profileTest(){
         CHECK(notes::config.minutes==10&&notes::config.shuffle&&notes::config.direction==1);
         CHECK(snd::plan.enabled&&snd::plan.linked&&snd::plan.minutes==7&&snd::plan.mask==12);
     }
+    CHECK(!snd::plan.timer);
+    selectSlot(9);snd::plan.timer=true;changed();selectSlot(10);
     CHECK(pk::refs()[0]==3&&data.harvest==234); // 旧版动作引用与农田不变。
     // 共享一个农场渲染器，定时器、位置、勾选和动作引用均应隔离。
     CHECK(command(8,0,2)&&command(8,0,1)&&command(9,0,(135<<8)|96));
@@ -480,7 +467,7 @@ static void resourceTest(){
     CHECK(pk::refs()[0]==4&&snd::plan.mask==4&&!pk::refs()[2]&&pk::refs()[3]&&pk::refs()[4]);
     CHECK(pk::overlay()&&decor().num==4&&decor().props[0].k==10&&decor().props[3].k==41);
     CHECK(decor().props[3].x==110&&decor().props[3].y==132);
-    CHECK(!snd::plan.enabled);
+    CHECK(snd::plan.enabled&&snd::plan.linked&&!snd::plan.timer);
     CHECK(snd::plan.update(snd::Enable,1,millis())&&speakerDriver::enable());
     snd::plan.linked=true;
     pk::trigger(1);pk::dispatch();
@@ -509,7 +496,7 @@ static void playlistTest(){
         constexpr unsigned audio[]={2,0,3,4,31,6};
         CHECK(notes::effective()==(1u<<(notes::baseGroups+slot)));
         CHECK(boxSound::plan.playlist()==(1ull<<audio[slot]));
-        CHECK(!boxSound::plan.linked&&!boxSound::plan.timer&&!notes::config.enabled);
+        CHECK(boxSound::plan.enabled&&boxSound::plan.linked&&!boxSound::plan.timer&&!notes::config.enabled);
     }
     CHECK(pk::settings->row[Farm].harvest==saved);
     selectSlot(0);
@@ -532,16 +519,7 @@ static void playlistTest(){
     pk::ownerLinks(0,false,1u<<17);pk::ownerLinks(0,true,1u<<30);
     CHECK(!pk::privateMask(false,0)&&pk::privateMask(true,1)==(1u<<30));
     pk::unlink(0,16,true);--lib.folders;strcpy(lib.names[16],"private");flush();reboot();
-    CHECK(prefs.nv.at("cbp2").size()==pk::ownerBytes);
     CHECK(pk::owned(0,false)==(1u<<16)&&pk::owned(0,true)==(1u<<30));
-    selectSlot(Fireworks);
-    CHECK(elementink::active.empty()&&command(3,0,0)&&command(3,1,0));
-    const auto picked=elementink::get(0);
-    flush();reboot();
-    CHECK(prefs.nv.at("cbp2").size()==sizeof(pk::StoredSettings));
-    CHECK(picked&&elementink::get(0)==picked);
-    CHECK(pk::owned(0,false)==(1u<<16)&&pk::owned(0,true)==(1u<<30));
-    selectSlot(Fish);CHECK(elementink::active.empty());
     pk::unlink(1,30,false);CHECK(!pk::owned(0,true)&&pk::owned(0,false)==(1u<<16));
     pk::unlink(0,16,true);CHECK(!pk::privateMask(false));
     selectSlot(original);

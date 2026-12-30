@@ -77,7 +77,7 @@ inline size_t capture(Sample& d,uint32_t now){
         const auto &b=group[i];
         const auto &p=care::data.tank[i];
         d.fish[i]={b.id,b.x,b.y,b.length,b.yaw,b.pitch,b.phase,b.bite,b.reaction,
-                   uint8_t(b.kind),uint8_t(p.color),uint8_t(p.hunger),0};
+                   uint8_t(b.kind),uint8_t(0),uint8_t(p.hunger),0};
     }
 #ifndef FISH_C3
     // 复用前九个槽位中的保留字节，每 8 条占 1 字节。

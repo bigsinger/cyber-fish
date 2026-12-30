@@ -129,9 +129,10 @@ def _pair(files,slot):
     return {name:files[name] for name in parts}
 
 
-def plan_refresh(raw,packages,previous):
+def plan_refresh(raw,packages,previous,*,scenes=None):
     """更新原生槽 0～8 的实机和预览模块。两个目录均传入包含运行 ZIP 的路径。
 
+    scenes 可指定 {(槽号, 编号): 已核实的新底图}，仅替换仍与上一版发行包相同的图。
     根据设备自己的目录规划写入。仅使用活动目录未占用的页，调用方须最后
     单独写入返回值末尾的备用目录。已更新的包跳过，无需更新时返回空字典。
     """
@@ -145,15 +146,22 @@ def plan_refresh(raw,packages,previous):
         tag=IDS[slot]
         before=entries(old)
         current=_pair(before,slot)
-        new=_pair(entries((packages/(tag+'.zip')).read_bytes()),slot)
+        updated=entries((packages/(tag+'.zip')).read_bytes())
+        new=_pair(updated,slot)
         trusted=Path(__file__).resolve().parents[2]/'themes/modules'/tag
         if any(data!=(trusted/k).read_bytes() for k,data in new.items()):
             raise ValueError('升级文件与出厂模块不一致 '+tag)
-        if current==new:
+        requested={f'scenes/{i}.rgbz':data for (owner,i),data in (scenes or {}).items() if owner==slot}
+        if current==new and all(before.get(k)==v for k,v in requested.items()):
             continue
-        if current!=_pair(entries((previous/(tag+'.zip')).read_bytes()),slot):
+        prior=entries((previous/(tag+'.zip')).read_bytes())
+        if current!=new and current!=_pair(prior,slot):
             raise ValueError('设备上的原生模块与指定旧版不一致 '+tag)
-        # 两个发行版的图片、策略和清单均不能覆盖设备上的内容。保留旧条目顺序、
+        for k,v in requested.items():
+            if not v or updated.get(k)!=v or k not in before or before[k] not in (prior.get(k),v):
+                raise ValueError('设备底图与指定发行版不一致 '+tag+' '+k)
+            new[k]=v
+        # 保留未指定的图片、策略、清单、旧条目顺序、
         # 原始内容及时间戳，从而复用图片占用的大部分扇区。
         files={**before,**new}
         buf=BytesIO()

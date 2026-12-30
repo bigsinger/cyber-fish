@@ -94,6 +94,11 @@ def layout_id(plan):
             raise ValueError("只能沿用同一非映射玩法的基础记录")
         used.add(owner)
         rows[i]=base
+        # 16 号底图只在可替换的 CBP2 包内。计算历史 CBR1 布局号时沿用首发
+        # 底图的基准指纹，避免已装设备重刷完全相同的映射区。包校验仍使用实际内容。
+        if owner=="faith" and base["sha256"]=="25dc481659e514b40948951fe1534d5f1aadbb023200a03c30568b55cf41147f":
+            rows[i]=dict(base,size=822775,crc=2960227309,
+                         sha256="4363d8fc5e559b76f76f6730f5efbb856e67b8bca4b7447b20e0f63d46cf6757")
     if used!=set(bases):
         raise ValueError("基础玩法缺少对应的运行包")
     legacy={k:v for k,v in plan.items() if k!="basePlays"}

@@ -9,7 +9,13 @@ function settings(){
  $('address').textContent='http://192.168.1.88/';$('alias').hidden=false;
  $('alias').textContent='http://lagoon'+(profile==='s3'?'':'-'+profile)+'.local/';
  $('guide').textContent='这里仅演示地址样式，原型不会连接设备。';
- check($('lock'),model.lock);listen('lock',()=>{check($('lock'),model.lock=!model.lock);persist();toast('仅更改本地演示状态')})
+ check($('lock'),model.lock);listen('lock',()=>{
+  const was=model.lock;
+  window.confirmAccess(was,()=>{
+   if(model.lock!==was)return;
+   check($('lock'),model.lock=!was);persist();toast('仅更改本地演示状态')
+  },true)
+ })
 }
 const labels=split('赛博盒子 方寸乐园 像素星球 小小万象 掌心世界 一方小宇宙');
 options($('nameDemo'),labels,0);

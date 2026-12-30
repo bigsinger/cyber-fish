@@ -181,7 +181,7 @@ static remote::Reply applyControl(const remote::Request &q) {
             ok=boxSound::alarmCommand(q.a,q.b,q.c);break;
         case remote::SOUND_CMD:
             if(q.a==boxSound::Mask&&(q.b&packages::privateMask(true,packages::selected)))return remote::INVALID;
-            if(q.a==boxSound::Play&&q.b<31&&((1u<<q.b)&packages::privateMask(true,packages::selected)))return remote::INVALID;
+            if((q.a==boxSound::Play||q.a==19||q.a==20)&&q.b<31&&((1u<<q.b)&packages::privateMask(true,packages::selected)))return remote::INVALID;
             if(q.a==9){
                 if(q.privateEdit){
                     if(q.b>=31||!(packages::owned(packages::selected,true)&(1u<<q.b)))return remote::INVALID;

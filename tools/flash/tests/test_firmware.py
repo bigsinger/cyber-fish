@@ -94,9 +94,15 @@ class FirmwareTests(unittest.TestCase):
         for addr, data in original.segments.items():
             if addr != 0x860000:
                 self.assertEqual(plan.segments[addr], data)
-        self.assertEqual(len(plan.segments[0x860000]), 0x1A0000)
-        self.assertLessEqual(len(plan.segments[0xBA0000]), 0x160000)
-        bank = plan.segments[0x860000] + plan.segments[0xBA0000]
+        # 按 14 份实际 ZIP 独立核算占页，精简后可能全部放入第一段。
+        total = 8192 + sum(((PACKAGES / "themes" / (name + ".zip")).stat().st_size + 4095)
+                           // 4096 * 4096 for name in IDS)
+        self.assertEqual(len(plan.segments[0x860000]), min(0x1A0000, total))
+        self.assertEqual(0xBA0000 in plan.segments, total > 0x1A0000)
+        second = plan.segments.get(0xBA0000, b"")
+        self.assertEqual(len(second), max(0, total - 0x1A0000))
+        self.assertLessEqual(len(second), 0x160000)
+        bank = plan.segments[0x860000] + second
         self.assertEqual(struct.unpack_from("<4sII", bank), (b"CBP2", 2, 1))
         self.assertEqual(zlib.crc32(bank[:1020]), struct.unpack_from("<I", bank, 1020)[0])
         self.assertEqual(bank[1024:8192], b"\xff" * 7168)

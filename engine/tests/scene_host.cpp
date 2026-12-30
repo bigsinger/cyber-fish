@@ -190,7 +190,6 @@ static void gardenTest(uint16_t *shots) {
 // 驱动真实 Lua 入口和精灵合成路径，为扩展主题提供可复现的时钟和截图。
 EXPORT int sceneOpen(const uint8_t *data,unsigned size,Inflate inflate){
     player.release();
-    elementink::active={};
     inflateHost=inflate;
     scene3::wall={};
     packages::config={};
@@ -214,8 +213,7 @@ EXPORT void sceneShot(unsigned bg,unsigned style,int op,unsigned mask,unsigned e
     auto frame=draw(bg,style,op,mask,elapsed);
     memcpy(dst,frame.data(),frame.size()*2);
 }
-EXPORT void sceneTint(unsigned id,unsigned variant){elementink::active.set(id,variant);}
-EXPORT void sceneEnd(){ elementink::active={};player.release(); }
+EXPORT void sceneEnd(){ player.release(); }
 
 EXPORT int sceneTest(const uint8_t *data, unsigned size, unsigned mode, Inflate inflate, uint16_t *shots) {
     inflateHost = inflate;

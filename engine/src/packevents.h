@@ -32,7 +32,7 @@ static void unlinkSceneSound(unsigned id){
 }
 static void rememberAudio(Interaction &p,Progress *q){
     const auto &a=boxSound::plan;
-    p.sounds=a.mask;p.minutes=a.minutes;p.reserved=playlistVersion|(a.layers&7u);
+    p.sounds=a.mask;p.minutes=a.minutes;p.reserved=playlistVersion|soundDefaultsSet|(a.layers&7u);
     p.speaker=a.enabled;p.timer=a.timer;p.mixSound=a.shuffle;p.linked=a.linked;
     if(q){q->soundElapsed=boxSound::track>=0?0:millis()-a.start;q->lastSound=a.last;}
 }

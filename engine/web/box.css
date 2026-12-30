@@ -95,10 +95,12 @@
  display:grid;grid-template-columns:minmax(0,1fr);align-content:start;row-gap:10px;padding-top:10px
 }
 #pane>:is(#layout,#interact,#components,#global,#settings)>div{min-width:0;margin:0}
-#pane #interact #decor,#pane #settings>.panel{padding:0;border:0}
+#pane #interact #decor{padding:0;border:0}
+#pane #settings>.panel{border:0}
 #pane #interact .foldHead,#pane #layout .foldHead,#pane #components .foldHead{min-height:44px}
 #pane #interact .foldHead small,#pane #layout .foldHead small{margin:0 0 0 auto}
-#pane :is(#layout,#interact,#components,#global) .foldBody{padding:9px 1px 5px}
+#pane :is(#layout,#interact,#components,#global) .foldBody{padding:10px 9px 9px}
+@media(max-width:380px){#pane :is(#layout,#interact,#components,#global) .foldBody{padding-inline:6px}}
 #pane .shared{padding:0 1px;border:0;color:#abc2ce;line-height:1.55;overflow-wrap:anywhere}
 #refScope{color:var(--glow);margin:0 4px}
 #where{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:12px}
@@ -185,12 +187,12 @@
 }
 /* 五个页签共用标题、选中态与键盘焦点。保留原生表单语义，点击整张卡片。 */
 #pane :is(.foldHead .panelFold,#bundleBox .packHead,#settings .panel h2){
- font-size:16px;font-family:inherit;font-weight:600;letter-spacing:0;line-height:1.45;color:#dff3f6
+ font-size:16px;font-family:inherit;font-weight:700;letter-spacing:0;line-height:1.45;color:#f4fcff
 }
 #pane .assetGroup{margin:7px 0;border-radius:11px;overflow:hidden;border:1px solid var(--rim);background:#081f2c}
 #pane .assetGroup>summary{
  cursor:pointer;display:flex;gap:8px;align-items:center;padding:8px 12px;min-height:42px;
- list-style:none;font:inherit;font-weight:600;font-size:14px;color:#cee3eb;background:#143242;user-select:none
+ list-style:none;font:inherit;font-weight:600;font-size:14px;color:#d0e6ed;background:#163442;user-select:none
 }
 #pane .assetGroup>summary::-webkit-details-marker{display:none}
 #pane .assetGroup>summary:after{content:"";width:7px;height:7px;flex:none;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);margin:-3px 2px 0 3px}
@@ -221,3 +223,7 @@
 #pane :is(#layout,#interact,#global,#components,#settings) .sel:after{content:none}
 #pane :is(.pet,.refList) label:has(input:focus-visible),#pane .elementCard:has(input:focus-visible){outline:2px solid #f7e6ab;outline-offset:1px}
 @media(prefers-reduced-motion:reduce){#pane *{transition:none!important}}
+
+#pane .inventoryItem button.audition{flex:none;white-space:nowrap;color:var(--glow);padding:4px 9px;min-height:35px;border-radius:9px;font-size:13px}
+#pane .inventoryItem button.audition.current{background:var(--glow);color:#102631}
+@media(max-width:380px){#pane .inventoryItem button.audition{padding:4px 6px}}

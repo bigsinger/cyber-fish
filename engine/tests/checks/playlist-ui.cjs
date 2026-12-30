@@ -15,7 +15,7 @@ const s={game:games[10],scene:0,style:0,locked:0,live:0,dynamic:1,automatic:0,sa
  angle:0,brightness:70,nearby:[],tank:[],quiet:{enabled:0,synced:1,periods:Array(6).fill(null)},
  bundles:{viewApi:1,playAbi:1,scope:2,ready:1,revision:1,free:1984000,total:3000000,undo:-1,reserved:0,items},
  notes:{enabled:1,mask:1,effective:1,follow:0,rev:1,playing:-1,folder:0,next:0,wait:30,minutes:1,count:1},
- sound:{free:3000000,total:3000000,enabled:1,volume:30,minutes:5,mask:1,playing:-1,wait:0}};
+ sound:{free:3000000,total:3000000,enabled:1,volume:30,minutes:5,mask:1,playing:-1,preview:0,timer:0,wait:0}};
 const names=Array.from({length:17},(_,i)=>'分类'+i),lists=names.map(n=>[n]);
 names.push('别人的私有');lists.push(['私有留言']);s.notes.writable=1;
 Object.assign(s.bundles,{own:[0,0],private:[1<<17,1<<12]});
@@ -61,6 +61,7 @@ const WAV=()=>{
     const i=13;s.sound.names[i]='音频';s.bundles.private[1]|=1<<i;s.bundles.own[1]|=1<<i;s.sound.mask|=1<<i;
    }
    const [op,arg,v]=parts;
+   if(op==='lock')s.locked=+arg;
    if(op==='refs')s.game.refs[v]=+parts[3];
    if(op==='sound'&&+arg===8)s.sound.linked=+v;
    if(op==='notemask'){s.notes.effective=s.notes.mask=+arg;}
@@ -68,6 +69,8 @@ const WAV=()=>{
    if(op==='sound'&&+arg===9){assert.equal(hdr,'10:1');s.sound.names[v]='';s.sound.mask&=~(1<<v);s.bundles.private[1]&=~(1<<v);s.bundles.own[1]&=~(1<<v);}
    if(op==='sound'&&+arg===4)s.sound.mask=+v;
    if(op==='sound'&&+arg===18)s.sound.sceneMask=+v;
+   if(op==='sound'&&+arg===19)Object.assign(s.sound,{preview:1,playing:+v});
+   if(op==='sound'&&+arg===20&&s.sound.preview&&s.sound.playing===+v)Object.assign(s.sound,{preview:0,playing:-1});
    if(op==='sound'&&+arg===6)s.sound.playing=+v;
    if(op==='sound'&&+arg===7)s.sound.playing=-1;
    if(op==='sound'&&+arg===2)s.sound.minutes=+v;
@@ -81,10 +84,43 @@ const WAV=()=>{
  const click=async q=>{await $(q).first().click();await wait()};
  const add=async q=>{await $(q).evaluate(e=>e.closest('details').open=true);await click(q+' .refAction')};
  await page.goto('http://box.invalid/');
- await wait();await click('#tab-interact');
+ await wait();await click('#tab-settings');
+ // 演练设备页的触摸、键盘和鼠标。取消不能提前切换或向设备发请求。
+ const writes=()=>posts.filter(([,args])=>args[0]==='lock').length;
+ for(const before of [0,1]){
+  const lock=$('#lock'),state=()=>lock.getAttribute('aria-checked');
+  await lock.tap();
+  assert.equal(await $('#accessTitle').innerText(),(before?'关闭':'开启')+'六位访问码？');
+  assert.equal(await state(),String(!!before));assert.equal(writes(),before);
+  if(before)await page.keyboard.press('Escape');else await $('#accessCancel').tap();
+  await $('#accessPrompt').waitFor({state:'detached'});
+  assert.equal(await state(),String(!!before));assert.equal(writes(),before);
+  await lock.press('Space');await click('#accessConfirm');
+  assert.equal(writes(),before+1);assert.equal(await state(),String(!before));
+ }
+ await click('#tab-interact');
  await $('#noteGroups .refEntry').waitFor();
  for(const width of [320,375,768,1280]){
   await page.setViewportSize({width,height:825});
+  // 模拟内容很长的最后一组，覆盖页尾收起、原生嵌套折叠和再次展开。
+  const stable=async (el,mode)=>{
+   await el.evaluate(e=>e.scrollIntoView({block:'center'}));
+   const y=async()=>el.evaluate(e=>e.getBoundingClientRect().top),top=await y();
+   for(let n=0;n<2;n++){
+    if(mode==='keyboard')await el.press('Enter');else if(mode==='touch')await el.tap();else await el.click();
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    assert.ok(Math.abs(await y()-top)<=1,width+'px '+mode+' 标题位置变化 '+top+' → '+await y());
+   }
+  };
+  await stable($('#soundBox .panelFold'),width<600?'touch':'mouse');
+  await click('#tab-components');
+  const last=$('#clipInventory summary').last();
+  await last.evaluate(el=>{
+   el.parentElement.open=true;el.nextElementSibling.style.minHeight='110vh'
+  });
+  await stable(last,width<600?'touch':'keyboard');
+  await last.evaluate(el=>{el.nextElementSibling.style.minHeight='';el.parentElement.open=false});
+  await click('#tab-interact');
   const overflow=await page.evaluate(()=>[...document.querySelectorAll('#notesContent,#soundBoxContent,.refControls,.refItems,.componentPlayer')]
    .map(el=>[el.id||el.className,el.clientWidth,el.scrollWidth]).filter(([,w,b])=>w&&b>w+2));
   assert.deepEqual(overflow,[],'宽度 '+width+' 出现横向溢出 '+JSON.stringify(overflow));
@@ -107,6 +143,62 @@ const WAV=()=>{
  assert.equal(s.notes.mask,1);
  await click('#notesContent .refAdd button:first-child');
  await click('#soundBoxContent .refAdd button:first-child');
+ // 在资源库试播后，可从导入列表停止，反向亦然。独立试播不应借用轮播开关或改动引用。
+ const stock='#clipInventory',picker='#soundImportList';
+ const audition=(root,id)=>root+' .audition[data-clip="'+id+'"]';
+ const syncSound=async patch=>{Object.assign(s.sound,patch);await page.evaluate(()=>refresh());await wait()};
+ const showAudition=async (root,id)=>{
+  await click(root===stock?'#tab-components':'#tab-interact');
+  const btn=$(audition(root,id));
+  await btn.evaluate(e=>e.closest('details').open=true);
+  const next=root===stock?'.remove':'.refAction';
+  assert.ok(await btn.evaluate((e,after)=>{
+   const a=e.getBoundingClientRect(),b=e.nextElementSibling?.getBoundingClientRect();
+   return a.width&&b?.width&&e.nextElementSibling.matches(after)&&a.right<=b.left&&a.top<b.bottom&&a.bottom>b.top
+  },next),root+' 试播应在 '+next+' 左侧且位于同一行');
+ };
+ const checkAudition=async (root,id,start)=>{
+  await showAudition(root,id);
+  const count=posts.length,expected=structuredClone([s.sound,s.game.refs,s.bundles]);
+  await click(audition(root,id));
+  assert.deepEqual(posts.slice(count).map(p=>p[1]),[['sound',start?'19':'20',String(id)]]);
+  Object.assign(expected[0],{preview:+start,playing:start?id:-1});
+  assert.deepEqual([s.sound,s.game.refs,s.bundles],expected);
+  assert.equal(await $('#soundEnable').getAttribute('aria-checked'),String(!!s.sound.enabled));
+  assert.equal(await $('#soundTimer').getAttribute('aria-checked'),String(!!s.sound.timer));
+  assert.equal(await $('#soundMinutes').inputValue(),String(s.sound.minutes));
+  for(const source of id===34?[picker]:[stock,picker]){
+   const btn=$(audition(source,id));
+   assert.equal(await btn.textContent(),start?'停止':'试播');
+   assert.equal(await btn.evaluate(e=>e.classList.contains('current')),start);
+  }
+  assert.deepEqual(await $('#soundList .refEntry').evaluateAll(rows=>rows.map(e=>+e.dataset.asset)),[0]);
+ };
+ assert.equal(await $(stock+' .audition + .remove').count(),15);
+ assert.equal(await $(picker+' .audition + .refAction').count(),await $(picker+' .refEntry').count());
+ await page.setViewportSize({width:320,height:825});
+ await syncSound({enabled:0});
+ await checkAudition(stock,11,true);
+ await checkAudition(picker,11,false);
+ for(const [volume,mute,ringing] of [[0,0,0],[30,1,0],[30,0,1]]){
+  s.quiet.mute=mute;s.sound.alarm.ringing=ringing;
+  await syncSound({enabled:1,volume});
+  for(const root of [stock,picker])assert.ok(await $(audition(root,11)).isDisabled());
+ }
+ s.sound.alarm.ringing=0;
+ await syncSound({timer:1,playing:31,preview:0});
+ for(const root of [stock,picker])assert.equal(await $(audition(root,31)).textContent(),'试播');
+ await syncSound({playing:-1});
+ await checkAudition(picker,31,true);
+ await checkAudition(stock,31,false);
+ await checkAudition(picker,34,true);
+ await checkAudition(picker,34,false);
+ await checkAudition(stock,1,true);
+ await syncSound({playing:-1,preview:0});
+ for(const root of [stock,picker])assert.equal(await $(audition(root,1)).textContent(),'试播');
+ await syncSound({timer:0});
+ await page.setViewportSize({width:1280,height:825});
+ await click('#tab-interact');
  await add('#soundImportList [data-asset="11"]');
  assert.equal(s.sound.mask,1|(1<<11));
  await click('#soundList [data-asset="11"] .remove');
@@ -128,7 +220,13 @@ const WAV=()=>{
  await click('#notesContent .refAdd button:last-child');
  await $('#noteName').fill('本地私有');await $('#noteText').fill('第一条\n第二条');await click('#notePrimary');
  await $('#noteGroups [data-asset="18"]').waitFor();
- await click('#noteGroups [data-asset="18"] .refAction');await click('#noteSecondary');await $('#noteName').fill('私有修改');await click('#notePrimary');
+ await click('#noteGroups [data-asset="18"] .refAction');
+ const more=$('#noteList .noteMore').last(),top=(await more.boundingBox()).y;
+ for(let i=0;i<2;i++){
+  await more.tap();
+  assert.ok(Math.abs((await more.boundingBox()).y-top)<=1,'留言“更多”位置变化')
+ }
+ await click('#noteSecondary');await $('#noteName').fill('私有修改');await click('#notePrimary');
  await $('#noteGroups [data-asset="18"]').waitFor();
  assert.equal(names[18],'私有修改');
  assert.equal(await $('#noteInventory .inventoryItem').count(),17);
@@ -156,6 +254,6 @@ const WAV=()=>{
  assert.equal(posts.length,before+1);
  assert.deepEqual(posts.at(-1)[1],['restoreDefaults','confirm']);
  assert.deepEqual(errors,[]);
- console.log('互动资源与轮播测试通过，模拟写操作数',posts.length);
+ console.log('互动资源、试播与轮播测试通过，模拟写操作数',posts.length);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e.stack);process.exitCode=1})

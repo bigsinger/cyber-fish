@@ -536,11 +536,22 @@ int main(int argc,char **argv){
     snd::tick(++now);assert(!speakerDriver::playing());
     assert(snd::command(snd::Enable,0));
     snd::manualEvent();assert(!speakerDriver::playing());
+    const auto playlistBefore=snd::plan.playlist();
+    assert(snd::command(snd::Volume,29));
+    assert(snd::command(19,4)&&snd::preview&&speakerDriver::playing()&&!snd::plan.enabled);
+    assert(snd::command(20,5)&&speakerDriver::playing());
+    assert(snd::command(20,4)&&!snd::preview&&!speakerDriver::playing());
+    assert(snd::command(19,snd::Birds));drain();snd::tick(++now);
+    assert(!snd::preview&&!speakerDriver::playing()&&!snd::plan.enabled&&!snd::plan.timer);
+    assert(snd::plan.playlist()==playlistBefore&&!snd::command(19,999));
+    assert(snd::command(snd::Volume,0)&&!snd::command(19,4));
+    assert(snd::command(snd::Volume,29));
     // 进入免打扰立即结束普通音效。被禁止的闹钟当日不补响，次日允许豁免。
     assert(snd::command(0,1)&&snd::command(6,4)&&speakerDriver::playing());
     quiet::state.mute=quiet::state.blockAlarm=true;
     utc+=86400;snd::tick(now+=5000);
     assert(!snd::isRinging()&&!speakerDriver::playing()&&!snd::command(6,4));
+    assert(!snd::command(19,4));
     quiet::state.blockAlarm=false;snd::tick(now+=100);
     assert(!snd::isRinging()&&!speakerDriver::playing());
     utc+=86400;snd::tick(now+=5000);

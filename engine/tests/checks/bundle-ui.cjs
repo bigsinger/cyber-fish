@@ -202,7 +202,7 @@ module.exports=(s,modes,switchGame,fishApi=false)=>{
    }
    if(slot===8){
     assert.deepEqual(await scenes(),[0,2,3,4,7,8,10,11,12]);
-    const groups=[['天安门','万里长城'],['阿弥陀佛','观音菩萨'],['耶稣','彩窗圣堂'],['空白','纯白','纯黑']];
+    const groups=[['天安门','万里长城'],['阿弥陀佛','观音菩萨'],['十字架','彩窗圣堂'],['空白','纯白','纯黑']];
     for(const [i,labels] of groups.entries()){
      await hit($('#faithGroups button').nth(i));
      assert.deepEqual(await $('#themes button:visible').allTextContents(),labels);

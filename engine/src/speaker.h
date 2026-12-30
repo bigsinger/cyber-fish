@@ -20,7 +20,7 @@ using Program=Plan<count>;
 static Program plan;
 static int track=-1,lastKey=-1;
 static uint32_t keys,hidden;
-static bool timed=false,running=false;
+static bool timed=false,running=false,preview=false;
 #ifdef CYBERBOX_VOICE
 static bool dialogue=false;
 #endif
@@ -132,17 +132,20 @@ inline int customSample(const uint8_t *p,uint32_t i){
     if(k>=boxFiles::pages)return 0;
     return speakerDriver::detail::decode(boxFiles::block(k)[i%boxFiles::page]);
 }
-inline bool start(unsigned id,bool byTimer,unsigned ringSeconds=0){
+inline bool start(unsigned id,bool byTimer,unsigned ringSeconds=0,bool audition=false){
     const bool ring=ringSeconds!=0;
 #ifdef CYBERBOX_VOICE
     if(!ring&&dialogue)return false;
 #endif
     if(ring?quiet::state.blockAlarm:quiet::state.mute)return false;
 #ifdef CYBER_NATIVE_PACKS
-    if(id==SceneEnd&&!ring)return plan.enabled&&!isRinging()&&packages::playLocal(byTimer);
+    if(id==SceneEnd&&!ring){
+        if((!plan.enabled&&!audition)||isRinging()||!packages::playLocal(byTimer))return false;
+        preview=false;return true;
+    }
 #endif
     const bool scene=id>=count&&id<SceneEnd&&!ring&&(sceneAvailable()&(1u<<(id-count)));
-    if((!scene&&!exists(id))||(!ring&&(!plan.enabled||isRinging())))return false;
+    if((!scene&&!exists(id))||(!ring&&((!plan.enabled&&!audition)||isRinging())))return false;
     if(ring&&!speakerDriver::enable())return false;
     unsigned duration=ringSeconds*16000u,nativeRate=0;
     const uint8_t *samples;
@@ -171,7 +174,7 @@ inline bool start(unsigned id,bool byTimer,unsigned ringSeconds=0){
         }else{frames=e.bytes;reader=customSample;}
     }
     if(!speakerDriver::play(samples,frames,plan.volume,reader,duration,nativeRate))return false;
-    track=id;timed=byTimer;
+    track=id;timed=byTimer;preview=false;
     return true;
 }
 inline void cancelAlarms(unsigned mask){
@@ -185,7 +188,7 @@ inline void stop(bool cancelQueue=true){
     }
     if(isRinging()||running||speakerDriver::playing())plan.start=millis();
     running=false;
-    ringing=-1;track=-1;timed=false;
+    ringing=-1;track=-1;timed=preview=false;
     if(plan.enabled)speakerDriver::stop();else speakerDriver::disable();
 }
 inline bool press(unsigned pin){
@@ -247,7 +250,29 @@ inline void setLayers(unsigned value){
     changeList();changed();
 }
 inline void localSelection(bool on){setLayers((plan.layers&7u)|(on?8u:0u));}
+// 试播与歌单分离，不修改引用、轮播、游标、音量或闹钟。结束后只释放临时启用的输出。
+inline void endPreview(){
+    preview=false;track=-1;timed=false;
+    if(!plan.enabled)speakerDriver::disable();
+}
 inline bool command(unsigned op,unsigned value){
+    if(op==19||op==20){
+        if(value>SceneEnd||isRinging())return false;
+        if(op==20){
+            if(preview&&track==int(value)){speakerDriver::stop();endPreview();}
+            return true;
+        }
+        if(!plan.volume||quiet::state.mute)return false;
+#ifdef CYBERBOX_VOICE
+        if(dialogue)return false;
+#endif
+        if(!plan.enabled&&!speakerDriver::enable())return false;
+        if(preview){speakerDriver::stop();track=-1;preview=false;}
+        const bool ok=start(value,false,0,true);
+        if(ok)preview=true;
+        else if(!plan.enabled)speakerDriver::disable();
+        return ok;
+    }
     if(op==18){
         if(value&~sceneAvailable())return false;
         setLayers((plan.layers&8u)|value);return true;
@@ -317,7 +342,7 @@ inline bool command(unsigned op,unsigned value){
     if(op==Volume&&next.volume!=plan.volume)speakerDriver::setVolume(next.volume);
     if(op==Enable){
         if(value&&!speakerDriver::enable())return false;
-        if(!value&&!isRinging()){speakerDriver::disable();track=-1;timed=running=false;}
+        if(!value&&!isRinging()){speakerDriver::disable();track=-1;timed=running=preview=false;}
     }
     if(op==Timer&&next.timer&&!plan.timer){
         next.start=millis()-next.minutes*60000u; // 首次开启立即开始。
@@ -378,6 +403,7 @@ inline void tick(uint32_t now){
 #endif
     // 以 DMA 播放完成为起点计算间隔。0 分钟时，同一轮主循环即可续播。
     if(speakerDriver::playing())return;
+    if(preview)endPreview();
     if(track>=0){
         track=-1;timed=false;plan.start=now;
         if(speakerDriver::failed()){running=false;return;}
@@ -412,7 +438,7 @@ struct Status {
     int8_t level,lastKey,playing;
     uint16_t minutes;
     uint8_t volume;
-    bool enabled,timer,shuffle,linked,error,power,synced,running;
+    bool enabled,timer,shuffle,linked,error,power,synced,running,preview;
     uint8_t scoreReady,sceneMask,sceneHidden;
     alarmPlan::Book clocks;
     uint8_t played[alarmPlan::limit],retryMinutes[alarmPlan::limit];
@@ -425,7 +451,7 @@ inline void capture(Status &s){
     s.wait=plan.wait(millis(),running);s.mask=plan.mask;s.minutes=plan.minutes;s.volume=plan.volume;
     s.scoreReady=score.ready(Candle)?1:0;
     s.running=running;s.enabled=plan.enabled;s.timer=plan.timer;s.shuffle=plan.shuffle;s.linked=plan.linked;
-    s.playing=speakerDriver::playing()?track:-1;s.error=speakerDriver::failed();
+    s.playing=speakerDriver::playing()?track:-1;s.preview=preview&&s.playing>=0;s.error=speakerDriver::failed();
     s.clocks=alarms;s.synced=localMinute()>=0;s.year=calendar.year;s.active=ringing;
     const uint32_t now=millis();
     for(unsigned i=0;i<alarmPlan::limit;++i){
@@ -446,6 +472,7 @@ template<class Json> void json(Json &j,const Status &s){
              "\"shuffle\":%d,\"linked\":%d,\"playing\":%d,\"wait\":%u,\"error\":%d,",
              s.enabled,s.timer,unsigned(s.minutes),unsigned(s.volume),unsigned(s.mask),
              s.shuffle,s.linked,int(s.playing),unsigned(s.wait),s.error);
+    j.append("\"preview\":%d,",s.preview);
     j.append("\"running\":%d,\"mp3\":%u,\"mp3Frames\":%u,\"mp3Rate\":%u,",
              s.running,unsigned(s.mp3),unsigned(boxMp3::decodedFrames),unsigned(boxMp3::decodedRate));
 #ifdef ESP_PLATFORM

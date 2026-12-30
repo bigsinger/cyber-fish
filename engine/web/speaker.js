@@ -179,7 +179,7 @@ const speaker=(()=>{
      if(await set(9,i)&&custom)status.textContent='已删除「'+name+'」，剩余可用 '+size(S.sound.free)+'。'
     };
     const entry=document.createElement('div');
-    entry.className='inventoryItem';entry.append(text,btn);inventory.append(entry);total++
+    entry.className='inventoryItem';entry.append(text,resourceUI.audition(i,name),btn);inventory.append(entry);total++
    })
   }
   $('clipTotal').textContent=total+' 条';

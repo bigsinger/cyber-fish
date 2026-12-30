@@ -379,6 +379,7 @@ static void input(){
 #endif
     static uint32_t pressMs, pendingAt, stableSince;
     static bool pressed=false, last=false, pending=false, held=false, shown=false;
+    static bool setupHold=false,blackTap=false;
     uint32_t now=millis();
 #ifdef CYBERBOX_SPEAKER
     // 同系列一体机另有两路可选音量键。仅检测按下沿，绝不驱动电源保持脚。
@@ -401,7 +402,7 @@ static void input(){
     bool key=digitalRead(bootButton)==LOW;
     if(key!=last){last=key;stableSince=now;}
     if(key!=pressed && now-stableSince>=20) {
-        pressed=key;
+        pressed=key;setupHold=false;
 #ifdef CYBERBOX_SPEAKER
 #ifdef CYBERBOX_VOICE
         if(!pressed&&talking){boxVoice::stop.store(true);talking=false;swallowed=true;}
@@ -421,9 +422,11 @@ static void input(){
 #endif
             pond::showcase=0;
             pressMs=now;held=shown=false;
+            setupHold=pending||(blackTap&&now-pendingAt<350);blackTap=false;
         }
 #ifdef CYBERBOX_S3
-        else if(panelPaused()){pending=false;}
+        // 黑屏时保留配网手势的首击，但不能排入互动队列。
+        else if(panelPaused()){pending=false;blackTap=!held;pendingAt=now;}
 #endif
         else if(held){
 #if defined(CYBERBOX_S3)
@@ -448,7 +451,7 @@ static void input(){
     if(pressed && !held && now-pressMs>=850){
 #ifdef CYBERBOX_VOICE
         // 直接长按对话，先单击再长按保留换景和显示地址的原手势。
-        if(!swallowed&&!pending&&boxVoice::configured.load()&&boxVoice::request(boxVoice::Talk)){
+        if(!swallowed&&!setupHold&&boxVoice::configured.load()&&boxVoice::request(boxVoice::Talk)){
             talking=true;shown=true;
         }
 #endif
@@ -457,7 +460,14 @@ static void input(){
     if(pressed && held && !shown && now-pressMs>=3000){
         shown=true;lan::reveal();
 #if defined(CYBERBOX_S3)
-        if(quiet::display()!=quiet::Normal)quietReveal=now+(lan::locked&&lan::current.ip?24000:12000);
+        if(quiet::display()!=quiet::Normal)quietReveal=now+(lan::locked?24000:12000);
+#endif
+    }
+    // 单击后再次按住，3 秒显示地址，6 秒开启临时直连。单次长按仍留给语音。
+    if(pressed&&held&&setupHold&&now-pressMs>=6000){
+        setupHold=false;lan::openSetup(now);
+#if defined(CYBERBOX_S3)
+        if(quiet::display()!=quiet::Normal)quietReveal=now+(lan::locked?24000:12000);
 #endif
     }
     if(pending && !pressed && now-pendingAt>=350) {
@@ -699,7 +709,7 @@ void setup() {
 #ifdef CYBERBOX_VOICE
     boxVoice::init(prefs,hasNvs);
 #endif
-    if(!remote::begin())note("Hotspot startup failed");
+    if(!remote::begin())note("Network startup failed");
 #ifndef FISH_C3
     if(xTaskCreatePinnedToCore(displayTask,"panel",4096,nullptr,2,nullptr,0)!=pdPASS){
         note("display task error");delay(2500);ESP.restart();
@@ -919,7 +929,7 @@ void loop() {
             "ramUs=%u psUs=%u spiMax=%u gapMax=%u over40=%u stack=%u queueUs=%u\n",
             (n-lastCount)*1000.f/span,n,renderTotal/drawn,renderHigh,frame.spiUs,(int)requestedMHz,ESP.getFreeHeap(),(int)panelDma,
             pond::scene+1,(int)pond::action,pond::visits,pond::feeds,pond::meals,pond::casts,
-            pond::caught,pond::escaped,pond::lastResult,pond::lastKind,(int)pond::autoPlay,pond::style,WiFi.softAPgetStationNum(),
+            pond::caught,pond::escaped,pond::lastResult,pond::lastKind,(int)pond::autoPlay,pond::style,lan::apActive?WiFi.softAPgetStationNum():0u,
             internalCount?internalTotal/internalCount:0,drawn>internalCount?(renderTotal-internalTotal)/(drawn-internalCount):0,
             spiHigh,gapHigh,lateFrames,unsigned(uxTaskGetStackHighWaterMark(nullptr)),received?queuedUs/received:0);
         queuedUs=received=0;

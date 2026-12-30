@@ -1,9 +1,10 @@
 """离线为已安装的 CBP2 玩法规划增量页和新目录。只读本地备份，不开串口。
 
-仅迁移官方旧包。保留现有槽、目录标记、上传的图片、回滚副本和其他包。
+仅迁移官方旧包或刷新已知版本的原生模块。保留现有槽、目录标记、上传的图片、回滚副本和其他包。
 旧目录的所有数据页都保持原样。写新目录前，先写并核对新数据页。
 """
 import argparse
+import json
 from io import BytesIO
 from pathlib import Path
 import struct
@@ -45,10 +46,11 @@ def directory(raw):
         if h[:8]!=b'CBP2\x02\0\0\0' or u32(h,1020)!=zlib.crc32(h[:1020]):
             continue
         table=h[START:START+PAGES]
-        if max(table)>19 or any(table.count(i+1)!=(u32(h,12+i*4)+PAGE-1)//PAGE for i in range(SLOTS)):
+        if max(table)>19 or any(u32(h,12+i*4)>1048576 or
+                                table.count(i+1)!=(u32(h,12+i*4)+PAGE-1)//PAGE for i in range(SLOTS)):
             raise ValueError('目录页数不符')
         valid.append((u32(h,8),pos,h))
-    if not valid or max(valid)[0]>=0xffffffff or (len(valid)==2 and abs(valid[0][0]-valid[1][0])>0x7fffffff):
+    if not valid or max(valid)[0]>=0xffffffff or (len(valid)==2 and not 0<abs(valid[0][0]-valid[1][0])<=0x7fffffff):
         raise ValueError('未找到明确的 CBP2 活动目录')
     return max(valid)
 
@@ -63,10 +65,6 @@ def payload(raw,h,slot):
 
 def plan(raw,packages):
     rev,address,h=directory(raw)
-    dest=DIR+PAGE if address==DIR else DIR
-    table=h[START:START+PAGES]
-    nextdir=bytearray(h)
-    output={}
     changed={}
     for slot in range(SLOTS):
         old=payload(raw,h,slot)
@@ -101,35 +99,112 @@ def plan(raw,packages):
         trusted=Path(__file__).resolve().parents[2]/'themes/modules'/tag
         if any(after[k]!=(trusted/k).read_bytes() for k in ('play.bin','view.bin')):
             raise ValueError('升级文件与出厂模块不一致 '+tag)
-        # 只复用连续相同的完整前缀。页号按正序读取，所有新页都在该前缀之后。
-        last=-1
-        for i,v in enumerate(table):
-            if v==slot+1:
-                nextdir[START+i]=0
-        pos=0
-        for i,v in enumerate(table):
-            if v!=slot+1:
-                continue
-            if new[pos:pos+PAGE]!=raw[offset(i):offset(i)+PAGE]:
-                break
-            nextdir[START+i]=slot+1
-            pos+=PAGE
-            last=i
-        for i in range(last+1,PAGES):
-            if pos>=len(new):
-                break
-            if table[i] or nextdir[START+i]:
-                continue
-            nextdir[START+i]=slot+1
-            output[offset(i)]=new[pos:pos+PAGE].ljust(PAGE,b'\xff')
-            pos+=PAGE
-        if pos<len(new):
-            raise ValueError('可用尾页不足，未修改备份')
-        struct.pack_into('<I',nextdir,12+slot*4,len(new))
-        struct.pack_into('<I',nextdir,80+slot*4,zlib.crc32(new))
         changed[slot]=new
     if not changed:
         raise ValueError('没有需要迁移的玩法')
+    return _stage(raw,rev,address,h,changed)
+
+
+def _check_pictures(raw,h):
+    # 第 18/19 个 owner 是用户点缀图，不能当作回滚槽或空闲扇区。
+    table=h[START:START+PAGES]
+    for i in range(2):
+        at=START+PAGES+50*i
+        data=b''.join(raw[offset(p):offset(p)+PAGE] for p,v in enumerate(table) if v==18+i)
+        if len(data)!=(8192 if h[at] else 0) or (data and zlib.crc32(data)!=u32(h,at+46)):
+            raise ValueError('用户点缀图校验失败')
+    if u32(h,1014)>>30:
+        raise ValueError('点缀隐藏状态越界')
+
+
+def _pair(files,slot):
+    tag=IDS[slot]
+    meta=json.loads(files.get('manifest.json',b'{}'))
+    if (not isinstance(meta,dict) or meta.get('id')!='cyber.'+tag or meta.get('renderer')!=tag or
+            files.get('play.bin',b'')[:8]!=struct.pack('<4sHH',b'CBM1',1,slot) or not files.get('view.bin')):
+        raise ValueError('不是对应原生玩法的模块包 '+tag)
+    parts=('play.bin','view.bin') if slot else ('play.bin','view.bin','fish-ui.json')
+    if not all(files.get(name) for name in parts):
+        raise ValueError('模块缺少配套预览 '+tag)
+    return {name:files[name] for name in parts}
+
+
+def plan_refresh(raw,packages,previous):
+    """更新原生槽 0～8 的实机和预览模块。两个目录均传入包含运行 ZIP 的路径。
+
+    根据设备自己的目录规划写入。仅使用活动目录未占用的页，调用方须最后
+    单独写入返回值末尾的备用目录。已更新的包跳过，无需更新时返回空字典。
+    """
+    rev,address,h=directory(raw)
+    _check_pictures(raw,h)
+    changed={}
+    for slot in range(SLOTS):
+        old=payload(raw,h,slot)
+        if not old or slot>=len(IDS):
+            continue
+        tag=IDS[slot]
+        before=entries(old)
+        current=_pair(before,slot)
+        new=_pair(entries((packages/(tag+'.zip')).read_bytes()),slot)
+        trusted=Path(__file__).resolve().parents[2]/'themes/modules'/tag
+        if any(data!=(trusted/k).read_bytes() for k,data in new.items()):
+            raise ValueError('升级文件与出厂模块不一致 '+tag)
+        if current==new:
+            continue
+        if current!=_pair(entries((previous/(tag+'.zip')).read_bytes()),slot):
+            raise ValueError('设备上的原生模块与指定旧版不一致 '+tag)
+        # 两个发行版的图片、策略和清单均不能覆盖设备上的内容。保留旧条目顺序、
+        # 原始内容及时间戳，从而复用图片占用的大部分扇区。
+        files={**before,**new}
+        buf=BytesIO()
+        with zipfile.ZipFile(BytesIO(old)) as src, zipfile.ZipFile(buf,'w') as out:
+            for info in src.infolist():
+                out.writestr(info,files[info.filename])
+        result=buf.getvalue()
+        if len(result)>1048576 or entries(result)!=files:
+            raise ValueError('模块替换后玩法大小或内容异常 '+tag)
+        changed[slot]=result
+    return _stage(raw,rev,address,h,changed) if changed else {}
+
+
+def _stage(raw,rev,address,h,changed):
+    dest=DIR+PAGE if address==DIR else DIR
+    table=h[START:START+PAGES]
+    nextdir=bytearray(h)
+    output={}
+    # 只复用连续相同的完整前缀。页号按正序读取，尾部受限最紧的玩法先选空页。
+    prefixes={}
+    for slot,new in changed.items():
+        prefix=prefixes[slot]=[]
+        same=True
+        for i,v in enumerate(table):
+            if v==slot+1:
+                nextdir[START+i]=0
+                pos=len(prefix)*PAGE
+                same=same and new[pos:pos+PAGE]==raw[offset(i):offset(i)+PAGE]
+                if same:
+                    prefix.append(i)
+    free=[i for i,v in enumerate(table) if not v]
+    for slot in sorted(changed,key=lambda s:prefixes[s][-1] if prefixes[s] else -1,reverse=True):
+        new=changed[slot]
+        prefix=prefixes[slot]
+        # 尾部已满时可减少复用的页数，改用靠前的空页。绝不回收仍在用的旧页。
+        pages=(len(new)+PAGE-1)//PAGE
+        while True:
+            available=[i for i in free if not prefix or i>prefix[-1]]
+            if len(available)>=pages-len(prefix):
+                break
+            if not prefix:
+                raise ValueError('可用尾页不足，未修改备份')
+            prefix.pop()
+        for i in prefix:
+            nextdir[START+i]=slot+1
+        for j,i in enumerate(available[:pages-len(prefix)],len(prefix)):
+            free.remove(i)
+            nextdir[START+i]=slot+1
+            output[offset(i)]=new[j*PAGE:(j+1)*PAGE].ljust(PAGE,b'\xff')
+        struct.pack_into('<I',nextdir,12+slot*4,len(new))
+        struct.pack_into('<I',nextdir,80+slot*4,zlib.crc32(new))
     struct.pack_into('<I',nextdir,8,rev+1)
     struct.pack_into('<I',nextdir,1020,zlib.crc32(nextdir[:1020]))
     trial=bytearray(raw)

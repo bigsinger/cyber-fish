@@ -37,7 +37,7 @@ const worldSync=(()=>{
  }
  async function load(s){
   const split=typeof nativeViews!=='undefined';
-  const ext=split&&typeof scenePatch!=='undefined'&&S.game.mode===9&&S.game.scene?.features;
+  const ext=split&&typeof scenePatch!=='undefined'&&S.game.mode===9&&(S.game.scene?.features||S.game.ink);
   const kind=ext?9:split?nativeViews.modeOf(S.game.mode):0;
   const version=split?nativeViews.version?.(kind):undefined;
   if(assets.world?.kind===kind&&assets.world.version===version)return assets.world;
@@ -174,6 +174,17 @@ const worldSync=(()=>{
    }
    if(length>64)copy(a,v.extrasAddress(),packet.subarray(64,length));
    if(!v.setExtras(mode,flags,p[5]))return false;
+   // 仅在玩法配色变化时重建三个位面，不给逐帧动画增加开销。
+   const ink=S.game.ink||'';
+   if(a.ink!==ink){
+    if(ink&&(!v.inkAddress||!/^[0-7]{1,88}$/.test(ink)))return false;
+    if(v.inkAddress){
+     const color=new Uint8Array(v.memory.buffer,v.inkAddress(),33);color.fill(0);
+     for(let i=0;i<ink.length;i++)for(let k=0;k<3;k++)
+      if(+ink[i]&(1<<k))color[k*11+(i>>3)]|=1<<(i&7);
+    }
+    a.ink=ink;
+   }
    if(typeof worldHud!=='undefined'){
     if(!worldHud.apply(a,packet,length))return false;
    }else if(packet.length!==length)return false;

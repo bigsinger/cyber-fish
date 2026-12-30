@@ -48,9 +48,23 @@ inline void fill(int x,int X,int y,uint16_t c,int a=255){
     }
 #endif
 }
+// 画风仍由场景提供。仅在绘制可选元素时按其固定编号取色，
+// 同一对象的子部件复用材质，排序、景深变化和共享点缀不会串色。
+struct Material{
+    int style;
+    unsigned variant;
+    Material(int look):style(look),variant(0){}
+    Material(int look,int id):style(look),variant(elementink::get(id)){}
+    uint16_t tint(Ink ink)const{
+        const uint16_t c=color(ink,style);
+        return variant?elementink::tint(c,variant):c;
+    }
+};
 struct Mark{
-    int x,y,s,dir,style,tilt;
-    Mark(int x0,int y0,int scale=256,int look=0,bool flip=false):
+    int x,y,s,dir;
+    Material style;
+    int tilt;
+    Mark(int x0,int y0,int scale=256,Material look=0,bool flip=false):
         x(x0),y(y0),s(scale),dir(flip?-1:1),style(look),tilt(0){}
     int len(int v) const {return (v*s+128)>>8;}
     int px(int i) const {return x+dir*len(i);}
@@ -72,7 +86,7 @@ struct Mark{
 #endif
         for(int i=a;i<=b;++i,pos+=tilt)blend(i,j+(pos>>8),c,o);
     }
-    uint16_t tint(Ink c) const {return color(c,style);}
+    uint16_t tint(Ink c) const {return style.tint(c);}
     void pin(int a,int b,Ink c,int o=255)const{blend(px(a),py(b)+tiltY(px(a)),tint(c),o);}
     // 矩形端点包含在内，缩小的图标保留单像素高光。
     void box(int a,int b,int d,int e,Ink c,int o=255)const{
@@ -121,8 +135,8 @@ struct Mark{
         disk(a,b,1,c,strength);
     }
 };
-static void glint(int x,int y,int r,Ink c,int a){
-    Mark m(x,y);
+static void glint(int x,int y,int r,Ink c,int a,Material look=0){
+    Mark m(x,y,256,look);
     m.bar(0,-r,0,r,c,a);
     m.bar(-r/2,0,r/2,0,c,a);
     if(r>3)m.glow(0,0,r,c,a);
@@ -134,7 +148,7 @@ inline bool outside(int x,int scale,int extent){
     const int margin=(scale*extent+255)>>8;
     return x+margin<0||x-margin>=W;
 }
-static void flight(int x,int y,int scale,float phase,bool eagle,int style,bool flip,Ink feather=0){
+static void flight(int x,int y,int scale,float phase,bool eagle,Material style,bool flip,Ink feather=0){
     if(outside(x,scale,30))return;
     Mark m(x,y,scale,style,flip);
     Ink back=feather?0xadbbcf:eagle?0x382f31:0x284360,front=feather?feather:eagle?0x543a2c:0x426587;
@@ -155,18 +169,18 @@ static void flight(int x,int y,int scale,float phase,bool eagle,int style,bool f
     m.disk(7,-2,4,eagle||feather?white:back);
     m.fan(10,11,-2,10,14,0,amber);m.pin(8,-3,coal);
 }
-static void petal(int x,int y,int r,float t,Ink bright,Ink shade){
+static void petal(int x,int y,int r,float t,Ink bright,Ink shade,Material look){
     int f=ir(r*cosf(t));
-    Mark p(x,y);
+    Mark p(x,y,256,look);
     p.oval(0,0,r,abs(f),shade,175);
     p.bar(-r,-f,r,f,bright,232);
     p.bar(-r,-f+1,0,0,bright,202);
 }
-static void drift(float now,int pieces,Ink bright,Ink shade,int alpha=255){
+static void drift(float now,int pieces,Ink bright,Ink shade,int alpha=255,Material look=0){
     for(int i=0;i<pieces;i++){
         float r=i*43.21f+now*(1.9f+i%4*.27f);
         int x=int(cycle(now*.042f+.317f*i)*270-15+9*sinf(r)),y=int(cycle(now*(.13f+.017f*(i%6))+i*.457f)*262-10);
-        if(alpha>38)petal(x,y,1+(i%4==0),r,bright,shade);
+        if(alpha>38)petal(x,y,1+(i%4==0),r,bright,shade,look);
     }
 }
 // 牛、羊、马、鹿以身体中心接地位置为原点。四拍步态落蹄顺序为同侧后、前、对侧后、前。
@@ -176,7 +190,7 @@ static void grazer(int k,int x,int ground,int scale,float gait,float lift,bool f
     const bool cow=k==0,sheep=k==1,horse=k==2,stag=k==5;
     int tall=cow?26:sheep?21:30;
     int bob=ir((gallop?3.f:1.f)*walk*sinf(gait*2));
-    Mark m(x,ground,scale,style,flip);
+    Mark m(x,ground,scale,{style,k},flip);
     Ink edge=cow?0x37272a:sheep?0x5b412a:horse?0x492219:0x632d1e;
     Ink shadow=cow?0xab8a6c:sheep?0xab866b:horse?0x753320:0x965026;
     Ink hide=cow?0xffefcb:sheep?0xf5dbb5:horse?0xaf5730:0xcc7633;
@@ -282,13 +296,13 @@ static void pasture(float now,int op,float age,unsigned mask,int look,bool extra
     if((mask&8)||op==3){
         float u=op==3?age/7:cycle(now*.061f);
         int dx=ir(326*u-43),dy=ir(48-17*sinf(u*tau));
-        flight(dx,dy,op==3?265+ir(109*w):165,now*2.5f+.6f*sinf(now*2),true,look,false);
+        flight(dx,dy,op==3?265+ir(109*w):165,now*2.5f+.6f*sinf(now*2),true,{look,3},false);
     }
     if((mask&16)||op==4)for(int i=0;i<(op==4?11:4);i++){
         float u=cycle(now*.095f+.037f*i);
         int a=op==4?ir((age-.19f*i)*65-20):ir(284-310*u);
         int b=ir(67+4*(i%4)+8*sinf(now*1.34f-i*.8f)-(op==4?25*w:0));
-        flight(a,b,op==4?100:64,now*8.f+i,false,look,op!=4);
+        flight(a,b,op==4?100:64,now*8.f+i,false,{look,4},op!=4);
     }
     // 远景牧群处在地平线之下。主角的局部位置在入场时平滑回归。
     if(op==1||op==2){
@@ -400,7 +414,7 @@ static void goods(const Mark &m,int k,int x,int y){
         m.pin(x-2,y-6,coal);m.pin(x+2,y-6,coal);m.pin(x,y-4,coal);break;
     }
 }
-static void stall(int x,int y,int size,int k,int style,float now,int op,float age,float strength){
+static void stall(int x,int y,int size,int k,Material style,float now,int op,float age,float strength){
     const Ink awning[6]={0xea4c34,0xf48831,0x24bdb2,0xf26b9d,0x61b140,0x9560e0};
     auto c=awning[k];
     Mark m(x,y,size,style);
@@ -477,7 +491,7 @@ static void stall(int x,int y,int size,int k,int style,float now,int op,float ag
         }
     }
 }
-static void shopper(int k,int x,int y,int size,int style,float phase,bool flip,int mood,bool pair=false){
+static void shopper(int k,int x,int y,int size,Material style,float phase,bool flip,int mood,bool pair=false){
     Mark m(x,y,size,style,flip);
     if(outside(x,size,32))return;
     const Ink clothes[]={0x4da7bd,0xf35a74,0x78b9ea,0xa888db,0xad5563,0xffc732};
@@ -555,7 +569,7 @@ static void market(float now,int op,float age,unsigned mask,int style,bool extra
             cy=far?103:174;
         }
         if(op==0)cy-=ir(4*fabsf(sinf(age*5+j))*w);
-        stall(cx,cy,size,k,style,now,op,age,w);
+        stall(cx,cy,size,k,{style,k},now,op,age,w);
         ++j;
     }
     int customer[6],count=0;
@@ -583,13 +597,14 @@ static void market(float now,int op,float age,unsigned mask,int style,bool extra
             int p=bounded(x*n/240,0,n-1);
             for(int a=0;a<6;a++)if(mask&(1u<<a))if(!p--){mood=a;break;}
         }
+        const Material outfit(style,6+k);
         float phase=now*(k==4?5.f:7.f)+i;
         if(k==1||k==3){
             int px=x+(flip?-14:14);
-            shopper(k,px,y-1,k==1?size:3*size/4,style,phase-.6f,flip,-1,true);
+            shopper(k,px,y-1,k==1?size:3*size/4,outfit,phase-.6f,flip,-1,true);
             line(x,y-13,px,y-12,color(cream,0));
         }
-        shopper(k,x,y,size,style,phase,flip,mood);
+        shopper(k,x,y,size,outfit,phase,flip,mood);
     }
 }
 // 各类交通只使用帧时钟。多块缓冲渲染同一帧时，调度顺序、方向和颜色必须完全相同。
@@ -608,11 +623,12 @@ static int stationX(int track){
 }
 static void train(int nose,bool local,int style,int door){
     if(!inStrip(100,170))return;
-    const auto rim=color(0x647eab,style),roof=color(0xdef5ff,style),metal=color(0x91aeda,style);
-    const auto whiteBody=color(0xf4fbff,style),shell=color(0xc4d8f1,style),lip=color(0x648bba,style);
-    const auto band=color(local?0xf745aa:0x2165b9,style),glass=color(0x152753,style);
-    const auto base=color(0x0b1736,style),shine=color(0xbbfcff,style),light=color(0xffde90,style);
-    const auto seat=color(local?0xe88945:0x2075a7,style),window=color(local?0xffcf77:0x71dfff,style);
+    const Material body(style,4+local);
+    const auto rim=body.tint(0x647eab),roof=body.tint(0xdef5ff),metal=body.tint(0x91aeda);
+    const auto whiteBody=body.tint(0xf4fbff),shell=body.tint(0xc4d8f1),lip=body.tint(0x648bba);
+    const auto band=body.tint(local?0xf745aa:0x2165b9),glass=body.tint(0x152753);
+    const auto base=body.tint(0x0b1736),shine=body.tint(0xbbfcff),light=body.tint(0xffde90);
+    const auto seat=body.tint(local?0xe88945:0x2075a7),window=body.tint(local?0xffcf77:0x71dfff);
     constexpr int carriage=111,last=carriage*4-1;
     for(int x=0;x<W;++x){
         // 拱桥立柱在轨道之前，保留真实底图的遮挡。
@@ -728,7 +744,7 @@ static void wheels(const Mark &m,int x,int y,int r,float spin,Ink rim){
 }
 static void jet(int x,int y,int scale,int style,float now,bool cargo,float pitch,float travel,bool reverse){
     if(outside(x,scale,64))return;
-    Mark m(x,y,scale,style,reverse);
+    Mark m(x,y,scale,{style,cargo},reverse);
     Ink accent=cargo?0xff875c:0x2c77d7,detail=cargo?0xfec753:0x83faff;
     int gear=ir(6*unit(1.f-pitch*1.5f));
     if(gear>0){
@@ -787,7 +803,7 @@ static void jet(int x,int y,int scale,int style,float now,bool cargo,float pitch
     if(cycle(now*1.4f)<.17f)m.glow(-53,-31,6,white,230);
 }
 static void vehicle(int x,int y,int s,int style,float now,bool bus,float move,int door,bool reverse,unsigned variant){
-    Mark m(x,y,s,style,reverse);
+    Mark m(x,y,s,{style,2+bus},reverse);
     if(outside(x,s,89))return;
     int width=bus?54:38;
     static constexpr Ink paints[]={0x3587dc,0xf84877,0xfdb23d,0x28ccbb,0xa574ff,0x818dee,0xee6644,0xddf4ff};
@@ -840,7 +856,7 @@ static void vehicle(int x,int y,int s,int style,float now,bool bus,float move,in
 }
 static void vessel(int x,int y,int scale,int style,float now,bool cargo,float speed,bool reverse){
     if(outside(x,scale,118))return;
-    Mark m(x,y+ir(1.5f*sinf(2.1f*now+scale)),scale,style,reverse);
+    Mark m(x,y+ir(1.5f*sinf(2.1f*now+scale)),scale,{style,6+cargo},reverse);
     if(cargo){
         static constexpr Ink colors[]={0xe96449,0x38b4c3,0xf3aa2f,0x5367cd,0xe04881,0x1a899d};
         for(int row=0;row<3;row++)for(int i=0;i<5;i++){
@@ -1014,7 +1030,7 @@ static void airport(float now,float age,int op,int selected,int style,bool extra
 }
 static void motorboat(float now,int x,int y,int size,int style,bool left,bool cruise){
     if(!inStrip(y-22,y+7)||x<-44||x>285)return;
-    Mark s(x,y+ir(1.5f*sinf(x*.13f+now)),size,style,left);
+    Mark s(x,y+ir(1.5f*sinf(x*.13f+now)),size,{style,6},left);
     for(int i=0;i<12;i++){
         int distance=ir(31*cycle(1.4f*now+.358f*i));
         int dx=-13-distance,dy=distance*(i%3)/10;

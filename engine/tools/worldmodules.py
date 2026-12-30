@@ -141,7 +141,11 @@ process.stdout.write(JSON.stringify({modes,paths}));
 
 def generate(root: Path, temp: Path, env, command, check):
     short, full = menus(root)
-    base = compile_view(root, temp, env, command, 0)
+    # VWX1 增量引用已经发布的公共字典中的字节偏移，切勿用当前编译结果覆盖它。
+    # worldbase.js 第一条声明是固定输入，第二条是生成的版本目录。不另存第二份 WASM。
+    base = base64.b64decode((root/'web/worldbase.js').read_text('utf8').split("'")[1], validate=True)
+    if hashlib.sha256(base).hexdigest() != 'e11c1fdad92ad8d19686634cec4c01156c417165b7548d9afe2c6e942c7fd9b4':
+        raise ValueError('VWX1 公共字典与已发布的玩法不兼容')
     index = index_base(base)
     # 固定已发布的 3.2 公共 WASM。只有声明新能力的通用场景使用这份增量。
     extra = temp / 'scene'

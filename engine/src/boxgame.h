@@ -404,6 +404,7 @@ struct Snapshot {
     int8_t show,petTarget;
 #ifdef CYBER_NATIVE_PACKS
     uint8_t bundle,sceneVars[4];
+    elementink::Table palette;
     uint32_t refs[5],pulse;
     uint16_t duration;
     bool localActive,localAudio,localProp;
@@ -416,7 +417,7 @@ static void capture(Snapshot &s){
     s.remain=s.mode==Fireworks&&showAction>=0&&showEnd>t()?uint16_t((showEnd-t())*1000):0;
     s.show=s.remain?showAction:-1;
 #ifdef CYBER_NATIVE_PACKS
-    s.bundle=packages::selected;
+    s.bundle=packages::selected;s.palette=elementink::active;
     if(s.mode==Scene){
         for(unsigned i=0;i<3;i++)s.sceneVars[i]=uint8_t(scene3::player.vars[i]);
         s.sceneVars[3]=scene3::player.fault;
@@ -449,6 +450,16 @@ template<class Json> static void json(Json &j,const Snapshot &s){
     const auto &g=s.sel;
     j.append("\"game\":{\"tour\":%d,\"step\":%d,\"total\":%d,",s.tour,s.step,s.total);
 #ifdef CYBER_NATIVE_PACKS
+    if(!s.palette.empty()){
+        char colors[elementink::limit+1];
+        unsigned n=0;
+        for(unsigned i=0;i<elementink::limit;++i){
+            colors[i]=char('0'+s.palette.get(i));
+            if(colors[i]!='0')n=i+1;
+        }
+        colors[n]=0;
+        j.append("\"ink\":\"%s\",",colors);
+    }
     j.append("\"bundle\":%u,\"refs\":[%u,%u,%u,%u,%u],\"duration\":%u,\"pulse\":%u,\"localActive\":%d,\"localAudio\":\"%s\",\"localProp\":\"%s\",",
         unsigned(s.bundle),unsigned(s.refs[0]),unsigned(s.refs[1]),unsigned(s.refs[2]),unsigned(s.refs[3]),
         unsigned(s.refs[4]),unsigned(s.duration),unsigned(s.pulse),s.localActive,s.localAudio?"主题音效":"",s.localProp?"主题点缀":"");
@@ -539,9 +550,8 @@ static void changeBg(int i){
 #ifdef CYBER_NATIVE_PACKS
 #include "packplay.h"
 #endif
-// 所有玩法的画风/配色都由当前包的单个 style 决定。只在用户点选新增元素时
-// 抽一次，批量全选不重复切换。还原存档、换包和重复提交都不消耗随机数。
-static void addedElements(unsigned added){
+// 只处理新置位的稳定编号。增删与配色不改画风、背景或自动轮换的计时。
+static void addedElements(unsigned added,unsigned base=0){
     if(!added)return;
     if(data.mode==Fish){
         // 已经在缸里的鱼保持颜色。重新放入的鱼保留养成记录，换一个不同的色号。
@@ -555,14 +565,23 @@ static void addedElements(unsigned added){
             palette&=~(1u<<p.color);
         }
     }
-    const unsigned n=styles();
-    if(n<2)return;
-    const unsigned next=(styleId()+1+rnd(n-1))%n;
-    if(data.mode==Fish)pond::style=looks[next];
-    else view().style=next;
-    const uint32_t now=millis();
-    pond::rotationPlan.styleAt=now;
-    resetTour(now);
+    else {
+        while(added){
+            const unsigned id=base+__builtin_ctz(added);
+            const unsigned prior=elementink::get(id);
+            // 从其余色号抽一个。保留已移除元素的旧色号，以免重新添加又抽中同色。
+            unsigned color=1+rnd(prior?6:7);
+            if(prior&&color>=prior)++color;
+            elementink::active.set(id,color);
+            added&=added-1;
+        }
+#ifdef CYBER_NATIVE_PACKS
+        if(packages::record&&packages::has(packages::selected)){
+            packages::record->palette[packages::selected]=elementink::active;
+            packages::dirty();
+        }
+#endif
+    }
 }
 static bool command(unsigned op,unsigned a,unsigned b){
     if(data.mode==Fish&&op==3){
@@ -616,8 +635,7 @@ static bool command(unsigned op,unsigned a,unsigned b){
         case 2:if(a>=styles())return false;g.style=a;pond::rotationPlan.styleAt=millis();resetTour(millis());break;
         case 3:
             if(b||(m==Scene?(a>>scene3::spec().elements)!=0:!validSet(m,a)))return false;
-            // 点选和全选只会增加位；整组替换的旧接口仍尊重用户指定的画风。
-            if(!(g.mask&~a))addedElements(a&~g.mask);
+            addedElements(a&~g.mask);
             if(m==Space)skyUpdate(SkySet{{a,0,0}}); // 兼容旧页面的 24 位指令
             else if(g.mask!=a){
                 g.mask=a;
@@ -689,14 +707,14 @@ static bool command(unsigned op,unsigned a,unsigned b){
         case 10:{
             if(m!=Space||a>=SkySet::size||b)return false;
             auto set=skySet(current);
-            if(!set.has(a)){set.set(a,true);setSky(set);addedElements(1);}
+            if(!set.has(a)){set.set(a,true);setSky(set);addedElements(1,a);}
             skySelect(a);break;
         }
         case 15:{
             const auto before=skySet(current);
             auto set=before;
             if(m!=Space||!set.group(a,b))return false;
-            if(set.count()>before.count())addedElements(1);
+            for(unsigned i=0;i<3;++i)addedElements(set.bits[i]&~before.bits[i],i*32);
             skyUpdate(set);break;
         }
         default:return false;

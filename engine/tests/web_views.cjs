@@ -71,7 +71,7 @@ async function run(){
     if(i===1){
      extras.writeUInt32LE(0x31525746);extras.writeInt16LE(-1,4);
      extras.writeFloatLE(12,8);extras.writeFloatLE(14,12);extras.writeUInt16LE(1,6);
-     extras.set([101,70,2,54,21,7,0,0],20);
+     extras.writeFloatLE(11.4,16);extras.set([101,70,2,54,21,7,0,0],20);
      write(engine.fireAddress(),extras.subarray(0,112));assert.equal(engine.setFire(),1)
     }else if(i===2){
      write(engine.farmAddress(),farm);
@@ -94,7 +94,17 @@ async function run(){
      engine.draw(i,0,op%3,1,0xffff,12.76,op,.49,68,120,80,op%2,9|44<<8|46<<16,0,0);
      return Buffer.from(engine.memory.buffer,engine.frameAddress(),115200)
     }
-    for(let op=0;op<8;op++)assert.ok(pixels(e,op).equals(pixels(reference,op)),ids[i]+' 动作 '+op)
+    for(let op=0;op<8;op++)assert.ok(pixels(e,op).equals(pixels(reference,op)),ids[i]+' 动作 '+op);
+    // 使用正式 view.bin 的导出地址，检验独立模块与整体验证程序的每个像素。
+    const palette=engine=>new Uint8Array(engine.memory.buffer,engine.inkAddress(),33);
+    const prior=Buffer.from(pixels(e,0));
+    palette(e)[10]=128;
+    assert.ok(prior.equals(pixels(e,0)),ids[i]+' 不相关的元素不能串色');
+    for(const engine of [e,reference])palette(engine).fill(255);
+    assert.ok(!prior.equals(pixels(e,0)),ids[i]+' 新配色应可见');
+    for(let op=0;op<8;op++)assert.ok(pixels(e,op).equals(pixels(reference,op)),ids[i]+' 随机配色 '+op);
+    for(const engine of [e,reference])palette(engine).fill(0);
+    assert.ok(prior.equals(pixels(e,0)),ids[i]+' 应可恢复素材原色');
    }
   }
   assert.equal(done,8);
@@ -118,5 +128,5 @@ async function run(){
   }
   assert.equal(done,9);assert.equal(proofCalls,3);await v.api.instance(2,base)
  }
- console.log('八份预览通过 · 无效字节拒绝、两种 SHA-256 路径、切换、缓存、旧包、独立升级双摘要、64 组逐像素对照，含 ZIP 开销 '+bytes+' 字节')
+ console.log('八份预览通过 · 无效字节拒绝、两种 SHA-256 路径、切换、缓存、旧包、独立升级双摘要、原色和独立配色共 128 组逐像素对照，含 ZIP 开销 '+bytes+' 字节')
 }

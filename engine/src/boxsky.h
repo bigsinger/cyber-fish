@@ -314,7 +314,11 @@ static void stars(){
     const auto &ink=nightsky::inks[view().style];
     nightsky::field(now,w);
     nightsky::meteors(now,ink);
-    if(visible)nightsky::chart(now,w,ink);
+    if(visible){
+        const auto variant=elementink::get(data.star);
+        auto color=[variant](uint16_t c){return elementink::tint(c,variant);};
+        nightsky::chart(now,w,{color(ink.thread),color(ink.rim),color(ink.halo),color(ink.core),color(ink.pen)});
+    }
 }
 static void starText(){
     if(!skySet(current).count())return;

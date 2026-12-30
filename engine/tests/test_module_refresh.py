@@ -1,0 +1,150 @@
+"""用虚拟的 16 MiB 闪存测试保留原生玩法现有内容的成对模块更新。"""
+from io import BytesIO
+from pathlib import Path
+import json
+import os
+import struct
+import sys
+import tempfile
+import unittest
+from zipfile import ZipFile, ZipInfo
+import zlib
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "engine/tools"))
+import module_upgrade as up
+
+PAIR = ("play.bin", "view.bin")
+
+
+def pack(files):
+    buf = BytesIO()
+    with ZipFile(buf, "w") as z:
+        for name, data in files.items():
+            z.writestr(ZipInfo(name, (2023, 1, 2, 3, 4, 6)), data)
+    return buf.getvalue()
+
+
+def snapshot(slots, reverse=False):
+    raw = bytearray(b"\xff") * 0x1000000
+    h = bytearray(1024)
+    struct.pack_into("<4sII", h, 0, b"CBP2", 2, 42)
+    count = sum((len(data) + up.PAGE - 1) // up.PAGE for data in slots.values())
+    index = up.PAGES - count if reverse else 0
+    for slot, data in slots.items():
+        if slot < up.SLOTS:
+            struct.pack_into("<I", h, 12 + 4*slot, len(data))
+            struct.pack_into("<I", h, 80 + 4*slot, zlib.crc32(data))
+        else:
+            struct.pack_into("<46sI", h, 914 + 50*(slot-up.SLOTS), b"my picture", zlib.crc32(data))
+        for pos in range(0, len(data), up.PAGE):
+            h[up.START + index] = slot + 1
+            part = data[pos:pos+up.PAGE]
+            addr = up.offset(index)
+            raw[addr:addr+len(part)] = part
+            index += 1
+    h[1014:1020] = bytes([1, 2, 3, 4, 5, 6])
+    struct.pack_into("<I", h, 1020, zlib.crc32(h[:1020]))
+    raw[up.DIR+up.PAGE:up.DIR+up.PAGE+len(h)] = h
+    return bytes(raw)
+
+
+class Refresh(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.previous = Path(folder.name)
+        self.new = Path(os.getenv("CYBERBOX_TEST_PACKAGES", ROOT/"packages")) / "themes"
+        self.slots = {}
+        self.expected = {}
+        for slot, name in enumerate(up.IDS + ("garden", "solar", "hearth", "clock", "cube")):
+            blob = (self.new / (name+".zip")).read_bytes()
+            if slot >= len(up.IDS):
+                self.slots[slot] = blob
+                continue
+            files = up.entries(blob)
+            keys = PAIR if slot else PAIR + ("fish-ui.json",)
+            self.expected[slot] = {k: files[k] for k in keys}
+            # 仅供内存规划测试的旧内容标记，不执行、不写入设备。
+            for k in keys:
+                files[k] += b"offline fixture"
+            (self.previous / (name+".zip")).write_bytes(pack(files))
+            meta = json.loads(files["manifest.json"])
+            meta["version"] = "3.1.2"
+            files["manifest.json"] = json.dumps(meta, ensure_ascii=False).encode()
+            files["policy.bin"] = files["policy.bin"][:-1] + b" "
+            self.slots[slot] = pack(files)
+        self.slots[16] = self.slots[3]
+        self.slots[17] = b"p" * 8192
+        self.slots[18] = b"q" * 8192
+
+    def test_all_slots_and_old_directory(self):
+        raw = snapshot(self.slots)
+        rev, pos, h = up.directory(raw)
+        blocks = up.plan_refresh(raw, self.new, self.previous)
+        self.assertEqual(list(blocks)[-1], up.DIR)
+        free = {up.offset(i) for i,v in enumerate(h[up.START:up.START+up.PAGES]) if not v}
+        out = bytearray(raw)
+        directory = blocks.pop(up.DIR)
+        for addr, data in blocks.items():
+            self.assertTrue(set(range(addr, addr+len(data), up.PAGE)) <= free)
+            out[addr:addr+len(data)] = data
+        # 只写数据就断电时，仍然可用原目录完整读取所有包。
+        self.assertEqual(up.directory(out), (rev, pos, h))
+        for i in range(up.SLOTS):
+            self.assertEqual(up.payload(out, h, i), self.slots.get(i, b""))
+        out[up.DIR:up.DIR+up.PAGE] = directory
+        version, _, now = up.directory(out)
+        self.assertEqual(version, rev+1)
+        self.assertEqual(h[914:1020], now[914:1020])
+        for i in range(up.SLOTS):
+            after = up.payload(out, now, i)
+            if i in self.expected:
+                self.assertEqual(up.entries(after), {**up.entries(self.slots[i]), **self.expected[i]})
+            else:
+                self.assertEqual(after, self.slots.get(i, b""))
+        self.assertEqual(up.plan_refresh(out, self.new, self.previous), {})
+
+    def test_tail_full_and_sparse_installation(self):
+        # 已安装的大图恰在闪存末端时允许重新分配完整包，不得覆盖最后几页。
+        raw = snapshot({3: self.slots[3]}, reverse=True)
+        blocks = up.plan_refresh(raw, self.new, self.previous)
+        self.assertIn(up.offset(0), blocks)
+        out = bytearray(raw)
+        for addr, data in blocks.items():
+            out[addr:addr+len(data)] = data
+        _, _, h = up.directory(out)
+        self.assertEqual(up.entries(up.payload(out, h, 3)),
+                         {**up.entries(self.slots[3]), **self.expected[3]})
+        self.assertFalse(up.payload(out, h, 1))
+
+    def test_refuse_wrong_release_or_untrusted_modules(self):
+        raw = snapshot({1: self.slots[1]})
+        with self.assertRaisesRegex(ValueError, "出厂模块"):
+            up.plan_refresh(raw, self.previous, self.new)
+        with self.assertRaisesRegex(ValueError, "指定旧版"):
+            up.plan_refresh(raw, self.new, self.new)
+        with self.assertRaises(ValueError):
+            up.plan_refresh(raw[:-1], self.new, self.previous)
+
+    def test_ambiguous_active_directory(self):
+        raw = bytearray(snapshot({1: self.slots[1]}))
+        second = up.DIR + up.PAGE
+        raw[up.DIR:second] = raw[second:second+up.PAGE]
+        with self.assertRaisesRegex(ValueError, "活动目录"):
+            up.plan_refresh(raw, self.new, self.previous)
+
+    def test_corrupt_picture_or_no_space(self):
+        raw = bytearray(snapshot({17: self.slots[17]}))
+        raw[up.offset(0)] ^= 1
+        with self.assertRaisesRegex(ValueError, "点缀图"):
+            up.plan_refresh(raw, self.new, self.previous)
+        used = (len(self.slots[1]) + up.PAGE - 1) // up.PAGE
+        full = {1: self.slots[1], 9: bytes(256*up.PAGE), 10: bytes(256*up.PAGE),
+                11: bytes((up.PAGES - 512 - used)*up.PAGE)}
+        with self.assertRaisesRegex(ValueError, "不足"):
+            up.plan_refresh(snapshot(full), self.new, self.previous)
+
+
+if __name__ == "__main__":
+    unittest.main()

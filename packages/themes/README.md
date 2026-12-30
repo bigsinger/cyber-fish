@@ -24,17 +24,19 @@
 
 ## 九个原生模块
 
+新增元素时只给新成员随机配色，沿用当前画风。建议使用同一批发布的引擎和原生包，以便实屏与控制台预览使用相同色号。
+
 | 下载 ZIP | 字节 | 最低引擎 | 玩法与策略配置 |
 | --- | ---: | --- | --- |
-| [赛博鱼缸](aquarium.zip) | 89,402 | 3.4 | [鱼群游动、喂食与钓鱼](../../themes/native/aquarium.json) |
-| [赛博烟花](fireworks.zip) | 9,919 | 3.2 | [单发、齐射与压轴编排](../../themes/native/fireworks.json) |
-| [赛博农场](farm.zip) | 19,617 | 3.2 | [播种、浇水和收获](../../themes/native/farm.json) |
-| [赛博萌宠](pets.zip) | 176,176 | **3.4.1** | [书房、草坪和营地，3 张背景](../../themes/native/pets.json) |
-| [赛博草原](grassland.zip) | 229,249 | 3.2 | [牧群、飞鸟与风雨，3 张背景](../../themes/native/grassland.json) |
-| [赛博星海](space.zip) | 28,861 | 3.2 | [星座轮播与流星雨](../../themes/native/space.json) |
-| [赛博夜市](market.zip) | 278,020 | 3.2 | [摊位和游客，3 张背景](../../themes/native/market.json) |
-| [赛博之城](city.zip) | 274,110 | 3.2 | [机场、停车场、高铁站和港湾，4 张背景](../../themes/native/city.json) |
-| [信仰之光](faith.zip) | 328,533 | **3.4.1** | [纪念地、佛教与基督教，6 张背景](../../themes/native/faith.json) |
+| [赛博鱼缸](aquarium.zip) | 89,363 | 3.4 | [鱼群游动、喂食与钓鱼](../../themes/native/aquarium.json) |
+| [赛博烟花](fireworks.zip) | 20,048 | 3.2 | [单发、齐射与压轴编排](../../themes/native/fireworks.json) |
+| [赛博农场](farm.zip) | 23,238 | 3.2 | [播种、浇水和收获](../../themes/native/farm.json) |
+| [赛博萌宠](pets.zip) | 178,840 | **3.4.1** | [书房、草坪和营地，3 张背景](../../themes/native/pets.json) |
+| [赛博草原](grassland.zip) | 231,761 | 3.2 | [牧群、飞鸟与风雨，3 张背景](../../themes/native/grassland.json) |
+| [赛博星海](space.zip) | 32,689 | 3.2 | [星座轮播与流星雨](../../themes/native/space.json) |
+| [赛博夜市](market.zip) | 280,784 | 3.2 | [摊位和游客，3 张背景](../../themes/native/market.json) |
+| [赛博之城](city.zip) | 276,904 | 3.2 | [机场、停车场、高铁站和港湾，4 张背景](../../themes/native/city.json) |
+| [信仰之光](faith.zip) | 331,211 | **3.4.1** | [纪念地、佛教与基督教，6 张背景](../../themes/native/faith.json) |
 
 ### 升级萌宠和信仰之光
 
@@ -46,7 +48,7 @@
 
 ### 空间与回滚
 
-初装九个原生包只用玩法区 A 段。之后上传五个 Lua 包会自动使用 B 段。十四个包均安装且未保留回滚副本时，按 4 KiB 分页合计占用 **1,736,704 B**，玩法区剩余 **1,400,832 B**。单个运行包上限为 1 MiB。更新需先为新版预留完整空间，全机共用一次回滚机会。删除玩法可释放运行包空间，固定图集仍保留。
+初装九个原生包只用玩法区 A 段。之后上传五个 Lua 包会自动使用 B 段。十四个包均安装且未保留回滚副本时，按 4 KiB 分页合计占用 **1,761,280 B**，玩法区剩余 **1,376,256 B**。单个运行包上限为 1 MiB。更新需先为新版预留完整空间，全机共用一次回滚机会。删除玩法可释放运行包空间，固定图集仍保留。
 
 ### 重新生成
 

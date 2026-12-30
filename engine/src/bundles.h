@@ -2,6 +2,7 @@
 #include <esp_partition.h>
 #include <esp_rom_crc.h>
 #include <new>
+#include "elementink.h"
 #define CYBER_NATIVE_PACKS 1
 #ifdef CYBER_PLAY_ABI
 #include "moduletrust.h"
@@ -108,9 +109,10 @@ constexpr unsigned legacyBytes=offsetof(Settings,play);
 // 目录和玩法压缩包的偏移均不变。旧版已保存的配置、农田和播放策略无需改写。
 struct ExtraProps {uint8_t items[6][3];};
 // 私有条目复用全局的存储与编号。仅在有私有资源时附加归属，旧格式可直接读。
-struct StoredSettings {Settings base;ExtraProps tail[slots];uint32_t owners[slots];};
+struct StoredSettings {Settings base;ExtraProps tail[slots];uint32_t owners[slots];elementink::Table palette[slots];};
+constexpr size_t ownerBytes=offsetof(StoredSettings,palette);
 constexpr size_t propsBytes=offsetof(StoredSettings,owners);
-static_assert(legacyBytes==1096&&sizeof(Settings)==1720&&propsBytes==2008&&sizeof(StoredSettings)==2072,
+static_assert(legacyBytes==1096&&sizeof(Settings)==1720&&propsBytes==2008&&ownerBytes==2072&&sizeof(StoredSettings)==2600,
               "cbp2 legacy layout and NVS budget");
 // 切换时暂停计时，切回再继续。定时进度不随每帧更新 NVS。
 struct Progress {
@@ -228,7 +230,7 @@ static void bind(unsigned s){
     const Meta &item=db->items[s];
     unsigned hash=crc32(item.mode,item.id,strlen(item.id))|1u;
     if(profile.key!=hash){
-        record->owners[s]=0;
+        record->owners[s]=0;record->palette[s]={};
         profile={};profile.key=hash;profile.mask=item.elements;profile.extra=1;
         settings->play[s]={};record->tail[s]={};queue[s]={};
         settings->play[s].minutes=settings->play[s].interval=5;

@@ -105,7 +105,7 @@ static void faith(float t,int op,float age,unsigned mask,int bg,int style,bool e
             float p=cycle(t*(op==5?.106f:.023f)+.362f*i);
             int x=ir(-57+354*p),y=(bg==1?78:18)+i*9+ir(5*sinf(t*.6f+i));
             int alpha=op==5?ir(w*75):40;
-            Mark m(x,y,176+(i%3)*35);
+            Mark m(x,y,176+(i%3)*35,{0,1});
             for(int j=0;j<5;++j)m.oval(-33+17*j,-ir(4*sinf(i+j+t)),24,2+j%3,white,alpha);
             m.bar(-42,6,26,6,light,alpha);
         }
@@ -120,7 +120,7 @@ static void faith(float t,int op,float age,unsigned mask,int bg,int style,bool e
             x=ir(tx+(i%2?268-tx:-tx-28)*p+10*sinf(i*2));
             y=ir(y+(ty-y)*(1-p)*(1-p));
         }else if(x>78&&x<160)y-=ir(23*sinf((x-78)*.0383f));
-        flight(x,y,op==2?110+i%3*25:97-i*12,t*6.3f+i,false,0,op==2&&!(i%2),white);
+        flight(x,y,op==2?110+i%3*25:97-i*12,t*6.3f+i,false,{0,2},op==2&&!(i%2),white);
     }
     if(mask&8||op==1){
         int count=op==1?8:lake?4:2;
@@ -132,7 +132,7 @@ static void faith(float t,int op,float age,unsigned mask,int bg,int style,bool e
                 x=ir(-20+280*p);y=183+6*i+ir(1.5f*sinf(2*t+i));size=150+i*15;
             }
             int alpha=i<(lake?4:2)&&(mask&8)?255:ir(252*ease((age-.3f*i)*2)*ease(9-age));
-            if(alpha>0)votive(Mark(x,y,size),t+2.41f*i,alpha,light,lake||temple,bg<=2);
+            if(alpha>0)votive(Mark(x,y,size,{0,3}),t+2.41f*i,alpha,light,lake||temple,bg<=2);
         }
     }
     if(mask&1||op==0){
@@ -146,12 +146,12 @@ static void faith(float t,int op,float age,unsigned mask,int bg,int style,bool e
             }
             if(bg>=3&&bg<9&&abs(120-x)<40&&y<149)continue;
             int a=ir(235*sinf(p*3.14159f)*(.76f+.24f*cosf(i+t*3)));
-            Mark(x,y).glow(0,0,(i%5==0?7:3),i%4?light:tone,a);
+            Mark(x,y,256,{0,0}).glow(0,0,(i%5==0?7:3),i%4?light:tone,a);
         }
     }
-    if(mask&16||op==3)drift(t,op==3?55:10,bg==6?0xffb129:cream,bg==6?0xcf3323:tone);
+    if(mask&16||op==3)drift(t,op==3?55:10,bg==6?0xffb129:cream,bg==6?0xcf3323:tone,255,{0,4});
     if(mask&32||op==6)for(int i=0;i<(op==6?38:11);++i){
         float f=unit(sinf(t*2+i*.49f));int x=(13+i*83)%234,y=(11+i*31)%203;
-        if(abs(x-120)>41||y>136)glint(x,y,ir(f*5)+1,i&1?light:white,ir(f*250));
+        if(abs(x-120)>41||y>136)glint(x,y,ir(f*5)+1,i&1?light:white,ir(f*250),{0,5});
     }
 }

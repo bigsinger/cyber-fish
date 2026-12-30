@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "elementink.h"
 
 // 仅在构建端或已签名的小智 S3 模块中使用。ABI 以 32 位字传递，避免暴露 Arduino 对象。
 namespace playabi {
@@ -24,6 +25,8 @@ struct State {
     uint8_t positions[3];
     unsigned sky[3];
     Trail trails[28];
+    // ABI 1 扩展尾部，仅在 choice.pad 标识可用时才读。
+    elementink::Table colors;
 };
 struct Host {
     float (*sin)(float);

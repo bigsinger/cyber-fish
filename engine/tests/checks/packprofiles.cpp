@@ -204,7 +204,7 @@ static void elementAppearanceTest(){
     const unsigned mask=care::elementMask(),extra=mask|(1u<<23);
     const int original=pond::style;
     const care::Pet first=care::data.tank[0];
-    CHECK(extra!=mask&&command(3,extra,0)&&pond::style!=original);
+    CHECK(extra!=mask&&command(3,extra,0)&&pond::style==original);
     auto &last=care::data.tank[care::data.count-1];
     last.level=4;last.xp=2;
     CHECK(last.species==23&&care::rename(last.id,"金龙"));
@@ -212,7 +212,7 @@ static void elementAppearanceTest(){
     const int next=pond::style;
     CHECK(command(3,extra,0)&&pond::style==next&&last.color==saved.color);
     CHECK(command(3,mask,0)&&pond::style==next);
-    CHECK(command(3,extra,0)&&pond::style!=next&&last.color!=saved.color);
+    CHECK(command(3,extra,0)&&pond::style==next&&last.color!=saved.color);
     CHECK(last.id==saved.id&&last.level==4&&last.xp==2&&!strcmp(last.name,"金龙"));
     CHECK(!memcmp(&first,&care::data.tank[0],sizeof(first)));
     CHECK(!command(3,0x1000000,0)&&care::elementMask()==extra);
@@ -221,20 +221,35 @@ static void elementAppearanceTest(){
     selectSlot(Space);
     unsigned skyStyle=view().style;
     CHECK(command(10,83,0)&&view().style==skyStyle);
-    CHECK(command(15,5,(1u<<11)|1)&&view().style!=skyStyle);
+    const auto star=elementink::get(83);
+    CHECK(star&&command(15,5,(1u<<11)|1)&&view().style==skyStyle);
+    CHECK(elementink::get(72)&&elementink::get(83)==star);
+    // 同一批次有移除也有新增，数量未变。包含最高编号 87。
+    CHECK(command(15,5,(1u<<11)|(1u<<15)));
+    CHECK(elementink::get(87)&&elementink::get(83)==star&&view().style==skyStyle);
     skyStyle=view().style;
     CHECK(command(15,5,1u<<11)&&view().style==skyStyle);
     selectSlot(Fireworks);
     CHECK(command(3,0,0)&&command(2,1,0));
-    CHECK(command(3,7,0)&&view().style!=1);
+    CHECK(elementink::active.empty());
+    const auto at=pond::rotationPlan.styleAt;
+    const auto tour=route;
+    CHECK(command(3,7,0)&&view().style==1);
+    const auto c0=elementink::get(0),c1=elementink::get(1),c2=elementink::get(2);
+    CHECK(c0&&c1&&c2&&!elementink::get(3));
+    CHECK(command(3,3,0)&&command(3,7,0)&&elementink::get(2)!=c2);
+    CHECK(elementink::get(0)==c0&&elementink::get(1)==c1);
+    CHECK(pond::rotationPlan.styleAt==at&&!memcmp(&tour,&route,sizeof(tour)));
     unsigned style=view().style;
     CHECK(command(3,7,0)&&command(3,3,0)&&view().style==style);
-    CHECK(command(2,1,0)&&view().style==1);
+    CHECK(command(2,2,0)&&view().style==2);
     flush();reboot();
+    CHECK(elementink::get(0)==c0&&elementink::get(1)==c1&&view().style==2);
+    selectSlot(Space);CHECK(elementink::get(83)==star&&elementink::get(87));
     selectSlot(Fish);
     CHECK(care::elementMask()==mask&&pond::style==savedStyle);
     selectSlot(Farm);
-    puts("PASS random additions, stable colors, manual overrides, constellation groups and reload");
+    puts("PASS per-ID colors, fixed style/timer, batch replacement, constellation groups and reload");
 }
 static void fishTest(){
     const unsigned old=care::elementMask();
@@ -301,8 +316,8 @@ static void farmTest(bool interrupted){
         Record stillOld={};
         CHECK(prefs.getBytes("box5",&stillOld,sizeof(stillOld))==sizeof(stillOld));
         CHECK(stillOld.state.harvest==234);
-        pk::Settings saved={};
-        CHECK(prefs.getBytes("cbp2",&saved,sizeof(saved))==sizeof(saved)&&saved.selected==9);
+        pk::StoredSettings saved={};
+        CHECK(prefs.getBytes("cbp2",&saved,sizeof(saved))==sizeof(saved)&&saved.base.selected==9);
     }
     reboot();
     CHECK(pk::selected==9&&view().mask==8&&data.harvest==123&&!view().extra);
@@ -517,7 +532,16 @@ static void playlistTest(){
     pk::ownerLinks(0,false,1u<<17);pk::ownerLinks(0,true,1u<<30);
     CHECK(!pk::privateMask(false,0)&&pk::privateMask(true,1)==(1u<<30));
     pk::unlink(0,16,true);--lib.folders;strcpy(lib.names[16],"private");flush();reboot();
+    CHECK(prefs.nv.at("cbp2").size()==pk::ownerBytes);
     CHECK(pk::owned(0,false)==(1u<<16)&&pk::owned(0,true)==(1u<<30));
+    selectSlot(Fireworks);
+    CHECK(elementink::active.empty()&&command(3,0,0)&&command(3,1,0));
+    const auto picked=elementink::get(0);
+    flush();reboot();
+    CHECK(prefs.nv.at("cbp2").size()==sizeof(pk::StoredSettings));
+    CHECK(picked&&elementink::get(0)==picked);
+    CHECK(pk::owned(0,false)==(1u<<16)&&pk::owned(0,true)==(1u<<30));
+    selectSlot(Fish);CHECK(elementink::active.empty());
     pk::unlink(1,30,false);CHECK(!pk::owned(0,true)&&pk::owned(0,false)==(1u<<16));
     pk::unlink(0,16,true);CHECK(!pk::privateMask(false));
     selectSlot(original);

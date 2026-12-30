@@ -127,7 +127,7 @@ static int petHit(int x,int y){
 }
 static void petModel(int k,int x,int y,int w,int style,bool flip,float now,
                      float step,float pace,float rest,float nod,float roll,float joy,float yaw=1.f){
-    Mark m(x,y,ir(w*3.2f),style==2?3:style,flip);
+    Mark m(x,y,ir(w*3.2f),{style==2?3:style,k},flip);
     const float t=now+k*1.47f;
     bool shut=rest>.72f||cycle(t*.257f)<.034f;
     if(k<14){kittenOrPup(m,k,t,step,pace,rest,nod,roll,joy,yaw,shut);return;}

@@ -157,8 +157,7 @@ const box=(()=>{
   tank.classList.toggle('collection',!!n);tank.classList.toggle('pack',n===3);tank.classList.toggle('skyList',n===5);
   $('tip').textContent=n===6?'摊位和游客可以分别勾选。':n===7?'每种载具在对应的站点出现。':
    n===1?'勾选花型参与自动燃放。':n===2?'勾选要种植的作物。':n?'':'点卡片选择鱼种，点等级可查看详情、改名和互动。';
-  if(!n)$('tip').textContent+='新鱼随机配色，同时随机切换整缸画风。';
-  else if(m.look.length>1)$('tip').textContent+='添加元素时随机切换整组画风。';
+  $('tip').textContent+='仅新加入的元素随机配色，沿用当前画风。';
   if(n===5){
    atlas=skyGrid(group,stars,starIcon,i=>{group=i;items();selection();locks()},i=>send(10,i),(i,bits)=>send(15,i,bits),message)
   }else{

@@ -106,5 +106,17 @@ async function fallback(){
   fail=path;bundles.revision++;scene({bg:path==='bg=1'?1:0});await fallback();now+=6200
  }
  fail=null;scene();await show();raf(now+600);assert.equal(raf,null);
+ // 旧的养花包没有 features。第一次有色号时也应使用扩展绘制器，取消后还原。
+ env.atob=atob;env.crypto=require('node:crypto').webcrypto;
+ env.scenePatch=vm.runInNewContext(read('web/scenepatch.js').toString()+';scenePatch');
+ env.nativeViews=vm.runInNewContext(['web/worldbase.js','web/scenepatch.js','web/view.js'].map(f=>read(f).toString()).join('\n')+';nativeViews',{...env});
+ now+=1000;scene();const before=await show();
+ game.ink='7';const added=await show();
+ assert.equal(assets.world.kind,9);assert.ok(!added.equals(before),'新增元素应该独立配色');
+ const ink=()=>new Uint8Array(assets.world.v.memory.buffer,assets.world.v.inkAddress(),33);
+ assert.deepEqual([ink()[0],ink()[11],ink()[22]],[1,1,1]);
+ game.ink='700000002';await show();
+ assert.deepEqual([ink()[0],ink()[1],ink()[12],ink()[23]],[1,0,1,0]);
+ delete game.ink;assert.ok(before.equals(await show()));assert.equal(assets.world.kind,0);
  console.log('养花 SCN3 通过 · 动态绘制、校时与翻转、变量、镜像、HUD、节日与烟花、缓存、换包中断、坏帧与恢复')
 })().catch(e=>{console.error(e);process.exitCode=1});

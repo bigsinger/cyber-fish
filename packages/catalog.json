@@ -326,52 +326,52 @@
   },
   "packages": {
     "engine.zip": {
-      "bytes": 993907,
-      "sha256": "25844d05d35fc28f2b3d94bd75f58112b1f1dcbdf9eefe6dd25ba246b1e5d9f2"
+      "bytes": 1011332,
+      "sha256": "81b9a7a5b25038d82b7232957d909a870d22b2855034a457d8144b0bb873ed62"
     },
     "common.zip": {
       "bytes": 1399955,
       "sha256": "daecf22b80dde07d8be2bd4cb0f1ce89b588d27e87346d8ba56525b644dd6fb3"
     },
     "themes/aquarium.zip": {
-      "bytes": 89402,
-      "sha256": "76772238dd74968dcfcd77b41d2cd93c35a08c33f824f263289a035fc801f702"
+      "bytes": 89363,
+      "sha256": "5bc14333fe558bb3ff2998366cd240c5a35f551f93168d380f7efd6d41053160"
     },
     "themes/fireworks.zip": {
-      "bytes": 9919,
-      "sha256": "3d5496cad212191c308b5cf76f5084d101ef68fffaf539e8aa63cfb2760047e3"
+      "bytes": 20048,
+      "sha256": "95a6e93ea423c0b0d4c3bcaef5970d18d7ba080de31d8cfb965dc387e5725bc9"
     },
     "themes/farm.zip": {
-      "bytes": 19617,
-      "sha256": "bb8507f06c57ee02f3060f3b0032d8eb6d10b2c0462c94b2517a2a3923332e4b"
+      "bytes": 23238,
+      "sha256": "6d5e266eb1e6a2e802fc2964b0092efbf0f0c5696fbc539bcca41010e03944df"
     },
     "themes/pets.zip": {
-      "bytes": 176176,
-      "sha256": "492cc476eac411804cfdcd2be1e8280a22b777b6c2930597156b4b8efa9c8315"
+      "bytes": 178840,
+      "sha256": "516b4c42fb95c242090833d31d4b566655bfb106b301868653c231ad4825f27c"
     },
     "themes/grassland.zip": {
-      "bytes": 229249,
-      "sha256": "e000920779022b6398fc74318c8dea9dda2ef86ebe20b48afcd0e4ce2853bb5b"
+      "bytes": 231761,
+      "sha256": "ee08b55ed4cf3b44d2ca324ed16a6fe94e00dab543afcccbf55f34fc18a7a8cd"
     },
     "themes/space.zip": {
-      "bytes": 28861,
-      "sha256": "04114fe5f23c1cf2d0c846d47c553d705599b0196e01ea96dde3318b001e3b96"
+      "bytes": 32689,
+      "sha256": "651113156fa3afeb00b40602f26dec6ca3e20cf453d36c62a7cf347d50006c35"
     },
     "themes/market.zip": {
-      "bytes": 278020,
-      "sha256": "b837418964629bf51f267db5e4ffb1946b990a6e71194d76ba00c37939d22364"
+      "bytes": 280784,
+      "sha256": "5c27e4a52dd69ae2265852d37d8fc736c3a9e68cee4da1ec75288c9cba977c77"
     },
     "themes/city.zip": {
-      "bytes": 274110,
-      "sha256": "fc1644191f2cfc47b9b6f0593055d83d9b017126764d12014b7f149c6e00755c"
+      "bytes": 276904,
+      "sha256": "6991ce5f52a22fd51b435ac4a3c6691078d4fe27c2fc4831c9be6251231f6333"
     },
     "themes/faith.zip": {
-      "bytes": 328533,
-      "sha256": "281ff44933461d51d01452fcffcf0865a79abbf4b399825529d8c016aa418a27"
+      "bytes": 331211,
+      "sha256": "9c35c001512a143c6972c0122409dff347638160b9b3c0264b333f602f7d3e3e"
     },
     "engine-speaker.zip": {
-      "bytes": 1680502,
-      "sha256": "d7f9c0d024ac651a8cab625520d390aba2797791180de81e159f743838c963ed"
+      "bytes": 1697727,
+      "sha256": "5ed1c2515701b53df97bab168e0f251a1f4b17e923cde0c2afa87e72c1050d8b"
     },
     "audio.zip": {
       "bytes": 1197626,

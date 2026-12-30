@@ -1,8 +1,9 @@
-// 离线模拟分段网络、不可靠连接、I²S 任务取样与高优先级闹钟抢占。
-// 音频只含合成的静音 MP3 帧。使用固件原装 minimp3，不加载任何站点或录音。
+// 虚拟时钟模拟 HTTP、ICY、短时断网、I²S 消费及闹铃抢占。无网络，无真实录音。
+// 使用固件原装 minimp3 解码合成静音帧，既核对音频帧总数，也检查是否发生欠载。
 #undef NDEBUG
 #include <assert.h>
 #include <atomic>
+#include <memory>
 #include <string>
 #include <stdlib.h>
 #include "../protocol.h"
@@ -16,14 +17,23 @@ namespace boxgame {struct Archive {unsigned size;};static Archive *art;}
 
 namespace boxSound {static struct {uint8_t volume;} plan={0};}
 static unsigned elapsed,samples,offset,failures,openSockets;
+static unsigned sampleRemainder,connected,firstOutput,holdCount,paceBytes,headerBytes;
+static unsigned delayMs=3600;
+static bool interrupt,outputDropped;
 static uint8_t alarmClip[32];
-static bool interrupt;
 static uint32_t millis(){return elapsed;}
 static void vTaskDelay(unsigned ms){
     elapsed+=ms;assert(elapsed<180000);
     const auto r=speakerDriver::detail::snapshot();
-    if(!r.data||r.data==alarmClip)return;
-    unsigned n=ms*r.nativeRate/1000;
+    if(!r.data||r.data==alarmClip){
+        if(samples)outputDropped=true;
+        return;
+    }
+    if(!samples)firstOutput=elapsed-ms;
+    // 保留不足一毫秒的采样余数，避免 44.1 kHz 下模拟消费者逐步落后。
+    sampleRemainder+=ms*r.nativeRate;
+    unsigned n=sampleRemainder/1000;
+    sampleRemainder%=1000;
     while(n--){
         assert(r.read(r.data,samples++)==0);
         if(interrupt&&samples>6000){
@@ -33,7 +43,7 @@ static void vTaskDelay(unsigned ms){
     }
 }
 using esp_transport_handle_t=bool;
-static std::string response;
+static std::string response,continuation;
 static bool esp_transport_ssl_init(){++openSockets;return true;}
 static bool esp_transport_tcp_init(){++openSockets;return true;}
 static void esp_transport_destroy(bool){assert(openSockets);--openSockets;}
@@ -42,44 +52,127 @@ static void esp_transport_ssl_crt_bundle_attach(bool,int){}
 static int esp_transport_connect(bool,const char*,int,int){
     offset=0;
     if(failures){--failures;return -1;}
+    ++connected;
     return 0;
 }
 static int esp_transport_write(bool,const char*,int n,int){return n;}
-static int esp_transport_read(bool,char *p,unsigned n,int){
-    if(offset>=response.size())return -1;
-    if(n>response.size()-offset)n=unsigned(response.size()-offset);
-    memcpy(p,response.data()+offset,n);offset+=n;return int(n);
+static int esp_transport_read(bool,char *p,unsigned n,int timeout){
+    const std::string &wire=connected==1?response:continuation;
+    if(offset>=wire.size())return -1;
+    if(paceBytes){
+        // 前 9 秒按码率到达，随后每 9 秒断供一段时间再补齐。平均带宽充足。
+        unsigned at=offset>headerBytes?(offset-headerBytes)*1000/paceBytes:0;
+        if(at>=9000&&at%9000<delayMs){
+            at=at/9000*9000+delayMs;
+            if(at>elapsed)++holdCount;
+        }
+        if(at>elapsed){
+            unsigned wait=at-elapsed;
+            if(wait>unsigned(timeout)){vTaskDelay(timeout);return 0;}
+            vTaskDelay(wait);
+        }
+        if(n>1536)n=1536;
+    }
+    if(n>wire.size()-offset)n=unsigned(wire.size()-offset);
+    memcpy(p,wire.data()+offset,n);offset+=n;return int(n);
 }
 #include "../player.h"
-static void play(const std::string &body,unsigned failuresBeforeSuccess=0){
-    static boxRadio::Player player;
-    strcpy(player.source,"http://localhost/test.mp3");
-    player.version=speakerDriver::detail::snapshot().version;
-    samples=0;failures=failuresBeforeSuccess;
-    boxRadio::decoded.store(0);boxRadio::retries.store(0);
-    response="HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nContent-Length: "+std::to_string(body.size())+"\r\n\r\n"+body;
-    player.run();
+static std::string file(const std::string &body){
+    return "HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nContent-Length: "+std::to_string(body.size())+"\r\n\r\n"+body;
+}
+static std::string frames(unsigned count,unsigned kbps){
+    // MPEG-1 Layer III，每帧 1152 样本。48 kHz 下帧长恰好是码率的三倍。
+    assert(kbps==64||kbps==128);
+    std::string frame(3*kbps,0),body;
+    memcpy(&frame[0],kbps==64?"\xff\xfb\x54\x04":"\xff\xfb\x94\x04",4);
+    while(count--)body+=frame;
+    return body;
+}
+static void play(const std::string &wire,unsigned failuresBeforeSuccess=0,
+                 const std::string &tail="",unsigned pace=0){
+    // 与设备每次启动电台时一致，零初始化全新的工作区。
+    std::unique_ptr<boxRadio::Player> player(new boxRadio::Player{});
+    strcpy(player->source,"http://localhost/test.mp3");
+    player->version=speakerDriver::detail::snapshot().version;
+    samples=elapsed=connected=firstOutput=sampleRemainder=holdCount=0;
+    outputDropped=false;
+    failures=failuresBeforeSuccess;
+    boxRadio::decoded.store(0);boxRadio::retries.store(0);boxRadio::gaps.store(0);
+    response=wire;continuation=tail;paceBytes=pace;
+    headerBytes=unsigned(wire.find("\r\n\r\n")+4);
+    player->run();
     assert(openSockets==0);
+}
+static void verifyPacing(const std::string &audio,unsigned bytesPerSecond){
+    play(file(audio),0,"",bytesPerSecond);
+    assert(holdCount>0&&connected==1);
+    assert(firstOutput>=3500&&firstOutput<=6500);
+    assert(boxRadio::phase==boxRadio::Idle&&boxRadio::rate==48000);
+    assert(boxRadio::decoded==1400&&boxRadio::gaps==0&&boxRadio::retries==0);
 }
 int main(){
     assert(boxMp3::prepare()&&speakerDriver::enable());
+    // 低码率时缓存可达数百秒，换算毫秒时样本数乘 1000 超出 32 位。
+    boxRadio::rate.store(24000);boxRadio::readySamples.store(12000000);
+    assert(boxRadio::bufferedMs()==500000);
+    boxRadio::rate.store(0);boxRadio::readySamples.store(0);
     std::string body(151,'x');
     for(unsigned i=0;i<800;++i){
         std::string frame(417,0);
         memcpy(&frame[0],"\xff\xfb\x90\x04",4);
         body+=frame;
     }
-    play(body,2);
+    play(file(body),2);
     assert(boxRadio::phase==boxRadio::Idle&&boxRadio::decoded==800&&boxRadio::rate==44100);
     assert(boxRadio::retries==2&&boxRadio::gaps==0&&!speakerDriver::playing());
-    play(body.substr(151,834));
+    play(file(body.substr(151,834)));
     assert(boxRadio::decoded==2&&boxRadio::phase==boxRadio::Idle);
-    play("not a stream");
+    play(file("not a stream"));
     assert(!boxRadio::decoded&&boxRadio::phase==boxRadio::Failed&&!speakerDriver::playing());
-    play(body,5);
-    assert(boxRadio::phase==boxRadio::Failed&&boxRadio::retries==4);
+    play(file(body),7);
+    assert(boxRadio::phase==boxRadio::Failed&&boxRadio::retries==6);
+
+    // 约 1.4 MiB，强制 FIFO 多次回绕并等待消费者释放空间。
+    play(file(frames(3800,128)));
+    assert(boxRadio::decoded==3800&&boxRadio::phase==boxRadio::Idle&&boxRadio::gaps==0);
+    verifyPacing(frames(1400,64),8000);
+    // 首帧仅 64 kbps，之后 128 kbps，不能从首帧字节率推算已缓存的音频时长。
+    verifyPacing(frames(1,64)+frames(1399,128),16000);
+
+    // 抖动超过首播门槛，第一次欠载后提高缓存目标，后续同样的中断应被吸收。
+    delayMs=6000;
+    play(file(frames(1400,64)),0,"",8000);
+    assert(boxRadio::phase==boxRadio::Idle&&boxRadio::decoded==1400);
+    assert(boxRadio::gaps==1&&boxRadio::targetMs>delayMs&&boxRadio::retries==0);
+    delayMs=3600;
+
+    const std::string data=frames(700,64);
+    std::string tagged=data;
+    tagged.insert(384*192,"ID3\x03\x01");
+    tagged.insert(87*192,std::string(15,'x'));
+    play(file(tagged));
+    assert(boxRadio::phase==boxRadio::Idle&&boxRadio::decoded==700&&boxRadio::retries==0);
+    assert(boxRadio::resyncs==2);
+
+    // 定长文件提前结束须报错，不能从头开始，导致用户听见同一段反复播放。
+    std::string cut=file(data);
+    cut.resize(cut.size()-192);
+    play(cut,0,file(data));
+    assert(connected==1&&boxRadio::phase==boxRadio::Failed);
+
+    // 无定长的直播流短断线后重新握手。第二段用完整的 chunked 结束，便于测试退出。
+    // 刻意在一帧的中间断开，两端残片都应丢弃，已排队的帧必须保留。
+    std::string live="ICY 200 OK\r\nContent-Type: audio/mpeg\r\n\r\n"+data+data.substr(0,91);
+    const std::string rest=data.substr(91,101)+data;
+    char chunk[32];snprintf(chunk,sizeof(chunk),"%X\r\n",unsigned(rest.size()));
+    std::string resumed=std::string("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")+
+                        chunk+rest+"\r\n0\r\n\r\n";
+    play(live,0,resumed);
+    assert(connected==2&&boxRadio::retries==1&&boxRadio::phase==boxRadio::Idle);
+    assert(!outputDropped&&boxRadio::gaps==0&&boxRadio::decoded==1400);
+
     interrupt=true;
-    play(body);
+    play(file(body));
     assert(boxRadio::phase==boxRadio::Idle&&speakerDriver::detail::snapshot().data==alarmClip);
     boxRadio::Player::release();
     assert(speakerDriver::detail::snapshot().data==alarmClip);

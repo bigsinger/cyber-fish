@@ -158,6 +158,9 @@ static BOX_RADIO_API esp_err_t http(httpd_req_t *r){
              busy()&&minutes.load()&&remain>0?unsigned(remain+999)/1000:0);
     j.string(!starting&&status==Failed?fault.load():"");
     j.append(",\"maxWriteUs\":%u",busy()?unsigned(speakerDriver::detail::maxInterval):0u);
+    j.append(",\"bufferMs\":%u,\"targetMs\":%u,\"maxWaitMs\":%u,\"resyncs\":%u,"
+             "\"wireBytes\":%u,\"httpStatus\":%u,\"lastDrop\":\"%s\"",
+             bufferedMs(),targetMs.load(),worstWait.load(),resyncs.load(),wireBytes.load(),lastStatus.load(),lastDrop.load());
     j.append(",\"stations\":[");
     for(unsigned i=0;i<slotCount;++i){
         char row[rowMax];const char *url=load(i,row);

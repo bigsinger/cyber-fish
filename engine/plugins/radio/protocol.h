@@ -66,9 +66,11 @@ struct Endpoint {
         return n>0&&n<int(sizeof(dest))&&parse(dest)&&(!wasSecure||tls);
     }
     int request(char *buf,size_t cap)const{
-        int n=snprintf(buf,cap,"GET %s HTTP/1.1\r\nHost: %s:%u\r\nUser-Agent: CyberBox/4\r\n"
+        char suffix[8]={};
+        if(port!=(tls?443u:80u))snprintf(suffix,sizeof(suffix),":%u",port);
+        int n=snprintf(buf,cap,"GET %s HTTP/1.1\r\nHost: %s%s\r\nUser-Agent: CyberBox/4\r\n"
                        "Accept: audio/mpeg, */*\r\nAccept-Encoding: identity\r\nIcy-MetaData: 0\r\n"
-                       "Connection: close\r\n\r\n",path,host,port);
+                       "Connection: keep-alive\r\n\r\n",path,host,suffix);
         return n>0&&size_t(n)<cap?n:0;
     }
 };
@@ -130,7 +132,8 @@ struct HTTP {
             sized=true;
         }else if(!strcasecmp(line,"Content-Type")){
             value[strcspn(value,"; ")]=0;
-            if(strncasecmp(value,"audio/mpeg",10)&&strcasecmp(value,"audio/mp3")&&
+            if(strcasecmp(value,"audio/mpeg")&&strcasecmp(value,"audio/mpeg3")&&
+               strcasecmp(value,"audio/x-mpeg")&&strcasecmp(value,"audio/mp3")&&
                strcasecmp(value,"audio/x-mp3")&&strcasecmp(value,"application/octet-stream"))
                 unsupported=true;
         }

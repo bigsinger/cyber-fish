@@ -320,7 +320,7 @@ assert.ok(html.includes('function boxFrame('));
  assert.equal(await $('#rail > #player').count(),0);
  await click('#tab-global');
  const globalHeads=$('#global > :not(#bundleBox) .panelFold');
- assert.equal(await $(html.includes('id="voiceBox"')?'#global #bundleBox + #voiceBox + #autoBox':'#global #bundleBox + #autoBox').count(),1);
+ assert.equal(await $('#global #bundleBox + #autoBox').count(),1);
  assert.equal(await $('#screenModes .sel').textContent(),'正常');
  for(const i of [1,2,0]){
   s.quiet.enabled=s.quiet.active=+(i===0);
@@ -345,7 +345,7 @@ assert.ok(html.includes('function boxFrame('));
   assert.equal(posts.at(-1),'bright\n'+value);
   assert.equal(await $('#percent').textContent(),value+'%');
  }
- assert.deepEqual(await globalHeads.allTextContents(),[...(html.includes('id="voiceBox"')?['智能语音']:[]),'自动播放',...(speaker?['闹钟']:[]),'免打扰模式','屏幕信息','屏幕显示',...(speaker?['扬声器音量']:[]),...(html.includes('id="defaultsBox"')?['恢复默认配置']:[])]);
+ assert.deepEqual(await globalHeads.allTextContents(),['自动播放',...(speaker?['闹钟']:[]),'免打扰模式','屏幕信息','屏幕显示',...(speaker?['扬声器音量']:[]),...(html.includes('id="defaultsBox"')?['恢复默认配置']:[])]);
  if(html.includes('id="defaultsBox"')){
   const before=posts.length;p.once('dialog',d=>d.dismiss());await click('#restoreDefaults');assert.equal(posts.length,before)
  }
@@ -579,7 +579,7 @@ assert.ok(html.includes('function boxFrame('));
  await click('#tab-layout');
  if(ipad){
   const touch=async q=>{await p.tap(q);await p.waitForFunction(()=>!busy&&online)};
-  assert.equal(await $('#nav button').count(),5);
+  assert.equal(await $('#nav button').count(),speaker?6:5);
   await touch('#elementsNone');assert.equal(s.game.mask,0);
   await touch('#elementsAll');assert.equal(s.game.mask,0xffffff);
   await touch('#tank .elementCard:first-child label');assert.equal(s.game.mask,0xfffffe);
@@ -590,7 +590,7 @@ assert.ok(html.includes('function boxFrame('));
   await ipad.check(p,posts);assert.deepEqual(errors,[]);await p.close();
   return await ipad.demo(b)
  }
- assert.deepEqual(await $('#nav button').allTextContents(),['布置','互动','资源','全局','设置']);
+ assert.deepEqual(await $('#nav button').allTextContents(),['布置','互动',...(speaker?['插件']:[]),'资源','全局','设置']);
  assert.match(await $('#tank').innerText(),/斑斑/);assert.equal(await $('#pets,#box,#add,#bcount').count(),0);
  assert.equal(await $('#tank .elementCard input').count(),24);
  await click($('#tank .fishInfo:visible').first());assert.match(await $('#title').textContent(),/斑斑/);await click('#close');

@@ -104,7 +104,7 @@ static esp_err_t voiceRules(httpd_req_t *r,const char *op){
     }else return fail(r,"400 Bad Request","rules");
     return httpd_resp_send(r,j.buffer,j.n);
 }
-static esp_err_t voiceHttp(httpd_req_t *r){
+static __attribute__((noinline,noclone)) esp_err_t voiceHttp(httpd_req_t *r){
     namespace v=boxVoice;
     if(!v::guard||catalogBusy())return fail(r,"503 Service Unavailable","busy");
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");

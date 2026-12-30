@@ -171,10 +171,44 @@ def art_file(hardware):
     return f"resources-0x{adapter.PORTS[hardware]:06x}.bin"
 
 
+def publish_plugins(work, out, key=None):
+    """发行与这一次链接的引擎匹配的原生 ZIP。绝不复用上一次的插件或调试文件。"""
+    import servicebank, check_xip
+    work=Path(work)
+    inputs=work/"plugins"
+    check_xip.check(inputs/"symbols.elf")
+    app=(work/".pio/build/aquarium/firmware.bin").read_bytes()
+    build=servicebank.build_id(app)
+    if not build or build==bytes(range(128,160)) or build!=(inputs/"engine.id").read_bytes():
+        raise ValueError("插件拆分未完成，拒绝发行。请清理构建目录后重新编译")
+    key=Path(key) if key else Path.home()/".cyberbox/publisher-s3.pem"
+    files={}
+    for i, name in enumerate(("voice","radio")):
+        image=(inputs/(name+".bin")).read_bytes()
+        if len(image)<1024 or image[128:1024] in app:
+            raise ValueError("原生插件仍在主应用中或插件不完整")
+        if key.is_file():
+            blob=servicebank.make_zip(i,image,build,key)
+        else:
+            # 没有发行密钥时，仅可复用逐字节等价的同构建官方产物。
+            existing=Path(__file__).resolve().parents[1]/"packages/plugins"/(name+".zip")
+            if not existing.is_file():
+                raise ValueError("生成自定义插件需要与引擎公钥匹配的签发密钥")
+            blob=existing.read_bytes()
+        info=servicebank.inspect_zip(blob,build)
+        if info["id"]!=i or info["image"]!=image:
+            raise ValueError("插件与链接产物不匹配")
+        files[name+".zip"]=blob
+    release.write_new(Path(out)/"plugins",files)
+    return files
+
+
 def publish_build(work,hardware):
     """统一发行步骤。未通过目标平台镜像检查时不输出初装文件。"""
     out=work/"packages"
     if hardware not in adapter.PORTS:
+        if hardware=="s3-speaker":
+            publish_plugins(work,out)
         raw=release.export(work,work/"release")
         return publish(raw,work/"resources",out)
     engine=adapter.driver(hardware).verify_bank(work)

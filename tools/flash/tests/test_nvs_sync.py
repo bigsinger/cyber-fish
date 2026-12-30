@@ -148,6 +148,16 @@ class MigrationTests(unittest.TestCase):
             self.assertTrue(all(r[0] == 1 for r in rows))
             self.assertTrue([r[8:] for r in rows] == [r[8:] for r in original[APP, key]])
 
+    def test_radio_saved_stations_are_migrated_without_old_entries(self):
+        origin = image(page([name(APP, 7), variable(7, b'radio0', b'one\nhttp://example.org/live\0', 33),
+                             variable(7, b'radio5', b'two\nhttps://example.org/live\0', 33)]))
+        target = image(page([name(APP, 1), variable(1, b'radio1', b'old\nhttps://example.org/a\0', 33)]))
+        result = inspect(self, sync.build(origin, target))
+        original = inspect(self, origin)
+        for name_ in (b'radio0', b'radio5'):
+            self.assertEqual(result[APP, name_][0][8:], original[APP, name_][0][8:])
+        self.assertNotIn((APP, b'radio1'), result)
+
     def test_hotspot_suffix_is_always_device_local(self):
         key = (NET, b'apSuffix')
         before = inspect(self, self.target)

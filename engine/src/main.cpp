@@ -37,6 +37,7 @@ static float fishEventDelay();
 
 static Adafruit_ST7789 tft(&SPI,panel::cs,panel::dc,screenReset);
 static Preferences prefs;
+static bool hasNvs=false;
 #ifndef FISH_C3
 static QueueHandle_t availableFrames, finishedFrames;
 #endif
@@ -89,9 +90,14 @@ static float fishEventDelay(){
 #endif
 #endif
 #ifdef CYBERBOX_VOICE
+#include "services.h"
 #include "voicebox.h"
 #endif
 #include "remote.h"
+#ifdef CYBERBOX_VOICE
+#include "radio/radio.h"
+#include "servicehost.h"
+#endif
 #include "clockservice.h"
 #include "notemanager.h"
 #include "tankstore.h"
@@ -332,7 +338,7 @@ static void handleRemote() {
     remote::Request q;
     if(xQueueReceive(remote::requests,&q,0)!=pdTRUE)return;
 #ifdef CYBERBOX_VOICE
-    if(q.op!=remote::SETTIME)boxVoice::touched();
+    if(services::voice()&&q.op!=remote::SETTIME)boxVoice::touched();
 #endif
 #ifdef CYBERBOX_S3
     if(q.op==remote::PACK_UPLOAD){
@@ -406,7 +412,10 @@ static void input(){
 #ifdef CYBERBOX_SPEAKER
 #ifdef CYBERBOX_VOICE
         if(!pressed&&talking){boxVoice::stop.store(true);talking=false;swallowed=true;}
-        if(pressed)swallowed=boxVoice::keyDown()||boxSound::press(bootButton);
+        if(pressed){
+            swallowed=(services::voice()&&boxVoice::keyDown())||boxSound::press(bootButton);
+            if(services::radio()&&boxRadio::busy()){boxRadio::stop();swallowed=true;}
+        }
 #else
         if(pressed)swallowed=boxSound::press(bootButton);
 #endif
@@ -451,7 +460,7 @@ static void input(){
     if(pressed && !held && now-pressMs>=850){
 #ifdef CYBERBOX_VOICE
         // 直接长按对话，先单击再长按保留换景和显示地址的原手势。
-        if(!swallowed&&!setupHold&&boxVoice::configured.load()&&boxVoice::request(boxVoice::Talk)){
+        if(!swallowed&&!setupHold&&services::voice()&&boxVoice::configured.load()&&boxVoice::request(boxVoice::Talk)){
             talking=true;shown=true;
         }
 #endif
@@ -545,6 +554,9 @@ static void input(){
 
 void setup() {
     Serial.begin(115200);
+#ifdef CYBERBOX_VOICE
+    services::mount();
+#endif
 #ifdef CYBER_PORTABLE_BANK
     if(!portableplay::mount()){
         for(;;){Serial.println(F("CBR1: check fixed resources and partition layout"));delay(3000);}
@@ -622,6 +634,16 @@ void setup() {
 #ifdef CYBERBOX_VOICE
     // 让频繁变化的网络缓冲优先使用外部 RAM，保留连续的片内栈和 DMA 空间。
     if(psramFound())heap_caps_malloc_extmem_enable(512);
+    // 全局一次性设置，优先把 TLS 记录缓存放到 PSRAM，给 Wi-Fi 和 I²S 的 DMA 留空间。
+    mbedtls_platform_set_calloc_free([](size_t count,size_t size)->void*{
+        if(size&&count>SIZE_MAX/size)return nullptr;
+        if(count*size>=64){
+            auto *p=heap_caps_calloc(count,size,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
+            if(p)return p;
+        }
+        return heap_caps_calloc(count,size,MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);
+    },heap_caps_free);
+    speakerDriver::detail::line=xSemaphoreCreateMutex();
     speakerDriver::reserveWorker();
 #endif
     boxSound::restore(prefs,hasNvs);
@@ -687,8 +709,8 @@ void setup() {
 #ifdef CYBER_SCENE_LUA
     // 脚本只查询最新完整统计窗口。渲染任务在 Lua 事件执行期间等待，不跨事件保留指针。
 #ifdef CYBERBOX_VOICE
-    scene3::voiceSay=boxVoice::say;
-    scene3::voiceReady=boxVoice::canSay;
+    scene3::voiceSay=nullptr;
+    scene3::voiceReady=nullptr;
 #endif
     scene3::systemSampler=[](scene3::SystemInfo &o){
         o.fps=o.presentFps=panelFps10*.1f;
@@ -707,7 +729,7 @@ void setup() {
     if(boxgame::art)boxgame::beginEffects();
 #endif
 #ifdef CYBERBOX_VOICE
-    boxVoice::init(prefs,hasNvs);
+    services::begin();
 #endif
     if(!remote::begin())note("Network startup failed");
 #ifndef FISH_C3
@@ -768,7 +790,7 @@ void loop() {
     bool paused=panelPaused();
     if(!paused){
 #ifdef CYBERBOX_VOICE
-        boxgame::tick(millis(),boxVoice::active()||boxVoice::standby.load());
+        boxgame::tick(millis(),services::voice()&&(boxVoice::active()||boxVoice::standby.load()));
 #else
         boxgame::tick(millis());
 #endif
@@ -778,7 +800,10 @@ void loop() {
     boxPower::tick(millis());
     boxSound::tick(millis());
 #ifdef CYBERBOX_VOICE
-    boxVoice::tick(millis(),paused,lan::current.ip!=0);
+    services::poll();
+    if(services::voice())boxVoice::tick(millis(),paused,lan::current.ip!=0);
+    if(services::radio())boxRadio::tick(millis(),quiet::state.mute||boxVoice::powerOff.load(),
+        lan::current.ip!=0,services::voice()&&boxVoice::active());
     paused=panelPaused(); // 同一帧生效，关机不再提交旧画面。
 #endif
 #endif
@@ -870,7 +895,7 @@ void loop() {
 #ifdef CYBERBOX_SPEAKER
     boxPower::draw();
 #ifdef CYBERBOX_VOICE
-    boxVoice::overlay(pixels);
+    if(services::voice())boxVoice::overlay(pixels);
 #endif
 #endif
     frame.prism=panel::prism;

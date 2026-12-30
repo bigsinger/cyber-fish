@@ -142,7 +142,7 @@ module.exports=(s,modes,switchGame,fishApi=false)=>{
   }
   await hit('#previewFold');
   assert.equal(await $('#modes button').count(),9);
-  assert.equal(await $('#nav button').count(),5);
+  assert.equal(await $('#nav button').count(),s.sound?6:5);
   assert.equal(await $('#pets,#box,#add,#tab-pets').count(),0);
   assert.doesNotMatch(await $('#pane').textContent(),/投放生物|缸中宠物|仓库/);
   await hit('#tab-components');

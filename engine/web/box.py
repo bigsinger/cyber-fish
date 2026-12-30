@@ -147,8 +147,11 @@ def enhance(html, modules=True):
         button_hint = '查看地址和访问码时，按住 BOOT 3 秒。已开启语音时，请连按两次，第二次按住 3 秒。'
         change('按住 BOOT 3 秒可再次显示。', button_hint)
         change('开启后，按住 BOOT 约 3 秒，在设备屏幕上查看访问码。', button_hint)
-        change('设置自动保存，请等 3 秒再断电。', '语音与待机需点保存。其他设置自动保存，请等 3 秒再断电。')
-        change('<div id="autoBox">', (here/'voice.html').read_text('utf8')+'<div id="autoBox">')
+        change('设置自动保存，请等 3 秒再断电。', '在「插件」安装、更新或停用智能语音和网络电台。语音与待机需点保存。其他设置自动保存，请等 3 秒再断电。')
+        plugin_tab = '<button id="tab-components"'
+        change(plugin_tab, """<button id="tab-plugins" role="tab" aria-controls="plugins" data-tab="plugins"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v4"/></svg>插件</button>
+""" + plugin_tab)
+        css += '\n'+(here/'plugins.css').read_text('utf8')
         css += '\n'+(here/'voice.css').read_text('utf8')
         change('</div></div><div id="decor">', """<div id="powerRow" class="row" hidden>
 <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="18" height="12" rx="2"/><path d="M23 10v4M6 10v4m4-4v4"/></svg>电量显示</h3>
@@ -283,7 +286,17 @@ def enhance(html, modules=True):
     css = '\n'.join(row for row in css.splitlines() if not row.startswith((
         '#noteList', '#status:before', '#categories button', '#settings .address', '#helpBox #profileHint')))
     change('</style>', css + '\n' + (here/'box.css').read_text('utf8') + '\n' + (here/'bundle.css').read_text('utf8') + '\n</style>')
-    change("['pets','layout','components','interact','settings']", "['layout','interact','components','global','settings']")
+    tabs = ['layout','interact','components','global','settings']
+    if speaker:
+        tabs.insert(2,'plugins')
+        plugins = (here/'plugins.html').read_text('utf8').replace('<!-- VOICE -->', (here/'voice.html').read_text('utf8'))
+        change('<section id="components" hidden>', plugins+'<section id="components" hidden>')
+        change('  if(!r.ok)throw r.status;', """  if(!r.ok){
+   if((url==='/plugins'||url.startsWith('/plugins?')||url==='/radio')&&r.status!==401&&r.headers.get('content-type')?.startsWith('text/plain'))
+    throw {status:r.status,detail:(await r.text()).slice(0,192)};
+   throw r.status
+  }""")
+    change("['pets','layout','components','interact','settings']", repr(tabs).replace(' ',''))
     if (here.parent / '.cyber-fish-work').read_text().strip().endswith('-xiaozhi-154'):
         change('<h3>左右镜像</h3>', '<h3>仅翻转场景</h3>')
         change('aria-label="左右镜像"', 'aria-label="仅翻转场景"')
@@ -457,14 +470,14 @@ def enhance(html, modules=True):
                         (here/'box.js').read_text('utf8').replace('/* PLAYLIST */', data)])
     if speaker:
         change(' box.paint(s);', ' box.paint(s);speaker.paint(s.sound);')
-        change(' noteLocks();\n if(!S||busy||!online)', ' noteLocks();speaker.locks();voiceUI.locks();\n if(!S||busy||!online)')
+        change(' noteLocks();\n if(!S||busy||!online)', ' noteLocks();speaker.locks();pluginUI.locks();voiceUI.locks();\n if(!S||busy||!online)')
         script += '\n' + (here / 'speaker.js').read_text('utf8')
     version = hashlib.sha256((here/('worldbase.js' if modules else 'worldlive.js')).read_bytes()).hexdigest()[:16]
     script += '\n' + (here/'fishlayer.js').read_text('utf8')
     script += '\n' + (here/'worldsync.js').read_text('utf8').replace('WORLDHASH',version)
     script += '\nwindow.setupFolds();resourceUI.bind();\n'
     if speaker:
-        script += (here/'voice.js').read_text('utf8')+'\n'
+        script += (here/'plugins.js').read_text('utf8')+'\n'+(here/'voice.js').read_text('utf8')+'\n'
     script += (proto / 'quiet.js').read_text('utf8').split('// 仅试玩。',1)[0]
     script += "\nconst paintQuiet=window.createQuietPanel((...a)=>command('quiet',...a),message,mode=>command('screenMode',mode));\n"
     change(' box.paint(s);', " box.paint(s);paintQuiet(s.quiet,!!s.sound,'prism' in s,s.screenMode??0);")
@@ -472,6 +485,8 @@ def enhance(html, modules=True):
     icons = (proto / 'icons.js').read_text('utf8')
     if speaker:
         icons = icons.replace("const foldPaths={", """const foldPaths={
+ pluginBox:'M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v4',
+ radioBox:'M3 8l16-6M2 8h20v13H2zM6 12h5m-5 4h3M19 14a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
  voiceBox:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8',""")
         icons = icons.replace("let closed=false;", "let closed=id==='voiceBox';").replace(
             "closed=localStorage.getItem(storage)==='1'", "closed=(localStorage.getItem(storage)??(closed?'1':'0'))==='1'")

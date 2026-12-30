@@ -288,7 +288,7 @@ static bool permitted(httpd_req_t *req){
     auto &s=work->http.state;
 #ifdef CYBERBOX_VOICE
     // 网页持续预览与语音并发时，给同核网络线程、I²S 和空闲任务留出调度窗口。
-    if(boxVoice::active()){
+    if(services::voice()&&boxVoice::active()){
         // 浏览器在两次状态包之间继续逐帧绘图。语音期间合并密集的同步请求，
         // 给 TLS 握手与 Opus 留出连续时间，不延迟松键、停止、状态查询。
         bool sync=!strcmp(req->uri,"/world")||!strcmp(req->uri,"/motion")||
@@ -559,6 +559,7 @@ static bool readBody(httpd_req_t *r,char *p,size_t size){
 }
 #ifdef CYBERBOX_VOICE
 #include "voicehttp.h"
+#include "servicehttp.h"
 #endif
 static esp_err_t configure(httpd_req_t *r){
     if(catalogBusy())return fail(r,"503 Service Unavailable","busy");
@@ -974,7 +975,7 @@ bool begin(){
     cfg.stack_size=12288;cfg.max_open_sockets=9;cfg.max_uri_handlers=sizeof(webdata::files)/sizeof(webdata::files[0])+17;
 #endif
 #ifdef CYBERBOX_VOICE
-    cfg.max_uri_handlers+=2;
+    cfg.max_uri_handlers+=6;
 #endif
     cfg.core_id=0;cfg.lru_purge_enable=true;
     cfg.open_fn=connected;
@@ -994,7 +995,9 @@ bool begin(){
         &&route("/plate",HTTP_GET,animation)&&route("/sprites",HTTP_GET,animation)
 #ifdef CYBERBOX_SPEAKER
 #ifdef CYBERBOX_VOICE
-        &&route("/voice",HTTP_GET,voiceHttp)&&route("/voice",HTTP_POST,voiceHttp)
+        &&route("/voice",HTTP_GET,voiceRoute)&&route("/voice",HTTP_POST,voiceRoute)
+        &&route("/plugins",HTTP_GET,serviceHttp)&&route("/plugins",HTTP_POST,serviceHttp)
+        &&route("/radio",HTTP_GET,radioRoute)&&route("/radio",HTTP_POST,radioRoute)
 #endif
         &&route("/sound",HTTP_POST,post)
         &&route("/mp3",HTTP_POST,post)

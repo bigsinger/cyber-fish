@@ -1,0 +1,34 @@
+/* 服务和电台与其他一级分组共享折叠样式。 */
+#pluginBox .foldBody small,#radioBox .foldBody small{display:block;font-size:13px;color:var(--quiet);overflow-wrap:anywhere;line-height:1.55}
+#plugins :is(#pluginBox,#radioBox) small:empty{display:none}
+#plugins :is(#pluginNotice,#radioNotice){color:var(--glow)}
+#plugins :is(.pluginError,.warn,#radioError),#plugins :is(#radioRemove,.pluginRemove){color:#ffb6a2}
+#pluginBox .pluginItem,#radioNow,#radioEditor{
+ background:#091e2b;border:1px solid var(--section-line);border-radius:10px;padding:6px 9px;margin-bottom:8px
+}
+#pluginBox .pluginItem .row,#radioBox .row{gap:7px;min-height:36px}
+#pluginBox .pluginState{font-size:13px;color:var(--quiet)}
+#pluginBox .pluginState.running,#radioNow strong{color:var(--glow)}
+#pluginBox .pluginControls{flex-wrap:wrap;margin-top:7px}
+#pluginBox .pluginControls label{display:flex;align-items:center;gap:6px;color:inherit;font-weight:500;margin:0 auto 0 0;font-size:14px}
+#pluginBox .foldBody button:not(.wSwitch),#radioBox .foldBody button{
+ font-size:14px;min-height:37px;white-space:nowrap;flex:none;padding:5px 10px;border-radius:9px
+}
+#pluginBox .pluginUpload.primary{width:100%}
+#pluginBox #pluginReload{margin-left:auto}
+#radioNow>div,#radioList strong{flex:1;min-width:0;overflow-wrap:anywhere}
+#radioBox label{display:block;font-size:15px;color:inherit;font-weight:500;margin:8px 0}
+#radioBox .row label{margin-right:auto}
+#radioBox input{width:100%;min-width:0;font-size:16px;padding:6px 9px}
+#radioBox #radioMinutes{width:86px;margin:5px 0;text-align:center}
+#radioList>.row{font-size:14px;padding:7px 0;border-bottom:1px solid var(--rim)}
+#radioBox #radioAdd{width:100%;margin:10px 0 0}
+#radioBox #radioEditor{margin:10px 0}
+#radioBox #radioRemove{margin-right:auto}
+#radioBox #radioEditor small{margin:7px 0}
+#radioBox #radioEditor .row{justify-content:flex-end;flex-wrap:wrap}
+@media(max-width:380px){
+ #pluginBox .pluginControls{gap:5px}
+ #pluginBox .pluginControls label{gap:4px;font-size:13px}
+ #pluginBox .foldBody button:not(.wSwitch),#radioBox .foldBody button{font-size:13px;padding-inline:7px}
+}

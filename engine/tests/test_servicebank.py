@@ -1,0 +1,291 @@
+"""离线模拟原生插件安装、换机和掉电恢复。python -B engine/tests/test_servicebank.py"""
+import ctypes as ct
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import zlib
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes, serialization as ser
+from cryptography.hazmat.primitives.asymmetric import ec
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / 'tools'))
+import servicebank as sb
+
+CHECK = ct.CFUNCTYPE(ct.c_uint, ct.c_uint, ct.c_void_p, ct.c_uint, ct.c_void_p, ct.c_uint)
+BUILD = hashlib.sha256(b'host service test build').digest()
+NEW = hashlib.sha256(b'host service test next').digest()
+OLD_APP = sb.API_MARKER + BUILD
+NEW_APP = sb.API_MARKER + NEW
+VOICE = bytes(range(251)) * 3211 + b'a'
+RADIO = b'radio' * 3567
+BLANK = b'\xff' * 0x1000000
+
+
+def load_cpp(folder):
+    src = HERE / 'checks' / 'servicebank.cpp'
+    out = folder / ('bank.dll' if os.name == 'nt' else 'bank.so')
+    if os.name == 'nt' and not shutil.which('g++'):
+        cmd = f'cl.exe /nologo /std:c++14 /utf-8 /EHsc /LD /W4 "{src}" /Fe:bank.dll'
+        if not shutil.which('cl.exe'):
+            where = Path(os.environ.get('ProgramFiles(x86)', '')) / 'Microsoft Visual Studio/Installer/vswhere.exe'
+            if not where.is_file():
+                return None
+            installation = subprocess.check_output(
+                [str(where), '-latest', '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+                 '-property', 'installationPath'], text=True).strip()
+            if not installation:
+                return None
+            vs = Path(installation) / 'Common7/Tools/VsDevCmd.bat'
+            cmd = f'call "{vs}" -no_logo -arch=x64 && {cmd}'
+        subprocess.run('cmd.exe /d /c ' + cmd, check=True, cwd=folder)
+    elif shutil.which('g++'):
+        subprocess.run(['g++', '-std=c++14', '-fPIC', '-shared', '-Wall', '-Wextra', '-o', str(out), str(src)],
+                       check=True, cwd=folder)
+    else:
+        return None
+    return ct.CDLL(str(out))
+
+
+def apply(raw, segments):
+    for address, data in segments.items():
+        raw[address:address + len(data)] = data
+    return raw
+
+
+class Services(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.folder = Path(cls.tmp.name)
+        cls.cpp = load_cpp(cls.folder)
+        cls.key = cls.folder / 'temporary.pem'
+        key = ec.generate_private_key(ec.SECP256R1())
+        cls.key.write_bytes(key.private_bytes(ser.Encoding.PEM, ser.PrivateFormat.PKCS8, ser.NoEncryption()))
+        cls.original = sb.PUBLISHER
+        sb.PUBLISHER = cls.folder / 'temporary.der'
+        public = key.public_key()
+        sb.PUBLISHER.write_bytes(public.public_bytes(ser.Encoding.DER, ser.PublicFormat.SubjectPublicKeyInfo))
+        cls.voice = sb.make_zip(0, VOICE, BUILD, cls.key)
+        cls.radio = sb.make_zip(1, RADIO, BUILD, cls.key)
+        cls.factory = sb.factory_segments({0: cls.voice, 1: cls.radio}, BUILD)
+
+        @CHECK
+        def handler(op, p, n, out, length):
+            blob = ct.string_at(p, n)
+            if op == 0:
+                return zlib.crc32(blob, length)
+            if op == 1:
+                try:
+                    public.verify(ct.string_at(out, length), blob, ec.ECDSA(hashes.SHA256()))
+                    return 1
+                except InvalidSignature:
+                    return 0
+            ct.memmove(out, hashlib.sha256(blob).digest(), length)
+            return 1
+        cls.handler = handler
+
+    @classmethod
+    def tearDownClass(cls):
+        sb.PUBLISHER = cls.original
+        if os.name == 'nt' and cls.cpp:
+            import _ctypes
+            _ctypes.FreeLibrary(cls.cpp._handle)
+        cls.tmp.cleanup()
+
+    def setUp(self):
+        self.raw = bytearray(BLANK)
+
+    def mount(self, build=BUILD):
+        if self.cpp is None:
+            self.skipTest('缺少主机 C++ 编译器')
+        self.assertTrue(self.cpp.start((ct.c_ubyte * len(self.raw)).from_buffer(self.raw), self.handler, build))
+
+    def upload(self, slot, data, delta=0):
+        return self.cpp.upload(slot, data, len(data), len(data) + delta)
+
+    def test_python_roundtrip_and_reject(self):
+        self.assertEqual(sb.make_zip(0, VOICE, BUILD, self.key), self.voice)
+        self.assertEqual(len(self.voice), len(VOICE) + 482)
+        self.assertEqual(sb.inspect_zip(self.radio, BUILD)['image'], RADIO)
+        for blob in (self.voice[:-1], self.radio + b'x', self.voice.replace(b'manifest.bin', b'manifest.zip')):
+            with self.assertRaises(ValueError):
+                sb.inspect_zip(blob, BUILD)
+        with self.assertRaises(ValueError):
+            sb.make_zip(1, bytes(sb.CAPACITY[1] + 1), BUILD, self.key)
+        with self.assertRaises(ValueError):
+            sb.factory_segments({1: self.voice}, BUILD)
+        with self.assertRaises(ValueError):
+            sb.inspect_zip(self.radio, NEW)
+        apply(self.raw, self.factory)
+        self.assertEqual(sb.snapshot(self.raw, BUILD)[0]['image'], VOICE)
+        self.raw[sb.ADDRESS[0]] ^= 1
+        with self.assertRaises(ValueError):
+            sb.snapshot(self.raw, BUILD)
+
+    def test_streaming_upload_across_flash_gap_and_recovery(self):
+        self.mount()
+        self.assertFalse(self.upload(0, self.voice[:-100], 100))
+        self.assertFalse(sb.snapshot(self.raw, BUILD))
+        self.assertTrue(self.upload(0, self.voice))
+        self.assertEqual(self.cpp.reads(0), 6)
+        self.assertFalse(self.upload(0, self.voice))
+        self.assertEqual(sb.snapshot(self.raw, BUILD)[0]['image'], VOICE)
+        self.cpp.failAfter(147)  # 进入横跨留言区的第二段
+        self.assertFalse(self.cpp.applySlot(0))
+        self.assertTrue(sb.snapshot(self.raw, BUILD)[0]['pending'])
+        self.assertEqual(self.raw[0x800000:0xA40000], BLANK[0x800000:0xA40000])
+        self.mount()
+        self.assertEqual(self.cpp.reads(0), 3)
+        self.assertFalse(sb.snapshot(self.raw, BUILD)[0]['pending'])
+        self.assertEqual(self.raw[0x630000:0x630000 + len(VOICE)], VOICE)
+        self.assertLess(self.cpp.countWrites(), 60)
+        self.mount()
+        self.assertEqual(self.cpp.countWrites(), 0)
+        self.assertTrue(self.cpp.setAuto(0, 0))
+        self.assertTrue(self.upload(0, sb.make_zip(0, b'smaller', BUILD, self.key, 0x040001)))
+        self.assertTrue(self.cpp.applySlot(0))
+        self.assertEqual(self.cpp.reads(0), 1)
+        self.mount(NEW)
+        self.assertEqual(self.cpp.reads(0), 0)
+
+    def test_signed_manifest_checked_before_erase_and_bad_trailer_rejected(self):
+        self.mount()
+        info = sb.inspect_zip(self.radio)
+        record = bytearray(info['record'])
+        record[84] ^= 8
+        invalid = sb._zip(record, RADIO)
+        self.assertFalse(self.upload(1, invalid))
+        self.assertFalse(self.upload(0, self.radio))
+        self.assertFalse(self.upload(1, sb.make_zip(1, RADIO, NEW, self.key)))
+        self.assertEqual(self.cpp.countWrites(), 0)
+        self.assertFalse(self.upload(1, self.radio[:-1] + b'X'))
+        self.assertFalse(self.upload(1, sb._zip(info['record'], b'a' * len(RADIO))))
+        self.assertFalse(self.upload(1, self.radio, -1))
+        self.assertEqual(sb.snapshot(self.raw, BUILD), {})
+
+    def test_damaged_pending_can_be_replaced_without_uninstall(self):
+        self.mount()
+        self.assertTrue(self.upload(1, self.radio))
+        self.raw[0xAC0000] ^= 1
+        self.mount()
+        self.assertEqual(self.cpp.reads(1), 6)
+        self.assertTrue(self.upload(1, self.radio))
+        self.assertTrue(self.cpp.applySlot(1))
+        self.assertEqual(self.cpp.reads(1), 3)
+
+    def test_remove_and_interrupted_directory(self):
+        apply(self.raw, self.factory)
+        self.mount()
+        self.assertEqual(self.cpp.reads(0), 3)
+        self.assertEqual(self.cpp.reads(1), 3)
+        self.cpp.failAfter(0)
+        self.assertFalse(self.cpp.setAuto(1, 0))
+        self.mount()
+        self.assertEqual(self.cpp.reads(1), 3)
+        self.assertTrue(self.cpp.removeSlot(1, 1))
+        self.assertEqual(self.cpp.reads(1), 0)
+        self.assertEqual(self.raw[0x740000:0x740000+len(RADIO)], RADIO)
+        self.mount()
+        self.assertEqual(self.raw[0x740000:0x770000], BLANK[0x740000:0x770000])
+        self.assertEqual(self.cpp.countWrites(), (len(RADIO) + 4095) // 4096 + 1)
+        self.assertEqual(self.cpp.reads(0), 3)
+        self.assertTrue(self.cpp.removeSlot(0, 0))
+        self.assertFalse(sb.snapshot(self.raw, BUILD))
+
+    def test_tools_verify_and_rebuild_real_transfer_plan(self):
+        sys.path.insert(0, str(HERE.parents[1] / 'tools' / 'flash'))
+        import device
+        import firmware
+        import transfer
+        import nvs_sync as nvs
+        package = HERE.parents[1] / 'packages' / 'firmware' / 'esp32-s3-bank-speaker.zip'
+        if not package.is_file():
+            self.skipTest('未下载正式固件包')
+        plan = firmware.make_plan(firmware.inspect_package(package), 'factory')
+        apply(self.raw, plan.segments)
+        # 使用现有发行包的固定资源与引导，构造只包含识别标记的最小测试应用。
+        body = b'XiaoZhi 1.54 ST7789 fishApi luaApi CBR1-' + plan.layout.encode() + b' speaker-v1 ' + OLD_APP
+        body += plan.segments[0x800000][8:12] + plan.segments[0xB00000][8:12]
+        header = bytearray(24)
+        header[0], header[1], header[12], header[23] = 0xe9, 1, 9, 1
+        app = bytes(header) + b'\0' * 4 + len(body).to_bytes(4, 'little') + body
+        app += bytes(16 - len(app) % 16)
+        app += hashlib.sha256(app).digest()
+        apply(self.raw, {0x10000: app})
+        apply(self.raw, self.factory)
+        spaces = {nvs.APP: nvs._namespace(nvs.APP, 1)}
+        self.raw[transfer.NVS] = nvs._pack(spaces, {})
+        self.assertEqual(transfer.inspect_source(self.raw), 's3-speaker')
+        moved = transfer.build_image(bytes(self.raw), BLANK)
+        self.assertEqual(sb.snapshot(moved, BUILD)[1]['image'], RADIO)
+        self.assertEqual(moved[0x630000:0x630000+len(VOICE)], VOICE)
+        self.assertEqual(moved[0xA40000:0xAF0000], BLANK[0xA40000:0xAF0000])
+        self.raw[0x740000] ^= 1
+        with self.assertRaises(ValueError):
+            transfer.build_image(bytes(self.raw), BLANK)
+        self.assertEqual(device.servicebank.PUBLISHER, sb.PUBLISHER)
+
+    def test_tools_cross_build_and_transfer(self):
+        apply(self.raw, self.factory)
+        self.mount()
+        self.assertEqual(sb.upgrade_segments(self.raw, OLD_APP, OLD_APP, self.folder), {})
+        self.assertTrue(self.cpp.setAuto(1, 0))
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(ValueError):
+                sb.upgrade_segments(self.raw, OLD_APP, NEW_APP, Path(d))
+        for i, data in enumerate((VOICE, RADIO)):
+            (self.folder / sb.NAMES[i]).write_bytes(sb.make_zip(i, data[::-1], NEW, self.key))
+        updates = sb.upgrade_segments(self.raw, OLD_APP, NEW_APP, self.folder)
+        self.assertEqual(set(updates), {0x770000, 0xA40000, 0xAC0000, 0xAF1000})
+        apply(self.raw, updates)
+        pending = sb.snapshot(self.raw, NEW)
+        self.assertTrue(pending[0]['pending'])
+        self.assertFalse(pending[1]['autostart'])
+        target = apply(bytearray(BLANK), sb.migration_segments(self.raw, NEW_APP))
+        self.mount(NEW)
+        self.assertEqual(self.cpp.reads(0), 3)
+        self.assertEqual(self.cpp.reads(1), 1)
+        self.raw = target
+        self.mount(NEW)
+        self.assertEqual(self.cpp.countWrites(), 0)
+        self.assertEqual(sb.snapshot(target, NEW)[0]['image'], VOICE[::-1])
+        self.assertEqual(self.cpp.reads(1), 1)
+        self.raw = apply(bytearray(BLANK), sb.upgrade_segments(BLANK, b'speaker-v1 /voice', NEW_APP, self.folder))
+        self.mount(NEW)
+        self.assertEqual(self.cpp.reads(0), 3)
+        self.assertEqual(self.cpp.reads(1), 0)
+
+
+class ShippedServices(unittest.TestCase):
+    def test_factory_application_and_plugins_are_one_build(self):
+        from zipfile import ZipFile
+        root = HERE.parents[1] / 'packages'
+        with ZipFile(root/'firmware/esp32-s3-bank-speaker.zip') as f:
+            app = f.read('app-0x010000.bin')
+            self.assertLessEqual(len(f.read('resources-0x400000.bin')), 0x230000)
+        with ZipFile(root/'engine-speaker.zip') as f:
+            self.assertEqual(f.read('app-0x010000.bin'), app)
+        build = sb.build_id(app)
+        self.assertTrue(build)
+        self.assertNotEqual(build, bytes(range(128,160)))
+        bundles = {i: (root/'plugins'/n).read_bytes() for i,n in enumerate(sb.NAMES)}
+        for i, data in bundles.items():
+            info = sb.inspect_zip(data, build)
+            self.assertEqual(i, info['id'])
+            self.assertNotIn(info['image'][128:1024], app)
+            with self.assertRaises(ValueError):
+                sb.inspect_zip(data, BUILD)
+        full = apply(bytearray(BLANK), sb.factory_segments(bundles, build))
+        self.assertEqual(set(sb.snapshot(full, build)), {0, 1})
+        self.assertFalse(sb.upgrade_segments(full, app, app, root/'plugins'))
+
+
+if __name__ == '__main__':
+    unittest.main()

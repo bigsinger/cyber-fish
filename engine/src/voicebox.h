@@ -52,7 +52,7 @@ static volatile uint8_t gain;
 static bool running=false,dirty=false;
 
 static bool active(){return state.load()!=Idle||pending.load()!=None;}
-static bool gated(){return powerOff.load()||alarm.load()||muted.load();}
+static bool gated(){return !services::voice()||powerOff.load()||alarm.load()||muted.load();}
 static void meter(const int16_t *samples){
     unsigned hi=0;
     for(int i=0;i<voiceMic::samples;i++)hi=max(hi,unsigned(abs(int(samples[i]))));
@@ -465,18 +465,9 @@ static bool request(Command op){
     pending.store(op);
     return true;
 }
-static void init(Preferences &store,bool valid){
-    // 全局一次性设置，优先把 TLS 记录缓存放到 PSRAM，给 Wi-Fi 和 I²S 的 DMA 留空间。
-    mbedtls_platform_set_calloc_free([](size_t count,size_t size)->void*{
-        if(size&&count>SIZE_MAX/size)return nullptr;
-        if(count*size>=64){
-            auto *p=heap_caps_calloc(count,size,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
-            if(p)return p;
-        }
-        return heap_caps_calloc(count,size,MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);
-    },heap_caps_free);
-    guard=xSemaphoreCreateMutex();
-    speakerDriver::detail::line=xSemaphoreCreateMutex();
+static __attribute__((noinline,noclone)) void init(Preferences &store,bool valid){
+    if(!guard)guard=xSemaphoreCreateMutex();
+
     if(!guard||!speakerDriver::detail::line||!valid){fail("语音存储不可用");return;}
     if(!voicecommands::init(store))fail("语音映射表不可用");
     Config saved;
@@ -534,7 +525,7 @@ static bool keyDown(){
     interrupt();
     return true;
 }
-static void tick(uint32_t now,bool sleep,bool wifi){
+static __attribute__((noinline,noclone)) void tick(uint32_t now,bool sleep,bool wifi){
     if(!guard)return;
     gain=boxSound::plan.volume;
     if(gain)lastVolume=gain;
@@ -605,7 +596,7 @@ static void tick(uint32_t now,bool sleep,bool wifi){
         standby.store(true);
     }
 }
-static void overlay(uint16_t *pixels){
+static __attribute__((noinline,noclone)) void overlay(uint16_t *pixels){
     const unsigned s=state.load(),now=millis();
     unsigned label=0;
     const unsigned seconds=remaining();

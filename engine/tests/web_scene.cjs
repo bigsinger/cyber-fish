@@ -138,6 +138,8 @@ function post(body){
    assert.equal(u.origin,'http://box.invalid');
    if(path==='/')return binary(html,'text/html; charset=utf-8');
    if(path==='/notes')return route.fulfill({json:{rev:1,names,lists,defaults:lists}});
+   if(path==='/plugins')return route.fulfill({json:{abi:1,free:4096,items:[
+    {id:'voice',name:'智能语音',version:'4.0.0',bytes:1024,capacity:5120,installed:true,running:true,auto:true}]}});
    if(path==='/voice')return talk(route,req);
    if(live&&path==='/world.wasm')return binary(wasm,'application/wasm');
    if(live&&path==='/world'&&!u.search)return binary(worldPacket());
@@ -282,7 +284,7 @@ function post(body){
   }
   assert.equal(voiceReads,0);
   if(await $('#voiceBox').count()){
-   await click('#tab-global');await click('#voiceBox .panelFold');
+   await click('#tab-plugins');await click('#voiceBox .panelFold');
    const ready=()=>page.waitForFunction(()=>!document.querySelector('#voiceTest').disabled);
    await ready();await shot('voice390');
    assert.equal(await $('#voiceBarge').getAttribute('aria-checked'),'true');

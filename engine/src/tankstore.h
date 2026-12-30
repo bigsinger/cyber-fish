@@ -1,5 +1,4 @@
 #pragma once
-static bool hasNvs=false;
 static uint32_t saveAt,careSaveAt;
 static bool dirty;
 static void changed(){dirty=true;saveAt=millis()+2300;}

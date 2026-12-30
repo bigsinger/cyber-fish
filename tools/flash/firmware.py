@@ -27,12 +27,13 @@ class Firmware:
 @dataclass(frozen=True)
 class Plan:
     mode: str
-    # 保留升级时也提供比对所需的原版分段。写入端只写 0x10000，禁止合并空洞。
+    # 保留升级也提供比对所需的完整原版分段。插件变化由工具在读回设备后单独规划。
     segments: Dict[int, bytes] = field(repr=False)
     hardware: str
     layout: str
     theme_count: int
     app_size: int
+    plugins: Path = None
 
 
 _MIB = 1024 * 1024
@@ -309,6 +310,7 @@ def make_plan(fw: Firmware, mode: str, expand: bool = False) -> Plan:
             if len(bank) > _FIRST:
                 parts[_B] = bank[_FIRST:]
             count += len(_EXTRA)
-        return Plan(mode, parts, current.hardware, current.layout, count, current.app_size)
+        return Plan(mode, parts, current.hardware, current.layout, count, current.app_size,
+                    current.path.parent.parent / "plugins")
     except (OSError, RecursionError) as exc:
         raise ValueError("读取失败，请重新选择固件并检查扩展目录") from exc

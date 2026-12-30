@@ -1,0 +1,41 @@
+<section id="plugins" hidden>
+<div id="pluginBox">
+<div class="row"><h2>插件管理</h2><small id="pluginSpace" role="status">正在读取…</small></div>
+<div id="pluginList"></div>
+<template id="pluginItem">
+<div class="pluginItem">
+<div class="row"><strong></strong><span class="pluginState"></span></div>
+<small class="pluginSize"></small>
+<small class="pluginError" role="alert"></small>
+<div class="row pluginControls">
+<label>开机自启 <button type="button" class="wSwitch" role="switch" aria-checked="false"></button></label>
+<button type="button" class="pluginRun"></button><button type="button" class="pluginUpload" disabled>安装 ZIP</button><button type="button" class="pluginRemove">卸载</button>
+</div>
+</div>
+</template>
+<input id="pluginFile" type="file" accept=".zip,application/zip" hidden>
+<div class="row"><small id="pluginCount"></small><button type="button" id="pluginReload">刷新</button></div>
+<small id="pluginNotice" role="status"></small>
+<small>仅选择来源可信、与设备匹配的插件 ZIP。安装、更新和卸载后盒子会重启。开机自启控制下次开机，启动和停止立即生效。</small>
+</div>
+<!-- VOICE -->
+<div id="radioBox" hidden>
+<div class="row"><h2>网络电台</h2><small id="radioState" role="status">正在读取…</small></div>
+<div class="row" id="radioNow"><div><strong id="radioTitle">选择电台</strong><small id="radioInfo"></small></div><button type="button" id="radioStop" disabled>停止</button></div>
+<small id="radioError" role="alert"></small>
+<small id="radioHint">声音从盒子播放，音量跟随「全局 → 扬声器音量」。</small>
+<div class="row"><label for="radioMinutes">定时停止</label><input id="radioMinutes" type="number" min="0" max="1440" step="1" required inputmode="numeric" value="0"><span>分钟</span></div>
+<small>0 分钟不限时，下次点播放生效。语音对话或闹钟会停止收听。</small>
+<div id="radioList" role="group" aria-label="已保存的电台"></div>
+<button type="button" id="radioAdd" class="full" disabled>＋ 添加电台</button>
+<div id="radioEditor" hidden>
+<label for="radioName">电台名称</label>
+<input id="radioName" type="text" maxlength="48" autocomplete="off" placeholder="晨间播客">
+<label for="radioUrl">MP3 直播直链</label>
+<input id="radioUrl" type="url" inputmode="url" maxlength="320" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="https://…">
+<small>使用有权收听的 HTTP 或 HTTPS 音频流，最多 320 字节。请勿填写网页、播放列表或含凭据的地址。</small>
+<div class="row"><button type="button" id="radioRemove">删除</button><button type="button" id="radioCancel">取消</button><button type="button" id="radioSave" class="primary">保存电台</button></div>
+</div>
+<small id="radioNotice" role="status"></small>
+</div>
+</section>

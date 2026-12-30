@@ -251,7 +251,7 @@ class Wizard:
             n = self.fw.theme_count if self.fw else 0
             hint = (f"将清空全部原数据，安装所选固件及 {n + 5*self.expand.get()} 个玩法。\n"
                     "适合首次安装或重装。后续需要重新设置家庭网络和语音配对。" if factory else
-                    "仅更新应用，保留原玩法、音频、留言和设置。\n"
+                    "更新应用及必要的配套插件，保留玩法、音频、留言和设置。\n"
                     "适合同机型的赛博盒子。固定资源或布局不兼容时停止，不自动清除。")
         self.hint.configure(text=hint)
         self.start.configure(text="开始只读演练" if self.dry.get() else "开始" + self.title[2:],
@@ -287,7 +287,7 @@ class Wizard:
         elif fw:
             description = f"{fw.path.name}\n目标机    {self.name(target)}"
             warning = ("清空目标机，安装所选固件及 " + str(fw.theme_count + 5*expand) + " 个玩法。"
-                       if mode == "factory" else "保留数据，仅更新应用。")
+                       if mode == "factory" else "保留数据，更新应用及必要的配套插件。")
         else:
             return
         if dry:

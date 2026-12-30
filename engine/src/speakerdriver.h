@@ -240,7 +240,11 @@ static bool output(const Request &clip
     cfg.dma_buf_count=buffers;
 #ifdef CYBERBOX_VOICE
     // 使用独立的 64 ms 语音队列。内存紧张时保留与既有音效相同的深度。
-    if(pull&&heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)>49152)cfg.dma_buf_count=8;
+    const bool broadcast=!pull&&clip.nativeRate&&clip.duration==UINT32_MAX;
+    if(heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)>49152){
+        if(pull)cfg.dma_buf_count=8;
+        if(broadcast)cfg.dma_buf_count=12;
+    }
 #endif
     cfg.dma_buf_len=outFrames;
     cfg.tx_desc_auto_clear=true;
@@ -305,7 +309,13 @@ static void worker(void *){
         if(!clip.data)continue;
 #ifdef CYBERBOX_VOICE
         if(line)xSemaphoreTake(line,portMAX_DELAY);
+        // 直播每帧解码 1152 样本。面板队列仅约 5 ms，不能等一次完整的解码。
+        // 与面板同优先级轮转，避免首页加载抢占解码。语音和本地音效仍用原优先级。
+        const bool broadcast=clip.nativeRate&&clip.duration==UINT32_MAX;
+        const UBaseType_t priority=uxTaskPriorityGet(nullptr);
+        if(broadcast)vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+6);
         bool ok=snapshot().version!=clip.version||output(clip);
+        if(broadcast)vTaskPrioritySet(nullptr,priority);
         if(line)xSemaphoreGive(line);
 #else
         bool ok=output(clip);

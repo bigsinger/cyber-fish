@@ -9,7 +9,7 @@ const voiceUI=(()=>{
  const idle=$('voiceIdle'),theme=$('voiceTheme'),flags={enabled:$('voiceEnabled'),wake:$('voiceWake'),control:$('voiceControl'),barge:$('voiceBarge'),say:$('voiceSay')};
  const labels={off:'已关闭',idle:'空闲',test:'麦克风自检',connecting:'连接中',listening:'正在听',thinking:'思考中',speaking:'正在回答',standby:'待机中'};
  let v,dirty=false,remove=false,revision=-1,press=null,task='',after='',timer=0,reading=false,serial=0;
- const visible=()=>online&&!document.hidden&&!$('global').hidden&&!body.hidden&&!awaiting;
+ const visible=()=>online&&!document.hidden&&!$('plugins').hidden&&!$('voiceBox').hidden&&!body.hidden&&!awaiting;
  const active=()=>v&&(v.pairing||v.remaining>0||['test','connecting','listening','thinking','speaking','follow'].includes(v.state));
  function say(text,warn=false){
   notice.textContent=text;notice.classList.toggle('warn',warn)
@@ -307,7 +307,7 @@ const voiceUI=(()=>{
   }else locks()
  }
  const observer=new MutationObserver(visibility);
- for(const el of [body,$('global'),$('home')])observer.observe(el,{attributes:true,attributeFilter:['hidden']});
+ for(const el of [body,$('plugins'),$('voiceBox'),$('home')])observer.observe(el,{attributes:true,attributeFilter:['hidden']});
  document.addEventListener('visibilitychange',visibility);
  return {locks}
 })();

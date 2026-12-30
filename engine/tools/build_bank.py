@@ -1,5 +1,6 @@
 """赛博盒子统一构建入口。按硬件选择驱动、分区与资源预算。输出到仓库外的新目录，无串口或在线安装操作。"""
 import argparse
+import shutil
 import importlib.util
 import hashlib
 from functools import lru_cache
@@ -171,6 +172,10 @@ def prepare(work,variant,local):
         import voicewire, voicewake
         voicewire.prepare(work)
         voicewake.prepare(work)
+        shutil.copyfile(ROOT/"tools/linkservices.py", work/"linkservices.py")
+        shutil.copytree(ROOT/"plugins/radio",work/"src/radio",dirs_exist_ok=True,ignore=shutil.ignore_patterns("tests"))
+        ini=work/"platformio.ini"
+        ini.write_bytes(ini.read_bytes().replace(b"[env:aquarium]",b"[env:aquarium]\nextra_scripts = post:linkservices.py"))
     return work
 
 

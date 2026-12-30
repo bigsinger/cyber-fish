@@ -88,6 +88,12 @@ def export(work,output):
     s3.build.validate_app(boot,maximum=0x8000)
     validate_partitions(part)
     s3.build.validate_app(app,maximum=s3.MAXAPP)
+    if b"CyberBox4Api:" in app:
+        import servicebank, check_xip
+        check_xip.check(work/"plugins/symbols.elf")
+        ident=servicebank.build_id(app)
+        if ident==bytes(range(128,160)) or ident!=(work/"plugins/engine.id").read_bytes():
+            raise ValueError("插件拆分或引擎绑定未完成，不能发行")
     plan,_=s3.bank.read(work/"resources")
     if (b"XiaoZhi 1.54 ST7789" in app)!=(plan["target"]!="s3-external") or (
             b"speaker-v1" in app)!=(plan["target"]=="s3-speaker"):

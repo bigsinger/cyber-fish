@@ -12,10 +12,11 @@ ROOT = HERE.parents[1]
 def ready():
     try:
         import esptool
+        from cryptography.hazmat.primitives import serialization
         from serial.tools.list_ports import comports
         import serial
         return (esptool.__version__.startswith("4.14.") and serial.VERSION == "3.5"
-                and callable(comports))
+                and callable(comports) and callable(serialization.load_der_public_key))
     except (AttributeError, ImportError, OSError):
         return False
 
@@ -37,7 +38,7 @@ def main():
             raise SystemExit("缺少依赖，请先运行向导或按 tools/README.md 配置环境。")
         choice = messagebox.askokcancel(
             "赛博盒子 · 首次启动",
-            "向导需要 esptool 4.14 和 pyserial 3.5。\n\n是否通过 pip 下载到本项目的 .local/flash-env？"
+            "向导需要 esptool 4.14、pyserial 3.5 和插件验签库 cryptography。\n\n是否通过 pip 下载到本项目的 .local/flash-env？"
             "\n这不会更改系统 Python，也不会连接设备。")
         if not choice:
             return 0
@@ -51,12 +52,22 @@ def main():
     import wizard
     if args.check:
         import firmware
+        import device
         import transfer
         import nvs_sync
         print("向导模块已加载，串口未打开。")
         for path in firmware.packages_in(ROOT):
             f = firmware.inspect_package(path)
             print(f.hardware, f.layout, f.app_size, path.name)
+            plan = firmware.make_plan(f, "upgrade")
+            bank = device.servicebank
+            build = bank.build_id(plan.segments[0x10000])
+            if build is not None:
+                for i, name in enumerate(bank.NAMES):
+                    data = (plan.plugins / name).read_bytes()
+                    if bank.inspect_zip(data, build)["id"] != i:
+                        raise ValueError("插件类型不匹配 " + name)
+                    print("配套插件已核对", name, len(data))
         return 0
     window = tk.Tk()
     wizard.Wizard(window, args.mode)

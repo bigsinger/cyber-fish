@@ -64,6 +64,9 @@ def _fixed_parts(raw):
                 "A 的玩法目录或内容校验失败，未写入 B。")
     # _image 返回摘要之前的有效部分。保留随附的 32 字节摘要，
     # 防止旧 ROM 在应用或图集尾部留下的无关数据进入新设备。
+    if hw.servicebank.build_id(app) is not None:
+        hw._require(len(parts[0x400000]) <= 0x230000, "固定资源与插件槽位重叠。")
+        parts.update(hw.servicebank.migration_segments(raw, app))
     parts[0] = raw[:len(boot)+32]
     parts[0x8000] = raw[PART]
     parts[0x10000] = raw[0x10000:0x10000+len(app)+32]
@@ -99,6 +102,14 @@ def build_image(source, before, *, copy_network=True):
     # 射频参数、未分配空隙不承载玩法数据，绝不从 A 带到 B。
     for start, stop in ((0xF000, 0x10000), (0xA40000, 0xB00000)):
         image[start:stop] = before[start:stop] if existing else b"\xff" * (stop-start)
+    # 4.0 的语音/电台备用区跨越原空隙。只复制源机的已验签主镜像和重建目录，
+    # 不允许目标机之前的目录指向错误的程序，也不复制源机的废弃镜像。
+    dirs = hw.servicebank.DIRECTORIES
+    if dirs[0] in fixed or hw.servicebank._read_index(before):
+        image[0xA40000:0xAF2000] = b"\xff" * (0xAF2000 - 0xA40000)
+    for pos in dirs:
+        if pos in fixed:
+            image[pos:pos + PAGE] = fixed[pos]
     hw._require(len(image) == SIZE and inspect_source(image) == hardware, "迁移镜像校验失败。")
     return image
 
@@ -107,7 +118,7 @@ def changed_segments(before, image):
     """按扇区比较，合并连续差异。传输块至多 1 MiB，便于反馈进度。"""
     hw._require(len(before) == len(image) == SIZE, "镜像尺寸无效。")
     start = None
-    boundaries = (0x8000, 0x9000, 0xF000, 0x10000, 0x860000, 0x862000, 0xD00000, 0xD02000)
+    boundaries = (0x8000, 0x9000, 0xF000, 0x10000, 0x860000, 0x862000, 0xAF0000, 0xAF2000, 0xD00000, 0xD02000)
     for pos in range(0, SIZE + PAGE, PAGE):
         changed = pos < SIZE and before[pos:pos+PAGE] != image[pos:pos+PAGE]
         if start is not None and (not changed or pos in boundaries or pos-start >= 1024*1024):
@@ -140,7 +151,7 @@ def _write_target(tool, esp, before, image, log, progress, clock):
             return 3
         if pos < 0xF000:
             return 2
-        if 0x860000 <= pos < 0x862000 or 0xD00000 <= pos < 0xD02000:
+        if 0x860000 <= pos < 0x862000 or 0xAF0000 <= pos < 0xAF2000 or 0xD00000 <= pos < 0xD02000:
             return 1
         return 0
 

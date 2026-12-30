@@ -16,6 +16,10 @@ from types import SimpleNamespace
 from typing import Callable, List, Optional
 
 from firmware import _partitions
+
+# 打包、控制台升级和换机共享一套插件目录及验签规则。
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "engine" / "tools"))
+import servicebank
 from timing import operation
 
 
@@ -174,6 +178,8 @@ def _validate(plan):
     _require(segments[0x8000] == _partitions(), "不符合小智 S3 16 MiB 分区表。")
     _application(segments[_APP], plan)
     bank = segments[_RESOURCES]
+    if servicebank.build_id(segments[_APP]) is not None:
+        _require(len(bank) <= 0x230000, "固定资源与原生服务插件槽位重叠。")
     _require(len(bank) >= 24 and struct.unpack_from("<4sII", bank) == (b"CBR1", 1, int(plan.layout, 16))
              and struct.unpack_from("<I", bank, 20)[0] == len(bank), "固定资源布局或长度错误。")
     _require(segments[0x800000].startswith(b"CFZ2") and segments[0xB00000].startswith(b"CBX1")
@@ -189,6 +195,9 @@ def _can_upgrade(before, plan):
     _application(before[_APP:_RESOURCES], plan, installed=True)
     _require(any(before[pos:pos + 4] == b"CBP2" for pos in (0x860000, 0x861000)),
              "未识别赛博盒子玩法库，无法保留升级。")
+    old = _image(before[_APP:_RESOURCES], "原应用", exact=False)
+    folder = getattr(plan, "plugins", None) or Path(__file__).resolve().parents[2] / "packages/plugins"
+    return servicebank.upgrade_segments(before, old, plan.segments[_APP], folder)
 
 
 def _outside_repo(path):
@@ -253,8 +262,9 @@ def _read_backup(esp, mac, root, log, progress, clock):
 def _write(tool, esp, plan):
     factory = plan.mode == "factory"
     files = []
-    for address, data in sorted(plan.segments.items()):
-        if factory or address == _APP:
+    updates = getattr(plan, "updates", {})
+    for address, data in sorted({**plan.segments, **updates}.items()):
+        if factory or address == _APP or address in updates:
             f = io.BytesIO(data)
             f.name = f"segment-0x{address:06x}.bin"
             files.append((address, f))
@@ -270,7 +280,9 @@ def _verify_install(esp, plan, before, progress):
     if plan.mode == "upgrade":
         _verify(esp, _APP, plan.segments[_APP])
         _verify(esp, 0, before[:_APP])
-        start, expected = _RESOURCES, before
+        start, expected = _RESOURCES, bytearray(before)
+        for offset, data in getattr(plan, "updates", {}).items():
+            expected[offset:offset + len(data)] = data
     else:
         start, expected = 0, bytearray(b"\xff") * _SIZE
         for offset, data in plan.segments.items():
@@ -294,7 +306,7 @@ def _flash(device, plan, backup_root, log, progress, dry_run, clock):
     _require(_BUSY.acquire(blocking=False), "已有烧录或备份任务，请等待完成。")
     try:
         plan = SimpleNamespace(mode=plan.mode, hardware=plan.hardware, layout=plan.layout,
-                               segments=dict(plan.segments))
+                               segments=dict(plan.segments), plugins=getattr(plan, "plugins", None), updates={})
         progress(0)
         _validate(plan)
         _guard(device)
@@ -307,8 +319,11 @@ def _flash(device, plan, backup_root, log, progress, dry_run, clock):
             directory, before = _backup(esp, mac, root, log, progress, timer=clock)
             clock.stage("安装方案核对")
             if plan.mode == "upgrade":
-                _can_upgrade(before, plan)
-                log("保留升级核对通过，仅更新应用。")
+                plan.updates = _can_upgrade(before, plan)
+                if plan.updates:
+                    log("保留升级核对通过，配套服务插件已验签。写入备用区后由新引擎首次启动时激活。")
+                else:
+                    log("保留升级核对通过，仅更新应用。")
             else:
                 log("已核对清除安装所需的硬件与目标分区。")
             progress(65)
@@ -318,8 +333,9 @@ def _flash(device, plan, backup_root, log, progress, dry_run, clock):
                 log("正在清空并安装完整固件，请勿断电。" if plan.mode == "factory"
                     else "正在写入应用，请勿断电。")
                 size = (sum(map(len, plan.segments.values())) if plan.mode == "factory"
-                        else len(plan.segments[_APP]))
-                clock.stage("清除并写入" if plan.mode == "factory" else "写入应用", size)
+                        else len(plan.segments[_APP]) + sum(map(len, plan.updates.values())))
+                clock.stage("清除并写入" if plan.mode == "factory" else
+                            "写入应用和配套插件" if plan.updates else "写入应用", size)
                 _write(tool, esp, plan)
                 clock.stage("写后校验")
                 progress(85)

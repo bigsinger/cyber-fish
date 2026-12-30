@@ -91,16 +91,16 @@
 #layout,#interact{--tint:#213845;--accent:#d5e6ed}
 #pane #layout .panel,#pane #interact #friends,#pane #interact #soundBox,#pane #global #alarmBox,#pane #interact #noteBox{padding:0;border:0}
 /* 间距只由各页的可见板块之间产生。折叠、隐藏或缺少某个板块时不留空位。 */
-#pane>:is(#layout,#interact,#components,#global,#settings):not([hidden]){
+#pane>:is(#layout,#interact,#plugins,#components,#global,#settings):not([hidden]){
  display:grid;grid-template-columns:minmax(0,1fr);align-content:start;row-gap:10px;padding-top:10px
 }
-#pane>:is(#layout,#interact,#components,#global,#settings)>div{min-width:0;margin:0}
+#pane>:is(#layout,#interact,#plugins,#components,#global,#settings)>div{min-width:0;margin:0}
 #pane #interact #decor{padding:0;border:0}
 #pane #settings>.panel{border:0}
 #pane #interact .foldHead,#pane #layout .foldHead,#pane #components .foldHead{min-height:44px}
 #pane #interact .foldHead small,#pane #layout .foldHead small{margin:0 0 0 auto}
-#pane :is(#layout,#interact,#components,#global) .foldBody{padding:10px 9px 9px}
-@media(max-width:380px){#pane :is(#layout,#interact,#components,#global) .foldBody{padding-inline:6px}}
+#pane :is(#layout,#interact,#plugins,#components,#global) .foldBody{padding:10px 9px 9px}
+@media(max-width:380px){#pane :is(#layout,#interact,#plugins,#components,#global) .foldBody{padding-inline:6px}}
 #pane .shared{padding:0 1px;border:0;color:#abc2ce;line-height:1.55;overflow-wrap:anywhere}
 #refScope{color:var(--glow);margin:0 4px}
 #where{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:12px}
@@ -185,7 +185,7 @@
  #pane #interact .foldHead small,#pane #layout .foldHead small,#pane #components .foldHead small{font-size:11px}
  #pane .accentGrid .accentCard,#pane #props.accentGrid button{font-size:12px}
 }
-/* 五个页签共用标题、选中态与键盘焦点。保留原生表单语义，点击整张卡片。 */
+/* 各页签共用标题、选中态与键盘焦点。保留原生表单语义，点击整张卡片。 */
 #pane :is(.foldHead .panelFold,#bundleBox .packHead,#settings .panel h2){
  font-size:16px;font-family:inherit;font-weight:700;letter-spacing:0;line-height:1.45;color:#f4fcff
 }
@@ -213,14 +213,14 @@
 #pane .skyPick{border-radius:10px}
 #pane .starVisit{padding:1px 4px;font-size:19px;border:0;background:none;color:#8dacbe}
 #pane .skyItem:has(.current) .starVisit{color:var(--glow)}
-#pane :is(#layout,#interact,#global,#components,#settings) :is(button[aria-pressed],.elementCard,.refList label){
+#pane :is(#layout,#interact,#plugins,#global,#components,#settings) :is(button[aria-pressed],.elementCard,.refList label){
  border:1px solid #355365;background-color:#102c3a;color:#d7e7ed;box-shadow:none;
  transition:background-color .14s,color .14s,border-color .14s,box-shadow .14s
 }
-#pane :is(#layout,#interact,#global,#components,#settings) :is(button[aria-pressed],.elementCard,.refList label).sel{
+#pane :is(#layout,#interact,#plugins,#global,#components,#settings) :is(button[aria-pressed],.elementCard,.refList label).sel{
  background-color:#103f44;border-color:var(--glow);color:var(--glow);box-shadow:inset 0 0 0 1px var(--glow)
 }
-#pane :is(#layout,#interact,#global,#components,#settings) .sel:after{content:none}
+#pane :is(#layout,#interact,#plugins,#global,#components,#settings) .sel:after{content:none}
 #pane :is(.pet,.refList) label:has(input:focus-visible),#pane .elementCard:has(input:focus-visible){outline:2px solid #f7e6ab;outline-offset:1px}
 @media(prefers-reduced-motion:reduce){#pane *{transition:none!important}}
 

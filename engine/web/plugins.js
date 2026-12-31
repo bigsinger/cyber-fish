@@ -63,7 +63,7 @@ const pluginUI=((lockPage)=>{
   503:'服务暂不可用，请确认已启动。',507:'可用空间不足。'
  })[e?.status||e]||'未收到设备确认，请检查连接后刷新。';
  let upload=null,pending=false,revision=0,reading=false,clock=0,nextCheck=0,restarting=false;
- let program=null,edit=-1,original='',timing=false;
+ let program=null,edit=-1,original='',timing=false,handoffUntil=0;
  const minutes=$('radioMinutes'),name=$('radioName'),url=$('radioUrl');
  const working=()=>program&&!['idle','error'].includes(program.phase);
  function serviceView(){
@@ -612,6 +612,7 @@ const pluginUI=((lockPage)=>{
    data.stations=program.stations
   }
   if(!program&&!timing)minutes.value=data.minutes||0;
+  const previous=program?.handoffs;
   program=data;
   const phase=data.phase,info=[],playing=phase==='playing',retry=phase==='retrying',failed=phase==='error';
   const state=({idle:'空闲',connecting:'正在连接',buffering:data.frames?'补充缓冲':'正在缓冲',playing:'收听中',retrying:'正在重连',offline:'等待联网',stopping:'正在停止',error:'播放失败'})[phase]||'待机';
@@ -620,7 +621,10 @@ const pluginUI=((lockPage)=>{
   badge.classList.toggle('warn',failed||phase==='offline');
   $('radioTitle').textContent=findStation(data.station)?.name||'选择电台';
   const sec=n=>(n/1000).toFixed(1),target=data.targetMs||0,buffer=data.bufferMs||0;
-  const loading=phase==='buffering'&&target>0;
+  const loading=phase==='buffering'&&target>0,refill=loading&&(data.underruns>0||data.frames>0);
+  // 只提示本次观察到的同台接续。刷新页面、切台或重新起播时，旧计数不再当作新事件。
+  if(prior!==data.station||!data.handoffs||(!playing&&!refill))handoffUntil=0;
+  else if(data.handoffs>previous)handoffUntil=Date.now()+6000;
   if(loading)line.style.setProperty('--fill',Math.min(100,100*buffer/target)+'%');
   else line.style.removeProperty('--fill');
   line.classList.toggle('filling',loading);
@@ -639,12 +643,20 @@ const pluginUI=((lockPage)=>{
    else if(data.lastDrop==='connect')info.push('连接未建立');
    else if(data.lastDrop==='timeout')info.push('等候数据超时')
   }else if(phase==='connecting'||retry||phase==='buffering'){
-   if(loading)info.push((data.underruns?'恢复缓存 ':'起播缓存 ')+sec(buffer)+' / '+sec(target)+' 秒');
+   if(loading)info.push((refill?'恢复缓存 ':'起播缓存 ')+sec(buffer)+' / '+sec(target)+' 秒');
    else if(retry||data.attempt>1)info.push('第 '+Math.max(1,data.retries||data.attempt-1||1)+' 次重连');
    if(data.waitMs>=2000)info.push('已等待 '+Math.floor(data.waitMs/1000)+' 秒');
    else if(!loading&&!retry&&data.attemptStatus===200&&data.attemptBytes>0)info.push('正在识别音频')
   }
-  if((loading||retry||failed)&&data.inputSpanMs>=5000&&data.inputMs>0&&data.inputMs<data.inputSpanMs*.8){
+  // 最近供给与播放消耗对比，只在余量吃紧时解释，正常收听保持简洁。
+  const slow=Number.isInteger(data.flowPct)&&data.flowPct>=0&&data.flowPct<85&&buffer<=4000;
+  if((playing||refill)&&data.standby){
+   info.push((slow?'线路偏慢，':'')+'正准备同台备用连接')
+  }else if((playing||loading)&&slow){
+   info.push('线路偏慢，仅达播放所需的 '+data.flowPct+'%')
+  }else if(playing&&Date.now()<handoffUntil){
+   info.push('已接续同台直播')
+  }else if((loading&&data.flowPct===undefined||retry||failed)&&data.inputSpanMs>=5000&&data.inputMs>0&&data.inputMs<data.inputSpanMs*.8){
    info.push('收包偏慢，'+sec(data.inputSpanMs)+' 秒收到 '+sec(data.inputMs)+' 秒音频')
   }
   if(working()&&data.remaining>0)info.push('剩余 '+Math.floor(data.remaining/60)+' 分 '+data.remaining%60+' 秒');

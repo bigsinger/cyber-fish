@@ -335,6 +335,33 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   const restored=await updateRadio({phase:'playing',recoveries:1,frames:87,waitMs:0},'收听中');
   assert.match(restored,/已恢复 1 次/);assert.doesNotMatch(restored,/重连|重试|等待/);
   assert.ok(await $('#radioInfo').evaluate(e=>!e.classList.contains('filling')));
+  // 相同阶段的短响应仍须刷新供给情况。用定时停止的剩余秒数区分快照。
+  let remaining=121;
+  const supply=async(fields,text='收听中')=>{
+   await updateRadio({...fields,remaining:--remaining},text);
+   await expectText('#radioInfo','剩余 '+Math.floor(remaining/60)+' 分 '+remaining%60+' 秒');
+   return $('#radioInfo').innerText()
+  };
+  for(const [flowPct,bufferMs] of [[-1,0],[85,2000],[999,1000],[45,4001]]){
+   const normal=await supply({flowPct,bufferMs,standby:false,handoffs:0});
+   assert.doesNotMatch(normal,/偏慢|%|备用|接续/);
+   assert.match(normal,/128 kbps.*已恢复 1 次/)
+  }
+  const tight=await supply({flowPct:84,bufferMs:4000});
+  assert.match(tight,/缓存 4\.0 秒.*线路偏慢.*84%/);
+  const waiting=await supply({standby:true,flowPct:0});
+  assert.match(waiting,/线路偏慢，正准备同台备用连接/);
+  assert.doesNotMatch(waiting,/已接续|重连|0%/);
+  const prepared=await supply({standby:true,flowPct:-1});
+  assert.match(prepared,/正准备同台备用连接/);assert.doesNotMatch(prepared,/偏慢/);
+  const joined=await supply({standby:false,handoffs:1,flowPct:106});
+  assert.match(joined,/已接续同台直播/);assert.doesNotMatch(joined,/偏慢|备用/);
+  const refill=await supply({phase:'buffering',bufferMs:1000,targetMs:5200,underruns:1,flowPct:34,inputSpanMs:15000,inputMs:2500},'补充缓冲');
+  assert.match(refill,/恢复缓存 1\.0 \/ 5\.2 秒.*线路偏慢.*34%/);
+  assert.doesNotMatch(refill,/15\.0 秒收到|已接续/);
+  assert.match(await supply({standby:true},'补充缓冲'),/正准备同台备用连接/);
+  const resumed=await supply({phase:'playing',standby:false,handoffs:0,flowPct:100,inputSpanMs:0,inputMs:0,underruns:0});
+  assert.doesNotMatch(resumed,/偏慢|%|备用|接续/);
   const failed=await updateRadio({phase:'error',error:'连接超时',attempt:5,attemptStatus:0,stalls:2,lastDrop:'connect',netErr:110},'播放失败');
   assert.match(failed,/已尝试 5 次.*断流 2 次.*110/);assert.doesNotMatch(failed,/200|kbps|重试/);
   await expectText('#radioError','连接超时');assert.ok(await $('#radioStop').isDisabled());

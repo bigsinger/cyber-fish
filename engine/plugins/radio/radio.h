@@ -79,6 +79,7 @@ static BOX_RADIO_API void tick(uint32_t now,bool muted,bool online,bool voiceBus
     unsigned requestedId=unsigned(station.load());
     char url[sizeof(nextUrl)];memcpy(url,nextUrl,sizeof(url));
     portEXIT_CRITICAL(&control);
+    flowPct.store(-1);standby.store(false);handoffs.store(0);probes.store(0);attemptTls.store(0);
     decoded.store(0);gaps.store(0);retries.store(0);bitrate.store(0);rate.store(0);
     fault.store("");phase.store(Connecting);
     attempt.store(0);recoveries.store(0);clearAttempt();
@@ -91,7 +92,7 @@ static BOX_RADIO_API void tick(uint32_t now,bool muted,bool online,bool voiceBus
     memcpy(p->source,url,sizeof(url));
     p->stationId=requestedId;
     p->version=speakerDriver::detail::snapshot().version;
-    if(xTaskCreatePinnedToCore(consume,"radio",9216,p,tskIDLE_PRIORITY+3,nullptr,0)!=pdPASS){
+    if(xTaskCreatePinnedToCore(consume,"radio",9216,p,tskIDLE_PRIORITY+5,nullptr,0)!=pdPASS){
         p->~Player();free(p);failedToStart("电台任务内存不足");
     }
 }
@@ -319,6 +320,8 @@ static BOX_RADIO_API esp_err_t http(httpd_req_t *r){
              secure.load()?"true":"false",tlsTries.load(),duplicates.load(),stalls.load(),transitMs.load(),played);
     j.append(",\"firstByteMs\":%u,\"inputMs\":%u,\"inputSpanMs\":%u,\"reads\":%u",
              firstByteMs.load(),inputMs.load(),inputSpanMs.load(),readCount.load());
+    j.append(",\"flowPct\":%d,\"standby\":%s,\"handoffs\":%u,\"probes\":%u,\"attemptTls\":%s",
+             flowPct.load(),standby.load()?"true":"false",handoffs.load(),probes.load(),attemptTls.load()?"true":"false");
     httpd_resp_set_type(r,"application/json; charset=utf-8");
     httpd_resp_set_hdr(r,"Cache-Control","no-store");
     char query[36]={};

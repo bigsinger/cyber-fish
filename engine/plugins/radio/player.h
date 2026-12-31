@@ -42,6 +42,8 @@ struct HandshakeScope {
 };
 #endif
 
+#include "continuity.h"
+
 struct Player {
 #ifdef ESP_PLATFORM
     unsigned stationId;
@@ -57,6 +59,7 @@ struct Player {
     uint8_t packet[4096];
     uint8_t carry[sizeof(packet)+2*boxMp3::capacity+8];
     unsigned used,hz,skipped,invalid,received;
+    uint64_t delivered=0;
     // 保存最近帧在 FIFO 内的偏移，不复制 PCM。256 帧即使按最大帧长也小于 FIFO。
     static constexpr unsigned tail=256;
     static_assert(tail*boxMp3::capacity<fifoBytes,"radio history");
@@ -65,7 +68,8 @@ struct Player {
     uint32_t version,startedAt;
     bool live,starved;
     const char *hardError;
-    bool recovered;
+    bool recovered,allowRetry=true;
+    Delivery flow;
     // 首播只数连续、已校验的帧。网络任务在领取声道前锁定策略，重连不会改写。
     static constexpr unsigned quickStartMs=2400;
     bool quick=false;
@@ -208,7 +212,7 @@ struct Player {
         recent[cursor++&(tail-1)]=end;
         if(count<tail)++count;
         writeAt.store(end+n);
-        received+=samples;
+        received+=samples;delivered+=samples;
         unsigned ready=readySamples.fetch_add(samples)+samples;
         if(!live&&primed(ready)&&!begin())return false;
         if(live&&!recovered&&retries.load()){
@@ -263,16 +267,15 @@ struct Player {
     }
     // IDF 同步 TLS 的套接字超时可能在握手的多个阶段分别生效。首轮 TCP
     // 允许等待 5.5 秒，随后每次握手未就绪都让出 CPU，累计 18 秒放弃本次连接。
-    bool connectSource(esp_transport_handle_t net,uint32_t dial){
-        cdn=url.liveMP3();
-        if(!url.tls)return esp_transport_connect(net,url.host,int(url.port),5500)==0;
+    bool connectSource(esp_transport_handle_t net,uint32_t dial,const std::atomic<bool> *abort=nullptr)const{
+        if(!url.tls)return esp_transport_connect(net,url.host,int(url.port),abort?2500:5500)==0;
 #ifdef ESP_PLATFORM
         HandshakeScope scope;
 #endif
         esp_transport_ssl_crt_bundle_attach(net,esp_crt_bundle_attach);
         const unsigned timeout=cdn?10500u:18000u;
-        while(!halted()&&onlineLink.load()&&millis()-dial<timeout){
-            const int progress=esp_transport_connect_async(net,url.host,int(url.port),5500);
+        while(!halted()&&onlineLink.load()&&(!abort||!abort->load())&&millis()-dial<timeout){
+            const int progress=esp_transport_connect_async(net,url.host,int(url.port),abort?2500:5500);
             if(progress<0||millis()-dial>=timeout)return false;
             if(progress==1)return true;
             vTaskDelay(pdMS_TO_TICKS(10));
@@ -282,8 +285,27 @@ struct Player {
     bool pendingTls(int n)const{
         return url.tls&&(n==ESP_TLS_ERR_SSL_WANT_READ||n==ESP_TLS_ERR_SSL_WANT_WRITE);
     }
-    bool receive(esp_transport_handle_t net){
+    bool writeRequest(esp_transport_handle_t net,const char *request,int length,const std::atomic<bool> *abort=nullptr)const{
+        const uint32_t writing=millis();
+        for(int sent=0;sent<length;){
+            if(halted()||!onlineLink.load()||(abort&&abort->load()))return false;
+            const unsigned spent=millis()-writing;
+            if(spent>=2500)return false;
+            const unsigned remaining=2500-spent;
+            int n=esp_transport_write(net,request+sent,length-sent,
+                                      url.tls&&remaining>250?250:remaining);
+            // 非阻塞 TLS 重试沿用原指针及长度。
+            if(pendingTls(n)||(url.tls&&!n)){vTaskDelay(pdMS_TO_TICKS(10));continue;}
+            if(n<=0||n>length-sent)return false;
+            sent+=n;
+        }
+        return !halted();
+    }
+#include "standby.h"
+    bool receive(esp_transport_handle_t &net){
         const uint32_t dial=millis();
+        cdn=url.liveMP3();
+        attemptTls.store(url.tls);
         bool connected=connectSource(net,dial);
         connectMs.store(millis()-dial);
         if(!connected||halted()){lastDrop.store("connect");return false;}
@@ -292,25 +314,17 @@ struct Player {
         const unsigned pass=retries.load()-tlsTries.load();
         int length=url.request(request,sizeof(request),bool(pass&1));
         if(!length){hardError="电台请求过长";return false;}
-        const uint32_t writing=millis();
-        for(int sent=0;sent<length;){
-            if(halted()||!onlineLink.load())return false;
-            const unsigned spent=millis()-writing;
-            if(spent>=2500){lastDrop.store("request");return false;}
-            const unsigned remaining=2500-spent;
-            int n=esp_transport_write(net,request+sent,length-sent,
-                                      url.tls&&remaining>250?250:remaining);
-            // 非阻塞 TLS 要求重试时仍使用原指针和长度，不能重复已发送部分。
-            if(pendingTls(n)||(url.tls&&!n)){vTaskDelay(pdMS_TO_TICKS(10));continue;}
-            if(n<=0||n>length-sent){lastDrop.store("request");return false;}
-            sent+=n;
-            if(halted())return false;
-        }
+        if(!writeRequest(net,request,length)){lastDrop.store("request");return false;}
         uint32_t last=millis(),start=last,first=0;
         while(http.stage!=HTTP::End&&!halted()&&!badFrame.load()){
 #ifdef ESP_PLATFORM
             track();
 #endif
+            if(live&&broadcast()){
+                flow.observe(millis(),received,hz,writeAt.load()-readAt.load()>=fifoBytes*3/4);
+                if(quick&&cdn&&http.status==200&&manageSpare(net,first,last,false))continue;
+                if(hardError||halted())return false;
+            }
             if(live&&speakerDriver::detail::snapshot().data!=token()){
                 hardError="扬声器输出失败，请稍后重试";return false;
             }
@@ -331,6 +345,7 @@ struct Player {
             if(n<=0){
                 waitMs.store(wait);
                 if(!n&&wait<waitLimit(wait))continue;
+                if(spare&&manageSpare(net,first,last,true))continue;
                 stalled=!n&&http.status==200&&(!http.sized||http.chunked);
                 if(stalled)stalls.fetch_add(1);
                 lastDrop.store(n<0?"disconnect":"timeout");
@@ -355,7 +370,7 @@ struct Player {
             if(http.status){lastStatus.store(http.status);attemptStatus.store(http.status);}
             if(!ok){
                 // 同一直播 CDN 可能瞬时返回无流或上游错误。只给一次额外机会，避免循环重试。
-                if(cdn&&!retries.load()&&(http.status==404||http.status==408||
+                if(cdn&&allowRetry&&(http.status==404||http.status==408||
                    http.status==502||http.status==503||http.status==504)){
                     lastDrop.store("upstream");return false;
                 }
@@ -374,6 +389,7 @@ struct Player {
     }
     void beginAttempt(){
         used=skipped=received=repeat=0;locked=stalled=recovered=false;matchTail=count>=2;
+        flow.reset();
         attempt.fetch_add(1);clearAttempt();secure.store(false);
     }
     void dropPrefix(bool slow){
@@ -386,7 +402,7 @@ struct Player {
         readAt.store(0);writeAt.store(0);readySamples.store(0);
     }
     bool stream(bool tryTls){
-        beginAttempt();
+        beginAttempt();delivered=0;
         if(!url.parse(source)){hardError="电台地址格式无效";return false;}
         probeAllowed=url.tlsCandidate();
         if(tryTls){url.tls=true;url.port=443;}
@@ -395,6 +411,7 @@ struct Player {
             esp_transport_handle_t net=url.tls?esp_transport_ssl_init():esp_transport_tcp_init();
             if(!net){hardError="网络缓冲区分配失败";return false;}
             bool ok=receive(net);
+            disposeSpare();
 #ifdef ESP_PLATFORM
             if(!ok&&!halted()){
                 netErr.store(esp_transport_get_errno(net));
@@ -421,8 +438,9 @@ struct Player {
     }
     void run(){
         hardError=nullptr;hz=cursor=count=0;live=shortPrefix=cdn=false;
+        handoffs.store(0);probes.store(0);standby.store(false);flow.reset();
         attempt.store(0);recoveries.store(0);clearAttempt();
-        bool tlsRoute=false,testing=false;
+        bool tlsRoute=false,testing=false,healthy=false;
         startedAt=millis();
         stalls.store(0);duplicates.store(0);tlsTries.store(0);transitMs.store(0);secure.store(false);
         readAt.store(0);writeAt.store(0);badFrame.store(false);dry.store(false);finished.store(false);
@@ -439,17 +457,19 @@ struct Player {
             }
             if(!live)phase.store(Connecting);
             uint32_t before=millis();
+            allowRetry=failures==0||healthy;
             if(stream(tlsRoute)||halted()||badFrame.load())break;
             if(testing){
                 // 仅在原地址为 HTTP 且曾卡住时尝试同主机 HTTPS 一次。证书由系统校验。
-                // 试连仅收到几个帧不算成功。只对自动探测且从未开始输出的请求回到用户原始 HTTP。
-                // 显式 HTTPS 和外站的 HTTPS 跳转不走这条分支。
-                if(!live&&probeAllowed){tlsRoute=false;hardError=nullptr;}
+                // 之前 HTTP 成功播放不代表这次自动试连成功。自动试连没有可用音频时
+                // 重试用户原始 HTTP。显式 HTTPS、跳转和已接管的加密连接不降级。
+                if(probeAllowed&&(!live||!delivered)){tlsRoute=false;hardError=nullptr;}
                 testing=false;
             }
             if(hardError)break;
             unsigned span=millis()-before;
-            unsigned media=hz?unsigned(uint64_t(received)*1000/hz):0;
+            // 交接会重置单个 socket 的统计。衡量连续失败预算时需计入前后所有有效帧。
+            uint64_t media=hz?delivered*1000/hz:0;
             // 任何未起播的直播中断都丢弃首段，包括 EOF 和 TLS 断开。
             // 已开播才保留完整帧和历史窗口。不能拿不连续的前缀拼成一次起播。
             dropPrefix(stalled);
@@ -459,7 +479,8 @@ struct Player {
             }
             // 慢源每次吐一小段也会重试耗尽，不以收到几个帧为由永远重连。
             if(!onlineLink.load())continue;
-            if(live&&decoded.load()&&media>=6000&&media>=span-span/5)failures=0;
+            healthy=live&&decoded.load()&&media>=6000&&media>=span-span/5;
+            if(healthy)failures=0;
             if(failures>=6||(!live&&millis()-startedAt>=100000)){
                 hardError=stalls.load()?"电台供给不足，请稍后再试或更换同一电台的线路":
                                         "未能持续连接电台，请检查网络和地址";

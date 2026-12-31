@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:,">
-<title>赛博盒子 4.7.1 使用说明 · ESP32-S3</title>
+<title>赛博盒子 4.7.2 使用说明 · ESP32-S3</title>
 <style>
 :root {
   --bg:#f3f8f7;--ink:#102e32;--quiet:#416166;--green:#00675f;--night:#031519;
@@ -272,7 +272,7 @@ footer{padding:14px 0 max(20px,env(safe-area-inset-bottom));color:var(--quiet);f
 <div class="mast"><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 2 37 11 20 20 3 11Z" fill="#87ffe3"/><path d="M3 14 18.5 22V38L3 29Z" fill="#36caaf"/><path d="M21.5 22 37 14V29L21.5 38Z" fill="#5be7d6"/><path d="M20 6l1.7 3.5 5.4 1.4-5.4 1.5L20 16l-1.7-3.6-5.4-1.5 5.4-1.4Z" fill="#0b4c50"/><path d="M7 21l7.3 3.9v4L7 25Z" fill="#0d474e"/></svg>赛博盒子</div>
 <nav aria-label="说明目录"><a href="#connect">连接</a><a href="#directory">目录</a><a href="#tips">留言</a><a href="#help">排查</a></nav></div>
 <div class="intro">
-<div><h1>赛博盒子 4.7.1 使用说明</h1>
+<div><h1>赛博盒子 4.7.2 使用说明</h1>
 <p>适用于 ESP32-S3 玩法包版。插上 USB 电源即可运行，手机和电脑都能用浏览器遥控。盒子自己提供控制网页，关掉电脑也能继续播放。</p>
 <p>点顶部的玩法名称，切换已安装的玩法。除了<a href="#games">原来的九种玩法</a>，还可以<a href="#lua-themes">探索太阳系、壁炉、时钟和立方体</a>，或<a href="#garden">安装赛博养花</a>，亲手浇水、授粉、采花。也可以<a href="#global-fire">在鱼群上方放烟花</a>、在星空下<a href="#tips">给爱人写留言</a>，或让盒子<a href="#global">自动切换主题</a>。</p>
 <p>小智一体机可以<a href="#plugins">按需安装插件</a>，<a href="#voice">用语音控制盒子</a>，也可以<a href="#radio">收听网络电台</a>、<a href="#calendar">更新放假调休表</a>或<a href="#presence">观察 Wi-Fi 信号变化</a>。已有家庭网络？直接看<a href="#home-network">怎样找到网址</a>。想留在当前画面？查看<a href="#fixed">固定场景</a>。</p></div>
@@ -621,7 +621,7 @@ ___V__________·________V__</em></span></pre>
 <p>使用 Chrome 模拟手机视口，每个玩法独立运行约 8.5 秒，预览预热 3 秒后采样约 9.2 秒。实际表现受场景动作、浏览器和无线网络影响。<a href="https://github.com/bigsinger/cyber-fish/blob/main/docs/history/CBR1实机对比.md">查看完整数据和测试方法</a></p>
 </details>
 <details id="upgrade" class="case"><summary>旧版盒子怎样升级到 4.3？</summary>
-<p>在电脑上使用项目 <a href="https://github.com/bigsinger/cyber-fish/tree/main/tools">tools 目录中的一键刷机工具</a>，选择 4.7.1 配套固件和正确的设备，按向导完成备份与升级。已有小智 3.x 或 4.x 的用户请选择“保留数据升级”，保持配套插件目录与固件目录的相对位置。首次升级需要重启。等设备重新联网后，刷新网页，从<a href="#plugins">插件管理</a>检查语音服务和已安装的插件。插件 ZIP 不能代替引擎升级。</p>
+<p>在电脑上使用项目 <a href="https://github.com/bigsinger/cyber-fish/tree/main/tools">tools 目录中的一键刷机工具</a>，选择 4.7.2 配套固件和正确的设备，按向导完成备份与升级。已有小智 3.x 或 4.x 的用户请选择“保留数据升级”，保持配套插件目录与固件目录的相对位置。首次升级需要重启。等设备重新联网后，刷新网页，从<a href="#plugins">插件管理</a>检查语音服务和已安装的插件。插件 ZIP 不能代替引擎升级。</p>
 <p>4.0、4.1 有声版首次保留升级到 4.3 时，向导会自动安装并启动“日期时间”，保留原来的闹钟，默认不安装“Wi-Fi 探人”。新机可以在向导里选择预装哪些原生插件。在线试玩保留早期布局，体验插件请打开盒子本机提供的控制台。</p>
 <p><strong>旧玩法包兼容说明</strong></p>
 <p>先刷新实机控制台，展开“全局 → 玩法主题”。若已支持 3.0 玩法 ZIP 或 3.0 场景包，可直接<a href="#garden">安装养花</a>。看到“支持 3.2 模块包”即可安装对应的完整底图模块包。精简版萌宠和信仰之光需要先升级到 3.4.1。包名旁的版本号只表示单个玩法的版本。升级到 3.4 后请刷新网页，确认出现“3.4 独立鱼缸”，并<a href="#lua-themes">更新鱼缸包</a>。</p>
@@ -669,7 +669,7 @@ ___V__________·________V__</em></span></pre>
 </article>
 <article id="calendar" class="catch">
 <h3>日期时间 · 日历更新与提醒</h3>
-<p>4.7.1 的日期时间分为<strong>闹钟、提醒、调休、纪念日</strong>四页。默认进入“闹钟”，可点页签或用左右方向键切换。编辑中的内容留在对应页面，切页不会自动保存。导入预览未确认时，离开前会再次提示。响铃时，其他三个页面也能直接停止闹钟。</p>
+<p>4.7.2 的日期时间分为<strong>闹钟、提醒、调休、纪念日</strong>四页。默认进入“闹钟”，可点页签或用左右方向键切换。编辑中的内容留在对应页面，切页不会自动保存。导入预览未确认时，离开前会再次提示。响铃时，其他三个页面也能直接停止闹钟。</p>
 <p>启动 <strong>插件 → 原生插件 → 日期时间</strong> 后，在同一页展开“日期时间”，检查设备日期、星期、农历和当天节气。<strong>闹钟从“全局”移到了这里。</strong>停止或卸载此服务后，闹钟和日历提醒都会暂停。要在重启后继续响铃，记得开启“开机自启”。</p>
 <ol>
 <li><strong>一键更新调休。</strong>切换到“调休”，点“更新本年调休”。浏览器从 <a href="https://github.com/NateScarlet/holiday-cn">holiday-cn</a> 获取中国大陆年度安排，保存后可展开“查看已导入日期”核对。年份跟随盒子日期。跨年后刷新页面，再点一次“更新本年调休”即可。未校时时请先等设备取得时间。</li>
@@ -736,6 +736,7 @@ ___V__________·________V__</em></span></pre>
 <li>也可以点<strong>＋ 自定义</strong>，输入名称和有权收听的 <strong>HTTP 或 HTTPS 格式的 MP3 直播直链</strong>，点“保存电台”。电台按资源区剩余空间保存。可从<a href="https://github.com/bigsinger/cyber-fish/blob/main/docs/网络电台目录.md">电台目录</a>复制地址。可用“故事·睡前故事”等前缀指定分类。名称最多 48 字节，约 16 个汉字。地址限 320 个 ASCII 字符，不要填写账号、密码、令牌、网页地址或播放列表。</li>
 <li>填好<strong>定时停止</strong>的分钟数，再点电台右侧的<strong>播放</strong>。填 <strong>0</strong> 可一直收听，填 <strong>30</strong> 就在半小时后停止。最多可设 1440 分钟。修改时长会在下次点播放时生效。</li>
 <li><strong>点“播放”后，盒子通过家庭 Wi-Fi 直接收听。</strong>蜻蜓 FM 的 MP3 直播通常攒够 <strong>2.4 秒连续音频</strong>就开始播放，其他常规直播约需 4.8 秒。页面的“起播缓存”表示音频长度，网络连接和接收可能花更长时间。开播后会继续接收，看到“缓存 22.8 秒”表示有这么多存量可以边播边等。只有缓存耗尽才需要等“恢复缓存”，蜻蜓 FM 会根据近期停顿次数把恢复目标调整到 3.6、5.2 或 7.6 秒。重复点播放会重新连接。闹钟和日历提醒仍会在超时后切到备用铃声。直接收听时可以关闭控制台。Wi-Fi 短时断开后，盒子会等待联网并重试。</li>
+<li><strong>线路偏慢时，先别反复点播放。</strong>若提示“仅达播放所需的 60%”，表示最近每 10 秒约收到 6 秒有效音频，余下 4 秒要用现有缓存补足。蜻蜓 FM 直播在供给不足、缓存较少时，盒子会尝试准备同台备用连接。原连接保持收听，准备成功且仍需接续时自动切换，必要时会跳到较新的直播位置。连接到同一慢源也可能仍然卡顿。若多次看到这个提示，优先选台站另行提供的较低码率 MP3 地址。仅调低音量不会减少下载量。</li>
 <li><strong>如果电脑能听，盒子却反复重试</strong>，请看“收包偏慢”后的时间对比。例如“15 秒收到 2.5 秒音频”说明线路送来的数据赶不上播放消耗。即便音量正常，长时间这样也会停顿。可试用服务商公布的其他 MP3 直播线路。盒子独立联网，不使用电脑的网络代理。</li>
 <li>每次成功开始解码，收听次数加一。连接失败和自动重连不重复计数。最近成功播放的频道标有“最近收听”。点另一个电台的“播放”切台。点“停止”结束收听，插件仍在运行。点“编辑”可改名、换地址或删除电台。</li>
 <li>点“置顶”把常听的电台放到最前面，可置顶多台。切到“全部”，拖动左侧手柄，在置顶组或普通组内调整顺序。键盘聚焦手柄后也可以按上下方向键。点“取消”可取消置顶，调整顺序不中断收听。</li>
@@ -1020,6 +1021,6 @@ glimmer　微光</pre>
 <a class="back-index" href="#directory">返回操作目录 ↑</a>
 </section>
 </main>
-<footer class="wrap"><span>赛博盒子 4.7.1 · ESP32-S3 离线说明</span><a href="#top">回到顶部 ↑</a></footer>
+<footer class="wrap"><span>赛博盒子 4.7.2 · ESP32-S3 离线说明</span><a href="#top">回到顶部 ↑</a></footer>
 </body>
 </html>

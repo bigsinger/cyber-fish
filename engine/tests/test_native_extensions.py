@@ -26,9 +26,6 @@ class NativeServices(unittest.TestCase):
             subprocess.run([compiler, *options, str(CHECKS / (name + '.cpp'))], cwd=folder, check=True)
             subprocess.run([str(target)], cwd=folder, timeout=30, check=True)
 
-    def test_radio_feed(self):
-        self.check('radio-feed')
-
     def test_lua_host(self):
         self.check('lua-host')
 

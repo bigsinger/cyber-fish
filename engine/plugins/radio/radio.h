@@ -5,24 +5,11 @@
 extern "C" esp_err_t esp_crt_bundle_attach(void *);
 #include "protocol.h"
 #include <esp_tls.h>
-#include "feed.h"
+#include "player.h"
 
 namespace boxRadio {
-// 控制线程只借用指针做一次块复制，网络读取和 PSRAM 拷贝不进入临界区。
 static portMUX_TYPE control=portMUX_INITIALIZER_UNLOCKED;
-static Feed *pipeIn;
-static std::atomic<bool> borrowing{false};
-static std::atomic<unsigned> relayId{0};
-static void publishFeed(Feed *next){
-    portENTER_CRITICAL(&control);
-    pipeIn=next;
-    portEXIT_CRITICAL(&control);
-    if(!next)while(borrowing.load())vTaskDelay(1);
 }
-}
-#define BOX_RADIO_PIPE
-#include "player.h"
-#undef BOX_RADIO_PIPE
 
 // 电台只接受用户填写的 MP3 直链，不附带站点、账号、音频或开机自动播放。
 namespace boxRadio {
@@ -39,7 +26,7 @@ static BOX_RADIO_API bool idle(){return !pending.load()&&!running.load();}
 static BOX_RADIO_API bool busy(){return pending.load()||(running.load()&&!cancel.load());}
 static BOX_RADIO_API void stop(){
     portENTER_CRITICAL(&control);
-    selection.fetch_add(1);pending.store(false);cancel.store(true);relayId.store(0);
+    selection.fetch_add(1);pending.store(false);cancel.store(true);
     portEXIT_CRITICAL(&control);
     Player::release();
     if(!running.load())phase.store(Idle);
@@ -54,8 +41,6 @@ static void consume(void *context){
     services::tasks[1].fetch_add(1);
     auto *p=static_cast<Player*>(context);
     p->run();
-    unsigned old=p->relay;
-    if(old)relayId.compare_exchange_strong(old,0);
     p->~Player();
     free(p);
     running.store(false);
@@ -64,7 +49,6 @@ static void consume(void *context){
 static void failedToStart(const char *why){
     fault.store(why);phase.store(Failed);
     portENTER_CRITICAL(&control);
-    if(!pending.load())relayId.store(0);
     running.store(false);
     portEXIT_CRITICAL(&control);
 }
@@ -82,7 +66,6 @@ static BOX_RADIO_API void tick(uint32_t now,bool muted,bool online,bool voiceBus
     if(!pending.load()){portEXIT_CRITICAL(&control);return;}
     running.store(true);pending.store(false);cancel.store(false);
     char url[sizeof(nextUrl)];memcpy(url,nextUrl,sizeof(url));
-    unsigned relay=relayId.load();
     portEXIT_CRITICAL(&control);
     decoded.store(0);gaps.store(0);retries.store(0);bitrate.store(0);rate.store(0);
     fault.store("");phase.store(Connecting);
@@ -93,7 +76,6 @@ static BOX_RADIO_API void tick(uint32_t now,bool muted,bool online,bool voiceBus
     void *mem=heap_caps_malloc(sizeof(Player),MALLOC_CAP_8BIT|MALLOC_CAP_SPIRAM);
     if(!mem){failedToStart("电台缓冲空间不足");return;}
     auto *p=new(mem) Player;
-    p->relay=relay;
     memcpy(p->source,url,sizeof(url));
     p->version=speakerDriver::detail::snapshot().version;
     if(xTaskCreatePinnedToCore(consume,"radio",9216,p,tskIDLE_PRIORITY+3,nullptr,0)!=pdPASS){
@@ -126,12 +108,11 @@ static char *load(unsigned i,char (&row)[rowMax]){
     *row=0;return row;
 }
 // 用户操作可打断电台。脚本只能在空闲时请求已有槽位，无法写入或替换地址。
-static bool queueStation(const char *url,unsigned index,unsigned duration,bool manual,unsigned revision,unsigned browser=0){
+static bool queueStation(const char *url,unsigned index,unsigned duration,bool manual,unsigned revision){
     portENTER_CRITICAL(&control);
     bool ok=enabled.load()&&!blocked.load()&&(manual||(revision==selection.load()&&idle()));
     if(ok){
         strcpy(nextUrl,url);
-        relayId.store(browser);
         station.store(int(index));minutes.store(duration);until.store(millis()+duration*60000u);
         pending.store(true);
     }
@@ -154,8 +135,7 @@ static const char *command(char *body){
     unsigned index;
     if(!number(id,slotCount-1,index))return "电台编号无效";
     char key[]="radio0";key[5]+=index;
-    const bool browser=!strcmp(body,"browser");
-    if((browser||!strcmp(body,"play"))&&arg){
+    if(!strcmp(body,"play")&&arg){
         unsigned duration;
         if(!number(arg,1440,duration))return "自动停止请填写 0 到 1440 分钟";
         const char *reason=blocked.load();
@@ -163,7 +143,7 @@ static const char *command(char *body){
         char row[rowMax];const char *url=load(index,row);
         if(!*url)return "请先保存电台";
         stop();
-        return queueStation(url,index,duration,true,0,browser?(esp_random()|1u):0u)?nullptr:"当前电台不可用";
+        return queueStation(url,index,duration,true,0)?nullptr:"当前电台不可用";
     }
     if(!strcmp(body,"remove")&&!arg){
         if(storage->isKey(key)&&!storage->remove(key))return "删除失败";
@@ -181,52 +161,11 @@ static const char *command(char *body){
     if(station.load()==int(index)){stop();station.store(-1);}
     return nullptr;
 }
-static esp_err_t feedHttp(httpd_req_t *r){
-    const auto fail=remote::fail;
-    char query[64]={};
-    const unsigned size=r->content_len;
-    if(httpd_req_get_url_query_str(r,query,sizeof(query))!=ESP_OK||r->content_len>Feed::limit)
-        return fail(r,"400 Bad Request","转送参数或数据长度无效");
-    static_assert(sizeof(remote::work->payload)>=Feed::limit,"radio receive buffer");
-    char *data=remote::work->payload;
-    for(unsigned at=0;at<size;){
-        int n=httpd_req_recv(r,data+at,size-at);
-        if(n<=0)return ESP_FAIL;
-        at+=unsigned(n);
-    }
-    char *seq=strstr(query,"&seq=");
-    if(seq)*seq=0;
-    bool lost=!strncmp(query,"lost=",5);
-    char *boundary=seq?strchr(seq+5,'&'):nullptr;
-    if(boundary){
-        if(strcmp(boundary,"&reset=1")||!size)return fail(r,"400 Bad Request","重连标记无效");
-        *boundary=0;
-    }
-    unsigned id=0,n=0;
-    if((!lost&&strncmp(query,"feed=",5))||!number(query+5,UINT32_MAX,id)||!id||
-       (lost?(seq||size):(!seq||!number(seq+5,UINT32_MAX,n))))
-        return fail(r,"400 Bad Request","转送参数无效");
-    if(id!=relayId.load())return fail(r,"409 Conflict","转送已结束");
-    if(lost)stop();
-    else{
-        portENTER_CRITICAL(&control);
-        auto *channel=pipeIn;
-        if(channel)borrowing.store(true);
-        portEXIT_CRITICAL(&control);
-        auto result=channel&&channel->session==id?channel->append(id,n,data,size,boundary!=nullptr):Feed::Full;
-        if(channel)borrowing.store(false);
-        if(result==Feed::Full)return fail(r,"429 Too Many Requests","正在等待电台缓冲");
-        if(result!=Feed::Accepted)return fail(r,"409 Conflict","数据序号已失效");
-    }
-    httpd_resp_set_type(r,"application/json");
-    return httpd_resp_sendstr(r,"{\"ok\":true}");
-}
 static BOX_RADIO_API esp_err_t http(httpd_req_t *r){
     if(!remote::permitted(r))return remote::fail(r,"401 Unauthorized","pin");
     if(!enabled.load()||!storage)return remote::fail(r,"409 Conflict","请先启用网络电台插件");
     if(r->method==HTTP_POST){
         if(!lan::localRequest(r))return remote::fail(r,"403 Forbidden","local controls only");
-        if(httpd_req_get_url_query_len(r))return feedHttp(r);
         char body[rowMax+16];
         if(!remote::readBody(r,body,sizeof(body)))return remote::fail(r,"400 Bad Request","电台请求内容无效");
         const char *why=command(body);
@@ -248,13 +187,15 @@ static BOX_RADIO_API esp_err_t http(httpd_req_t *r){
              "\"wireBytes\":%u,\"httpStatus\":%u,\"lastDrop\":\"%s\"",
              bufferedMs(),targetMs.load(),worstWait.load(),resyncs.load(),wireBytes.load(),lastStatus.load(),lastDrop.load());
     j.append(",\"attempt\":%u,\"attemptBytes\":%u,\"attemptStatus\":%u,\"connectMs\":%u,\"waitMs\":%u,"
-             "\"netErr\":%d,\"tlsError\":%d,\"recoveries\":%u,\"relay\":%u",
+             "\"netErr\":%d,\"tlsError\":%d,\"recoveries\":%u",
              attempt.load(),attemptBytes.load(),attemptStatus.load(),connectMs.load(),waitMs.load(),
-             netErr.load(),tlsError.load(),recoveries.load(),relayId.load());
+             netErr.load(),tlsError.load(),recoveries.load());
     unsigned hz=rate.load();
     unsigned played=hz?unsigned(uint64_t(decoded.load())*(hz>=32000?1152000:576000)/hz):0;
     j.append(",\"tls\":%s,\"tlsTries\":%u,\"duplicates\":%u,\"stalls\":%u,\"transitMs\":%u,\"audioMs\":%u",
              secure.load()?"true":"false",tlsTries.load(),duplicates.load(),stalls.load(),transitMs.load(),played);
+    j.append(",\"firstByteMs\":%u,\"inputMs\":%u,\"inputSpanMs\":%u,\"reads\":%u",
+             firstByteMs.load(),inputMs.load(),inputSpanMs.load(),readCount.load());
     j.append(",\"stations\":[");
     for(unsigned i=0;i<slotCount;++i){
         char row[rowMax];const char *url=load(i,row);

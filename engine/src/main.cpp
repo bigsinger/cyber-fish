@@ -644,6 +644,13 @@ void setup() {
     mbedtls_platform_set_calloc_free([](size_t count,size_t size)->void*{
         if(size&&count>SIZE_MAX/size)return nullptr;
         if(count*size>=64){
+            // 电台握手高频读写的小块工作区优先使用片内内存。给系统和 DMA
+            // 留足空间，分配失败回退 PSRAM。其余连接和大块记录缓存策略不变。
+            if(count*size<=256&&boxRadio::handshakeTask.load()==xTaskGetCurrentTaskHandle()&&
+               heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)>32768){
+                auto *local=heap_caps_calloc(count,size,MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);
+                if(local)return local;
+            }
             auto *p=heap_caps_calloc(count,size,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
             if(p)return p;
         }

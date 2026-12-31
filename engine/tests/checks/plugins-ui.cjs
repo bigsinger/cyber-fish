@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{resolve}=requi
 const {chromium}=require('playwright-core');
 const html=fs.readFileSync(resolve(process.argv[2],'web/index.html'),'utf8');
 assert.ok(html.includes('id="tab-plugins"'),'请使用小智有声版构建目录');
-// 按固件实际的网页策略运行。跨域读权限仍由音源的 CORS 响应决定。
+// 按固件实际的网页策略运行。控制台只访问盒子。
 const homePolicy=fs.readFileSync(resolve(__dirname,'../../src/remote.h'),'utf8')
  .match(/"Content-Security-Policy",\s*"([^"]+)"\s*\)/)[1];
 assert.doesNotMatch(homePolicy,/(?:^|;)\s*(?:default-src|connect-src)\s/i);
@@ -88,20 +88,10 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   const p=await browser.newPage({viewport:{width:320,height:830},offline:true,hasTouch:true});
   p.setDefaultTimeout(6000);p.on('pageerror',e=>{errors.push(e.message);console.error(e.stack)});
   let accept=true,expired=false,seq=0;
-  let session=700,backpressure=0,stale=false;
-  const packets=[],lost=[],sample=Buffer.alloc(6330,71);
-  let sourceRequests=0,allowCors=true;
   p.on('dialog',d=>accept?d.accept():d.dismiss());
   await p.route('**/*',async route=>{
    const req=route.request(),u=new URL(req.url()),path=u.pathname,post=req.method()==='POST';
    const binary=(body,contentType='application/octet-stream')=>route.fulfill({body,contentType});
-   if(u.href==='https://radio.invalid/test.mp3'){
-    sourceRequests++;
-    const h=await req.allHeaders();
-    assert.equal(req.method(),'GET');assert.equal(h.origin,'http://box.invalid');
-    for(const key of ['x-pin','x-lagoon','referer','authorization','cookie'])assert.ok(!(key in h),key);
-    return route.fulfill({body:sample,contentType:'audio/mpeg',headers:{'Access-Control-Allow-Origin':allowCors?h.origin:'http://others.invalid'}})
-   }
    assert.equal(u.origin,'http://box.invalid');
    if(path==='/')return route.fulfill({body:html,contentType:'text/html; charset=utf-8',headers:{'Content-Security-Policy':homePolicy}});
    if(path==='/screen'||path==='/bundle'){
@@ -142,29 +132,12 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
    }
    if(path==='/radio'){
     assert.ok(services.items[1].running);
-    if(u.searchParams.has('feed')){
-     const id=+u.searchParams.get('feed'),no=+u.searchParams.get('seq');
-     assert.equal(req.headers()['content-type'],'application/octet-stream');
-     const bytes=req.postDataBuffer()||Buffer.alloc(0);
-     assert.ok(bytes.length<=16384);
-     const reset=u.searchParams.get('reset');
-     packets.push({id,no,bytes,reset});
-     if(reset&&packets.filter(x=>x.id===id&&x.reset).length===1)return route.fulfill({status:429});
-     if(stale||id!==stream.relay)return route.fulfill({status:409});
-     if(backpressure-->0)return route.fulfill({status:429});
-     return route.fulfill({json:{ok:true}})
-    }
-    if(u.searchParams.has('lost')){
-     const id=+u.searchParams.get('lost');lost.push(id);
-     if(stream.relay===id)Object.assign(stream,{phase:'idle',relay:0});
-     return route.fulfill({json:{ok:true}})
-    }
+    assert.equal(u.search,'');
     const [action,n,a,b]=body.split('\n');
     if(action==='save')stream.stations[n]={name:a,url:b};
     else if(action==='remove')stream.stations[n]=empty();
     else if(action==='play')Object.assign(stream,{phase:'playing',station:+n,minutes:+a,remaining:+a*60});
-    else if(action==='browser')Object.assign(stream,{phase:'buffering',station:+n,minutes:+a,remaining:+a*60,relay:++session});
-    else if(action==='stop')Object.assign(stream,{phase:'idle',station:-1,remaining:0,relay:0});
+    else if(action==='stop')Object.assign(stream,{phase:'idle',station:-1,remaining:0});
     else assert.fail(body);
     return route.fulfill({json:stream})
    }
@@ -340,80 +313,12 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   await click('#station0 button:last-child');await expectText('#radioState','收听中');
   assert.equal(await $('#radioError').textContent(),'');
   await click('#radioStop');await expectText('#radioState','空闲');
-  // 只在浏览器内模拟跨域源，使用合成字节，外部网络全程断开。
-  await p.evaluate(()=>{
-   const old=window.fetch.bind(window);
-   window.trial={kind:'file',options:[],aborts:0};
-   window.fetch=(url,opts)=>{
-    if(String(url)!=='https://radio.invalid/test.mp3'||trial.kind==='native'||trial.kind==='cors')return old(url,opts);
-    const {mode,credentials,referrerPolicy,headers,signal}=opts;
-    trial.options.push([mode,credentials,referrerPolicy,headers||null]);
-    if(trial.kind==='html')return Promise.resolve(new Response('error',{headers:{'content-type':'text/html'}}));
-    const drop=trial.kind==='drop';
-    if(drop)trial.kind='resume';
-    const payload=new ReadableStream({start(c){
-     c.enqueue(new Uint8Array(2157).fill(11));
-     c.enqueue(new Uint8Array(17713).fill(39));
-     if(trial.kind==='live')signal.addEventListener('abort',()=>{trial.aborts++;c.error(Error('aborted'))});
-     else if(!drop)c.close()
-    },pull(c){if(drop)c.error(new TypeError('stream interrupted'))}});
-    return Promise.resolve(new Response(payload,{headers:{'Content-Type':'audio/mpeg; charset=binary'}}))
-   }
-  });
-  const until=async pred=>{for(let i=0;i<80;i++){if(pred())return;await p.waitForTimeout(50)}assert.fail('转送超时')};
-  const beginRelay=async kind=>{
-   await p.evaluate(k=>trial.kind=k,kind);
-   await click('#station0 button:last-child');
-   if(kind!=='html')await expectText('#radioInfo','浏览器转送')
-  };
-  assert.equal(await $('#radioRelay').getAttribute('aria-checked'),'false');
-  await click('#radioRelay');assert.ok(await $('#radioRelayNote').isVisible());
-  assert.equal(session,700);assert.equal(await p.evaluate(()=>trial.options.length),0);
-  backpressure=1;await beginRelay('file');
-  await until(()=>packets.at(-1)?.bytes.length===0);
-  assert.deepEqual(packets.map(x=>x.no),[0,0,1,2,3]);
-  assert.ok(packets.every(x=>x.id===session));
-  assert.deepEqual(packets[0].bytes,packets[1].bytes);
-  assert.deepEqual(Buffer.concat(packets.slice(1).map(x=>x.bytes)),Buffer.concat([Buffer.alloc(2157,11),Buffer.alloc(17713,39)]));
-  assert.deepEqual(await p.evaluate(()=>trial.options),[['cors','omit','no-referrer',null]]);
-  await click('#radioStop');await expectText('#radioState','空闲');
-  // 实际走 Chromium 的跨域请求和权限检查，仍只由离线路由返回合成字节。
-  assert.equal(sourceRequests,0);
-  await beginRelay('native');
-  await until(()=>packets.at(-1)?.id===session&&packets.at(-1).bytes.length===0);
-  assert.deepEqual(Buffer.concat(packets.filter(x=>x.id===session).map(x=>x.bytes)),sample);
-  assert.equal(sourceRequests,1);
-  await click('#radioStop');await expectText('#radioState','空闲');
-  await beginRelay('drop');
-  await until(()=>packets.at(-1)?.id===session&&packets.at(-1).bytes.length===0);
-  const resumed=packets.filter(x=>x.id===session);
-  assert.deepEqual(resumed.map(x=>[x.no,x.reset]),[[0,null],[1,null],[2,'1'],[2,'1'],[3,null],[4,null],[5,null]]);
-  assert.deepEqual(resumed[2].bytes,resumed[3].bytes);
-  await click('#radioStop');await expectText('#radioState','空闲');
-  const n=packets.length;
-  await beginRelay('html');await expectText('#radioNotice','MP3');await until(()=>lost.includes(session));
-  assert.equal(packets.length,n);
-  await click('#pluginReload');await expectText('#radioState','空闲');
-  allowCors=false;
-  await beginRelay('cors');await expectText('#radioNotice','跨域');await until(()=>lost.includes(session));
-  assert.ok(sourceRequests>1);allowCors=true;
-  assert.equal(packets.length,n);
-  await click('#pluginReload');await expectText('#radioState','空闲');
-  await beginRelay('live');await until(()=>packets.at(-1)?.id===session);
-  await click('#tab-layout');assert.equal(await p.evaluate(()=>trial.aborts),0);
-  await click('#tab-plugins');await click('#radioStop');await expectText('#radioState','空闲');
-  assert.equal(await p.evaluate(()=>trial.aborts),1);
-  stale=true;await beginRelay('live');
-  await p.waitForFunction(()=>trial.aborts===2);
-  assert.ok(!lost.includes(session),'旧会话未向新会话发送停止命令');
-  stale=false;await click('#radioStop');await expectText('#radioState','空闲');
-  await beginRelay('live');await until(()=>packets.at(-1)?.id===session);
-  await p.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
-  await until(()=>lost.includes(session));
-  await p.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
-  await click('#pluginReload');await expectText('#radioState','空闲');
-  assert.equal(await p.evaluate(()=>trial.aborts),3);
-  await click('#radioRelay');await click('#station0 button:first-of-type');
+  // 收听由设备独立维持，切换页签后仍可直接停止。
+  await click('#station0 button:last-child');await expectText('#radioState','收听中');
+  await click('#tab-layout');assert.equal(stream.phase,'playing');
+  await click('#tab-plugins');await expectText('#radioState','收听中');
+  await click('#station0 button:last-child');await expectText('#radioState','空闲');
+  await click('#station0 button:first-of-type');
   for(const width of [320,375,768,1280]){
    await p.setViewportSize({width,height:825});
    const over=await p.evaluate(()=>[...document.querySelectorAll('#nav,#plugins,#plugins .foldBody,#plugins .row')].filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>[e.id,e.className,e.clientWidth,e.scrollWidth]));

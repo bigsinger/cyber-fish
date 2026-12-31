@@ -80,14 +80,14 @@ struct Endpoint {
     int request(char *buf,size_t cap,bool simple=false)const{
         char suffix[8]={};
         if(port!=(tls?443u:80u))snprintf(suffix,sizeof(suffix),":%u",port);
-        // 首连使用简单的直链请求。对有特殊要求的 ICY 服务器保留另一种请求。
+        // 首连请求广播元数据，按 icy-metaint 在解析层剥离。重试也可使用精简 HTTP。
         if(simple){
             int n=snprintf(buf,cap,"GET %s HTTP/1.1\r\nHost: %s%s\r\nUser-Agent: CyberBox/4.3\r\n"
                     "Accept: */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n",path,host,suffix);
             return n>0&&size_t(n)<cap?n:0;
         }
-        int n=snprintf(buf,cap,"GET %s HTTP/1.1\r\nHost: %s%s\r\nUser-Agent: CyberBox/4\r\n"
-                       "Accept: audio/mpeg, */*\r\nAccept-Encoding: identity\r\nIcy-MetaData: 0\r\n"
+        int n=snprintf(buf,cap,"GET %s HTTP/1.1\r\nHost: %s%s\r\nUser-Agent: CyberBox/4.3\r\n"
+                       "Accept: */*\r\nAccept-Encoding: identity;q=1,*;q=0\r\nIcy-MetaData: 1\r\n"
                        "Cache-Control: no-cache, no-transform\r\nPragma: no-cache\r\n"
                        "Connection: keep-alive\r\n\r\n",path,host,suffix);
         return n>0&&size_t(n)<cap?n:0;

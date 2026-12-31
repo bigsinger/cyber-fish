@@ -21,24 +21,26 @@ static unsigned elapsed,samples,offset,failures,openSockets;
 static unsigned sampleRemainder,connected,firstOutput,holdCount,paceBytes,headerBytes;
 static unsigned delayMs=3600;
 static unsigned prefixBytes,resumeMs;
+static unsigned burstPeriod,firstOutputOffset,longLivePause;
+static constexpr unsigned burstBytes=64*1024;
 static unsigned pausedLinks,httpsConnections,certChecks,partialWrites;
 static bool usingTls,rejectUpgrade;
 static const char *address="http://localhost/test.mp3";
 static bool interrupt,outputDropped,failOutput;
 static uint8_t alarmClip[32];
-static unsigned rejoinAt;
+static unsigned rejoinAt,stopAt;
 static bool offlineSeen;
 static void checkNetwork();
 static uint32_t millis(){return elapsed;}
 static void vTaskDelay(unsigned ms){
-    elapsed+=ms;assert(elapsed<180000);
+    elapsed+=ms;assert(elapsed<(burstPeriod?390000u:180000u));
     checkNetwork();
     const auto r=speakerDriver::detail::snapshot();
     if(!r.data||r.data==alarmClip){
         if(samples)outputDropped=true;
         return;
     }
-    if(!samples)firstOutput=elapsed-ms;
+    if(!samples){firstOutput=elapsed-ms;firstOutputOffset=offset;}
     // 保留不足一毫秒的采样余数，避免 44.1 kHz 下模拟消费者逐步落后。
     sampleRemainder+=ms*r.nativeRate;
     unsigned n=sampleRemainder/1000;
@@ -58,20 +60,46 @@ static void vTaskDelay(unsigned ms){
     }
 }
 using esp_transport_handle_t=bool;
-static std::string response,continuation;
+#define ESP_TLS_ERR_SSL_WANT_READ  (-0x6900)
+#define ESP_TLS_ERR_SSL_WANT_WRITE (-0x6880)
+static std::string response,continuation,partialTls;
 static std::vector<std::string> requests;
-static bool esp_transport_ssl_init(){usingTls=true;++openSockets;return true;}
+static unsigned pendingPolls,polls,dialStart,lastPoll;
+static bool hangHandshake,wantWrite,wantRead;
+static const char *retryBuffer;
+static std::string retryBytes;
+static bool esp_transport_ssl_init(){usingTls=true;polls=0;++openSockets;return true;}
 static bool esp_transport_tcp_init(){usingTls=false;++openSockets;return true;}
-static void esp_transport_destroy(bool){assert(openSockets);--openSockets;}
+static void esp_transport_destroy(bool){
+    assert(openSockets);
+    if(usingTls&&hangHandshake){
+        assert(polls>=1000&&elapsed-dialStart>=10000&&elapsed-dialStart<=10010);
+    }
+    --openSockets;
+}
 static constexpr int esp_crt_bundle_attach=0;
 static void esp_transport_ssl_crt_bundle_attach(bool,int){assert(usingTls);++certChecks;}
-static int esp_transport_connect(bool,const char*,int port,int){
-    offset=0;
-    if(usingTls){
+static int esp_transport_connect_async(bool,const char*,int port,int timeout){
+    assert(usingTls&&port==443&&timeout==5500);
+    if(!polls){
+        dialStart=elapsed;
         ++httpsConnections;
-        assert(certChecks==httpsConnections&&port==443);
+        assert(certChecks==httpsConnections);
         if(rejectUpgrade)return -1;
-    }else assert(port==80);
+    }else{
+        // 每次握手未完成都必须让出 CPU；即使时钟没前进也能及时发现忙等。
+        assert(elapsed-lastPoll==10);
+    }
+    lastPoll=elapsed;
+    if(++polls<=pendingPolls||hangHandshake)return 0;
+    offset=0;
+    requests.emplace_back();
+    ++connected;
+    return 1;
+}
+static int esp_transport_connect(bool,const char*,int port,int){
+    assert(!usingTls&&port==80);
+    offset=0;
     if(failures){--failures;return -1;}
     requests.emplace_back();
     ++connected;
@@ -79,22 +107,57 @@ static int esp_transport_connect(bool,const char*,int port,int){
 }
 static int esp_transport_write(bool,const char *p,int n,int){
     assert(!requests.empty()&&n>0);
+    if(wantWrite&&!requests.back().empty()){
+        assert(usingTls);
+        wantWrite=false;retryBuffer=p;retryBytes.assign(p,n);
+        return ESP_TLS_ERR_SSL_WANT_WRITE;
+    }
+    if(retryBuffer){
+        assert(p==retryBuffer&&size_t(n)==retryBytes.size()&&!memcmp(p,retryBytes.data(),n));
+        retryBuffer=nullptr;
+    }
     if(n>43){n=43;++partialWrites;}
     requests.back().append(p,n);return n;
 }
 static int esp_transport_read(bool,char *p,unsigned n,int timeout){
-    const std::string &wire=connected==1?response:continuation;
+    const std::string &wire=connected==1?response:
+        connected==2&&usingTls&&!partialTls.empty()?partialTls:continuation;
+    if(wantRead&&offset){
+        assert(usingTls&&offset<wire.size());
+        wantRead=false;
+        return ESP_TLS_ERR_SSL_WANT_READ;
+    }
     if(offset>=wire.size()){
         if(connected>pausedLinks)return -1;
         vTaskDelay(timeout);return 0;
     }
     // 第一条连接的短前缀送完后暂停。仍在同一 TCP 连接上等到指定时间即可读到余下内容。
-    if(connected==1&&prefixBytes&&elapsed<resumeMs){
-        if(offset==prefixBytes){
-            unsigned left=resumeMs-elapsed;
-            if(left>=unsigned(timeout)){vTaskDelay(timeout);return 0;}
-            vTaskDelay(left);
-        }else if(n>prefixBytes-offset)n=prefixBytes-offset;
+    if(connected==1&&prefixBytes){
+        if(offset<prefixBytes){
+            if(n>prefixBytes-offset)n=prefixBytes-offset;
+        }else{
+            const unsigned bytes=offset-prefixBytes;
+            // 播放中第九批多等 6.1 秒，下一批恢复原定的发送时刻。
+            const unsigned batch=bytes/burstBytes;
+            const bool late=burstPeriod&&batch==8;
+            const unsigned at=resumeMs+batch*burstPeriod+(late?6100u:0u);
+            if(elapsed<at){
+                unsigned left=at-elapsed;
+                if(left>=unsigned(timeout)){vTaskDelay(timeout);return 0;}
+                vTaskDelay(left);
+            }
+            if(burstPeriod){
+                if(bytes%burstBytes==0){
+                    ++holdCount;
+                    if(late){
+                        assert(samples>0);
+                        longLivePause=elapsed-(resumeMs+(batch-1)*burstPeriod);
+                    }
+                }
+                const unsigned left=burstBytes-bytes%burstBytes;
+                if(n>left)n=left;
+            }
+        }
     }
     if(paceBytes){
         // 前 9 秒按码率到达，随后每 9 秒断供一段时间再补齐。平均带宽充足。
@@ -115,6 +178,7 @@ static int esp_transport_read(bool,char *p,unsigned n,int timeout){
 }
 #include "../player.h"
 static void checkNetwork(){
+    if(stopAt&&elapsed>=stopAt)boxRadio::cancel.store(true);
     if(boxRadio::phase.load()!=boxRadio::Offline)return;
     offlineSeen=true;
     if(rejoinAt&&elapsed>=rejoinAt)boxRadio::onlineLink.store(true);
@@ -124,9 +188,9 @@ static std::string file(const std::string &body){
 }
 static std::string frames(unsigned count,unsigned kbps){
     // MPEG-1 Layer III，每帧 1152 样本。48 kHz 下帧长恰好是码率的三倍。
-    assert(kbps==64||kbps==128);
+    assert(kbps==64||kbps==128||kbps==320);
     std::string frame(3*kbps,0),body;
-    memcpy(&frame[0],kbps==64?"\xff\xfb\x54\x04":"\xff\xfb\x94\x04",4);
+    memcpy(&frame[0],kbps==64?"\xff\xfb\x54\x04":kbps==128?"\xff\xfb\x94\x04":"\xff\xfb\xe4\x04",4);
     while(count--)body+=frame;
     return body;
 }
@@ -150,7 +214,8 @@ static void play(const std::string &wire,unsigned failuresBeforeSuccess=0,
     strcpy(player->source,address);
     httpsConnections=certChecks=partialWrites=0;
     player->version=speakerDriver::detail::snapshot().version;
-    samples=elapsed=connected=firstOutput=sampleRemainder=holdCount=0;
+    samples=elapsed=connected=firstOutput=firstOutputOffset=sampleRemainder=holdCount=0;
+    longLivePause=0;
     outputDropped=offlineSeen=false;requests.clear();
     failures=failuresBeforeSuccess;
     boxRadio::decoded.store(0);boxRadio::retries.store(0);boxRadio::gaps.store(0);
@@ -161,7 +226,9 @@ static void play(const std::string &wire,unsigned failuresBeforeSuccess=0,
     assert(openSockets==0);
     for(auto &request:requests){
         assert(request.find("GET /")==0&&request.find("\r\nHost: ")!=std::string::npos);
-        assert(request.find("Accept-Encoding: identity\r\n")!=std::string::npos);
+        bool icy=request.find("Icy-MetaData: 1\r\n")!=std::string::npos;
+        assert(request.find(icy?"Accept-Encoding: identity;q=1,*;q=0\r\n":
+                                 "Accept-Encoding: identity\r\n")!=std::string::npos);
         assert(request.find("\r\n\r\n")==request.size()-4);
     }
 }
@@ -172,27 +239,95 @@ static void verifyPacing(const std::string &audio,unsigned bytesPerSecond){
     assert(boxRadio::phase==boxRadio::Idle&&boxRadio::rate==48000);
     assert(boxRadio::decoded==1400&&boxRadio::gaps==0&&boxRadio::retries==0);
 }
-static void verifyNoStart(){
+static void verifyNoStart(unsigned deadline=90000){
     assert(boxRadio::phase==boxRadio::Failed&&*boxRadio::fault.load());
     assert(!boxRadio::decoded&&!samples&&!speakerDriver::playing());
-    assert(boxRadio::retries>0&&boxRadio::retries<=6&&elapsed<=90000);
+    assert(boxRadio::retries>0&&boxRadio::retries<=6&&elapsed<=deadline);
+}
+static void verifyAsyncTls(){
+    const char *saved=address;
+    address="https://stream.example.org/live.mp3";
+    // 前四轮握手未完成，写出一段请求头之后再遇到 WANT_WRITE。
+    // 首段响应后的 WANT_READ 也不应丢掉已经收到的半帧。
+    const auto wire=file(frames44100(600));
+    pendingPolls=4;wantWrite=wantRead=true;
+    play(wire);
+    assert(polls==5&&boxRadio::connectMs==40&&certChecks==1&&httpsConnections==1);
+    assert(!wantWrite&&!wantRead&&!retryBuffer&&!retryBytes.empty());
+    assert(connected==1&&boxRadio::phase==boxRadio::Idle&&boxRadio::secure);
+    assert(!boxRadio::retries&&!boxRadio::gaps&&boxRadio::decoded==600);
+    assert(boxRadio::wireBytes==wire.size()&&boxRadio::attemptBytes==wire.size());
+    // 每轮握手始终返回 0，必须在自己的十秒期限内结束，不发请求、不降级。
+    pendingPolls=0;hangHandshake=true;
+    play(wire);
+    assert(!connected&&requests.empty()&&httpsConnections==boxRadio::retries+1);
+    assert(certChecks==httpsConnections&&!boxRadio::wireBytes);
+    verifyNoStart();
+    hangHandshake=false;
+    // 即使握手毫无进展，停止也应在下一轮检查时释放连接。
+    pendingPolls=2000;stopAt=85;
+    play(wire);
+    assert(httpsConnections==1&&elapsed==90&&boxRadio::phase==boxRadio::Idle);
+    assert(requests.empty()&&!connected&&!boxRadio::retries&&!boxRadio::wireBytes);
+    stopAt=pendingPolls=0;boxRadio::cancel.store(false);
+    address=saved;
+}
+static std::string broadcast(const std::string &audio){
+    char size[24];
+    snprintf(size,sizeof(size),"%X\r\n",unsigned(audio.size()));
+    return std::string("HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\n"
+                       "Transfer-Encoding: chunked\r\n\r\n")+size+audio+"\r\n0\r\n\r\n";
+}
+static unsigned audioStart(const std::string &wire){
+    return unsigned(wire.find("\r\n",wire.find("\r\n\r\n")+4)+2);
 }
 static void verifyFirstBurst(){
     // 直播走 chunked，首批约 5 KiB，暂停 5~7 秒后在原连接上恢复。正常收尾便于退出。
-    const std::string audio=frames44100(600);
-    char size[24];
-    snprintf(size,sizeof(size),"%X\r\n",unsigned(audio.size()));
-    const std::string head=std::string("HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\n"
-                                      "Transfer-Encoding: chunked\r\n\r\n")+size;
-    prefixBytes=unsigned(head.size()+frames44100(25).size());
+    const std::string wire=broadcast(frames44100(600));
+    prefixBytes=audioStart(wire)+unsigned(frames44100(25).size());
     for(unsigned pause:{5000u,6250u,7000u}){
         resumeMs=pause;
-        play(head+audio+"\r\n0\r\n\r\n");
+        play(wire);
         assert(connected==1&&!boxRadio::retries&&!boxRadio::stalls);
         assert(boxRadio::phase==boxRadio::Idle&&boxRadio::decoded==600);
         assert(boxRadio::rate==44100&&boxRadio::bitrate==64&&boxRadio::targetMs==4800);
         assert(!boxRadio::gaps&&firstOutput>=pause&&firstOutput<pause+500);
     }
+    prefixBytes=resumeMs=0;
+}
+static void verifySlowBroadcast(){
+    // 6,400 字节之后停送 14.3 秒，后续约每 8.2 秒送 64 KiB。
+    // 44.1 kHz 的 12,800 帧相当于 334 秒，消费时间须从实际起播开始计算。
+    const unsigned framesSent=12800;
+    const std::string wire=broadcast(frames44100(framesSent));
+    prefixBytes=audioStart(wire)+6400;
+    resumeMs=14300;burstPeriod=8200;
+    play(wire);
+    assert(holdCount==(wire.size()-prefixBytes+burstBytes-1)/burstBytes);
+    assert(longLivePause==14300);
+    assert(connected==1&&boxRadio::attempt==1&&boxRadio::phase==boxRadio::Idle);
+    assert(boxRadio::targetMs==18000&&boxRadio::worstWait==resumeMs);
+    // 两次补给共约 17.2 秒，第三次才足以起播。
+    assert(firstOutput==resumeMs+2*burstPeriod);
+    assert(elapsed-firstOutput>=300000&&samples>=300u*44100);
+    assert(boxRadio::decoded==framesSent&&boxRadio::rate==44100&&boxRadio::bitrate==64);
+    assert(!boxRadio::gaps&&!boxRadio::retries&&!boxRadio::stalls&&!boxRadio::resyncs);
+    // 计数来自同一条直连，首字节在第 0 毫秒到达时也要正确计算后续供给时长。
+    assert(boxRadio::wireBytes==wire.size()&&boxRadio::attemptBytes==wire.size());
+    assert(boxRadio::attemptStatus==200&&boxRadio::readCount>holdCount);
+    assert(boxRadio::firstByteMs==0&&boxRadio::inputSpanMs==resumeMs+(holdCount-1)*burstPeriod);
+    assert(boxRadio::inputMs==uint64_t(framesSent)*1152000u/44100u);
+    burstPeriod=0;
+
+    // 320 kbps 的 18 秒约需 720 KB。必须在 FIFO 耗尽写入空间前开始消费。
+    const std::string high=broadcast(frames(1200,320));
+    prefixBytes=audioStart(high)+6400;
+    play(high);
+    assert(connected==1&&boxRadio::phase==boxRadio::Idle&&boxRadio::worstWait==resumeMs);
+    assert(firstOutput==resumeMs&&firstOutputOffset<high.size());
+    assert(firstOutputOffset<=audioStart(high)+boxRadio::fifoBytes+4096);
+    assert(boxRadio::decoded==1200&&boxRadio::rate==48000&&boxRadio::bitrate==320);
+    assert(!boxRadio::gaps&&!boxRadio::retries&&!boxRadio::stalls);
     prefixBytes=resumeMs=0;
 }
 int main(){
@@ -216,7 +351,9 @@ int main(){
     assert(!boxRadio::decoded&&boxRadio::phase==boxRadio::Failed&&!speakerDriver::playing());
     play(file(body),7);
     verifyNoStart();
+    verifyAsyncTls();
     verifyFirstBurst();
+    verifySlowBroadcast();
 
     // 约 1.4 MiB，强制 FIFO 多次回绕并等待消费者释放空间。
     play(file(frames(3800,128)));
@@ -284,15 +421,15 @@ int main(){
     assert(connected==2&&httpsConnections==1&&boxRadio::secure);
     assert(boxRadio::stalls==1&&boxRadio::tlsTries==1&&boxRadio::decoded==700&&boxRadio::gaps==0);
     assert(boxRadio::targetMs==6900);
-    assert(boxRadio::worstWait>=8000&&boxRadio::worstWait<8500);
+    assert(boxRadio::worstWait>=22000&&boxRadio::worstWait<22500);
     assert(boxRadio::phase==boxRadio::Idle&&boxRadio::retries==1);
-    // 首连请求精简，重试可使用 ICY 兼容格式。即使请求分多次写入，不能漏发或重复。
+    // 升级 TLS 时保持相同的直播请求。即使请求分多次写入，不能漏发或重复。
     assert(requests.size()==2);
     for(auto &req:requests)
         assert(req.find("GET /live.mp3 HTTP/1.1\r\nHost: stream.example.org\r\n")==0);
-    assert(requests[0].find("Connection: close\r\n")!=std::string::npos);
-    assert(requests[0].find("Icy-MetaData:")==std::string::npos);
-    assert(requests[1].find("Icy-MetaData: 0\r\n")!=std::string::npos);
+    assert(requests[0].find("Connection: keep-alive\r\n")!=std::string::npos);
+    assert(requests[0].find("Icy-MetaData: 1\r\n")!=std::string::npos);
+    assert(requests[0]==requests[1]);
     assert(boxRadio::attempt==2&&boxRadio::recoveries==1&&boxRadio::attemptStatus==200);
     assert(boxRadio::attemptBytes==file(data).size()&&boxRadio::waitMs==0);
     assert(boxRadio::wireBytes==stalled.size()+file(data).size());
@@ -302,8 +439,25 @@ int main(){
     play(stalled,0,file(data));
     assert(connected==2&&httpsConnections==1&&!boxRadio::secure&&boxRadio::decoded==700);
     assert(boxRadio::phase==boxRadio::Idle&&boxRadio::retries==2&&boxRadio::tlsTries==1);
+    assert(requests.back().find("Connection: close\r\n")!=std::string::npos);
+    assert(requests.back().find("Icy-MetaData:")==std::string::npos);
     assert(!boxRadio::gaps&&!*boxRadio::fault.load());
     rejectUpgrade=false;
+    // 自动试连虽有 20 帧，但尚未起播就断开。第三次恢复原 HTTP 直播，
+    // 两个失败的短前缀均不得出声。原始地址为 HTTPS 时，三次均需校验证书。
+    partialTls=header+frames(20,64);
+    const std::string good=broadcast(frames(1000,64));
+    for(bool secure:{false,true}){
+        address=secure?"https://stream.example.org/live.mp3":"http://stream.example.org/live.mp3";
+        play(stalled,0,good);
+        assert(connected==3&&boxRadio::attempt==3&&boxRadio::retries==2);
+        assert(httpsConnections==(secure?3u:1u)&&certChecks==httpsConnections);
+        assert(boxRadio::tlsTries==(secure?0u:1u)&&boxRadio::secure==secure);
+        assert(boxRadio::wireBytes==stalled.size()+partialTls.size()+good.size());
+        assert(boxRadio::phase==boxRadio::Idle&&boxRadio::decoded==1000&&!boxRadio::gaps);
+        assert(boxRadio::targetMs>=12000);
+    }
+    partialTls.clear();
     address="https://stream.example.org/live.mp3";
     play(stalled,0,file(data));
     assert(connected==2&&httpsConnections==2&&boxRadio::secure&&boxRadio::tlsTries==0);
@@ -313,12 +467,14 @@ int main(){
     address="http://127.0.0.1/live.mp3";
     play(stalled,0,stalled);
     assert(connected>1&&!httpsConnections&&boxRadio::stalls==connected);
-    verifyNoStart();
-    // 首连停送后起播门槛升至 6.9 秒。随后每次给 6.27 秒便 EOF，
+    assert(!strcmp(boxRadio::lastDrop.load(),"timeout"));
+    assert(boxRadio::wireBytes==stalled.size()*connected&&boxRadio::attemptBytes==stalled.size());
+    verifyNoStart(155000);
+    // 首连停送后仅给 6.27 秒便 EOF，重连的直播应提高预缓冲要求。
     // 不能用尚未播出的 6 秒数据反复重置失败预算。
     pausedLinks=1;
     play(stalled,0,header+frames44100(240));
-    assert(connected>1&&boxRadio::targetMs==6900);
+    assert(connected>1&&boxRadio::targetMs>=12000);
     verifyNoStart();
     pausedLinks=0;
     // 重复发送同一段约 2.35 秒的前缀便断开。不能把多个断开的前缀拼成一场直播。

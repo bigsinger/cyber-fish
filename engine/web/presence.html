@@ -2,37 +2,34 @@
 <div class="row"><h2>Wi-Fi 探人</h2><small id="presenceSource">等待采样</small></div>
 <div id="presencePanel" data-phase="offline">
   <div class="presenceCard">
-    <div class="presenceReading">
-      <strong id="presenceState" role="status">正在连接</strong>
-      <small id="presenceReadout">仅读取本机连接</small>
-      <div class="presenceTrack" aria-hidden="true"><i id="presenceBar"></i></div>
-    </div>
-    <div id="presenceRadar" hidden>
-      <svg viewBox="0 0 200 200" aria-hidden="true">
-        <g fill="none" stroke="#2d555f">
-          <path d="M100 24v152M24 100h152M46 46l108 108M46 154 154 46"/>
-          <circle cx="100" cy="100" r="39"/>
-          <circle cx="100" cy="100" r="58"/>
-          <circle cx="100" cy="100" r="76" stroke="#45757d"/>
-          <circle cx="100" cy="100" r="73" pathLength="24" stroke-dasharray=".08 .92" stroke-width="5" stroke="#5a8993"/>
-        </g>
-        <g text-anchor="middle" font-size="14" fill="#a5c5d3">
-          <text x="100" y="16" fill="#62f4da">现在</text>
-          <text x="10" y="105">6</text><text x="100" y="195">12</text><text x="189" y="105">18</text>
-        </g>
-        <path d="m96 23 4 5 4-5z" fill="#62f4da"/>
-        <circle cx="100" cy="100" r="24" fill="#103644" stroke="#336271"/>
-        <path d="M84 100h8l4-9 7 19 5-10h8" fill="none" stroke="var(--sense)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-        <g id="presencePoints" fill="#63f7d6"></g>
-      </svg>
-      <div class="presenceStats">
-        <small>近 24 秒</small>
-        <strong id="presenceActive">—</strong>
-        <small>有波动</small>
-        <small>峰值 <b id="presencePeak">—</b></small>
+    <div id="presenceReadout">
+      <div class="row"><strong id="presenceState" role="status">正在连接</strong><small id="presenceSignal">等待采样</small></div>
+      <div id="presenceStats" hidden>
+        <span>当前扰动<b><span id="presenceScore">—</span><em>/100</em></b></span>
+        <span>区间峰值<b id="presencePeak">—</b></span>
+        <span>活动密度<b id="presenceActive">—</b></span>
       </div>
     </div>
-    <small id="presenceLegend" hidden>每个亮点代表 1 秒内确认的波动。越靠外越强，越暗越早。点数不代表人数。</small>
+    <div id="presenceTrack" hidden><i id="presenceBar"></i></div>
+    <div id="presenceChart" hidden>
+      <div class="presenceScale" aria-hidden="true"><span>100</span><span>75</span><span>50</span><span>25</span><span>0</span></div>
+      <div id="presenceGraph" tabindex="0" role="slider" aria-label="最近 60 秒的扰动，左右方向键查看" aria-describedby="presenceLegend" aria-valuemin="0" aria-valuemax="119" aria-valuenow="119">
+        <svg viewBox="0 0 240 112" preserveAspectRatio="none" aria-hidden="true">
+          <defs><linearGradient id="presenceFade" x2="0" y2="1"><stop stop-color="#3bedca" stop-opacity=".45"/><stop offset="1" stop-color="#3bedca" stop-opacity=".05"/></linearGradient></defs>
+          <g fill="none" stroke="#244555" stroke-width=".6">
+            <path d="M0 0h240M0 25h240M0 50h240M0 75h240M0 100h240M0 0v100M60 0v100M120 0v100M180 0v100M240 0v100"/>
+            <path d="M20 0v100M40 0v100M80 0v100M100 0v100M140 0v100M160 0v100M200 0v100M220 0v100" opacity=".5"/>
+          </g>
+          <path id="presenceArea" fill="url(#presenceFade)"/>
+          <path id="presenceLine" fill="none" stroke="var(--glow)" stroke-linejoin="round" stroke-width="1.75" vector-effect="non-scaling-stroke"/>
+          <g id="presenceHeat" stroke="#ffc367" stroke-width="6"><path stroke="#214252"/><path opacity=".33"/><path opacity=".55"/><path opacity=".78"/><path/></g>
+          <path id="presenceCursor" hidden d="M0 0V112" stroke="#fff" stroke-dasharray="3 2"/>
+        </svg>
+      </div>
+      <div class="presenceTimes" aria-hidden="true"><span>60 秒前</span><span>45</span><span>30</span><span>15</span><span>现在</span></div>
+      <small id="presenceInspect"></small>
+      <small id="presenceLegend">曲线每半秒取扰动峰值。橙条越亮，确认活动的样本占比越高。缺样处留空。</small>
+    </div>
   </div>
   <small id="presenceTip">把盒子和路由器放在观察区域两侧，保持不动。</small>
   <div class="row presenceGain" role="group" aria-label="灵敏度">
@@ -42,7 +39,7 @@
     <button type="button" data-gain="2" aria-pressed="false">高</button>
   </div>
   <div class="row presenceControls">
-    <label>实屏圆点 <button id="presenceDot" type="button" class="wSwitch" role="switch" aria-checked="false" aria-label="实屏圆点"></button></label>
+    <label>实屏趋势 <button id="presenceDot" type="button" class="wSwitch" role="switch" aria-checked="false" aria-label="实屏趋势"></button></label>
     <button id="presenceLearn" type="button">重新校准</button>
   </div>
   <small id="presenceWarning" role="status"></small>

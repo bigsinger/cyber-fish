@@ -2,20 +2,31 @@
 #presencePanel[data-phase=calibrating]{--sense:#ffcc75}
 #presencePanel[data-phase=activity]{--sense:var(--glow)}
 #presencePanel[data-phase=steady]{--sense:#90c5e9}
-#presencePanel .presenceCard{display:grid;gap:9px;min-width:0;padding:12px;background:radial-gradient(ellipse at 30% 45%,#103841,#0a2532 70%);border:1px solid var(--rim);border-radius:13px}
+#presencePanel .presenceCard{display:grid;gap:9px;min-width:0;padding:10px;background:#0a2331;border:1px solid var(--rim);border-radius:13px;font-variant-numeric:tabular-nums}
 #presencePanel small{display:block;font-size:13px;color:var(--quiet);line-height:1.55;margin:0;overflow-wrap:anywhere}
 #presencePanel [hidden]{display:none}
-#presenceRadar{display:grid;grid-template-columns:minmax(0,190px) minmax(68px,1fr);align-items:center;gap:8px;min-width:0}
-#presenceRadar svg{display:block;width:100%;height:auto;overflow:visible}
-#presenceRadar .presenceStats{display:grid;text-align:center;gap:2px;font-variant-numeric:tabular-nums}
-#presenceActive{font-size:21px;color:var(--glow)}
-#presenceRadar .presenceStats small:last-child{border-top:1px solid #305260;padding-top:6px;margin-top:6px}
-#presencePeak{color:var(--ink)}
-#presencePoints circle{filter:drop-shadow(0 0 3px #51f9d4a8)}
-#presencePanel #presenceLegend{padding-top:7px;border-top:1px solid #2b505b}
-#presencePanel .presenceReading{flex:1;min-width:0;font-variant-numeric:tabular-nums}
-#presencePanel .presenceReading strong{color:var(--sense);font-size:17px}
-#presencePanel .presenceTrack{height:4px;border-radius:4px;background:var(--rim);margin-top:7px}
+#presenceState{color:var(--sense);font-size:16px}
+#presenceStats{display:grid;grid-template-columns:repeat(3,1fr);margin-top:8px;font-size:12px;color:#acc6d3}
+#presenceStats>span{display:grid;text-align:center}
+#presenceStats>span+span{border-left:1px solid #234555}
+#presenceStats b{font-size:21px;line-height:1.3;color:var(--ink)}
+#presenceStats span:first-child b{color:var(--glow)}
+#presenceStats #presenceActive{color:#ffcb80}
+#presenceStats em{color:var(--quiet);font-size:12px;font-weight:400;font-style:normal}
+#presenceChart{min-width:0;position:relative;padding:5px 2px 0 25px;color:#aac1cf;font-size:12px;line-height:1}
+#presenceGraph{min-width:0;height:157px;position:relative;cursor:crosshair;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+#presenceGraph:focus-visible{outline:2px solid #8bfbea;outline-offset:3px}
+#presenceGraph svg{display:block;width:100%;height:100%;overflow:visible}
+#presenceChart .presenceScale{position:absolute;left:0;top:5px;height:140px;display:flex;flex-direction:column;text-align:right;justify-content:space-between}
+#presenceChart .presenceScale span{line-height:0}
+#presenceChart .presenceTimes{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,minmax(0,2fr)) minmax(0,1fr);justify-items:center;align-items:start;padding-top:7px;white-space:nowrap;grid-auto-rows:14px}
+#presenceChart .presenceTimes>span{min-width:0}
+#presenceChart .presenceTimes>span:first-child{justify-self:start}
+#presenceChart .presenceTimes>span:last-child{justify-self:end}
+#presencePanel #presenceInspect,#presencePanel #presenceLegend{margin-left:-25px}
+#presencePanel #presenceInspect{color:#d0e8f3;font-size:12px;text-align:center;margin-top:8px}
+#presencePanel #presenceLegend{padding-top:6px;border-top:1px solid var(--rim);margin-top:7px;font-size:12px}
+#presenceTrack{height:4px;border-radius:4px;background:var(--rim)}
 #presenceBar{display:block;width:0;height:100%;background:var(--sense);border-radius:4px;transition:width .35s}
 #presencePanel .row{gap:6px;flex-wrap:wrap;min-width:0}
 #presencePanel button:not(.wSwitch){min-height:36px;padding:5px 11px;font-size:14px}

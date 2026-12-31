@@ -65,7 +65,7 @@ using esp_transport_handle_t=bool;
 static std::string response,continuation,partialTls;
 static std::vector<std::string> requests;
 static unsigned pendingPolls,polls,dialStart,lastPoll;
-static bool hangHandshake,wantWrite,wantRead;
+static bool hangHandshake,wantWrite,wantRead,scheduled;
 static const char *retryBuffer;
 static std::string retryBytes;
 static bool esp_transport_ssl_init(){usingTls=true;polls=0;++openSockets;return true;}
@@ -212,6 +212,7 @@ static void play(const std::string &wire,unsigned failuresBeforeSuccess=0,
     // 同设备一样使用未清零的缓冲区，每个连接由播放器显式重置状态。
     std::unique_ptr<boxRadio::Player> player(new boxRadio::Player);
     strcpy(player->source,address);
+    player->scheduled=scheduled;
     httpsConnections=certChecks=partialWrites=0;
     player->version=speakerDriver::detail::snapshot().version;
     samples=elapsed=connected=firstOutput=firstOutputOffset=sampleRemainder=holdCount=0;
@@ -414,6 +415,33 @@ int main(){
     assert(boxRadio::duplicates==60&&boxRadio::decoded==830&&boxRadio::gaps==0);
     assert(partialWrites>2);
 
+    // 公开 CDN 直播不强制 ICY。初次连接超时没有旧帧，不应推高下一次的预缓冲。
+    address="http://lhttp.qtfm.cn/live/15318317/64k.mp3";
+    play(broadcast(data),1);
+    assert(connected==1&&boxRadio::attempt==2&&boxRadio::decoded==700&&!boxRadio::gaps);
+    assert(boxRadio::targetMs==4800&&requests[0].find("Icy-MetaData:")==std::string::npos);
+    address="https://lhttp.qtfm.cn/live/20500172/64k.mp3";
+    const std::string missing="HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
+    play(missing,0,broadcast(data));
+    assert(httpsConnections==2&&certChecks==2&&boxRadio::decoded==700&&boxRadio::secure);
+    assert(boxRadio::targetMs==4800&&requests[0].find("Accept-Encoding: identity\r\n")!=std::string::npos);
+    play(missing,0,missing);
+    assert(httpsConnections==2&&boxRadio::phase==boxRadio::Failed&&!samples);
+    pausedLinks=1;
+    play(header+data.substr(0,12000),0,broadcast(data));
+    assert(httpsConnections==2&&boxRadio::targetMs==7800&&boxRadio::decoded==700&&!boxRadio::gaps);
+    assert(boxRadio::worstWait>=8500&&boxRadio::worstWait<9000);
+    pausedLinks=0;
+    // 真实慢链路的延迟量级。热身中有抖动，正常播放后还会延迟一批。
+    auto uneven=broadcast(frames44100(4680));
+    prefixBytes=audioStart(uneven)+6400;resumeMs=2100;burstPeriod=8200;
+    play(uneven);
+    assert(connected==1&&boxRadio::targetMs==26000&&boxRadio::decoded==4680&&!boxRadio::gaps);
+    assert(longLivePause==14300);
+    // 相同的慢首包，闹钟仍按旧目标开播，不会因普通收听的策略而被迫切到本地音。
+    burstPeriod=0;scheduled=true;play(uneven);
+    assert(firstOutput<8000&&boxRadio::targetMs==4800&&boxRadio::decoded==4680&&!boxRadio::gaps);
+    scheduled=false;prefixBytes=resumeMs=0;
     // 约 13 KiB 的首批数据后无限停送。只申请同主机的加密连接，不把半段旧音频拼到新流。
     std::string stalled=header+data.substr(0,13000);
     address="http://stream.example.org/live.mp3";pausedLinks=1;

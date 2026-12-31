@@ -90,6 +90,7 @@ static BOX_RADIO_API void tick(uint32_t now,bool muted,bool online,bool voiceBus
     auto *p=new(mem) Player;
     memcpy(p->source,url,sizeof(url));
     p->stationId=requestedId;
+    p->scheduled=timerMode.load()!=0;
     p->version=speakerDriver::detail::snapshot().version;
     if(xTaskCreatePinnedToCore(consume,"radio",9216,p,tskIDLE_PRIORITY+3,nullptr,0)!=pdPASS){
         p->~Player();free(p);failedToStart("电台任务内存不足");

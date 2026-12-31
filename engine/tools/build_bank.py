@@ -169,7 +169,8 @@ def prepare(work,variant,local):
             raise ValueError("语音映射表超出 12 KiB 或包含非法内容")
         (work/"src/voicecommands_default.h").write_bytes(
             ('static constexpr char voiceDefaults[]=R"CBVR('+rules+')CBVR";\n').encode())
-        import voicewire, voicewake
+        import voicewire, voicewake, radio_net
+        radio_net.prepare(work)
         voicewire.prepare(work)
         voicewake.prepare(work)
         shutil.copyfile(ROOT/"tools/linkservices.py", work/"linkservices.py")

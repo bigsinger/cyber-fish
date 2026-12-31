@@ -45,6 +45,11 @@ env.Depends(target,str(root/"linkservices.py"))
 
 def split(source,target,env):
     elf=Path(str(target[0]))
+    # 确认新版 TCP 控制块的所有读写方一同链接，不能混用 SDK 原对象。
+    mapping=elf.with_suffix(".map").read_text("utf8",errors="replace").replace(chr(92),"/")
+    for name in ("tcp","tcp_in","tcp_out","api_msg","sockets","memp","pbuf"):
+        if "/src/boxnet_"+name+".c.o" not in mapping or "liblwip.a("+name+".c.obj)" in mapping:
+            raise ValueError("lwIP 接收配置不完整 "+name)
     out=root/"plugins"
     out.mkdir(exist_ok=True)
     shutil.copyfile(elf,out/"symbols.elf")

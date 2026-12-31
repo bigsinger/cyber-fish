@@ -61,11 +61,20 @@ struct Player {
     static constexpr unsigned tail=256;
     static_assert(tail*boxMp3::capacity<fifoBytes,"radio history");
     unsigned recent[tail],cursor,count,repeat;
-    bool locked,matchTail,stalled,probeAllowed;
+    bool locked,matchTail,stalled,probeAllowed,cdn,shortPrefix;
     uint32_t version,startedAt;
     bool live,starved;
     const char *hardError;
     bool recovered;
+    bool scheduled=false;
+    // 同一条 CDN 线路的瞬间吞吐不能代表后续一分钟的供给。只在用户直接
+    // 收听、已确认是分块直播时按等待峰值和帧时长选目标，日历有独立的 8 秒兜底。
+    void tuneLive(unsigned span){
+        if(!cdn||scheduled||!http.chunked||!span)return;
+        const unsigned wait=worstWait.load(),media=inputMs.load();
+        if(wait>=850||(span>=3000&&media<span+span/3))reserveMs(26000);
+        else if(span>=750||wait>=350)reserveMs(12000);
+    }
 
     const uint8_t *token()const{return reinterpret_cast<const uint8_t*>(this);}
     bool halted()const{
@@ -89,6 +98,7 @@ struct Player {
     bool broadcast()const{return !http.sized||http.chunked;}
     unsigned waitLimit(unsigned wait)const{
         if(!broadcast())return 9000;
+        if(!live&&cdn&&inputMs.load()<5000)return received?8500:6000;
         if(!received)return 8000;
         if(!live)return 22000;
         // 有余量时保留原连接，避免重连丢掉直播片段。剩余不足时给重连留时间。
@@ -245,14 +255,16 @@ struct Player {
     // IDF 同步 TLS 的套接字超时可能在握手的多个阶段分别生效。首轮 TCP
     // 允许等待 5.5 秒，随后每次握手未就绪都让出 CPU，累计 18 秒放弃本次连接。
     bool connectSource(esp_transport_handle_t net,uint32_t dial){
+        cdn=url.liveMP3();
         if(!url.tls)return esp_transport_connect(net,url.host,int(url.port),5500)==0;
 #ifdef ESP_PLATFORM
         HandshakeScope scope;
 #endif
         esp_transport_ssl_crt_bundle_attach(net,esp_crt_bundle_attach);
-        while(!halted()&&onlineLink.load()&&millis()-dial<18000u){
+        const unsigned timeout=cdn?10500u:18000u;
+        while(!halted()&&onlineLink.load()&&millis()-dial<timeout){
             const int progress=esp_transport_connect_async(net,url.host,int(url.port),5500);
-            if(progress<0||millis()-dial>=18000u)return false;
+            if(progress<0||millis()-dial>=timeout)return false;
             if(progress==1)return true;
             vTaskDelay(pdMS_TO_TICKS(10));
         }
@@ -302,6 +314,10 @@ struct Player {
             unsigned wait=now-last;
             if(wait>worstWait.load())worstWait.store(wait);
             if(readCount.load())inputSpanMs.store(now-first);
+            // 直连若数秒只有零星帧，提前放弃这一条慢连接。正常的短抖动和已开播的流不受影响。
+            if(cdn&&!live&&received&&n==0&&wait>=2100&&now-first>9500&&inputMs.load()<(now-first)/2){
+                stalled=true;stalls.fetch_add(1);lastDrop.store("slow");return false;
+            }
             if(broadcast()&&received&&wait>=8000&&n>=0&&(!live||n>0))reserveMs(18000);
             if(n<=0){
                 waitMs.store(wait);
@@ -317,7 +333,9 @@ struct Player {
             wireBytes.fetch_add(unsigned(n));
             bool ok=http.feed(packet,unsigned(n),[this,first](const uint8_t *p,unsigned k){
                 if(broadcast()&&!live){
-                    if(retries.load())reserveMs(12000);
+                    // 纯建连失败没有收到旧前缀，不应把刚恢复的健康连接提高到 12 秒。
+                    if(shortPrefix)reserveMs(cdn?7800:12000);
+                    tuneLive(millis()-first);
                     if(millis()-first>10000&&inputMs.load()<5000)reserveMs(18000);
                 }
                 return push(p,k);
@@ -325,6 +343,11 @@ struct Player {
             if(hz)inputMs.store(unsigned(uint64_t(received)*1000/hz));
             if(http.status){lastStatus.store(http.status);attemptStatus.store(http.status);}
             if(!ok){
+                // 同一直播 CDN 可能瞬时返回无流或上游错误。只给一次额外机会，避免循环重试。
+                if(cdn&&!retries.load()&&(http.status==404||http.status==408||
+                   http.status==502||http.status==503||http.status==504)){
+                    lastDrop.store("upstream");return false;
+                }
                 if(http.error)hardError=http.error;
                 return false;
             }
@@ -344,6 +367,7 @@ struct Player {
     }
     void dropPrefix(bool slow){
         if(live)return;
+        if(received)shortPrefix=true;
         if(slow)targetMs.store(6900);
         hz=cursor=count=0;
         readAt.store(0);writeAt.store(0);readySamples.store(0);
@@ -383,7 +407,7 @@ struct Player {
         return false;
     }
     void run(){
-        hardError=nullptr;hz=cursor=count=0;live=false;
+        hardError=nullptr;hz=cursor=count=0;live=shortPrefix=cdn=false;
         attempt.store(0);recoveries.store(0);clearAttempt();
         bool tlsRoute=false,testing=false;
         startedAt=millis();
@@ -416,7 +440,7 @@ struct Player {
             // 任何未起播的直播中断都丢弃首段，包括 EOF 和 TLS 断开。
             // 已开播才保留完整帧和历史窗口。不能拿不连续的前缀拼成一次起播。
             dropPrefix(stalled);
-            if(stalled&&probeAllowed&&!tlsTries.load()){
+            if(stalled&&probeAllowed&&!tlsTries.load()&&(!cdn||retries.load()>=1)){
                 tlsRoute=testing=true;
                 tlsTries.fetch_add(1);
             }
@@ -424,7 +448,7 @@ struct Player {
             if(!onlineLink.load())continue;
             if(live&&decoded.load()&&media>=6000&&media>=span-span/5)failures=0;
             if(failures>=6||(!live&&millis()-startedAt>=100000)){
-                hardError=stalls.load()?"电台持续停送，请稍后重试或更换播放地址":
+                hardError=stalls.load()?"电台供给不足，请稍后再试或更换同一电台的线路":
                                         "未能持续连接电台，请检查网络和地址";
                 break;
             }

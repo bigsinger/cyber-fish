@@ -42,7 +42,7 @@ static void receive(void *cookie,wifi_csi_info_t *info){
 namespace boxPresence {
 #define BOX_PRESENCE_API __attribute__((noinline,noclone,used))
 static std::atomic<bool> active{false},relearn{false};
-static std::atomic<unsigned> config{2}; // bit 0 小屏圆点，bit 1..2 灵敏度
+static std::atomic<unsigned> config{2}; // bit 0 小屏趋势，bit 1..2 灵敏度
 static Preferences *storage;
 static Analysis track;
 static bool connected,listening;
@@ -59,7 +59,7 @@ struct View {
     Phase phase;
     bool csi;
     int8_t strength;
-    uint8_t progress,score,gain,activity[Activity::length];
+    uint8_t progress,score,gain;
     uint16_t count;
     uint8_t hz10,csiProgress;
     uint32_t total,at;
@@ -72,14 +72,18 @@ struct View {
 #endif
 };
 static View view;
-static void publish(const View &state){
+static Trend trend;
+static void publish(const View &state,const Detector *m=nullptr,uint32_t now=0){
     portENTER_CRITICAL(&guard);
     view=state;
+    if(m)trend.update(now,*m,state.csi,state.gain);
+    else trend.clear();
     portEXIT_CRITICAL(&guard);
 }
-static View snapshot(){
+static View snapshot(Trend *history=nullptr){
     portENTER_CRITICAL(&guard);
     View result=view;
+    if(history)*history=trend;
     portEXIT_CRITICAL(&guard);
     return result;
 }
@@ -200,50 +204,44 @@ static BOX_PRESENCE_API void tick(uint32_t now,bool online){
     // 稀疏的突发包不能把已正常工作的 RSSI 反复切回“校准中”。
     const bool csi=track.useCsi&&(track.csi.ready||!track.rssi.ready);
     const Detector &m=csi?track.csi:track.rssi;
-    v.phase=!m.ready?Learning:m.moving?Change:Steady;
+    v.phase=!m.ready?Learning:m.gain==sensitivity&&m.moving?Change:Steady;
     v.csi=csi;v.strength=int8_t(track.strength);v.progress=uint8_t(m.progress(now,csi?30:16));
-    v.score=m.level;v.count=m.count;v.gain=uint8_t(sensitivity);
-    track.activity.update(now,m,csi,sensitivity);
-    memcpy(v.activity,track.activity.peak,sizeof(v.activity));
+    v.score=m.gain==sensitivity?m.level:0;v.count=m.count;v.gain=uint8_t(sensitivity);
 #if CONFIG_ESP32_WIFI_CSI_ENABLED
     v.hz10=uint8_t(track.rate10(now));v.csiProgress=uint8_t(track.csi.progress(now,30));
     v.total=track.total;v.at=track.prevAt;v.error=driverError;
     v.subscribed=listening;v.probing=support.session!=nullptr;
     v.requests=support.requests;v.replies=support.replies;v.probeError=support.error;
 #endif
-    publish(v);
+    publish(v,&m,now);
 }
 static BOX_PRESENCE_API void overlay(uint16_t *pixels){
     if(!(config.load()&1u)||!pixels)return;
-    const View s=snapshot();
+    Trend t;
+    const View s=snapshot(&t);
     if(s.phase==NoData)return;
-    // 主点给出当前状态。下面五个小点从上到下表示过去五个秒格。
-    const bool motion=s.phase==Change;
-    const int radius=motion?4:3;
-    const int halo=motion?6+int(millis()%900u)/225:0;
-    const uint16_t color=s.phase==Learning?0xfde8:motion?0x3ff8:0x8cde;
-    int span=motion?halo:4;
-    for(int y=-span;y<=span;y++){
-        auto *p=pixels+240*(120+y)+226;
-        for(int x=-span;x<=span;x++){
-            int d=x*x+y*y;
-            if(d<=radius*radius)p[x]=color;
-            else if(d<=(radius+1)*(radius+1))p[x]=0x0906;
-            else if(halo&&d<=halo*halo&&d>(halo-1)*(halo-1))p[x]=0x25b5;
-        }
+    // 右侧 36 × 17 像素，最近 16 秒。校准只显示进度，缺样断开线段。
+    constexpr int width=32,height=12;
+    uint16_t *base=pixels+126*240+203;
+    for(int y=-height-2;y<=2;y++){
+        auto *row=base+240*y;
+        const int trim=y==-height-2||y==2?1:0;
+        for(int x=-2+trim;x<width+2-trim;x++)
+            row[x]=uint16_t(((row[x]&0xe79c)>>2)+0x0906);
     }
-    for(int i=1;i<=5;i++){
-        if(!s.activity[i])continue;
-        const int r=s.activity[i]>=65?2:1;
-        const uint16_t tint=i<3?0x3ff8:i<5?0x25b5:0x2450;
-        for(int y=-r-1;y<=r+1;y++){
-            auto *p=pixels+240*(126+7*i+y)+226;
-            for(int x=-r-1;x<=r+1;x++){
-                const int d=x*x+y*y;
-                if(d<=r*r)p[x]=tint;
-                else if(d<=(r+1)*(r+1))p[x]=0x0906;
-            }
+    int prev=-1;
+    for(int x=0;x<width;x++){
+        if(s.phase==Learning){
+            base[x-240*6]=x*100<width*int(s.progress)?0xfde8:0x4208;
+            continue;
         }
+        const int i=Trend::length-width+x;
+        if(t.peak[i]<0){prev=-1;continue;}
+        const int y=(t.peak[i]*height+50)/100;
+        const uint16_t color=t.density[i]>0?0x3ff8:0x8cde;
+        const int from=prev<0||prev==y?y:prev+(y>prev?1:-1);
+        for(int j=from<y?from:y;j<=(from>y?from:y);j++)base[x-240*j]=color;
+        prev=y;
     }
 }
 static BOX_PRESENCE_API esp_err_t http(httpd_req_t *r){
@@ -262,14 +260,18 @@ static BOX_PRESENCE_API esp_err_t http(httpd_req_t *r){
         else return remote::fail(r,"400 Bad Request","设置无效");
         if(next!=config.load()){
             if(storage->putUChar("wifi-dot",uint8_t(next))!=1)
-                return remote::fail(r,"503 Service Unavailable","无法保存灵敏度或圆点开关");
+                return remote::fail(r,"503 Service Unavailable","无法保存灵敏度或实屏趋势开关");
             config.store(next);
         }
     }
-    View s=snapshot();
-    if(relearn.load()&&s.phase!=NoData){s.phase=Learning;s.count=0;s.progress=s.score=0;}
+    Trend t;
+    View s=snapshot(&t);
     unsigned value=config.load();
-    if(s.phase==Learning||s.gain!=(value>>1))memset(s.activity,0,sizeof(s.activity));
+    if(relearn.load()&&s.phase!=NoData){s.phase=Learning;s.count=0;s.progress=0;}
+    if(s.phase==NoData||s.phase==Learning||s.gain!=(value>>1)){
+        if(s.phase==Change)s.phase=Steady;
+        s.score=0;t.clear();
+    }
     const char *stage=s.phase==Learning?"calibrating":s.phase==Steady?"steady":s.phase==Change?"activity":"offline";
     int age=s.total?int((millis()-s.at)&0x7fffffffu):-1;
     const char *health="offline";
@@ -281,7 +283,9 @@ static BOX_PRESENCE_API esp_err_t http(httpd_req_t *r){
         health="unsupported";
 #endif
     }
-    char out[680];
+    // 两组定长整数，每个最多 3 位及分隔符。只为当前请求占用栈空间。
+    constexpr unsigned header=640;
+    char out[header+Trend::length*8];
     int len=snprintf(out,sizeof(out),
        "{\"phase\":\"%s\",\"mode\":\"%s\",\"rssi\":%d,\"score\":%u,\"progress\":%u,\"samples\":%u,\"dot\":%s,\"gain\":%u,"
        "\"csiHz10\":%u,\"csiProgress\":%u,\"csiAgeMs\":%d,\"csiStatus\":\"%s\",\"csiSamples\":%u,\"csiError\":%d,"
@@ -289,7 +293,7 @@ static BOX_PRESENCE_API esp_err_t http(httpd_req_t *r){
 #if CONFIG_ESP32_WIFI_CSI_ENABLED
        ",\"rxTotal\":%u,\"rxInvalid\":%u,\"rxOther\":%u,\"rxChannel\":%u,\"rxAccepted\":%u"
 #endif
-       ",\"activity\":[",
+       ",\"stepMs\":%u,\"offsetMs\":%u,\"trend\":[",
        stage,s.phase==NoData?"none":s.csi?"csi":"rssi",int(s.strength),unsigned(s.score),
        unsigned(s.progress),unsigned(s.count),value&1u?"true":"false",value>>1,
        unsigned(s.hz10),unsigned(s.csiProgress),age,health,unsigned(s.total),s.error,
@@ -298,14 +302,22 @@ static BOX_PRESENCE_API esp_err_t http(httpd_req_t *r){
        ,unsigned(s.counts.callbacks),unsigned(s.counts.bad),unsigned(s.counts.foreign),
        unsigned(s.counts.wrongChannel),unsigned(s.counts.sampled)
 #endif
-       );
-    if(len<=0||unsigned(len)>=sizeof(out))return httpd_resp_send_500(r);
-    for(unsigned i=0;i<Activity::length;i++){
-        const int n=snprintf(out+len,sizeof(out)-len,"%u%s",unsigned(s.activity[i]),
-                            i+1==Activity::length?"]}":",");
-        if(n<=0||unsigned(n)>=sizeof(out)-len)return httpd_resp_send_500(r);
-        len+=n;
+       ,Trend::stepMs,unsigned(t.offsetMs));
+    static const char divider[]=",\"density\":[";
+    if(len<=0||unsigned(len)+sizeof(divider)>header)return httpd_resp_send_500(r);
+    for(unsigned array=0;array<2;array++){
+        if(array){memcpy(out+len,divider,sizeof(divider)-1);len+=sizeof(divider)-1;}
+        const int8_t *data=array?t.density:t.peak;
+        for(unsigned i=0;i<Trend::length;i++){
+            int n=data[i];
+            if(n<0){out[len++]='-';n=1;}
+            if(n>=100)out[len++]='1';
+            if(n>=10)out[len++]=char('0'+n/10%10);
+            out[len++]=char('0'+n%10);
+            out[len++]=i+1==Trend::length?']':',';
+        }
     }
+    out[len++]='}';
     httpd_resp_set_type(r,"application/json; charset=utf-8");
     httpd_resp_set_hdr(r,"Cache-Control","no-store");
     return httpd_resp_send(r,out,len);

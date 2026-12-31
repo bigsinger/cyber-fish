@@ -644,6 +644,9 @@ const pluginUI=((lockPage)=>{
    if(data.waitMs>=2000)info.push('已等待 '+Math.floor(data.waitMs/1000)+' 秒');
    else if(!loading&&!retry&&data.attemptStatus===200&&data.attemptBytes>0)info.push('正在识别音频')
   }
+  if((loading||retry||failed)&&data.inputSpanMs>=5000&&data.inputMs>0&&data.inputMs<data.inputSpanMs*.8){
+   info.push('收包偏慢，'+sec(data.inputSpanMs)+' 秒收到 '+sec(data.inputMs)+' 秒音频')
+  }
   if(working()&&data.remaining>0)info.push('剩余 '+Math.floor(data.remaining/60)+' 分 '+data.remaining%60+' 秒');
   line.textContent=info.join(' · ');
   const message=failed?data.error||'请检查网络和电台的 MP3 直链，再点播放。':data.countError?'收听次数暂未保存，请检查资源区空间。':'';

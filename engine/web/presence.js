@@ -37,47 +37,83 @@ const presenceUI=(()=>{
   set('Reason',labels[1]+(key==='driver'&&v.csiError?' 错误码 '+v.csiError:''))
  }
  diag.ontoggle=()=>{if(diag.open)diagnostics(info)};
- // 0 秒在上方，向左依次是过去 6、12、18 秒。每个点只对应一个已确认的秒格。
- const dots=[];
- function radar(v){
-  const trail=v?.activity;
-  const ready=Array.isArray(trail)&&trail.length===24&&trail.every(x=>Number.isInteger(x)&&x>=0&&x<=100)
-   &&['activity','steady'].includes(v.phase);
-  el('Radar').hidden=el('Legend').hidden=!ready;
-  if(!ready){
-   if(dots.length){el('Points').textContent='';dots.length=0}
-   el('Active').textContent=el('Peak').textContent='—';
-   return
+ // 固定 60 秒窗口，左旧右新。横坐标来自设备的半秒格，网络刷新不会挤压时间轴。
+ const chart=el('Chart'),graph=el('Graph'),cursor=el('Cursor'),heat=el('Heat').children;
+ let index=-1,coverage='';
+ function inspect(i){
+  index=i;
+  const k=i<0?119:i,value=info.trend[k],age=(119-k)/2;
+  const label=(age?age+' 秒前':'现在')+(value<0?' · 无样本':' · 扰动 '+value+' · 密度 '+info.density[k]+'%');
+  graph.setAttribute('aria-valuenow',k);
+  graph.setAttribute('aria-valuetext',label);
+  cursor.toggleAttribute('hidden',i<0);
+  if(i>=0)cursor.setAttribute('transform','translate('+(2*i+1)+' 0)');
+  el('Inspect').textContent=i<0?coverage+' · 横向滑动查看':label
+ }
+ function point(e){
+  if(chart.hidden)return;
+  const rect=graph.getBoundingClientRect();
+  if(!rect.width)return;
+  const i=Math.max(0,Math.min(119,Math.floor((e.clientX-rect.left)*120/rect.width)));
+  if(i!==index)inspect(i)
+ }
+ graph.onpointerdown=e=>{graph.setPointerCapture(e.pointerId);point(e)};
+ graph.onpointermove=point;
+ graph.onpointerleave=e=>{if(!chart.hidden&&e.pointerType==='mouse')inspect(-1)};
+ graph.onblur=graph.onpointercancel=()=>{if(!chart.hidden)inspect(-1)};
+ graph.onkeydown=e=>{
+  const offset={ArrowLeft:-1,ArrowRight:1,ArrowDown:-1,ArrowUp:1,PageDown:-10,PageUp:10}[e.key];
+  if(chart.hidden||(!offset&&!['Home','End','Escape'].includes(e.key)))return;
+  e.preventDefault();
+  inspect(e.key==='Escape'?-1:e.key==='Home'?0:e.key==='End'?119:
+   Math.max(0,Math.min(119,(index<0?119:index)+offset)))
+ };
+ function trend(v){
+  const wave=v?.trend,ratio=v?.density;
+  const valid=a=>Array.isArray(a)&&a.length===120&&a.every(n=>Number.isInteger(n)&&n>=-1&&n<=100);
+  const ready=['activity','steady'].includes(v?.phase);
+  const ok=ready&&v.stepMs===500&&valid(wave)&&valid(ratio)&&wave.every((n,i)=>(n<0)===(ratio[i]<0));
+  el('Stats').hidden=!ready;
+  el('Score').textContent=ready?v.score:'—';
+  let line='',area='',peak=0,sum=0,count=0;
+  const bars=['','','','',''];
+  // 每段独立收口。无样本不补零、不跨空窗连线，单个样本也可见。
+  if(ok)for(let i=0;i<120;i++){
+   const n=wave[i],d=ratio[i];
+   if(n<0)continue;
+   const x=i*2,y=100-n;
+   if(!i||wave[i-1]<0){line+='M'+x+' '+y;area+='M'+x+' 100V'+y}
+   const seg='L'+(x+1)+' '+y;
+   line+=seg;area+=seg;
+   if(i===119||wave[i+1]<0){line+='h1';area+='h1V100Z'}
+   bars[Math.ceil(d/25)]+='M'+x+' 109h2';
+   peak=Math.max(peak,n);sum+=d;count++
   }
-  let count=0,peak=0;
-  for(let age=0;age<24;age++){
-   const value=trail[age];
-   if(!value)continue;
-   const a=age*Math.PI/12,r=32+value*.38;
-   let dot=dots[count++];
-   if(!dot){
-    dot=document.createElementNS('http://www.w3.org/2000/svg','circle');
-    dots.push(dot);el('Points').append(dot)
-   }
-   dot.setAttribute('cx',(100-Math.sin(a)*r).toFixed(1));
-   dot.setAttribute('cy',(100-Math.cos(a)*r).toFixed(1));
-   dot.setAttribute('r',age===0?'4.5':'3.5');
-   dot.setAttribute('opacity',(1-age*.028).toFixed(2));
-   if(value>peak)peak=value
+  chart.hidden=!count;
+  el('Line').setAttribute('d',line);el('Area').setAttribute('d',area);
+  for(let n=0;n<bars.length;n++)heat[n].setAttribute('d',bars[n]);
+  el('Peak').textContent=count?peak:'—';
+  // 对有效半秒格等权取平均，避免采样速率不同扭曲时间占比。
+  const avg=count?sum/count:0;
+  el('Active').textContent=count?(avg&&avg<1?'<1':avg>99&&avg<100?'>99':Math.round(avg))+'%':'—';
+  if(count){
+   coverage='覆盖 '+count/2+' / 60 秒';
+   inspect(index)
+  }else{
+   index=-1;el('Inspect').textContent='';cursor.setAttribute('hidden','');
+   graph.removeAttribute('aria-valuetext')
   }
-  while(dots.length>count)dots.pop().remove();
-  el('Active').textContent=count+' 秒';
-  el('Peak').textContent=String(peak)
  }
  function render(v){
-  info=v;diagnostics(v);radar(v);
+  info=v;diagnostics(v);trend(v);
   const state=v?.phase||'offline',off=state==='offline',cal=state==='calibrating',csi=v?.mode==='csi';
   panel.dataset.phase=state;
   el('Source').textContent=off?'无数据':csi?'CSI · 信道变化':'RSSI · 强度参考';
   const word=off?'等待家庭网络':cal?'正在校准':state==='activity'?'近期有波动':'信号平稳';
   if(el('State').textContent!==word)el('State').textContent=word;
-  el('Readout').textContent=off?'尚未采到有效信号':v.rssi+' dBm · '+(cal?'进度 '+v.progress+'%':'波动 '+v.score+'/100');
-  el('Bar').style.width=(off?0:cal?v.progress:v.score)+'%';
+  el('Signal').textContent=off?'尚未采到有效信号':(cal?'':'信号 ')+v.rssi+' dBm'+(cal?' · 进度 '+v.progress+'%':'');
+  el('Track').hidden=!cal;
+  el('Bar').style.width=(cal?v.progress:0)+'%';
   el('Tip').textContent=off?'请连接家庭 Wi-Fi，仅开启盒子热点时无数据。':
    cal?'将盒子和路由器固定在观察区域两侧，尽量保持安静，校准约需 10 秒。':
    v.rssi<-82?'信号较弱，结果易受干扰。建议靠近路由器后重新校准。':
@@ -125,7 +161,7 @@ const presenceUI=(()=>{
  for(const b of gain)b.onclick=()=>{if(info&&info.gain!==Number(b.dataset.gain))request('gain\n'+b.dataset.gain)};
  el('Dot').onclick=()=>{if(info)request('dot\n'+Number(!info.dot))};
  el('Learn').onclick=()=>request('calibrate');
- document.addEventListener('visibilitychange',()=>{epoch++;schedule(0)});
+ document.addEventListener('visibilitychange',()=>{epoch++;if(shown&&document.hidden){render(null);locks()}schedule(0)});
  locks();
  return {visible,locks}
 })();

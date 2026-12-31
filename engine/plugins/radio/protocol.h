@@ -85,16 +85,27 @@ struct Endpoint {
                strcasecmp(ext,".arpa")&&strcasecmp(ext,".localhost")&&strcasecmp(ext,".internal")&&
                strcasecmp(ext,".home")&&strcasecmp(ext,".invalid")&&strcasecmp(ext,".example");
     }
+    // 蜻蜓的公开直播端点使用普通 HTTP 分块，不需要 ICY 扩展或强制绕过中间缓存。
+    // 仅调节请求和预缓冲，所有其他主机仍可直接播放。
+    bool liveMP3()const{
+        if(strncmp(path,"/live/",6)||port!=(tls?443u:80u))return false;
+        if(strcasecmp(host,"lhttp.qtfm.cn")&&strcasecmp(host,"lhttp-hw.qtfm.cn")&&
+           strcasecmp(host,"lhttp.qingting.fm"))return false;
+        const char *p=path+6;
+        if(*p<'0'||*p>'9')return false;
+        while(*p>='0'&&*p<='9')++p;
+        return *p=='/'&&strstr(p,".mp3")&&!strchr(p,'?');
+    }
     int request(char *buf,size_t cap,bool simple=false)const{
         char suffix[8]={};
         if(port!=(tls?443u:80u))snprintf(suffix,sizeof(suffix),":%u",port);
         // 首连请求广播元数据，按 icy-metaint 在解析层剥离。重试也可使用精简 HTTP。
-        if(simple){
-            int n=snprintf(buf,cap,"GET %s HTTP/1.1\r\nHost: %s%s\r\nUser-Agent: CyberBox/4.3\r\n"
+        if(simple||liveMP3()){
+            int n=snprintf(buf,cap,"GET %s HTTP/1.1\r\nHost: %s%s\r\nUser-Agent: CyberBox/4.7\r\n"
                     "Accept: */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n",path,host,suffix);
             return n>0&&size_t(n)<cap?n:0;
         }
-        int n=snprintf(buf,cap,"GET %s HTTP/1.1\r\nHost: %s%s\r\nUser-Agent: CyberBox/4.3\r\n"
+        int n=snprintf(buf,cap,"GET %s HTTP/1.1\r\nHost: %s%s\r\nUser-Agent: CyberBox/4.7\r\n"
                        "Accept: */*\r\nAccept-Encoding: identity;q=1,*;q=0\r\nIcy-MetaData: 1\r\n"
                        "Cache-Control: no-cache, no-transform\r\nPragma: no-cache\r\n"
                        "Connection: keep-alive\r\n\r\n",path,host,suffix);

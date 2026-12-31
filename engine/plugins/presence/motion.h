@@ -73,9 +73,9 @@ struct Detector {
     uint16_t bins[32]={};
     unsigned used=0;
     uint8_t history=0,soft=0,noise90=0,level=0,gain=255;
-    bool ready=false,moving=false;
+    bool ready=false,moving=false,measured=false;
     void clear(){*this=Detector{};}
-    void pause(){level=history=soft=0;moving=false;}
+    void pause(){level=history=soft=0;moving=measured=false;}
     unsigned progress(uint32_t now,unsigned minSamples)const{
         if(ready)return 100;
         if(!count)return 0;
@@ -124,6 +124,7 @@ struct Detector {
             }
             return;
         }
+        measured=true;
         const unsigned gate=threshold(sensitivity);
         unsigned strength=diff*55u/gate;
         if(strength>100)strength=100;
@@ -141,39 +142,50 @@ struct Detector {
     }
 };
 
-// 下标是样本的时间顺序，0 是当前秒。只记录实际越线确认，
-// 不将亮点保持期重复计入后续秒。原始频谱和波动记录均不写入闪存。
-struct Activity {
-    static constexpr unsigned length=24;
-    uint8_t peak[length]={};
-    uint32_t start=0;
-    uint8_t gain=255;
-    bool csi=false;
+// 横轴按设备时间推进。每半秒保留平滑分数峰值和本格内已确认活动的样本占比。
+// 未采样用 -1 标记，强度 0 仅表示测得平稳。最新一格在最右侧，无需额外排序。
+struct Trend {
+    static constexpr unsigned length=120,stepMs=500,last=length-1;
+    int8_t peak[length],density[length];
+    uint32_t start;
+    uint16_t offsetMs;
+    uint8_t mode,samples,hits;
+    void clear(){
+        memset(peak,-1,length);memset(density,-1,length);
+        start=offsetMs=mode=samples=hits=0;
+    }
     void update(uint32_t now,const Detector &m,bool fromCsi,unsigned sensitivity){
         if(!m.ready||m.gain!=sensitivity){
-            if(gain!=255)*this=Activity{};
+            if(mode)clear();
             return;
         }
-        if(csi!=fromCsi||gain!=sensitivity){
-            memset(peak,0,length);start=now;
-            csi=fromCsi;gain=uint8_t(sensitivity);
+        const unsigned source=1u+sensitivity+(fromCsi?3u:0u);
+        if(mode!=source){
+            clear();start=now;mode=uint8_t(source);
         }
-        const uint32_t seconds=(now-start)/1000;
-        if(seconds){
-            if(seconds>=length)memset(peak,0,length);
-            else{
-                memmove(peak+seconds,peak,length-seconds);
-                memset(peak,0,seconds);
+        const uint32_t steps=(now-start)/stepMs;
+        if(steps){
+            const unsigned n=steps<length?steps:length;
+            if(n<length){
+                memmove(peak,peak+n,length-n);
+                memmove(density,density+n,length-n);
             }
-            start+=seconds*1000;
+            memset(peak+length-n,-1,n);memset(density+length-n,-1,n);
+            start+=steps*stepMs;
+            samples=hits=0;
         }
-        if(m.moving&&m.hit==now&&m.level>peak[0])peak[0]=m.level;
+        offsetMs=uint16_t(now-start);
+        // 与主循环的帧率解耦。只有本次确实比较过的样本计入分母，状态保持期不算命中。
+        if(!m.measured||m.last!=now)return;
+        if(peak[last]<m.level)peak[last]=int8_t(m.level);
+        ++samples;
+        if(m.moving&&m.hit==now)++hits;
+        density[last]=int8_t((hits*100u+samples/2)/samples);
     }
 };
 
 struct Analysis {
     Detector csi,rssi;
-    Activity activity;
     Lane lane[3];
     int strength=0;
     uint32_t prevAt=0,lastAp=0,total=0,stamps[32]={};

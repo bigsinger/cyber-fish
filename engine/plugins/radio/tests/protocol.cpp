@@ -48,6 +48,13 @@ int main(){
                 "http://home.local/stream","http://host.LAN/test","http://stream.example.org:8000/live",
                 "http://stream.example.org/live?channel=1"})
         assert(url.parse(s)&&!url.tlsCandidate());
+    for (auto host:{"lhttp.qtfm.cn","LHTTP-HW.QTFM.CN","lhttp.qingting.fm"}){
+        assert(url.parse((string("https://")+host+"/live/123/64k.mp3").c_str())&&url.liveMP3());
+        assert(url.request(request,sizeof(request))&&!strstr(request,"Icy-MetaData"));
+    }
+    for(auto text:{"https://lhttp.qtfm.cn.example.org/live/1/64k.mp3","http://lhttp.qtfm.cn:8888/live/3/32k.mp3",
+                   "http://lhttp.qtfm.cn/live/test/64k.mp3","http://lhttp.qtfm.cn/live/12/64k.mp3?x=3"})
+        assert(url.parse(text)&&!url.liveMP3());
     auto header="HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Type: audio/mpeg\r\n";
     string raw="abc"; raw.push_back(1); raw+=string(16,'X');raw+="def";raw.push_back(0);raw+="ghi";
     for(unsigned step=1;step<222;++step){

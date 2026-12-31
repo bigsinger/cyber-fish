@@ -10,7 +10,8 @@ from pathlib import Path
 from elftools.elf.elffile import ELFFile
 from elftools.elf.relocation import RelocationSection
 
-SLOTS = {'voice': (0x630000, 0x110000), 'radio': (0x740000, 0x30000)}
+SLOTS = {'voice': (0x630000, 0x110000), 'radio': (0x740000, 0x10000),
+         'calendar': (0x750000, 0x10000), 'presence': (0x760000, 0x10000)}
 MODELS = {'wake_metadata', 'wake_index', 'wake_data'}
 # 仅放行主机中已有运行态检查的入口。新增入口要先核对 services::mapped / on 保护。
 ENTRY = {
@@ -22,6 +23,15 @@ ENTRY = {
         '_ZN8boxVoiceL7requestENS_7CommandE', '_ZN8boxVoiceL4tickEjbb',
         '_ZN8boxVoiceL7overlayEPt',
         *(f'_ZN8boxVoice4Lock{method}Ev' for method in ('C1', 'C2', 'D1', 'D2')),
+    },
+    'calendar': {
+        '_ZN11boxCalendarL4initEb', '_ZN11boxCalendarL4tickEj',
+        '_ZN11boxCalendarL4httpEP9httpd_req', '_ZN11boxCalendarL5alarmEjjj',
+        '_ZN11boxCalendarL7overlayEPt',
+    },
+    'presence': {
+        '_ZN11boxPresenceL4initER11Preferencesb', '_ZN11boxPresenceL4tickEjb',
+        '_ZN11boxPresenceL7overlayEPt', '_ZN11boxPresenceL4httpEP9httpd_req',
     },
     'radio': {
         '_ZN8boxRadioL4httpEP9httpd_req', '_ZN8boxRadioL4initER11Preferencesb',
@@ -117,7 +127,7 @@ def _check(elf):
         for kind, sec in (('text', text), ('data', data)):
             spans.append((sec['sh_addr'], sec['sh_addr'] + sec.data_size, slot, kind))
         # GCC 能在同一个 main.cpp.o 的多个命名空间间合并字符串。
-        # 强制只读数据段中只保留独立目标文件的模型，其余均为零填充。
+        # 只读数据段仅保留独立目标文件的模型与日期服务显式导出的静态数据。
         payload = bytearray(data.data())
         if slot == 'voice':
             found = set()
@@ -131,8 +141,13 @@ def _check(elf):
                 found.add(name)
             if found != MODELS:
                 raise ValueError('缺少唤醒模型数据或索引')
+        if slot == 'calendar':
+            lo, hi = (labels.get(key, 0) - data['sh_addr'] for key in ('__cbcal_begin', '__cbcal_end'))
+            if lo != 0 or not 0 <= hi <= len(payload):
+                raise ValueError('日期时间只读段边界错误')
+            payload[lo:hi] = bytes(hi - lo)
         if any(payload):
-            issues.append(f'{data.name} 混入非模型数据，可能包含主机或另一插件共用的合并字符串')
+            issues.append(f'{data.name} 混入未声明的数据，可能包含主机或另一插件共用的合并字符串')
 
     literals = _literal_words(sections)
     relocations = _relocations(sections)

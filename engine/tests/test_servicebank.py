@@ -21,10 +21,13 @@ import servicebank as sb
 CHECK = ct.CFUNCTYPE(ct.c_uint, ct.c_uint, ct.c_void_p, ct.c_uint, ct.c_void_p, ct.c_uint)
 BUILD = hashlib.sha256(b'host service test build').digest()
 NEW = hashlib.sha256(b'host service test next').digest()
-OLD_APP = sb.API_MARKER + BUILD
-NEW_APP = sb.API_MARKER + NEW
+LEGACY_APP = sb.API_MARKER + BUILD
+OLD_APP = LEGACY_APP + sb.SLOTS_MARKER
+NEW_APP = sb.API_MARKER + NEW + sb.SLOTS_MARKER
 VOICE = bytes(range(251)) * 3211 + b'a'
 RADIO = b'radio' * 3567
+CAL = b'calendar' * 8192
+PRESENCE = b'presence' * 2901
 BLANK = b'\xff' * 0x1000000
 
 
@@ -74,6 +77,8 @@ class Services(unittest.TestCase):
         sb.PUBLISHER.write_bytes(public.public_bytes(ser.Encoding.DER, ser.PublicFormat.SubjectPublicKeyInfo))
         cls.voice = sb.make_zip(0, VOICE, BUILD, cls.key)
         cls.radio = sb.make_zip(1, RADIO, BUILD, cls.key)
+        cls.calendar = sb.make_zip(2, CAL, BUILD, cls.key, 0x040200)
+        cls.presence = sb.make_zip(3, PRESENCE, BUILD, cls.key, 0x040200)
         cls.factory = sb.factory_segments({0: cls.voice, 1: cls.radio}, BUILD)
 
         @CHECK
@@ -214,6 +219,106 @@ class Services(unittest.TestCase):
         self.assertTrue(self.cpp.removeSlot(0, 0))
         self.assertFalse(sb.snapshot(self.raw, BUILD))
 
+    def test_cvd1_wide_radio_on_shadow_survives_transfer(self):
+        # 旧电台槽是 192 KiB。历史包即使跨过新日历和感知页，也只能按旧边界迁移。
+        audio = RADIO * 10
+        old = sb.MANIFEST.pack(b'CVP1', 1, 1, sb.TARGET, 0x040100, len(audio), BUILD,
+                               hashlib.sha256(audio).digest())
+        signer = ser.load_pem_private_key(self.key.read_bytes(), password=None)
+        sig = signer.sign(old, ec.ECDSA(hashes.SHA256()))
+        record = old + sb.SIGNATURE.pack(sig, len(sig))
+        apply(self.raw, {0xAC0000: audio, 0xAF0000: sb._directory([b'', record], 8, 2, 2)})
+        self.assertEqual(sb.snapshot(self.raw, BUILD)[1]['image'], audio)
+        rebuilt = apply(bytearray(BLANK), sb.migration_segments(self.raw, LEGACY_APP))
+        self.assertEqual(sb.snapshot(rebuilt, BUILD)[1]['image'], audio)
+        self.assertEqual(rebuilt[0xAF0000:0xAF0004], b'CVD1')
+        with self.assertRaises(ValueError):
+            sb.migration_segments(self.raw, OLD_APP)
+        with self.assertRaises(ValueError):
+            sb.inspect_zip(sb._zip(record, audio), BUILD)
+
+    def test_split_pages_are_independent(self):
+        apply(self.raw, self.factory)
+        self.mount()
+        self.assertTrue(self.upload(2, self.calendar))
+        self.assertTrue(self.upload(3, self.presence))
+        self.assertFalse(self.upload(4, self.presence))
+        self.assertFalse(self.upload(2, self.presence))
+        self.assertEqual(set(sb.snapshot(self.raw)), {0, 1, 2, 3})
+        self.cpp.failAfter(7)
+        self.assertFalse(self.cpp.applySlot(2))
+        self.mount()
+        for i in range(4):
+            self.assertEqual(self.cpp.reads(i), 3)
+        self.assertEqual(self.raw[0x750000:0x760000], CAL)
+        self.assertEqual(self.raw[0x760000:0x760000 + len(PRESENCE)], PRESENCE)
+        self.assertEqual(self.raw[0xAF2000:0xB00000], BLANK[0xAF2000:0xB00000])
+        self.assertTrue(self.cpp.removeSlot(1, 0))
+        self.assertEqual(sb.snapshot(self.raw)[2]['image'], CAL)
+        self.assertTrue(self.cpp.removeSlot(2, 0))
+        self.assertEqual(sb.snapshot(self.raw)[3]['image'], PRESENCE)
+        self.assertTrue(self.cpp.detachSlot(3))
+        self.assertEqual(set(sb.snapshot(self.raw)), {0})
+
+    def test_v1_upgrade_keeps_station_and_adds_calendar_once(self):
+        base = sb.factory_segments({0: self.voice, 1: self.radio}, BUILD, 2)
+        apply(self.raw, base)
+        # 来自 4.1，关闭电台自动启动。新固件升级不得重新启动电台。
+        _, _, _, _, records = sb._read_index(self.raw)
+        apply(self.raw, {sb.DIRECTORIES[0]: sb._directory(records, 3, 1)})
+        self.assertEqual(set(sb.snapshot(self.raw, BUILD)), {0, 1})
+        self.assertEqual(set(sb.migration_segments(self.raw, LEGACY_APP)), set(base))
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            for i, data in enumerate((VOICE, RADIO, CAL)):
+                (folder / sb.NAMES[i]).write_bytes(sb.make_zip(i, data, NEW, self.key))
+            updates = sb.upgrade_segments(self.raw, LEGACY_APP, NEW_APP, folder)
+            self.assertEqual(set(updates), {0x770000, 0xA40000, 0xAC0000, 0xAD0000, 0xAF1000})
+            apply(self.raw, updates)
+            self.assertEqual(self.raw[0xAF0000:0xAF0004], b'CVD1')
+            self.assertEqual(self.raw[0xAF1000:0xAF1004], b'CVD2')
+            pending = sb.snapshot(self.raw, NEW)
+            self.assertEqual(set(pending), {0, 1, 2})
+            self.assertTrue(all(x['pending'] for x in pending.values()))
+            self.assertFalse(pending[1]['autostart'])
+            self.assertTrue(pending[2]['autostart'])
+            self.mount(NEW)
+            self.assertEqual([self.cpp.reads(i) for i in range(4)], [3, 1, 3, 0])
+            with self.assertRaises(ValueError):
+                sb.upgrade_segments(self.raw, NEW_APP, LEGACY_APP, folder)
+            self.assertTrue(self.cpp.detachSlot(2))
+            for i, data in enumerate((VOICE, RADIO, CAL)):
+                (folder / sb.NAMES[i]).write_bytes(sb.make_zip(i, data, BUILD, self.key))
+            apply(self.raw, sb.upgrade_segments(self.raw, NEW_APP, OLD_APP, folder))
+            self.mount()
+            self.assertEqual([self.cpp.reads(i) for i in range(4)], [3, 1, 0, 0])
+
+    def test_empty_v1_and_four_service_preinstall(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            for i, data in enumerate((self.voice, self.radio, self.calendar, self.presence)):
+                (folder / sb.NAMES[i]).write_bytes(data)
+            for raw in (BLANK, apply(bytearray(BLANK), sb.factory_segments({}, BUILD, 2))):
+                self.raw = apply(bytearray(raw), sb.upgrade_segments(raw, LEGACY_APP, OLD_APP, folder))
+                self.mount()
+                self.assertEqual([self.cpp.reads(i) for i in range(4)], [0, 0, 3, 0])
+            with self.assertRaises(ValueError):
+                sb.preinstall_segments(LEGACY_APP, folder, (2,))
+            self.raw = apply(bytearray(BLANK), sb.preinstall_segments(OLD_APP, folder, (1, 2, 3)))
+            self.mount()
+            self.assertEqual([self.cpp.reads(i) for i in range(4)], [0, 3, 3, 3])
+
+    def test_calendar_redundancy_and_migration(self):
+        payload = b'{"year":2028,"days":[]}'
+        data = sb.CAL_HEADER.pack(b'CAL1', 8, len(payload), zlib.crc32(payload)) + payload
+        first, second = sb.CALENDAR
+        apply(self.raw, {first: data + b'other', second: data[:-5]})
+        self.assertEqual(sb.migration_segments(self.raw, OLD_APP), {first: data})
+        self.assertEqual(sb.migration_segments(self.raw, LEGACY_APP), {})
+        self.raw[first + 20] ^= 1
+        with self.assertRaises(ValueError):
+            sb.migration_segments(self.raw, OLD_APP)
+
     def test_tools_verify_and_rebuild_real_transfer_plan(self):
         sys.path.insert(0, str(HERE.parents[1] / 'tools' / 'flash'))
         import device
@@ -238,7 +343,14 @@ class Services(unittest.TestCase):
         spaces = {nvs.APP: nvs._namespace(nvs.APP, 1)}
         self.raw[transfer.NVS] = nvs._pack(spaces, {})
         self.assertEqual(transfer.inspect_source(self.raw), 's3-speaker')
+        payload = b'{"events":[]}'
+        data = sb.CAL_HEADER.pack(b'CAL1', 3, len(payload), zlib.crc32(payload)) + payload
+        apply(self.raw, {sb.CALENDAR[0]: data})
         moved = transfer.build_image(bytes(self.raw), BLANK)
+        self.assertEqual(sb.calendar_segments(moved), {sb.CALENDAR[0]: data})
+        self.raw[sb.CALENDAR[0]:sb.CALENDAR[0]+len(data)] = b'\xff' * len(data)
+        cleared = transfer.build_image(bytes(self.raw), moved)
+        self.assertEqual(sb.calendar_segments(cleared), {})
         self.assertEqual(sb.snapshot(moved, BUILD)[1]['image'], RADIO)
         self.assertEqual(moved[0x630000:0x630000+len(VOICE)], VOICE)
         self.assertEqual(moved[0xA40000:0xAF0000], BLANK[0xA40000:0xAF0000])
@@ -255,7 +367,7 @@ class Services(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(ValueError):
                 sb.upgrade_segments(self.raw, OLD_APP, NEW_APP, Path(d))
-        for i, data in enumerate((VOICE, RADIO)):
+        for i, data in enumerate((VOICE, RADIO, CAL)):
             (self.folder / sb.NAMES[i]).write_bytes(sb.make_zip(i, data[::-1], NEW, self.key))
         updates = sb.upgrade_segments(self.raw, OLD_APP, NEW_APP, self.folder)
         self.assertEqual(set(updates), {0x770000, 0xA40000, 0xAC0000, 0xAF1000})
@@ -276,6 +388,7 @@ class Services(unittest.TestCase):
         self.mount(NEW)
         self.assertEqual(self.cpp.reads(0), 3)
         self.assertEqual(self.cpp.reads(1), 0)
+        self.assertEqual(self.cpp.reads(2), 3)
 
 
 class ShippedServices(unittest.TestCase):
@@ -290,15 +403,16 @@ class ShippedServices(unittest.TestCase):
         build = sb.build_id(app)
         self.assertTrue(build)
         self.assertNotEqual(build, bytes(range(128,160)))
-        bundles = {i: (root/'plugins'/n).read_bytes() for i,n in enumerate(sb.NAMES)}
+        count = sb.slots_for(app)
+        bundles = {i: (root/'plugins'/n).read_bytes() for i,n in enumerate(sb.NAMES[:count])}
         for i, data in bundles.items():
             info = sb.inspect_zip(data, build)
             self.assertEqual(i, info['id'])
             self.assertNotIn(info['image'][128:1024], app)
             with self.assertRaises(ValueError):
                 sb.inspect_zip(data, BUILD)
-        full = apply(bytearray(BLANK), sb.factory_segments(bundles, build))
-        self.assertEqual(set(sb.snapshot(full, build)), {0, 1})
+        full = apply(bytearray(BLANK), sb.factory_segments(bundles, build, count))
+        self.assertEqual(set(sb.snapshot(full, build)), set(range(count)))
         self.assertFalse(sb.upgrade_segments(full, app, app, root/'plugins'))
 
 

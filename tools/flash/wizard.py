@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SETTINGS = ROOT / ".local" / "flash-wizard.json"
 NAVY, TEAL, INK, MUTED = "#113044", "#006d63", "#173548", "#496577"
 FONT = "Microsoft YaHei UI"
+NATIVE = ("智能语音", "网络电台", "日期时间", "Wi-Fi 探人")
 
 
 def preferences():
@@ -147,6 +148,14 @@ class Wizard:
             self.extra = ttk.Checkbutton(options, text="额外预装 5 个 Lua 玩法", variable=self.expand,
                                          command=self.update)
             self.extra.pack(side="left")
+            native = self.row()
+            ttk.Label(native, text="预装并自启", foreground=MUTED).pack(side="left", padx=(0, 14))
+            self.preinstall = []
+            for label in NATIVE:
+                enabled = tk.BooleanVar(value=False)
+                check = ttk.Checkbutton(native, text=label, variable=enabled)
+                check.pack(side="left", padx=(0, 10))
+                self.preinstall.append((enabled, check))
         self.hint = ttk.Label(self.body, wraplength="420p", foreground=MUTED, justify="left")
         self.hint.pack(anchor="w", pady=(0, 6))
         self.label("04    本机备份目录  ·  请勿公开")
@@ -248,6 +257,11 @@ class Wizard:
             if not expandable:
                 self.expand.set(False)
             self.extra.configure(state="normal" if expandable else "disabled")
+            for i, (enabled, check) in enumerate(self.preinstall):
+                selectable = factory and self.fw and i < self.fw.native_count
+                check.configure(state="normal" if selectable else "disabled")
+                if not selectable:
+                    enabled.set(False)
             n = self.fw.theme_count if self.fw else 0
             hint = (f"将清空全部原数据，安装所选固件及 {n + 5*self.expand.get()} 个玩法。\n"
                     "适合首次安装或重装。后续需要重新设置家庭网络和语音配对。" if factory else
@@ -286,8 +300,13 @@ class Wizard:
             warning += "\nB 原为其他系统时，旧配对和旧网络配置将丢失。"
         elif fw:
             description = f"{fw.path.name}\n目标机    {self.name(target)}"
+            chosen = tuple(i for i, (enabled, _) in enumerate(self.preinstall) if enabled.get())
             warning = ("清空目标机，安装所选固件及 " + str(fw.theme_count + 5*expand) + " 个玩法。"
                        if mode == "factory" else "保留数据，更新应用及必要的配套插件。")
+            if chosen:
+                warning += "\n预装并自启 " + "、".join(NATIVE[i] for i in chosen)
+            elif mode == "upgrade" and fw.native_count == 4:
+                warning += "\n从旧版迁入时将配套安装日期时间，保留闹钟。"
         else:
             return
         if dry:
@@ -331,7 +350,7 @@ class Wizard:
                                          copy_network=network, dry_run=dry, timer=clock)
                     else:
                         clock.stage("准备固件")
-                        plan = firmware.make_plan(fw, mode, expand)
+                        plan = firmware.make_plan(fw, mode, expand, preinstall=chosen)
                         device.flash(target, plan, backup, report, percent, dry_run=dry, timer=clock)
             except Exception as e:
                 self.events.put(("error", str(e)))

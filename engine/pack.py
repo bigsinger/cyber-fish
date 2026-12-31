@@ -183,12 +183,14 @@ def publish_plugins(work, out, key=None):
         raise ValueError("插件拆分未完成，拒绝发行。请清理构建目录后重新编译")
     key=Path(key) if key else Path.home()/".cyberbox/publisher-s3.pem"
     files={}
-    for i, name in enumerate(("voice","radio")):
+    if servicebank.SLOTS_MARKER not in app:
+        raise ValueError("缺少四槽固件标记")
+    for i, name in enumerate(servicebank.SERVICES):
         image=(inputs/(name+".bin")).read_bytes()
         if len(image)<1024 or image[128:1024] in app:
             raise ValueError("原生插件仍在主应用中或插件不完整")
         if key.is_file():
-            blob=servicebank.make_zip(i,image,build,key,version=0x040100)
+            blob=servicebank.make_zip(i,image,build,key,version=0x040200)
         else:
             # 没有发行密钥时，仅可复用逐字节等价的同构建官方产物。
             existing=Path(__file__).resolve().parents[1]/"packages/plugins"/(name+".zip")

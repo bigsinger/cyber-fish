@@ -32,6 +32,8 @@
 | iPad 选了玩法没切换 | [Safari 触屏菜单](https://bigsinger.github.io/cyber-fish/guide/#ipad) | 刷新页面，点顶部玩法名再选目标。使用旧版实机时先[升级 S3](history/2.0编译与烧录.md) |
 | 管理主题包 | [玩法 ZIP](https://bigsinger.github.io/cyber-fish/guide/#bundles) | 在「全局 → 玩法主题」添加、更新、回滚、导出、删除。[按需下载玩法 ZIP](../packages/) |
 | 布置金龙鱼 | [布置和互动](https://bigsinger.github.io/cyber-fish/guide/#fish) | 选「生态鱼缸」，在「布置 → 元素」添加金龙鱼，最后选择「仿真」画风 |
+| 更新调休日历、设置节日提醒 | [日期时间](development/4.2日期时间.md) | 有声版 4.2 将闹钟移至「插件 → 日期时间」。服务要启动，日常使用请打开自启 |
+| 在实屏显示信号波动 | [Wi-Fi 探人](development/4.2Wi-Fi探人.md) | 连上家庭 Wi-Fi 后校准。只能观察波动，无法确认是否有人 |
 | 让闹钟重响 | [闹钟重响与取消](https://bigsinger.github.io/cyber-fish/guide/#rerings) | 不操作会在首响后第 10、20 分钟各重响一次。按键或网页可以停止和取消重响 |
 | 用一个按键轮流互动 | [BOOT 快捷操作](https://bigsinger.github.io/cyber-fish/guide/#screen) | 短按依次执行下一项，双击固定执行第二项。播放声音或响铃时，短按优先停止 |
 | 用语音控制盒子 | [小智语音和自动待机](https://bigsinger.github.io/cyber-fish/guide/#voice) | 在「插件 → 智能语音」启用对话。回答与试听统一用「全局 → 扬声器音量」调节，范围为 0%–100%。回答时说“你好小智”打断，看到“请说话”再问。回答结束后的倒计时内可以直接追问。换玩法只显示新画面和“已切换” |

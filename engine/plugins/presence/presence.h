@@ -1,0 +1,233 @@
+#pragma once
+#include <atomic>
+#include <esp_wifi.h>
+#include "motion.h"
+
+// Wi-Fi 任务可能在服务停止之后才递交最后一包，故回调驻留在宿主。
+// 仅留一个约 128 字节的 LLTF 样本。没有句柄指向可卸载插件，回调只用宿主数据，
+// 不接收包正文，也不分配内存、发网络请求或在 Wi-Fi 任务执行检测。
+#if CONFIG_ESP32_WIFI_CSI_ENABLED
+namespace csiMailbox {
+struct Sample { int8_t iq[128]; uint8_t layout; };
+static Sample slot;
+static uint8_t accessPoint[6],primary;
+static uint32_t stamp;
+static uintptr_t epoch;
+static bool ready,enabled;
+static portMUX_TYPE lock=portMUX_INITIALIZER_UNLOCKED;
+static void receive(void *cookie,wifi_csi_info_t *info){
+    if(!info||!info->buf||info->len<128||info->rx_ctrl.rx_state)return;
+    const auto &rx=info->rx_ctrl;
+    const uint32_t now=uint32_t(esp_timer_get_time());
+    portENTER_CRITICAL(&lock);
+    if(enabled&&uintptr_t(cookie)==epoch&&uint32_t(now-stamp)>=80000&&
+       rx.channel==primary&&!memcmp(info->mac,accessPoint,6)){
+        memcpy(slot.iq,info->buf,sizeof(slot.iq));
+        slot.layout=uint8_t(rx.secondary_channel|(rx.cwb<<2));
+        stamp=now;
+        ready=true;
+    }
+    portEXIT_CRITICAL(&lock);
+}
+}
+#endif
+
+namespace boxPresence {
+#define BOX_PRESENCE_API __attribute__((noinline,noclone,used))
+static std::atomic<bool> active{false},relearn{false};
+static std::atomic<unsigned> config{2}; // bit 0 小屏圆点，bit 1..2 灵敏度
+static Preferences *storage;
+static Analysis track;
+static bool connected,listening;
+static uint8_t source[6],channel;
+static uint32_t sampleAt,checkAt;
+#if CONFIG_ESP32_WIFI_CSI_ENABLED
+static uint32_t retryAt;
+#endif
+static portMUX_TYPE guard=portMUX_INITIALIZER_UNLOCKED;
+enum Phase : uint8_t { NoData, Learning, Steady, Change };
+struct View {
+    Phase phase;
+    bool csi;
+    int8_t strength;
+    uint8_t progress,score;
+    uint16_t count;
+};
+static View view;
+static void publish(const View &state){
+    portENTER_CRITICAL(&guard);
+    view=state;
+    portEXIT_CRITICAL(&guard);
+}
+static View snapshot(){
+    portENTER_CRITICAL(&guard);
+    View result=view;
+    portEXIT_CRITICAL(&guard);
+    return result;
+}
+static void disableCsi(){
+#if CONFIG_ESP32_WIFI_CSI_ENABLED
+    if(!listening)return;
+    portENTER_CRITICAL(&csiMailbox::lock);
+    csiMailbox::enabled=false;csiMailbox::ready=false;
+    memset(csiMailbox::accessPoint,0,sizeof(csiMailbox::accessPoint));
+    memset(&csiMailbox::slot,0,sizeof(csiMailbox::slot));
+    portEXIT_CRITICAL(&csiMailbox::lock);
+    esp_wifi_set_csi(false);
+    esp_wifi_set_csi_rx_cb(nullptr,nullptr);
+    listening=false;
+#endif
+}
+#if CONFIG_ESP32_WIFI_CSI_ENABLED
+static void enableCsi(){
+    wifi_csi_config_t cfg={};
+    cfg.lltf_en=true;
+    cfg.channel_filter_en=true;
+    if(esp_wifi_set_csi_config(&cfg)!=ESP_OK)return;
+    portENTER_CRITICAL(&csiMailbox::lock);
+    memcpy(csiMailbox::accessPoint,source,sizeof(source));
+    csiMailbox::primary=channel;
+    csiMailbox::stamp=0;
+    uintptr_t token=++csiMailbox::epoch;
+    portEXIT_CRITICAL(&csiMailbox::lock);
+    if(esp_wifi_set_csi_rx_cb(csiMailbox::receive,reinterpret_cast<void*>(token))!=ESP_OK)return;
+    if(esp_wifi_set_csi(true)!=ESP_OK){
+        esp_wifi_set_csi_rx_cb(nullptr,nullptr);
+        return;
+    }
+    portENTER_CRITICAL(&csiMailbox::lock);
+    csiMailbox::enabled=true;
+    portEXIT_CRITICAL(&csiMailbox::lock);
+    listening=true;
+}
+#endif
+static void resetLink(){
+    disableCsi();
+    connected=false;
+    memset(source,0,sizeof(source));
+    track.reset();
+    publish({});
+}
+static BOX_PRESENCE_API bool init(Preferences &store,bool on){
+    active.store(false);
+    resetLink();
+    relearn.store(false);
+    if(on){
+        storage=&store;
+        unsigned value=store.isKey("wifi-dot")?store.getUChar("wifi-dot",2):2;
+        config.store(value<6?value:2);
+        sampleAt=checkAt=millis();
+        active.store(true);
+    }
+    return true;
+}
+static BOX_PRESENCE_API void tick(uint32_t now,bool online){
+    if(!active.load())return;
+    if(!online){if(connected)resetLink();return;}
+    if(int32_t(now-sampleAt)<0)return;
+    sampleAt=now+80;
+    if(relearn.exchange(false)){track.reset();checkAt=now;}
+    unsigned sensitivity=config.load()>>1;
+    if(int32_t(now-checkAt)>=0){
+        checkAt=now+400;
+        // 查询当前关联的 AP，不扫描周围设备，不打开混杂模式。
+        wifi_ap_record_t ap={};
+        if(esp_wifi_sta_get_ap_info(&ap)!=ESP_OK||ap.rssi>=0||ap.rssi<=-120||!ap.primary){
+            resetLink();return;
+        }
+        if(!connected||channel!=ap.primary||memcmp(source,ap.bssid,sizeof(source))){
+            resetLink();
+            memcpy(source,ap.bssid,sizeof(source));channel=ap.primary;
+            connected=true;
+#if CONFIG_ESP32_WIFI_CSI_ENABLED
+            retryAt=now;
+#endif
+        }
+#if CONFIG_ESP32_WIFI_CSI_ENABLED
+        // 驱动启动过早或同 AP 重连丢失订阅时定期恢复。没有可用 CSI 时继续采 RSSI。
+        if(int32_t(now-retryAt)>=0){
+            disableCsi();
+            enableCsi();
+            retryAt=now+(listening?60000u:30000u);
+        }
+#endif
+        track.signal(now,ap.rssi,sensitivity);
+    }
+    if(!connected)return;
+#if CONFIG_ESP32_WIFI_CSI_ENABLED
+    if(listening){
+        csiMailbox::Sample data={};
+        portENTER_CRITICAL(&csiMailbox::lock);
+        bool got=csiMailbox::ready;
+        if(got){data=csiMailbox::slot;csiMailbox::ready=false;}
+        portEXIT_CRITICAL(&csiMailbox::lock);
+        Band next;
+        if(got&&spectrum(data.iq,sizeof(data.iq),data.layout,next)){
+            track.receive(now,next,sensitivity);
+            retryAt=now+60000u;
+        }
+    }
+#endif
+    track.expire(now);
+    // 稀疏的突发包不能把已正常工作的 RSSI 反复切回“校准中”。
+    const bool csi=track.useCsi&&(track.csi.ready||!track.rssi.ready);
+    const Detector &m=csi?track.csi:track.rssi;
+    publish({!m.ready?Learning:m.moving?Change:Steady,csi,int8_t(track.strength),
+             uint8_t(m.progress(now,csi?30:16)),m.level,m.count});
+}
+static BOX_PRESENCE_API void overlay(uint16_t *pixels){
+    if(!(config.load()&1u)||!pixels)return;
+    const View s=snapshot();
+    if(s.phase==NoData)return;
+    // 只显示单一状态点。固定在右侧中部，避免盖住上/下边缘的日期或提示。
+    const bool motion=s.phase==Change;
+    const int radius=motion?4:3;
+    const int halo=motion?6+int(millis()%900u)/225:0;
+    const uint16_t color=s.phase==Learning?0xfde8:motion?0x3ff8:0x8cde;
+    int span=motion?halo:4;
+    for(int y=-span;y<=span;y++){
+        auto *p=pixels+240*(120+y)+226;
+        for(int x=-span;x<=span;x++){
+            int d=x*x+y*y;
+            if(d<=radius*radius)p[x]=color;
+            else if(d<=(radius+1)*(radius+1))p[x]=0x0906;
+            else if(halo&&d<=halo*halo&&d>(halo-1)*(halo-1))p[x]=0x25b5;
+        }
+    }
+}
+static BOX_PRESENCE_API esp_err_t http(httpd_req_t *r){
+    if(!remote::permitted(r))return remote::fail(r,"401 Unauthorized","pin");
+    if(!active.load()||!storage)return remote::fail(r,"409 Conflict","请先启动 Wi-Fi 探人");
+    if(r->method==HTTP_POST){
+        if(!lan::localRequest(r))return remote::fail(r,"403 Forbidden","local controls only");
+        char cmd[18];
+        if(!remote::readBody(r,cmd,sizeof(cmd)))return remote::fail(r,"400 Bad Request","无效请求");
+        unsigned next=config.load();
+        if(!strcmp(cmd,"calibrate"))relearn.store(true);
+        else if(!strncmp(cmd,"dot\n",4)&&cmd[4]>='0'&&cmd[4]<='1'&&!cmd[5])
+            next=(next&~1u)|unsigned(cmd[4]-'0');
+        else if(!strncmp(cmd,"gain\n",5)&&cmd[5]>='0'&&cmd[5]<='2'&&!cmd[6])
+            next=(next&1u)|(unsigned(cmd[5]-'0')<<1);
+        else return remote::fail(r,"400 Bad Request","设置无效");
+        if(next!=config.load()){
+            if(storage->putUChar("wifi-dot",uint8_t(next))!=1)
+                return remote::fail(r,"503 Service Unavailable","无法保存灵敏度或圆点开关");
+            config.store(next);
+        }
+    }
+    View s=snapshot();
+    if(relearn.load()&&s.phase!=NoData){s.phase=Learning;s.count=0;s.progress=s.score=0;}
+    unsigned value=config.load();
+    const char *stage=s.phase==Learning?"calibrating":s.phase==Steady?"steady":s.phase==Change?"activity":"offline";
+    char out[216];
+    int len=snprintf(out,sizeof(out),
+       "{\"phase\":\"%s\",\"mode\":\"%s\",\"rssi\":%d,\"score\":%u,\"progress\":%u,\"samples\":%u,\"dot\":%s,\"gain\":%u}",
+       stage,s.phase==NoData?"none":s.csi?"csi":"rssi",int(s.strength),unsigned(s.score),
+       unsigned(s.progress),unsigned(s.count),value&1u?"true":"false",value>>1);
+    if(len<=0||unsigned(len)>=sizeof(out))return httpd_resp_send_500(r);
+    httpd_resp_set_type(r,"application/json; charset=utf-8");
+    httpd_resp_set_hdr(r,"Cache-Control","no-store");
+    return httpd_resp_send(r,out,len);
+}
+#undef BOX_PRESENCE_API
+} // namespace boxPresence

@@ -313,10 +313,15 @@ def flash(device: Device, plan, backup_root: Path, log: Callable[[str], None],
 def _flash(device, plan, backup_root, log, progress, dry_run, clock):
     _require(_BUSY.acquire(blocking=False), "已有烧录或备份任务，请等待完成。")
     try:
+        preinstall = getattr(plan, "preinstall", ())
         plan = SimpleNamespace(mode=plan.mode, hardware=plan.hardware, layout=plan.layout,
                                segments=dict(plan.segments), plugins=getattr(plan, "plugins", None), updates={})
         progress(0)
         _validate(plan)
+        if preinstall:
+            _require(plan.mode == "factory" and plan.hardware == "s3-speaker", "不支持此预装方式。")
+            plan.segments.update(servicebank.preinstall_segments(plan.segments[_APP], plan.plugins, preinstall))
+            log(f"已核验 {len(preinstall)} 个配套原生插件，清除安装后自动启动。")
         _guard(device)
         root = _backup_root(backup_root)
         log("只读演练将重启设备并备份，不写入闪存。" if dry_run else "正在进入下载模式，设备会重启。")

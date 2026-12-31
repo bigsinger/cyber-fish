@@ -1,0 +1,26 @@
+<div id="presenceBox" hidden>
+<div class="row"><h2>Wi-Fi 探人</h2><small id="presenceSource">等待采样</small></div>
+<div id="presencePanel" data-phase="offline">
+  <div class="presenceCard">
+    <div class="presencePulse" aria-hidden="true"><i></i></div>
+    <div class="presenceReading">
+      <strong id="presenceState" role="status">正在连接</strong>
+      <small id="presenceReadout">仅读取本机连接</small>
+      <div class="presenceTrack" aria-hidden="true"><i id="presenceBar"></i></div>
+    </div>
+  </div>
+  <small id="presenceTip">把盒子和路由器放在观察区域两侧，保持不动。</small>
+  <div class="row presenceGain" role="group" aria-label="灵敏度">
+    <span>灵敏度</span>
+    <button type="button" data-gain="0" aria-pressed="false">低</button>
+    <button type="button" data-gain="1" aria-pressed="false">标准</button>
+    <button type="button" data-gain="2" aria-pressed="false">高</button>
+  </div>
+  <div class="row presenceControls">
+    <label>实屏圆点 <button id="presenceDot" type="button" class="wSwitch" role="switch" aria-checked="false" aria-label="实屏圆点"></button></label>
+    <button id="presenceLearn" type="button">重新校准</button>
+  </div>
+  <small id="presenceWarning" role="status"></small>
+  <small>圆点只表示这条无线链路的波动。门窗、宠物和信号干扰也会触发，静止的人可能无反应。无法判断人数、位置、轮廓或生命体征。</small>
+</div>
+</div>

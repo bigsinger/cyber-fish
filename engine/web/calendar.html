@@ -1,0 +1,60 @@
+<div id="calendarBox" hidden>
+<div class="row"><h2>日期时间</h2><small id="calendarState"></small></div>
+<div id="calToday" class="row">
+<div><strong id="calDate">正在读取日历…</strong><small id="calLunar"></small><small id="calSpecial"></small></div>
+<button type="button" id="calReload">刷新</button>
+</div>
+<!--ALARMS-->
+<div id="calTools">
+<div class="row"><label for="calYear">日历年份</label><select id="calYear"></select><button type="button" id="calCurrent">本年</button></div>
+<details class="assetGroup" id="calWork" open>
+<summary>放假与补班<small id="calSource"></small></summary>
+<div class="assetItems">
+<small id="calCoverage"></small>
+<div class="row calPair"><button type="button" class="primary" id="calUpdate">更新本年调休</button><button type="button" id="calImport">导入调休表</button></div>
+<small>由浏览器联网获取中国大陆年度安排。失败时可导入 <a id="calDownload" target="_blank" rel="noopener noreferrer">holiday-cn 年度 JSON</a> 或全天 .ics 日历。</small>
+<small>调休表会改变「法定工作日」闹钟。只想收到节日提示，请使用下方「节日与纪念日」。</small>
+<details id="calDays"><summary>查看已导入日期</summary><div id="calDates" class="calList"></div></details>
+<button type="button" id="calClearDays" class="calDanger">移除本年导入表</button>
+</div>
+</details>
+<details class="assetGroup" id="calEvents">
+<summary>节日与纪念日<small id="calTotal"></small></summary>
+<div class="assetItems">
+<small>导入不同国家、地区或国际节日的全天 .ics 日历，也可以手动添加。这里只提醒，不改变闹钟。</small>
+<div class="row calPair"><button type="button" id="calEventImport">导入提醒日历</button><button type="button" id="calNew">＋ 添加日期</button></div>
+<div id="calEditor" hidden>
+<label for="calWhen">日期</label><input type="date" id="calWhen" required>
+<label for="calName">名称</label><input type="text" id="calName" maxlength="48" placeholder="中文最多 16 字">
+<div class="row"><button type="button" id="calCancel">取消</button><button type="button" class="primary" id="calAdd">保存日期</button></div>
+</div>
+<div class="calList" id="calEventList"></div>
+<button type="button" class="calDanger" id="calClearEvents">删除所选年提醒</button>
+</div>
+</details>
+<input type="file" id="calFile" accept=".json,.ics,text/calendar,application/json" hidden>
+<div id="calPreview" hidden>
+<strong id="calPreviewTitle"></strong><small id="calPreviewHint"></small>
+<div class="calList" id="calPreviewList"></div>
+<div class="row"><button type="button" id="calBack">取消</button><button type="button" id="calReplace">替换</button><button type="button" class="primary" id="calMerge">合并</button></div>
+</div>
+<small role="status" id="calNotice"></small>
+<details class="assetGroup" id="calAlerts">
+<summary>到期提醒<small id="calAlertState"></small></summary>
+<div class="assetItems">
+<div class="row"><span>开启提醒</span><button type="button" class="wSwitch" id="calEnabled" aria-label="开启提醒" role="switch" aria-checked="false"></button></div>
+<div id="calOptions" hidden>
+<div class="row"><label for="calTime">当天时间</label><input type="time" id="calTime" step="60" required></div>
+<div class="row"><label for="calClip">提示音</label><select id="calClip"></select></div>
+<div class="row"><span>放假与补班</span><button type="button" class="wSwitch" id="calHoliday" role="switch" aria-label="放假与补班" aria-checked="false"></button></div>
+<div class="row"><span>节日与纪念日</span><button type="button" class="wSwitch" id="calCustom" role="switch" aria-label="节日与纪念日" aria-checked="false"></button></div>
+<div class="row"><span>农历初一和十五</span><button type="button" class="wSwitch" id="calMoon" role="switch" aria-label="农历初一和十五" aria-checked="false"></button></div>
+<div class="row"><span>二十四节气</span><button type="button" class="wSwitch" id="calTerms" role="switch" aria-label="二十四节气" aria-checked="false"></button></div>
+</div>
+<small>提醒开关独立于闹钟。农历和节气适用 2020 至 2050 年。</small>
+<button type="button" id="calSave" class="primary">保存提醒设置</button>
+<small id="calAlertNotice" role="status"></small>
+</div>
+</details>
+</div>
+</div>

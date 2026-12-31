@@ -108,6 +108,22 @@ class WizardTests(unittest.TestCase):
         self.assertIn("总用时  01:05.5", form.total_time.cget("text"))
         self.assertIn("B 全片校验   ·   00:05.0", form.stage_time.cget("text"))
 
+    def test_supported_plugins_only_selected_for_factory(self):
+        form = ui.Wizard(self.root, "flash")
+        self.choose(form)
+        count = form.fw.native_count
+        self.assertIn(count, (2, 4))
+        self.assertTrue(all(c.instate(["disabled"]) for _, c in form.preinstall))
+        form.mode.set("factory")
+        form.update()
+        for i, (v, c) in enumerate(form.preinstall):
+            self.assertFalse(v.get())
+            self.assertEqual(c.instate(["!disabled"]), i < count)
+            if i < count:
+                c.invoke()
+        self.run_task(form)
+        self.assertEqual(self.flash.call_args.args[1].preinstall, tuple(range(count)))
+
     def test_switching_file_resets_destructive_mode(self):
         form = ui.Wizard(self.root, "flash")
         self.choose(form)

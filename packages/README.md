@@ -2,7 +2,7 @@
 
 自制扩展服务 ZIP 可在「插件 → 扩展插件」上传，不占用玩法槽位。见 [打包说明](../docs/development/通用插件宿主评估.md)。
 
-有声引擎 4.1.0 在「插件」页安装 [voice.zip](plugins/voice.zip) 后支持[离线唤醒、联网对话和唤醒词打断](../docs/development/3.6智能语音.md)，语音切换玩法时只在屏幕上确认。[Lua 文字播报](../docs/development/3.4Lua接口.md#玩法文字播报)需配置支持文字转语音的自定义服务。无声引擎沿用 3.4.1。原有数据区和主题格式不变。
+有声引擎 4.2.0 在「插件」页安装 [voice.zip](plugins/voice.zip) 后支持[离线唤醒、联网对话和唤醒词打断](../docs/development/3.6智能语音.md)，语音切换玩法时只在屏幕上确认。[Lua 文字播报](../docs/development/3.4Lua接口.md#玩法文字播报)需配置支持文字转语音的自定义服务。无声引擎沿用 3.4.1。原有数据区和主题格式不变。
 
 [返回首页](../README.md) · [十四个玩法 ZIP](themes/) · [在线使用说明](https://bigsinger.github.io/cyber-fish/guide/#bundles) · [小智 S3 出厂镜像](firmware/)
 
@@ -10,7 +10,7 @@
 
 ## 已有盒子，想换玩法
 
-插件在 [plugins/](plugins/) 目录单独发行，按[安装说明](../docs/development/4.0原生插件.md)操作。网络电台使用 [radio.zip](plugins/radio.zip)。下表不包含插件占用。
+插件在 [plugins/](plugins/) 目录单独发行，按[安装说明](../docs/development/4.0原生插件.md)操作。网络电台使用 [radio.zip](plugins/radio.zip)。[calendar.zip](plugins/calendar.zip) 负责闹钟、农历、节气和节日提醒，可[更新调休](../docs/development/4.2日期时间.md)。[presence.zip](plugins/presence.zip) 可以[观察家庭 Wi-Fi 链路的波动](../docs/development/4.2Wi-Fi探人.md)。四个包需要同一构建的有声引擎。旧版首次迁移请用配套 Tools 保留升级，不可只上传 ZIP。下表不包含插件占用。
 
 1. 到 [themes/](themes/) 选一个玩法。九个原生模块和五个 Lua 场景都在这个目录，无声版和扬声器版共用。
 2. 打开盒子控制台，进入「全局 → 玩法主题」。新玩法点「＋ 添加主题」，已安装的玩法展开原条目点「更新」。直接选择 ZIP，无需解压。
@@ -50,9 +50,9 @@ python -B engine/pack.py --flash 16 --audio --include aquarium space --out E:\te
 | 初装组合 | 玩法占用 | 玩法区剩余 | 总写入 |
 | --- | ---: | ---: | ---: |
 | 无声单鱼缸 | 90,112 B | 3,047,424 B | 2,947,092 B |
-| 有声九个原生玩法 | 1,400,832 B | 1,736,704 B | 6,124,932 B |
+| 有声九个原生玩法 | 1,400,832 B | 1,736,704 B | 6,139,108 B |
 | 无声鱼缸和星海 | 122,880 B | 3,014,656 B | 2,979,860 B |
-| 有声单鱼缸 | 90,112 B | 3,047,424 B | 4,814,212 B |
+| 有声单鱼缸 | 90,112 B | 3,047,424 B | 4,828,388 B |
 
 每个 ZIP 独立按 4 KiB 向上取整。玩法区可用 3,137,536 B，双目录另外占 8,192 B，已计入总写入量。**九个原生玩法全装只需玩法区 A 段**，因此初装输出含 `bundles-a-0x860000.bin`，无需另找 B 段文件。继续上传五个 Lua 包时，盒子按需分配 B 段。
 

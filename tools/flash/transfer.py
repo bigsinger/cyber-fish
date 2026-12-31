@@ -89,6 +89,11 @@ def build_image(source, before, *, copy_network=True):
     for pos in dirs:
         if pos in fixed:
             image[pos:pos + PAGE] = fixed[pos]
+    # 4.2 的最后 14 页专用于日期时间插件。既不复制旧系统残片，也不沿用 B 的提醒。
+    sb = hw.servicebank
+    if sb.SLOTS_MARKER in fixed[0x10000] or (existing and sb.SLOTS_MARKER in fw_b):
+        for pos in sb.CALENDAR:
+            image[pos:pos + sb.CAL_BYTES] = fixed.get(pos, b'').ljust(sb.CAL_BYTES, b'\xff')
     hw._require(len(image) == SIZE and inspect_source(image) == hardware, "迁移镜像校验失败。")
     return image
 
@@ -97,7 +102,7 @@ def changed_segments(before, image):
     """按扇区比较，合并连续差异。传输块至多 1 MiB，便于反馈进度。"""
     hw._require(len(before) == len(image) == SIZE, "镜像尺寸无效。")
     start = None
-    boundaries = (0x8000, 0x9000, 0xF000, 0x10000, 0x860000, 0x862000, 0xAF0000, 0xAF2000, 0xD00000, 0xD02000)
+    boundaries = (0x8000, 0x9000, 0xF000, 0x10000, 0x860000, 0x862000, 0xAF0000, 0xAF2000, 0xAF9000, 0xB00000, 0xD00000, 0xD02000)
     for pos in range(0, SIZE + PAGE, PAGE):
         changed = pos < SIZE and before[pos:pos+PAGE] != image[pos:pos+PAGE]
         if start is not None and (not changed or pos in boundaries or pos-start >= 1024*1024):

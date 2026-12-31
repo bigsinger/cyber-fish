@@ -22,7 +22,7 @@ inline bool read(uint32_t at,void *p,unsigned n){
     return true;
 }
 inline bool replace(uint32_t at,const void *p,unsigned n){
-    if((at&4095)||n>4096||!((at>=0x630000&&at<0x800000)||(at>=0xA40000&&at<0xAF2000)))abort();
+    if((at&4095)||n>4096||!((at>=0x630000&&at<0x800000)||(at>=0xA40000&&at<0xB00000)))abort();
     ++writes;
     memset(flash+at,0xff,4096);
     if(failAfter==0){

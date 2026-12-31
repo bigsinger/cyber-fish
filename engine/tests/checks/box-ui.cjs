@@ -153,6 +153,11 @@ assert.ok(html.includes('function boxFrame('));
   const body=(body,contentType='application/octet-stream')=>route.fulfill({body,contentType});
   if(path==='/')return body(html,'text/html; charset=utf-8');
   if(path==='/notes')return route.fulfill({json:lib});
+  if(path==='/plugins')return route.fulfill({json:{abi:1,free:0,items:[
+   {id:'calendar',name:'日期时间',running:true,auto:true,installed:true,version:'4.2.0',bytes:6000,capacity:65536}]}});
+  if(path==='/addons')return route.fulfill({json:{items:[],capacity:8,maxZip:98304,free:0,abi:1}});
+  if(path==='/calendar')return route.fulfill({json:{rev:1,today:20260101,lunar:'农历十一月十三',term:'',holiday:'元旦',
+   builtIn:[2025,2026,2027],years:[],events:[],cfg:{enabled:false,clip:-1,minute:540,holiday:true,events:true,lunar:true,terms:true}}});
   if(path==='/bundle'&&u.searchParams.get('live')==='view')return body(require('../web_views.cjs')(u,s));
   if(path==='/bundle'&&u.searchParams.get('live')==='fish'){
    assert.ok(fishUI&&s.bundles.fishReady);
@@ -345,7 +350,7 @@ assert.ok(html.includes('function boxFrame('));
   assert.equal(posts.at(-1),'bright\n'+value);
   assert.equal(await $('#percent').textContent(),value+'%');
  }
- assert.deepEqual(await globalHeads.allTextContents(),['自动播放',...(speaker?['闹钟']:[]),'免打扰模式','屏幕信息','屏幕显示',...(speaker?['扬声器音量']:[]),...(html.includes('id="defaultsBox"')?['恢复默认配置']:[])]);
+ assert.deepEqual(await globalHeads.allTextContents(),['自动播放','免打扰模式','屏幕信息','屏幕显示',...(speaker?['扬声器音量']:[]),...(html.includes('id="defaultsBox"')?['恢复默认配置']:[])]);
  if(html.includes('id="defaultsBox"')){
   const before=posts.length;p.once('dialog',d=>d.dismiss());await click('#restoreDefaults');assert.equal(posts.length,before)
  }
@@ -474,6 +479,9 @@ assert.ok(html.includes('function boxFrame('));
   await click('#soundEnable');assert.equal(s.sound.playing,-1);
   await click('#tab-global');
   await click('#powerEnable');assert.equal(s.sound.power.enabled,1);assert.match(await $('#powerState').innerText(),/65%/);
+  assert.equal(await $('#global #alarmBox').count(),0);
+  await click('#tab-plugins');
+  await $('#calendarBox #alarmBox').waitFor();
   const alarmSwitch=$('#alarmList [role=switch]'),editAlarm=$('#alarmList .alarmEdit');
   const fits=async id=>assert.ok(await $(id).evaluate(el=>el.scrollWidth<=el.clientWidth+1),id+' 太宽');
   await click('#alarmAdd');
@@ -505,8 +513,9 @@ assert.ok(html.includes('function boxFrame('));
   // 开启闹钟会异步校时，等本轮请求结束再检查可用状态。
   await p.waitForFunction(()=>!busy&&S.sound.alarm.ringing&&!document.getElementById('soundPlay').disabled);
   assert.ok(await $('#soundPlay').isEnabled());
-  await click('#tab-interact');await click('#soundPlay');assert.equal(posts.at(-1),'sound\n7\n0');assert.equal(s.sound.alarm.ringing,0);await click('#tab-global');
+  await click('#tab-interact');await click('#soundPlay');assert.equal(posts.at(-1),'sound\n7\n0');assert.equal(s.sound.alarm.ringing,0);await click('#tab-plugins');
   s.sound.alarm.ringing=1;await p.evaluate(()=>refresh());await click('#alarmStop');assert.equal(s.sound.alarm.ringing,0);
+  await click('#tab-global');
   await click('#powerEnable');assert.equal(s.sound.power.enabled,0);
   await click('#tab-components');
   const load=buffer=>$('#soundFile').setInputFiles({name:'我的铃声.wav',mimeType:'audio/wav',buffer});
@@ -526,9 +535,9 @@ assert.ok(html.includes('function boxFrame('));
   p.once('dialog',d=>d.dismiss());await click($('#clipInventory .remove[aria-label^="删除"]'));
   assert.equal(s.sound.free,s.sound.total-16384);assert.equal(s.sound.names[11],'我的铃声');
   await click('#tab-interact');await importRef('sound',11);assert.equal(s.sound.mask,2048);
-  await click('#tab-global');await click(editAlarm.first());await $('#alarmClip').selectOption('11');await click('#alarmSave');assert.equal(s.sound.alarms[0].clip,11);
+  await click('#tab-plugins');await click(editAlarm.first());await $('#alarmClip').selectOption('11');await click('#alarmSave');assert.equal(s.sound.alarms[0].clip,11);
   await click('#tab-components');await click($('#clipInventory .remove[aria-label^="删除"]'));assert.equal(s.sound.names[11],'我的铃声');
-  await click('#tab-global');await click(editAlarm.first());await $('#alarmClip').selectOption('10');await click('#alarmSave');assert.equal(s.sound.alarms[0].clip,10);
+  await click('#tab-plugins');await click(editAlarm.first());await $('#alarmClip').selectOption('10');await click('#alarmSave');assert.equal(s.sound.alarms[0].clip,10);
   await click('#tab-interact');await click('#soundEnable');await click(songs.last());assert.equal(s.sound.playing,11);
   await click('#soundTimer');assert.equal(s.sound.mask,2048);assert.equal(s.sound.timer,1);
   await click('#tab-components');p.once('dialog',d=>d.accept());await click($('#clipInventory .remove[aria-label^="删除"]'));assert.equal(s.sound.free,s.sound.total);assert.equal(s.sound.timer,0);

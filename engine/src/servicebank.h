@@ -18,14 +18,16 @@
 
 // 仅由管理线程操作。正在映射服务时只可上传到备用区，apply/remove 前必须封锁入口并等所有工作线程离开 XIP。
 namespace servicebank {
-constexpr uint32_t address(unsigned id){ return id==0?0x630000u:id==1?0x740000u:0; }
-constexpr uint32_t capacity(unsigned id){ return id==0?0x110000u:id==1?0x30000u:0; }
+// 4.2 把旧电台的三页分别留给电台、日期时间和 Wi-Fi 活动，每页独立映射。
+constexpr unsigned slots=4;
+constexpr uint32_t address(unsigned id){ return id==0?0x630000u:id<slots?0x740000u+((id-1)<<16):0; }
+constexpr uint32_t capacity(unsigned id){ return id==0?0x110000u:id<slots?0x10000u:0; }
 constexpr uint32_t zipOverhead=482;
 namespace detail {
 constexpr unsigned page=4096;
-constexpr uint32_t indexBase=0xAF0000, imageMagic=0x31505643, indexMagic=0x31445643;
+constexpr uint32_t indexBase=0xAF0000, imageMagic=0x31505643, indexMagic=0x32445643;
 inline uint32_t backup(unsigned id,uint32_t offset){
-    if(id==1)return 0xAC0000+offset;
+    if(id>0)return 0xAC0000+((id-1)<<16)+offset;
     return offset<0x90000?0x770000+offset:0xA40000+(offset-0x90000);
 }
 struct Manifest {
@@ -35,8 +37,8 @@ struct Manifest {
     uint8_t build[32],hash[32];
 };
 struct Record { Manifest h; uint8_t signature[72]; uint32_t n; };
-struct Index { uint32_t magic,serial,autostart,pending,purge; Record slot[2]; uint32_t crc; };
-static_assert(sizeof(Manifest)==84&&sizeof(Record)==160&&sizeof(Index)==344,"CVP1/CVD1");
+struct Index { uint32_t magic,serial,autostart,pending,purge; Record slot[slots]; uint32_t crc; };
+static_assert(sizeof(Manifest)==84&&sizeof(Record)==160&&sizeof(Index)==664,"CVP1/CVD2");
 }
 
 // 主机回归用模拟闪存和独立签名校验替换此层，不跳过事务、解析或读回核验。
@@ -56,7 +58,7 @@ inline bool read(uint32_t at,void *p,unsigned n){
 }
 inline bool replace(uint32_t at,const void *p,unsigned n){
     if((at&(detail::page-1))||n>detail::page||
-       !((at>=0x630000&&at<0x800000)||(at>=0xA40000&&at<0xAF2000)))return false;
+       !((at>=0x630000&&at<0x800000)||(at>=0xA40000&&at<0xB00000)))return false;
     // 每次独立擦写一扇区，间歇让出 CPU 给 Wi-Fi 和看门狗。
     vTaskDelay(1);
     portENTER_CRITICAL(&measure);
@@ -87,7 +89,7 @@ inline bool available(){
             else if(data&&int(p->subtype)==0x42&&!strcmp(p->label,"boxart")&&
                     p->address==0xB00000&&p->size==0x500000)found|=4;
             else if((p->address<0x800000&&p->address+p->size>0x630000)||
-                    (p->address<0xAF2000&&p->address+p->size>0xA40000)){
+                    (p->address<0xB00000&&p->address+p->size>0xA40000)){
                 esp_partition_iterator_release(it);
                 return false;
             }
@@ -146,7 +148,7 @@ inline bool check(const Manifest &h,bool shadow,uint8_t *pageBuffer){
     return hash.finish(actual)&&!memcmp(actual,h.hash,32);
 }
 inline bool valid(const Index &d){
-    return d.magic==indexMagic&&!((d.autostart|d.pending|d.purge)&~3u)&&
+    return d.magic==indexMagic&&!((d.autostart|d.pending|d.purge)>>slots)&&
            !(d.purge&d.pending)&&d.crc==io::crc(0,&d,offsetof(Index,crc));
 }
 inline bool blank(const void *p,unsigned n){
@@ -230,16 +232,21 @@ class Bank {
 public:
     bool ready=false;
     uint32_t serial() const { return current.serial; }
-    bool installed(unsigned id) const { return ready&&id<2&&(validMask&(1u<<id)); }
-    bool autostart(unsigned id) const { return ready&&id<2&&(current.autostart&(1u<<id)); }
-    bool pending(unsigned id) const { return ready&&id<2&&(current.pending&(1u<<id)); }
-    uint32_t version(unsigned id) const { return id<2?current.slot[id].h.version:0; }
-    uint32_t size(unsigned id) const { return id<2?current.slot[id].h.size:0; }
+    bool installed(unsigned id) const { return ready&&id<slots&&(validMask&(1u<<id)); }
+    bool autostart(unsigned id) const { return ready&&id<slots&&(current.autostart&(1u<<id)); }
+    bool pending(unsigned id) const { return ready&&id<slots&&(current.pending&(1u<<id)); }
+    uint32_t version(unsigned id) const { return id<slots?current.slot[id].h.version:0; }
+    uint32_t size(unsigned id) const { return id<slots?current.slot[id].h.size:0; }
     bool mount(const uint8_t build[32]){
         if(busy)return false;
         ready=false;
         validMask=damagedMask=0;
         if(!build||!io::available())return false;
+#ifndef SERVICEBANK_TEST
+        // 无目录的出厂镜像也必须能让 Tools 区分双槽和四槽，保留完整的可检索标记。
+        static const char layout[]="CBXIP4S2";
+        asm volatile("" :: "r"(layout));
+#endif
         memcpy(buildId,build,32);
         detail::Index d[2];
         if(!io::read(detail::indexBase,&d[0],sizeof(d[0]))||
@@ -255,7 +262,7 @@ public:
             current={};
         }
         ready=true;
-        for(unsigned id=0;id<2&&ready;++id){
+        for(unsigned id=0;id<slots&&ready;++id){
             if(current.purge&(1u<<id)){
                 cleanup(id);
                 continue;
@@ -288,7 +295,7 @@ public:
     // 目录事务立即释放固定槽。原生镜像仅含公开代码和模型，不含用户配置。
     // 延迟到复用扇区时再擦写，避免在显示和播放期间连续擦除数百页。
     bool detach(unsigned id){
-        if(!ready||busy||id>=2)return false;
+        if(!ready||busy||id>=slots)return false;
         auto next=current;
         uint32_t bit=1u<<id;
         next.slot[id]={};
@@ -298,7 +305,7 @@ public:
         return true;
     }
     bool remove(unsigned id,bool defer=false){
-        if(!ready||busy||id>=2)return false;
+        if(!ready||busy||id>=slots)return false;
         uint32_t bit=1u<<id;
         if(current.purge&bit)return defer||cleanup(id);
         if(!current.slot[id].h.magic)return true;
@@ -365,7 +372,7 @@ public:
         buffer=nullptr;
     }
     bool begin(Bank &store,unsigned id,unsigned zipSize){
-        if(bank||!store.ready||store.busy||id>=2||zipSize<=zipOverhead||zipSize>zipOverhead+capacity(id)||
+        if(bank||!store.ready||store.busy||id>=slots||zipSize<=zipOverhead||zipSize>zipOverhead+capacity(id)||
            (store.current.purge&(1u<<id))||
            (store.pending(id)&&!(store.damagedMask&(1u<<id))))return false;
         buffer=io::allocate();

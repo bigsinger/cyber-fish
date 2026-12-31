@@ -97,6 +97,8 @@ namespace addons {static esp_err_t http(httpd_req_t*);}
 #include "remote.h"
 #ifdef CYBERBOX_VOICE
 #include "radio/radio.h"
+#include "calendar/calendar.h"
+#include "presence/presence.h"
 #include "servicehost.h"
 #include "addonhost.h"
 #endif
@@ -805,6 +807,7 @@ void loop() {
 #ifdef CYBERBOX_VOICE
     services::poll();
     addons::poll(paused);
+    if(services::presence())boxPresence::tick(millis(),lan::current.ip!=0);
     if(services::voice())boxVoice::tick(millis(),paused,lan::current.ip!=0);
     if(services::radio())boxRadio::tick(millis(),quiet::state.mute||boxVoice::powerOff.load(),
         lan::current.ip!=0,services::voice()&&boxVoice::active());
@@ -899,6 +902,8 @@ void loop() {
 #ifdef CYBERBOX_SPEAKER
     boxPower::draw();
 #ifdef CYBERBOX_VOICE
+    if(services::presence())boxPresence::overlay(pixels);
+    if(services::dates())boxCalendar::overlay(pixels);
     if(services::voice())boxVoice::overlay(pixels);
 #endif
 #endif

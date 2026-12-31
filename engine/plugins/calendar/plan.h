@@ -1,0 +1,254 @@
+#pragma once
+#include <stdint.h>
+#include <string.h>
+#include <stdio.h>
+#include <time.h>
+#include "../../src/workdays.h"
+#ifndef CAL_DATA
+#define CAL_DATA
+#endif
+
+namespace boxCalendar {
+struct Glyph { uint32_t cp; uint8_t bits[32]; };
+struct Month {uint16_t start; int8_t number;};
+#include "tables.h"
+constexpr unsigned maxInput=24000, maxYears=8, maxEvents=240, maxRows=1500, glyphLimit=440;
+struct Config {
+    bool enabled,holiday,terms,lunar,events;
+    int minute,clip;
+};
+struct Day {int date;bool work;char title[49];};
+struct Year {int year;unsigned offset,count;char label[49];};
+inline bool validDate(int d){
+    if(d<19700101||d>20991231)return false;
+    int y=d/10000,m=d/100%100;
+    const int months[]={0,31,28,31,30,31,30,31,31,30,31,30,31};
+    return m>=1&&m<=12&&d%100>0&&d%100<=months[m]+(m==2&&y%4==0);
+}
+struct Table {
+    uint32_t rev;
+    Config cfg;
+    unsigned nYears,nDays,nEvents,nGlyph;
+    Year years[maxYears];
+    Day days[maxRows],events[maxEvents];
+    Glyph ink[glyphLimit];
+    void reset(){
+        rev=1;cfg={false,true,true,true,true,540,-1};
+        nYears=nDays=nEvents=nGlyph=0;
+    }
+    const Day *find(int date,bool &covered)const{
+        covered=false;
+        for(unsigned i=0;i<nYears;i++)if(years[i].year==date/10000){
+            covered=true;
+            for(unsigned j=0;j<years[i].count;j++){
+                const auto &row=days[years[i].offset+j];
+                if(row.date==date)return &row;
+            }
+            break;
+        }
+        return nullptr;
+    }
+    bool working(int date,int weekday)const{
+        bool covered;
+        auto p=find(date,covered);
+        if(p)return p->work;
+        if(covered)return weekday>=1&&weekday<=5;
+        return workdays::isWorkday(date/10000,date/100%100,date%100,weekday);
+    }
+};
+
+struct Date {
+    int date,wday,lunarDay;
+    char lunar[40],term[12];
+    void set(int32_t minute){
+        *this={};
+        if(minute<0)return;
+        // 本地 Unix 分钟数已包含时区。按公历日换算，避开 2038 年的 32 位 time_t 边界。
+        int days=minute/1440,rest=days,y=1970,m=1;
+        if(days>47481)return;
+        for(;;++y){
+            int len=365+(y%4==0);
+            if(rest<len)break;
+            rest-=len;
+        }
+        while(m<12){
+            const int widths[]={31,28+(y%4==0),31,30,31,30,31,31,30,31,30,31};
+            if(rest<widths[m-1])break;
+            rest-=widths[m-1];++m;
+        }
+        date=y*10000+m*100+rest+1;
+        wday=(days+4)%7;
+        if(y<2020||y>2050)return;
+        const char *const names[]={"小寒","大寒","立春","雨水","惊蛰","春分","清明","谷雨","立夏","小满","芒种","夏至","小暑","大暑","立秋","处暑","白露","秋分","寒露","霜降","立冬","小雪","大雪","冬至"};
+        for(int i=m*2-2;i<m*2;i++)if(terms[y-2020][i]==rest+1)snprintf(term,sizeof term,"%s",names[i]);
+        const char *const months[]={"正","二","三","四","五","六","七","八","九","十","冬","腊"};
+        const char *const nums[]={"十","一","二","三","四","五","六","七","八","九"};
+        unsigned lo=0,hi=sizeof(starts)/sizeof(starts[0]);
+        while(lo+1<hi){
+            unsigned k=(lo+hi)/2;
+            if(starts[k].start<=days)lo=k;else hi=k;
+        }
+        int month=starts[lo].number;
+        lunarDay=days-starts[lo].start+1;
+        const char *tens=lunarDay<=10?"初":lunarDay<20?"十":lunarDay==20?"二":lunarDay<30?"廿":"三";
+        snprintf(lunar,sizeof lunar,"农历%s%s月%s%s",month<0?"闰":"",months[(month<0?-month:month)-1],tens,nums[lunarDay%10]);
+    }
+};
+
+// 只解析指定的无递归结构。长日历不在内存中展开成几千个动态 JSON 节点。
+struct Reader {
+    const char *p;
+    void ws(){while(*p==' '||*p=='\t'||*p=='\r'||*p=='\n')++p;}
+    bool take(char c){ws();if(*p!=c)return false;++p;return true;}
+    bool integer(int &n,int a,int b){
+        ws();bool neg=*p=='-';if(neg)++p;
+        if(*p<'0'||*p>'9'||(*p=='0'&&p[1]>='0'&&p[1]<='9'))return false;
+        int v=0;
+        do{
+            unsigned d=*p++-'0';
+            if(unsigned(v)>(2147483647u-d)/10u)return false;
+            v=v*10+d;
+        }while(*p>='0'&&*p<='9');
+        n=neg?-v:v;return n>=a&&n<=b;
+    }
+    bool flag(bool &b){
+        ws();if(!strncmp(p,"true",4)){p+=4;b=true;return true;}
+        if(!strncmp(p,"false",5)){p+=5;b=false;return true;}
+        return false;
+    }
+    bool string(char *dest,unsigned limit){
+        if(!take('"'))return false;
+        unsigned n=0;
+        while(*p!='"'){
+            unsigned c=uint8_t(*p);
+            if(c<32||n>=limit)return false;
+            if(c=='\\'){
+                ++p;if(*p!='"'&&*p!='\\'&&*p!='/')return false;
+                c=uint8_t(*p);
+            }
+            if(c>=128){
+                unsigned rest=c<224?1:c<240?2:3;
+                unsigned d=uint8_t(p[1]);
+                if(c<194||c>244||(c==224&&d<160)||(c==237&&d>=160)||(c==240&&d<144)||(c==244&&d>=144)||n+rest>=limit)return false;
+                dest[n++]=*p++;
+                while(rest--){if((uint8_t(*p)&192)!=128)return false;dest[n++]=*p++;}
+            }else dest[n++]=*p++;
+        }
+        ++p;dest[n]=0;return n!=0;
+    }
+    int key(const char *keys,unsigned &seen){
+        char name[16];
+        if(!string(name,15)||!take(':'))return -1;
+        for(int i=0;*keys;i++,keys+=strlen(keys)+1)if(!strcmp(keys,name)){
+            if(seen&(1u<<i))return -1;
+            seen|=1u<<i;return i;
+        }
+        return -1;
+    }
+    bool settings(Config &c){
+        unsigned seen=0;if(!take('{'))return false;
+        do{
+            bool ok;
+            switch(key("enabled\0holiday\0terms\0lunar\0events\0minute\0clip\0",seen)){
+                case 0:ok=flag(c.enabled);break;
+                case 1:ok=flag(c.holiday);break;
+                case 2:ok=flag(c.terms);break;
+                case 3:ok=flag(c.lunar);break;
+                case 4:ok=flag(c.events);break;
+                case 5:ok=integer(c.minute,0,1439);break;
+                case 6:ok=integer(c.clip,-1,30);break;
+                default:return false;
+            }
+            if(!ok)return false;
+        }while(take(','));
+        return seen==127&&take('}');
+    }
+    bool row(Day &d,bool rules){
+        if(!take('[')||!integer(d.date,19700101,20991231)||!validDate(d.date)||!take(','))return false;
+        int work=0;
+        if(rules&&(!integer(work,0,1)||!take(',')))return false;
+        d.work=work!=0;
+        return string(d.title,48)&&take(']');
+    }
+    bool year(Table &t){
+        if(t.nYears>=maxYears||!take('{'))return false;
+        auto &y=t.years[t.nYears];y.offset=t.nDays;
+        unsigned seen=0;
+        do{
+            switch(key("year\0label\0days\0",seen)){
+                case 0:if(!integer(y.year,1970,2099))return false;break;
+                case 1:if(!string(y.label,48))return false;break;
+                case 2:
+                    if(!take('['))return false;
+                    do{
+                        if(t.nDays==maxRows||t.nDays-y.offset==366||!row(t.days[t.nDays],true))return false;
+                        ++t.nDays;
+                    }while(take(','));
+                    if(!take(']'))return false;
+                    break;
+                default:return false;
+            }
+        }while(take(','));
+        if(seen!=7||!take('}'))return false;
+        for(unsigned i=0;i<t.nYears;i++)if(t.years[i].year==y.year)return false;
+        y.count=t.nDays-y.offset;
+        uint32_t bits[39]={};
+        for(unsigned j=y.offset;j<t.nDays;j++){
+            int d=t.days[j].date,md=d%10000;
+            uint32_t mask=1u<<(md%32);
+            if(d/10000!=y.year||(bits[md/32]&mask))return false;
+            bits[md/32]|=mask;
+        }
+        ++t.nYears;return true;
+    }
+    bool readInk(Table &out){
+        if(!take('"'))return false;
+        unsigned n=0,acc=0,bits=0;
+        while(*p!='"'){
+            const int c=*p++;
+            int value=c>='A'&&c<='Z'?c-'A':c>='a'&&c<='z'?c-'a'+26:c>='0'&&c<='9'?c-'0'+52:c=='+'?62:c=='/'?63:-1;
+            if(value<0)return false;
+            acc=(acc<<6)|value;bits+=6;
+            if(bits>=8){
+                if(n==sizeof(out.ink))return false;
+                bits-=8;reinterpret_cast<uint8_t*>(out.ink)[n++]=uint8_t(acc>>bits);
+            }
+        }
+        ++p;if(bits||n%sizeof(Glyph))return false;
+        out.nGlyph=n/sizeof(Glyph);return true;
+    }
+    bool read(Table &out){
+        out.reset();
+        if(!take('{'))return false;
+        unsigned seen=0;
+        do{
+            int rev;
+            switch(key("rev\0cfg\0years\0events\0ink\0",seen)){
+                case 0:if(!integer(rev,1,2147483647))return false;out.rev=rev;break;
+                case 1:if(!settings(out.cfg))return false;break;
+                case 2:
+                    if(!take('['))return false;
+                    if(!take(']')){
+                        do{if(!year(out))return false;}while(take(','));
+                        if(!take(']'))return false;
+                    }
+                    break;
+                case 3:
+                    if(!take('['))return false;
+                    if(!take(']')){
+                        do{
+                            if(out.nEvents==maxEvents||!row(out.events[out.nEvents],false))return false;
+                            ++out.nEvents;
+                        }while(take(','));
+                        if(!take(']'))return false;
+                    }
+                    break;
+                case 4:if(!readInk(out))return false;break;
+                default:return false;
+            }
+        }while(take(','));
+        if(!take('}'))return false;
+        ws();return !*p&&(seen&15)==15;
+    }
+};
+} // namespace boxCalendar

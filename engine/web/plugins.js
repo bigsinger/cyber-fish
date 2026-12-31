@@ -20,10 +20,18 @@ const pluginUI=((lockPage)=>{
  let program=null,edit=-1,original='',timing=false;
  const minutes=$('radioMinutes'),name=$('radioName'),url=$('radioUrl');
  const working=()=>program&&!['idle','error'].includes(program.phase);
+ function serviceView(){
+  for(const [id,ui] of [['calendar',calendarUI],['presence',presenceUI]]){
+   const box=$(id+'Box'),run=!!rows.get(id)?.data.running&&!awaiting&&!restarting;
+   if(box.hidden===run)box.hidden=!run;
+   ui.visible(run&&active()&&!$(id+'BoxContent').hidden)
+  }
+ }
  function locks(){
+  serviceView();
   if(pane.hidden)return;
   const wait=pending||busy||!active();
-  addons.loading(wait);
+  addons.loading(wait);calendarUI.locks(wait);presenceUI.locks(wait);
   $('pluginReload').disabled=wait;
   for(const el of pane.querySelectorAll('#pluginList button'))el.disabled=wait;
   if(tuning()){
@@ -271,9 +279,12 @@ const pluginUI=((lockPage)=>{
   const row={item,run:item.querySelector('.pluginRun'),auto:item.querySelector('button[role=switch]'),
    remove:item.querySelector('.pluginRemove'),upload:item.querySelector('.pluginUpload')};
   row.auto.onclick=()=>change(row.data,'auto',+!row.data.auto);
-  row.run.onclick=()=>change(row.data,row.data.running?'stop':'start');
+  row.run.onclick=()=>{
+   if(id==='calendar'&&row.data.running&&!confirm('停止日期时间？全部闹钟、重响和日历提醒都会暂停，重新启动后恢复计划。'))return;
+   change(row.data,row.data.running?'stop':'start')
+  };
   row.remove.onclick=()=>{
-   if(confirm('卸载「'+row.data.name+'」？通常无需重启，服务正在使用时请先停止。'))change(row.data,'remove')
+   if(confirm('卸载「'+row.data.name+'」？'+(id==='calendar'?'全部闹钟和日历提醒将暂停。已保存的数据会保留到下次安装。':'通常无需重启，服务正在使用时请先停止。')))change(row.data,'remove')
   };
   row.upload.onclick=()=>{upload=row.data;file.click()};
   item.dataset.plugin=id;
@@ -306,6 +317,7 @@ const pluginUI=((lockPage)=>{
   for(const [id,row] of rows)if(!ids.has(id)){row.item.remove();rows.delete(id)}
   $('voiceBox').hidden=!rows.get('voice')?.data.running;
   radio.hidden=!rows.get('radio')?.data.running;
+  serviceView();
   if(radio.hidden){program=null;closeEditor();$('radioList').replaceChildren()}
   if(restarting){restarting=false;notices('plugin','盒子已重新连接，请核对插件状态。')}
  }
@@ -509,10 +521,10 @@ const pluginUI=((lockPage)=>{
    $('voiceBox').hidden=radio.hidden=true;
    for(const id of ['radioTitle','radioInfo','radioError','pluginCount','pluginSpace','radioNotice','pluginNotice'])$(id).textContent=''
   }
-  if(active())locks()
+  if(active())locks();else serviceView()
  }
  const observer=new MutationObserver(visibility);
- for(const el of [pane,$('home'),$('radioBoxContent'),$('pluginBoxContent'),$('addonBoxContent')])observer.observe(el,{attributes:true,attributeFilter:['hidden']});
+ for(const el of [pane,$('home'),$('calendarBoxContent'),$('presenceBoxContent'),$('radioBoxContent'),$('pluginBoxContent'),$('addonBoxContent')])observer.observe(el,{attributes:true,attributeFilter:['hidden']});
  document.addEventListener('visibilitychange',visibility);
  $('pluginReload').onclick=()=>{nextCheck=0;notices('plugin','');schedule(0)};
  return {locks}

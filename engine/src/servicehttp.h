@@ -8,6 +8,14 @@ static esp_err_t radioRoute(httpd_req_t *r){
     if(!services::radio())return fail(r,"409 Conflict","radio inactive");
     return boxRadio::http(r);
 }
+static esp_err_t calendarRoute(httpd_req_t *r){
+    if(!services::dates())return fail(r,"409 Conflict","calendar inactive");
+    return boxCalendar::http(r);
+}
+static esp_err_t presenceRoute(httpd_req_t *r){
+    if(!services::presence())return fail(r,"409 Conflict","presence inactive");
+    return boxPresence::http(r);
+}
 static esp_err_t serviceHttp(httpd_req_t *r){
     using namespace services;
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");
@@ -17,14 +25,14 @@ static esp_err_t serviceHttp(httpd_req_t *r){
     if(r->method==HTTP_GET){
         Json j;
         size_t freeSlots=0;
-        for(unsigned i=0;i<2;i++)if(!bank.installed(i))freeSlots+=servicebank::capacity(i);
+        for(unsigned i=0;i<servicebank::slots;i++)if(!bank.installed(i))freeSlots+=servicebank::capacity(i);
         j.append("{\"abi\":1,\"free\":%u,\"mapError\":%u,\"heap\":%u,\"psram\":%u,\"items\":[",
             unsigned(freeSlots),mapError,ESP.getFreeHeap(),ESP.getFreePsram());
-        for(unsigned i=0;i<2;i++){
+        for(unsigned i=0;i<servicebank::slots;i++){
             auto version=bank.version(i);
             j.append("%s{\"id\":\"%s\",\"name\":\"%s\",\"installed\":%s,\"running\":%s,\"auto\":%s,"
                      "\"bytes\":%u,\"capacity\":%u,\"version\":\"%u.%u.%u\",\"error\":\"%s\"}",
-                i?",":"",i?"radio":"voice",i?"网络电台":"智能语音",bank.installed(i)?"true":"false",
+                i?",":"",ids[i],names[i],bank.installed(i)?"true":"false",
                 enabled(i)?"true":"false",bank.autostart(i)?"true":"false",bank.size(i),servicebank::capacity(i),
                 version>>16,(version>>8)&255,version&255,
                 !available?"插件区不可用，请检查固件和分区":(!bank.installed(i)&&bank.size(i))?"插件校验未通过，请重新安装匹配的 ZIP":"");
@@ -43,7 +51,7 @@ static esp_err_t serviceHttp(httpd_req_t *r){
         }
         if(run)return true;
         for(unsigned i=0;i<950;i++){
-            if(!tasks[id].load()&&(id?!bank.installed(id)||boxRadio::idle():!closing.load()))return true;
+            if(!tasks[id].load()&&(id>=2||(id?!bank.installed(id)||boxRadio::idle():!closing.load())))return true;
             vTaskDelay(pdMS_TO_TICKS(10));
         }
         return false;
@@ -51,8 +59,9 @@ static esp_err_t serviceHttp(httpd_req_t *r){
     char query[32]={};
     if(httpd_req_get_url_query_len(r)){
         if(httpd_req_get_url_query_str(r,query,sizeof query)!=ESP_OK||
-           (strcmp(query,"id=voice")&&strcmp(query,"id=radio")))return fail(r,"400 Bad Request","id");
-        unsigned id=query[3]=='r';
+           strncmp(query,"id=",3))return fail(r,"400 Bad Request","id");
+        unsigned id=lookup(query+3);
+        if(id>=servicebank::slots)return fail(r,"400 Bad Request","id");
         servicebank::Upload upload;
         if(r->content_len>servicebank::capacity(id)+servicebank::zipOverhead||
            !upload.begin(bank,id,r->content_len))return fail(r,"400 Bad Request","size");
@@ -75,10 +84,12 @@ static esp_err_t serviceHttp(httpd_req_t *r){
         if((was||!installed)&&!switchTo(id,true))return fail(r,"409 Conflict","已安装，当前资源紧张，请稍后启动");
     }else{
         char cmd[32];
-        if(!readBody(r,cmd,sizeof cmd)||(strncmp(cmd,"voice\n",6)&&strncmp(cmd,"radio\n",6)))
-            return fail(r,"400 Bad Request","id");
-        unsigned id=cmd[0]=='r';
-        const char *op=cmd+6;
+        if(!readBody(r,cmd,sizeof cmd))return fail(r,"400 Bad Request","id");
+        char *op=strchr(cmd,'\n');
+        if(!op)return fail(r,"400 Bad Request","id");
+        *op++=0;
+        unsigned id=lookup(cmd);
+        if(id>=servicebank::slots)return fail(r,"400 Bad Request","id");
         if(!strcmp(op,"remove\n0")){
             if(!bank.size(id))return httpd_resp_sendstr(r,"{\"ok\":true,\"reboot\":false}");
             if(!switchTo(id,false))return fail(r,"409 Conflict","服务仍在退出，请稍后重试");

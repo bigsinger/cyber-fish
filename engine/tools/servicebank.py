@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import struct
 import zipfile
 import zlib
@@ -11,18 +12,29 @@ from pathlib import Path
 PUBLISHER = Path(__file__).resolve().parents[1] / 'modules' / 'publisher.der'
 ABI = 1
 TARGET = 0x33535A58  # XZS3
-ADDRESS = (0x630000, 0x740000)
-CAPACITY = (0x110000, 0x30000)
-SHADOW = (((0x770000, 0x90000), (0xA40000, 0x80000)), ((0xAC0000, 0x30000),))
+SERVICES = ('voice', 'radio', 'calendar', 'presence')
+NAMES = tuple(name + '.zip' for name in SERVICES)
+SLOTS_MARKER = b'CBXIP4S2'
+ADDRESS = (0x630000, 0x740000, 0x750000, 0x760000)
+CAPACITY = (0x110000, 0x10000, 0x10000, 0x10000)
+SHADOW = (((0x770000, 0x90000), (0xA40000, 0x80000)),
+          ((0xAC0000, 0x10000),), ((0xAD0000, 0x10000),), ((0xAE0000, 0x10000),))
+LEGACY_CAPACITY = (0x110000, 0x30000)
+LEGACY_SHADOW = (SHADOW[0], ((0xAC0000, 0x30000),))
+CALENDAR = (0xAF2000, 0xAF9000)
+CAL_HEADER = struct.Struct('<4sIII')
+CAL_BYTES = 0x7000
 DIRECTORIES = (0xAF0000, 0xAF1000)
 SECTOR = 4096
 MANIFEST = struct.Struct('<4sHHIII32s32s')
 SIGNATURE = struct.Struct('<72sI')
 RECORD_BYTES = MANIFEST.size + SIGNATURE.size
-INDEX = struct.Struct('<4sIIII160s160sI')
+LEGACY_INDEX = struct.Struct('<4sIIII160s160sI')
+INDEX = struct.Struct('<4sIIII160s160s160s160sI')
 FILES = ('manifest.bin', 'signature.bin', 'service.bin')
 ZIP_OVERHEAD = 22 + sum(76 + len(name) * 2 for name in FILES) + RECORD_BYTES
-assert (RECORD_BYTES, INDEX.size, ZIP_OVERHEAD) == (160, 344, 482)
+assert (RECORD_BYTES, INDEX.size, ZIP_OVERHEAD) == (160, 664, 482)
+assert LEGACY_INDEX.size == 344
 
 
 def _public_key():
@@ -51,7 +63,7 @@ def make_zip(plugin: int, image: bytes, build: bytes, key: Path, version: int = 
     """由发行者签发一个与特定引擎构建绑定的插件。"""
     from cryptography.hazmat.primitives import serialization as ser, hashes
     from cryptography.hazmat.primitives.asymmetric import ec
-    if plugin not in (0, 1) or not 0 < len(image) <= CAPACITY[plugin]:
+    if plugin not in range(len(SERVICES)) or not 0 < len(image) <= CAPACITY[plugin]:
         raise ValueError('未知插件或镜像大小超出本机插槽容量')
     if len(build) != 32 or not 0 < version <= 0xFFFFFF:
         raise ValueError('需要 32 字节引擎构建 ID 和有效的三段式版本号')
@@ -66,18 +78,18 @@ def make_zip(plugin: int, image: bytes, build: bytes, key: Path, version: int = 
     return result
 
 
-def _inspect(record: bytes, image: bytes, build: bytes = None) -> dict:
+def _inspect(record: bytes, image: bytes, build: bytes = None, capacities=CAPACITY) -> dict:
     from cryptography.exceptions import InvalidSignature
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.asymmetric import ec
     if len(record) != RECORD_BYTES:
         raise ValueError('插件清单长度错误')
     magic, abi, plugin, target, version, size, engine, digest = MANIFEST.unpack_from(record)
-    if magic != b'CVP1' or abi != ABI or plugin not in (0, 1) or target != TARGET:
+    if magic != b'CVP1' or abi != ABI or plugin not in range(len(capacities)) or target != TARGET:
         raise ValueError('不支持的插件、设备或 ABI')
     if build is not None and engine != build:
         raise ValueError('插件和引擎的构建 ID 不匹配')
-    if not 0 < version <= 0xFFFFFF or not 0 < size <= CAPACITY[plugin] or len(image) != size:
+    if not 0 < version <= 0xFFFFFF or not 0 < size <= capacities[plugin] or len(image) != size:
         raise ValueError('插件版本或镜像长度错误')
     signature, n = SIGNATURE.unpack_from(record, MANIFEST.size)
     if not 0 < n <= len(signature) or any(signature[n:]):
@@ -106,21 +118,29 @@ def inspect_zip(data: bytes, build: bytes = None) -> dict:
     return _inspect(record, image, build)
 
 
+def slots_for(application: bytes) -> int:
+    if build_id(application) is None:
+        return 0
+    return len(SERVICES) if SLOTS_MARKER in application else len(LEGACY_CAPACITY)
+
+
 def _directory(records, serial, auto, pending=0, purge=0):
-    body = INDEX.pack(b'CVD1', serial, auto, pending, purge, *records, 0)[:-4]
+    version = {2: (b'CVD1', LEGACY_INDEX), 4: (b'CVD2', INDEX)}
+    magic, fmt = version[len(records)]
+    body = fmt.pack(magic, serial, auto, pending, purge, *records, 0)[:-4]
     return (body + struct.pack('<I', zlib.crc32(body))).ljust(SECTOR, b'\xff')
 
 
-def factory_segments(plugins: dict[int, bytes], build: bytes) -> dict[int, bytes]:
-    """首次安装专用。传入插件编号到完整 ZIP 的映射，返回主区及镜像目录的刷写段。"""
-    if len(build) != 32:
-        raise ValueError('构建 ID 应为 32 字节')
-    records = [b'', b'']
+def factory_segments(plugins: dict[int, bytes], build: bytes, count: int = len(SERVICES)) -> dict[int, bytes]:
+    """全新安装时直接写入正式区，电台等自启动开关不会自动播放。"""
+    if len(build) != 32 or count not in (2, 4):
+        raise ValueError('构建 ID 应为 32 字节，原生服务数应为 2 或 4')
+    records = [b''] * count
     segments = {}
     auto = 0
     for slot, package in plugins.items():
         info = inspect_zip(package, build)
-        if slot != info['plugin']:
+        if slot != info['plugin'] or slot >= count:
             raise ValueError('插件和插槽编号不匹配')
         records[slot] = info['record']
         segments[ADDRESS[slot]] = info['image']
@@ -130,19 +150,38 @@ def factory_segments(plugins: dict[int, bytes], build: bytes) -> dict[int, bytes
     return segments
 
 
+def _index_at(raw, offset):
+    # 首次 4.2 升级允许一页 CVD1、另一页 CVD2，以序号决定最新完整事务。
+    magic = bytes(raw[offset:offset+4])
+    fmt = {b'CVD1': LEGACY_INDEX, b'CVD2': INDEX}.get(magic)
+    if fmt is None:
+        return None
+    header = raw[offset:offset + fmt.size]
+    _, serial, auto, pending, purge, *records, crc = fmt.unpack(header)
+    if (crc != zlib.crc32(header[:-4]) or (auto | pending | purge) >> len(records)
+            or pending & purge):
+        return None
+    return serial, auto, pending, purge, tuple(records)
+
+
 def _read_index(raw: bytes):
     if len(raw) != 0x1000000:
         raise ValueError('请提供完整的 16 MiB Flash 快照')
     latest = None
     for offset in DIRECTORIES:
-        header = raw[offset:offset + INDEX.size]
-        magic, serial, auto, pending, purge, voice, radio, crc = INDEX.unpack(header)
-        if (magic != b'CVD1' or crc != zlib.crc32(header[:-4]) or
-                (auto | pending | purge) & ~3 or pending & purge):
-            continue
-        if latest is None or 0 < (serial - latest[0]) & 0xFFFFFFFF < 0x80000000:
-            latest = serial, auto, pending, purge, (voice, radio)
+        index = _index_at(raw, offset)
+        if index and (latest is None or 0 < (index[0] - latest[0]) & 0xFFFFFFFF < 0x80000000):
+            latest = index
     return latest
+
+
+def _checked_index(raw, count):
+    index = _read_index(raw)
+    if index and len(index[-1]) != count:
+        raise ValueError('原生服务目录与当前应用不匹配，请先核实来源版本')
+    if not index and all(any(b != 0xFF for b in raw[at:at + INDEX.size]) for at in DIRECTORIES):
+        raise ValueError('插件双目录均无效，请先修复原机')
+    return index
 
 
 def snapshot(raw: bytes, build: bytes = None) -> dict[int, dict]:
@@ -151,19 +190,21 @@ def snapshot(raw: bytes, build: bytes = None) -> dict[int, dict]:
     if index is None:
         return {}
     serial, auto, pending, purge, records = index
+    capacities, shadows = ((LEGACY_CAPACITY, LEGACY_SHADOW) if len(records) == 2 else
+                           (CAPACITY, SHADOW))
     result = {}
     for i, record in enumerate(records):
         bit = 1 << i
         if not any(record) or purge & bit:
             continue
         size = MANIFEST.unpack_from(record)[5]
-        if size > CAPACITY[i]:
+        if size > capacities[i]:
             raise ValueError('插件清单中的镜像长度超出插槽容量')
         if pending & bit:
-            image = b''.join(raw[start:start + length] for start, length in SHADOW[i])[:size]
+            image = b''.join(raw[start:start + length] for start, length in shadows[i])[:size]
         else:
             image = raw[ADDRESS[i]:ADDRESS[i] + size]
-        info = _inspect(record, image, build)
+        info = _inspect(record, image, build, capacities)
         if info['id'] != i:
             raise ValueError('快照中插件与插槽不匹配')
         info.update(serial=serial, autostart=bool(auto & bit), pending=bool(pending & bit))
@@ -172,7 +213,6 @@ def snapshot(raw: bytes, build: bytes = None) -> dict[int, dict]:
 
 
 API_MARKER = b'CyberBox4Api:'
-NAMES = ('voice.zip', 'radio.zip')
 
 
 def build_id(application: bytes) -> bytes | None:
@@ -186,20 +226,45 @@ def build_id(application: bytes) -> bytes | None:
     return bytes(application[start:start + 32])
 
 
+def calendar_segments(raw: bytes) -> dict[int, bytes]:
+    """带走两份有效的日历事务，不复制未使用的扇区或旧系统残片。"""
+    segments = {}
+    tagged = False
+    for offset in CALENDAR:
+        magic, _, n, crc = CAL_HEADER.unpack_from(raw, offset)
+        if magic != b'CAL1':
+            continue
+        tagged = True
+        start = offset + CAL_HEADER.size
+        if not 0 < n <= 24000:
+            continue
+        payload = raw[start:start + n]
+        if zlib.crc32(payload) != crc:
+            continue
+        try:
+            if not isinstance(json.loads(payload.decode('utf-8')), dict):
+                continue
+        except (ValueError, RecursionError):
+            continue
+        segments[offset] = bytes(raw[offset:start + n])
+    if tagged and not segments:
+        raise ValueError('日历数据校验失败，请在源机重新导入')
+    return segments
+
+
 def migration_segments(raw: bytes, application: bytes) -> dict[int, bytes]:
     """换机只重建已签名的有效主区和自启动目录，不复制废弃镜像或未分配区。"""
     build = build_id(application)
     if build is None:
         return {}
-    index = _read_index(raw)
+    count = slots_for(application)
+    index = _checked_index(raw, count)
+    segments = calendar_segments(raw) if count == 4 else {}
     if not index:
-        if all(any(b != 0xFF for b in raw[at:at + INDEX.size]) for at in DIRECTORIES):
-            raise ValueError('插件双目录均无效，请先在源机修复')
-        return {}
+        return segments
     serial, _, _, _, _ = index
     services = snapshot(raw, build)
-    records = [b'', b'']
-    segments = {}
+    records = [b''] * count
     auto = 0
     for slot, info in services.items():
         records[slot] = info['record']
@@ -211,28 +276,41 @@ def migration_segments(raw: bytes, application: bytes) -> dict[int, bytes]:
     return segments
 
 
+def _bundle(folder, slot):
+    path = Path(folder) / NAMES[slot]
+    maximum = CAPACITY[slot] + ZIP_OVERHEAD
+    if not path.is_file() or path.stat().st_size > maximum:
+        raise ValueError(f'请将配套插件放入 {path}')
+    with path.open('rb') as fp:
+        return fp.read(maximum + 1)
+
+
+def preinstall_segments(application, folder, chosen):
+    count = slots_for(application)
+    if not chosen:
+        return {}
+    if not folder or any(type(i) is not int or i not in range(count) for i in chosen):
+        raise ValueError('设备或固件不支持所选原生插件')
+    return factory_segments({i: _bundle(folder, i) for i in chosen}, build_id(application), count)
+
+
 def upgrade_segments(raw: bytes, old_app: bytes, new_app: bytes, folder: Path) -> dict[int, bytes]:
     """保留升级。先准备配套服务备用区，首次启动由新引擎回读并事务激活。"""
     old = build_id(old_app)
     new = build_id(new_app)
+    old_count, count = slots_for(old_app), slots_for(new_app)
+    if old_count > count:
+        raise ValueError('不可保留降级至不识别现有原生插件目录的引擎')
     if old is None and new is None:
         return {}
-    index = _read_index(raw)
+    index = _checked_index(raw, old_count) if old is not None else _read_index(raw)
     if old is not None:
-        if not index:
-            if all(any(b != 0xFF for b in raw[at:at + INDEX.size]) for at in DIRECTORIES):
-                raise ValueError('插件双目录均无效，请先修复')
-            return {}
-        serial, auto, pending, purge, _ = index
+        serial, auto, pending, purge, _ = index or (0, 0, 0, 0, ())
         services = snapshot(raw, old)
-        if old == new:
+        if old == new and old_count == count:
             return {}
         if pending or purge:
             raise ValueError('还有待生效的服务安装或移除，请先重新启动原引擎')
-        if not services:
-            return {}
-        if new is None:
-            raise ValueError('新固件不支持已安装的服务插件，不能保留升级')
         slots = sorted(services)
     else:
         if index is not None:
@@ -240,20 +318,19 @@ def upgrade_segments(raw: bytes, old_app: bytes, new_app: bytes, folder: Path) -
         # 3.x 内置语音升级时保留能力，具体开关由原来的设置决定。
         slots = [0] if b'/voice' in old_app and b'speaker-v1' in old_app else []
         serial, auto = 0, int(bool(slots))
-        if not slots:
-            return {}
-    records = [b'', b'']
+    # 4.2 起闹钟由日期时间服务执行。仅第一次迁移自动安装，之后沿用用户的卸载、停用选择。
+    if old_count < 4 and count == 4 and (old_count or b'speaker-v1' in old_app):
+        slots.append(2)
+        auto |= 1 << 2
+    if not slots:
+        return {}
+    records = [b''] * count
     segments = {}
     mask = 0
     for slot in slots:
-        path = Path(folder) / NAMES[slot]
-        if not path.is_file() or path.stat().st_size > CAPACITY[slot] + ZIP_OVERHEAD:
-            raise ValueError(f'请将配套插件放入 {path}')
-        with path.open('rb') as fp:
-            data = fp.read(CAPACITY[slot] + ZIP_OVERHEAD + 1)
-        info = inspect_zip(data, new)
+        info = inspect_zip(_bundle(folder, slot), new)
         if info['id'] != slot:
-            raise ValueError(f'插件与目标插槽不符 {path}')
+            raise ValueError('插件与目标插槽不符 ' + NAMES[slot])
         records[slot] = info['record']
         image = info['image']
         mask |= 1 << slot
@@ -264,13 +341,7 @@ def upgrade_segments(raw: bytes, old_app: bytes, new_app: bytes, folder: Path) -
             segments[address] = chunk.ljust((len(chunk) + SECTOR - 1) // SECTOR * SECTOR, b'\xff')
     # 原主区不改动，先写无效目录或较旧目录，保留原目录用于掉电重试。
     target = DIRECTORIES[0]
-    if index and _directory_is_current(raw, target, serial):
+    if index and _index_at(raw, target) == index:
         target = DIRECTORIES[1]
     segments[target] = _directory(records, (serial + 1) & 0xFFFFFFFF, auto & mask, mask)
     return segments
-
-
-def _directory_is_current(raw, at, serial):
-    header = raw[at:at + INDEX.size]
-    fields = INDEX.unpack(header)
-    return fields[:2] == (b'CVD1', serial) and zlib.crc32(header[:-4]) == fields[-1]

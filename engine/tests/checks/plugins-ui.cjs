@@ -68,6 +68,13 @@ const addonRequest=(route,u,req)=>{
 const empty=()=>({name:'',url:''});
 const stream={phase:'idle',station:-1,rate:44100,kbps:128,error:'',retries:0,minutes:0,remaining:0,stations:Array.from({length:6},empty)};
 const services={abi:1,free:4096,items:['voice','radio'].map((id,i)=>({id,name:['智能语音','网络电台'][i],installed:!i,running:false,auto:false,bytes:1024,capacity:4096,version:'4.0.0',error:''}))};
+for(const [id,name] of [['calendar','日期时间'],['presence','Wi-Fi 探人']])
+ services.items.push({id,name,installed:true,running:false,auto:false,bytes:1024,capacity:65536,version:'4.2.0',error:''});
+s.sound.alarm={enabled:0,minute:360,seconds:30,clip:0,ringing:0,synced:true,active:-1,limit:8,rev:1,year:2026,firstYear:2025,lastYear:2027};
+s.sound.alarms=[];
+const calendar={rev:1,today:20260101,lunar:'农历十一月十三',term:'',holiday:'元旦',builtIn:[2025,2026,2027],
+ cfg:{enabled:false,minute:540,clip:-1,holiday:true,terms:true,lunar:true,events:true},years:[],events:[[20261225,'节日甲']]};
+const presence={phase:'steady',mode:'rssi',rssi:-50,score:12,gain:1,dot:false};
 const names=Array.from({length:17},(_,i)=>'分类'+i),lists=names.map(n=>[n]);
 const voice={official:true,code:'',enabled:false,wake:false,control:false,idle:60,theme:'',url:'',hasToken:false,wakeAvailable:true,state:'off',level:0,peak:0,error:'',online:true};
 const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x04034b50);
@@ -90,15 +97,35 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
    if(path==='/state'&&req.headers()['x-pin']!=='012345')return route.fulfill({status:401});
    if(path==='/state')return route.fulfill({json:s});
    if(path==='/notes')return route.fulfill({json:{rev:1,names,lists,defaults:lists}});
-   if(!['/plugins','/radio','/voice','/addons'].includes(path))return binary(Buffer.alloc(0));
+   if(!['/plugins','/radio','/voice','/addons','/calendar','/presence'].includes(path))return binary(Buffer.alloc(0));
    assert.equal(req.headers()['x-pin'],'012345');
    if(expired)return route.fulfill({status:401});
    if(!post){
-    reads.push(path);return route.fulfill({json:path==='/addons'?apps:path==='/plugins'?services:path==='/radio'?stream:voice})
+    reads.push(path);
+    const data={'/addons':apps,'/plugins':services,'/radio':stream,'/voice':voice,'/calendar':calendar,'/presence':presence};
+    return route.fulfill({json:data[path]})
    }
    assert.equal(req.headers()['x-lagoon'],'1');writes.push(path);
    if(path==='/addons')return addonRequest(route,u,req);
    const body=req.postData();
+   if(path==='/calendar'){
+    assert.ok(services.items[2].running);
+    const cfg=JSON.parse(body);
+    assert.equal(cfg.rev,calendar.rev);
+    assert.equal(typeof cfg.ink,'string');
+    assert.ok(cfg.ink.length>0);
+    assert.ok(Buffer.byteLength(body)<=24000);
+    delete cfg.ink;
+    Object.assign(calendar,cfg);calendar.rev++;
+    return route.fulfill({json:calendar})
+   }
+   if(path==='/presence'){
+    assert.ok(services.items[3].running);
+    if(body==='calibrate')Object.assign(presence,{phase:'calibrating',progress:20});
+    else if(body.startsWith('dot\n'))presence.dot=body.endsWith('1');
+    else assert.fail(body);
+    return route.fulfill({json:presence})
+   }
    if(path==='/radio'){
     assert.ok(services.items[1].running);
     const [action,n,a,b]=body.split('\n');
@@ -191,6 +218,27 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   await p.waitForTimeout(3600);
   assert.equal(reads.filter(path=>path==='/addons').length,closed);
   await click('#addonBox .panelFold');
+  // 已安装但停用时，插件面板不露出，闹钟不会同时出现在全局和插件中。
+  const cal='[data-plugin="calendar"] .pluginRun',probe='[data-plugin="presence"] .pluginRun';
+  assert.ok(await $('#calendarBox').isHidden()&&await $('#presenceBox').isHidden());
+  assert.equal(await $('#global #alarmBox').count(),0);
+  assert.equal(await $('#calendarBox #alarmBox').count(),1);
+  await click(cal);await expectText('#calSpecial','元旦');await expectText('#calLunar','农历');
+  await click('#alarmAdd');await click('#alarmCancel');
+  await click('#calAlerts summary');await click('#calEnabled');await click('#calSave');
+  await expectText('#calAlertNotice','已保存');assert.ok(calendar.cfg.enabled);
+  accept=false;await click(cal);accept=true;
+  assert.ok(await $('#calendarBox').isVisible());
+  await click(cal);await $('#calendarBox').waitFor({state:'hidden'});
+  await click(cal);await expectText('#calAlertState','09:00');
+  await click(probe);await expectText('#presenceSource','RSSI');await expectText('#presenceReadout','-50 dBm');
+  await click('#presenceDot');await p.waitForFunction(()=>document.getElementById('presenceDot').getAttribute('aria-checked')==='true');
+  await click('#presenceLearn');await expectText('#presenceState','正在校准');await expectText('#presenceReadout','20%');
+  await click('#presenceBox .panelFold');await $('#presenceBoxContent').waitFor({state:'hidden'});
+  const polls=reads.filter(path=>path==='/presence').length;
+  await p.waitForTimeout(1300);
+  assert.equal(reads.filter(path=>path==='/presence').length,polls);
+  await click('#presenceBox .panelFold');await expectText('#presenceState','正在校准');
   await click(v+'[role=switch]');assert.equal(await $(v+'[role=switch]').getAttribute('aria-checked'),'true');
   assert.equal(services.items[0].running,false);
   await click(v+'.pluginRun');await $('#voiceBox').waitFor();
@@ -236,7 +284,17 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   const count=reads.length;
   await p.waitForTimeout(3700);assert.equal(reads.length,count);
   expired=true;await $('#tab-plugins').tap();await $('#login').waitFor();assert.ok(await $('#home').isHidden());
+  await $('#calendarBox').waitFor({state:'hidden'});await $('#presenceBox').waitFor({state:'hidden'});
+  assert.equal(await $('#pluginList .pluginItem').count(),0);
+  calendar.today=20260104;calendar.holiday='调休上班';calendar.rev++;
+  Object.assign(presence,{mode:'csi',phase:'activity',score:73});
+  expired=false;
+  await $('#pin').fill('012345');await $('#pin').press('Enter');await wait();
+  if(await $('#plugins').isHidden())await click('#tab-plugins');
+  await expectText('#calSpecial','调休上班');await expectText('#calDate','2026-01-04');
+  await expectText('#presenceSource','CSI');await expectText('#presenceState','近期有波动');
+  assert.equal(await $('#pluginList .pluginItem').count(),4);
   assert.deepEqual(errors,[]);
-  console.log('插件控制台通过 · 双插件热插拔、权限确认、表单和回滚备份、访问码、安装更新、重启重连、启停自启、语音按需加载、电台管理和播放、卸载、页签轮询及窄屏');
+  console.log('插件控制台通过 · 双扩展热插拔、权限确认、表单和回滚备份、访问码、安装更新、重启重连、启停自启、语音按需加载、电台管理和播放、日期闹钟和字模、探人诊断、卸载、页签轮询及窄屏');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e.stack);process.exitCode=1});

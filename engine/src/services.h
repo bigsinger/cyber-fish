@@ -14,7 +14,26 @@ static bool preset(unsigned,unsigned);
 static esp_err_t http(httpd_req_t*);
 }
 
+namespace boxCalendar {
+static bool init(bool);
+static bool tick(uint32_t);
+static bool alarm(unsigned,uint32_t,uint32_t);
+static esp_err_t http(httpd_req_t*);
+static void overlay(uint16_t*);
+}
+namespace boxPresence {
+static bool init(Preferences&,bool);
+static void tick(uint32_t,bool);
+static esp_err_t http(httpd_req_t*);
+static void overlay(uint16_t*);
+}
 namespace services {
+static const char *const ids[servicebank::slots]={"voice","radio","calendar","presence"};
+static const char *const names[servicebank::slots]={"智能语音","网络电台","日期时间","Wi-Fi 探人"};
+static unsigned lookup(const char *key){
+    for(unsigned i=0;i<servicebank::slots;i++)if(!strcmp(key,ids[i]))return i;
+    return servicebank::slots;
+}
 // 链接完再由 linkservices.py 写入与程序、插件符号布局匹配的构建指纹。
 static const uint8_t binding[] __attribute__((used))={
     'C','y','b','e','r','B','o','x','4','A','p','i',':',
@@ -22,9 +41,9 @@ static const uint8_t binding[] __attribute__((used))={
     0x90,0x91,0x92,0x93,0x94,0x95,0x96,0x97,0x98,0x99,0x9a,0x9b,0x9c,0x9d,0x9e,0x9f
 };
 static servicebank::Bank bank;
-static std::atomic<bool> on[2];
-// 保留两个固定映射，空槽禁止调用。最后一个工作线程在宿主内核内交还执行权，随后才能擦写 XIP。
-static std::atomic<unsigned> tasks[2];
+static std::atomic<bool> on[servicebank::slots];
+// 保留四个固定映射，空槽禁止调用。最后一个工作线程在宿主内核内交还执行权，随后才能擦写 XIP。
+static std::atomic<unsigned> tasks[servicebank::slots];
 static std::atomic<bool> closing{false};
 static __attribute__((noinline,noclone,noreturn)) void departed(unsigned id){
     tasks[id].fetch_sub(1);
@@ -32,9 +51,9 @@ static __attribute__((noinline,noclone,noreturn)) void departed(unsigned id){
     for(;;)vTaskDelay(portMAX_DELAY);
 }
 static std::atomic<int> change{0};
-static bool mapped[2]={},available=false;
+static bool mapped[servicebank::slots]={},available=false;
 static uint32_t mapError=0;
-static spi_flash_mmap_handle_t handles[2]={};
+static spi_flash_mmap_handle_t handles[servicebank::slots]={};
 // S3 共用指令/数据 MMU。只在启动早期有序占用虚地址，确认页号后立即退还前缀占位映射。
 // 不改 MMU 表，不使用可写 RAM 执行代码。主区必须先通过签名、目标、构建和读回校验。
 static bool reserve(){
@@ -55,7 +74,7 @@ static bool reserve(){
         if(rc!=ESP_OK){mapError=rc;return false;}
         if(uintptr_t(ptr)!=base+start){mapError=uintptr_t(ptr);spi_flash_munmap(pad);return false;}
     }
-    for(unsigned id=0;id<2;id++){
+    for(unsigned id=0;id<servicebank::slots;id++){
         uint32_t off=servicebank::address(id),length=servicebank::capacity(id);
         rc=spi_flash_mmap(off,length,SPI_FLASH_MMAP_INST,&ptr,&handles[id]);
         if(rc!=ESP_OK){mapError=rc;break;}
@@ -68,7 +87,7 @@ static bool reserve(){
         if(mapError)break;
     }
     if(start<first)spi_flash_munmap(pad);
-    for(unsigned id=0;id<2;id++)if(mapped[id]&&mapError){
+    for(unsigned id=0;id<servicebank::slots;id++)if(mapped[id]&&mapError){
         spi_flash_munmap(handles[id]);mapped[id]=false;
     }
     return !mapError;
@@ -84,5 +103,7 @@ static void begin();
 static void poll();
 static bool voice(){return on[0].load();}
 static bool radio(){return on[1].load();}
+static bool dates(){return on[2].load();}
+static bool presence(){return on[3].load();}
 static bool enabled(unsigned id){return on[id].load();}
 }

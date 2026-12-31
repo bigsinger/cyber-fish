@@ -167,6 +167,14 @@ class MigrationTests(unittest.TestCase):
             fresh = sync.build(self.origin, image(), copy_network=copy)
             self.assertNotIn(key, inspect(self, fresh))
 
+    def test_presence_control_migrates_without_measurements(self):
+        for setting in range(6):
+            src = image(page([name(APP, 7), scalar(7, b'wifi-dot', setting)]))
+            state = inspect(self, sync.build(src, self.target))
+            self.assertEqual(state[APP, b'wifi-dot'][0][24], setting)
+        with self.assertRaises(ValueError):
+            sync.build(image(page([name(APP, 7), scalar(7, b'wifi-dot', 6)])), self.target)
+
     def test_optional_network_only(self):
         after = inspect(self, sync.build(self.origin, self.target, copy_network=True))
         self.assertTrue(payload(after[HOME]) == bytes(98))

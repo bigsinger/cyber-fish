@@ -92,7 +92,7 @@ def export(work,output):
         import servicebank, check_xip
         check_xip.check(work/"plugins/symbols.elf")
         ident=servicebank.build_id(app)
-        if ident==bytes(range(128,160)) or ident!=(work/"plugins/engine.id").read_bytes():
+        if servicebank.SLOTS_MARKER not in app or ident==bytes(range(128,160)) or ident!=(work/"plugins/engine.id").read_bytes():
             raise ValueError("插件拆分或引擎绑定未完成，不能发行")
     plan,_=s3.bank.read(work/"resources")
     if (b"XiaoZhi 1.54 ST7789" in app)!=(plan["target"]!="s3-external") or (

@@ -41,7 +41,7 @@ const speaker=(()=>{
   const r=S.sound.alarm;
   $('alarmRule').textContent=[
    '只在下一个设定时刻提醒一轮。首次响铃后开关自动关闭。',
-   '按中国大陆放假与调休安排，跳过假期，补班日响铃。内置 '+r.firstYear+'～'+r.lastYear+' 年日历。',
+   '按所选年份的调休表执行，假日不响，补班日响铃。导入表优先于 '+r.firstYear+'～'+r.lastYear+' 年内置日历。',
    '包括周末和节假日，每天都响。'
   ][repeat.value]
  }
@@ -122,7 +122,7 @@ const speaker=(()=>{
   if(a.volume===0)info.push('全局音量为 0%，闹钟静音。');
   if(!tracks.length)info.push('请先上传或恢复一条声音。');
   if(!r.synced)info.push('等待校时，请保持控制台打开或连接家庭网络。');
-  if(r.synced&&(r.year<r.firstYear||r.year>r.lastYear))info.push('当前年份没有调休数据，法定工作日暂按周一至周五执行。');
+  if(r.synced&&(r.year<r.firstYear||r.year>r.lastYear)&&!(typeof calendarUI!=='undefined'&&calendarUI.covered(r.year)))info.push('当前年份未使用内置日历。未导入调休表时按周一至周五执行。');
   if(S?.quiet?.blockAlarm)info.push('本段免打扰已禁止响铃，结束后不补响。');
   info.push('未停止时每隔 10 分钟重响，含首次共 3 次。按机身键或点「停止」可结束本轮，间隔内可点「取消重响」。');
   info.push('最多 '+r.limit+' 条，独立于声效开关。音量在「全局」调整。');

@@ -63,7 +63,7 @@ def main():
             bank = device.servicebank
             build = bank.build_id(plan.segments[0x10000])
             if build is not None:
-                for i, name in enumerate(bank.NAMES):
+                for i, name in enumerate(bank.NAMES[:f.native_count]):
                     data = (plan.plugins / name).read_bytes()
                     if bank.inspect_zip(data, build)["id"] != i:
                         raise ValueError("插件类型不匹配 " + name)

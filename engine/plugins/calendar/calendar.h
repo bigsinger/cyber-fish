@@ -1,0 +1,212 @@
+#pragma once
+#include <atomic>
+#define CAL_API __attribute__((noinline,noclone,used))
+#define CAL_DATA __attribute__((section(".rodata.cbcalendar.tables"),used))
+#include "plan.h"
+#include "journal.h"
+
+// 插件之间不直跳 XIP 地址。原生服务的状态由始终驻留的宿主在主循环读取。
+namespace calendarAudio {
+static __attribute__((noinline,noclone)) bool occupied(){
+    return (services::radio()&&boxRadio::busy())||(services::voice()&&boxVoice::active());
+}
+}
+namespace boxCalendar {
+// 只有 HTTP 服务线程发布新表；主循环在帧边界接管。HTTP 请求与原生插件卸载串行。
+static std::atomic<Table*> published{nullptr};
+static std::atomic<bool> pending{false};
+static Table *live;
+static Journal journal;
+static Date today;
+static int32_t lastMinute=-1,lastReminder=-1;
+static uint32_t began;
+static unsigned cards;
+static const char *titles[8];
+static bool announce;
+static CAL_API bool init(bool enable){
+    if(!enable){
+        if(boxSound::isRinging())boxSound::stop();
+        boxSound::cancelAlarms((1u<<alarmPlan::limit)-1);
+        auto *p=published.exchange(nullptr);
+        if(p!=live)free(p);
+        free(live);live=nullptr;pending=false;
+    }else{
+        auto *table=(Table*)ps_malloc(sizeof(Table));
+        char *buffer=(char*)ps_malloc(maxInput+1);
+        bool ok=table&&buffer&&journal.load(*table,buffer);
+        free(buffer);
+        if(!ok){free(table);return false;}
+        live=table;published.store(table);
+    }
+    boxSound::calendar=alarmPlan::Calendar{};
+    cards=0;announce=false;lastMinute=-1;
+    return true;
+}
+
+static const char *localHoliday(int date){
+    auto &c=workdays::calendars[date/10000-workdays::firstYear];
+    int md=date%10000;
+    for(auto day:c.shifts)if(md==day)return "调休上班";
+    const char *names[]={"元旦","春节","清明节","劳动节","端午节","中秋节","国庆节"};
+    for(unsigned i=0;i<7;i++){
+        auto h=c.holidays[i];
+        if(md>=h.start&&md<=h.end)return h.start==1001?"国庆节":names[i];
+    }
+    return nullptr;
+}
+static const char *holidayName(const Table &t,int date){
+    if(!date)return "";
+    bool overrideYear;
+    auto day=t.find(date,overrideYear);
+    if(day)return day->work?"调休上班":day->title;
+    if(!overrideYear&&workdays::covered(date/10000)){
+        auto name=localHoliday(date);
+        if(name)return name;
+    }
+    return "";
+}
+static void add(const char *title){
+    if(!title||!*title||cards>=8)return;
+    for(unsigned i=0;i<cards;i++)if(!strcmp(titles[i],title))return;
+    titles[cards++]=title;
+}
+static bool advance(int32_t local){
+    const bool changed=pending.load();
+    if(!changed&&local==lastMinute)return false;
+    if(changed){
+        Table *old=live;
+        live=published.load();
+        cards=0;announce=false;
+        free(old);
+        pending.store(false);
+    }
+    lastMinute=local;
+    today.set(local);
+    if(!today.date)return false;
+    boxSound::calendar.work=live->working(today.date,today.wday);
+    auto &cfg=live->cfg;
+    if(cfg.enabled&&local%1440==cfg.minute&&today.date!=lastReminder){
+        lastReminder=today.date;
+        cards=0;
+        if(cfg.events)for(unsigned i=0;i<live->nEvents;i++){
+            auto &e=live->events[i];
+            if(e.date==today.date)add(e.title);
+        }
+        if(cfg.holiday)add(holidayName(*live,today.date));
+        if(cfg.terms)add(today.term);
+        if(cfg.lunar&&(today.lunarDay==1||today.lunarDay==15))add(today.lunar);
+        announce=cards!=0;
+    }
+    return changed;
+}
+static void notify(uint32_t now){
+    if(!announce)return;
+    announce=false;
+    if(panelPaused()||quiet::state.mute||boxVoice::powerOff.load()){
+        cards=0;return;
+    }
+    began=now;
+    int clip=live->cfg.clip;
+    if(clip>=0&&boxSound::exists(clip)&&!(packages::privateMask(true)&(1u<<clip))&&
+       !boxSound::running&&!speakerDriver::playing()&&
+       !calendarAudio::occupied())
+        boxSound::command(19,unsigned(clip));
+}
+#include "ring.h"
+
+static const Glyph *lookup(unsigned code){
+    for(auto &g:font)if(g.cp==code)return &g;
+    for(unsigned i=0;i<live->nGlyph;i++)if(live->ink[i].cp==code)return live->ink+i;
+    return nullptr;
+}
+static CAL_API void overlay(uint16_t *pixels){
+    if(!cards||announce)return;
+    const unsigned index=(millis()-began)/8000u;
+    if(index>=cards||quiet::state.mute){cards=0;return;}
+    // 只有实际出现提示的几秒需要画这块。缓存字形，避免每帧扫描字典。
+    static const Glyph *line[48];
+    static unsigned n,lastBegin,lastIndex;
+    if(lastBegin!=began||index!=lastIndex||!n){
+        lastBegin=began;lastIndex=index;n=0;
+        const uint8_t *p=(const uint8_t*)titles[index];
+        while(*p&&n<48){
+            unsigned c=*p++,extra=c<128?0:c<224?1:c<240?2:3;
+            if(extra)c&=(1u<<(6-extra))-1;
+            for(unsigned k=0;k<extra;k++)c=(c<<6)|(*p++&63);
+            if(!(line[n]=lookup(c))){n=0;break;}
+            ++n;
+        }
+        if(!n){
+            char s[20];snprintf(s,sizeof s,"%02d/%02d",today.date/100%100,today.date%100);
+            for(char *q=s;*q;q++)line[n++]=lookup(*q);
+            for(const unsigned code:{0x65e5u,0x671fu,0x63d0u,0x9192u})line[n++]=lookup(code);
+        }
+    }
+    int rows=(n+11)/12,y0=18;
+    for(int y=y0-6;y<y0+rows*18+4;y++)
+        for(int x=11;x<229;x++)pixels[y*240+x]=y==y0-6||x<14?0x35fa:0x08c6;
+    for(unsigned i=0;i<n;i++){
+        int width=(n-i/12*12)>12?12:int(n-i/12*12);
+        int x=120-width*9+(i%12)*18,y=y0+(i/12)*18;
+        if(line[i])for(int j=0;j<256;j++)if(line[i]->bits[j/8]&(128>>(j%8)))
+            pixels[(y+j/16)*240+x+j%16]=0xffff;
+    }
+}
+static const char *boolean(bool b){return b?"true":"false";}
+static void encode(remote::Json &j,const Table &t){
+    Date d;d.set(boxSound::localMinute());
+    const auto &c=t.cfg;
+    j.append("{\"rev\":%u,\"today\":%d,\"lunar\":\"%s\",\"term\":\"%s\",\"builtIn\":[",t.rev,d.date,d.lunar,d.term);
+    for(int y=workdays::firstYear;y<=workdays::lastYear;y++)j.append("%s%d",y==workdays::firstYear?"":",",y);
+    j.append("],\"holiday\":");j.string(holidayName(t,d.date));
+    j.append(",\"cfg\":{\"enabled\":%s,\"minute\":%d,\"clip\":%d,\"holiday\":%s,\"terms\":%s,\"lunar\":%s,\"events\":%s},\"years\":[",
+        boolean(c.enabled),c.minute,c.clip,boolean(c.holiday),boolean(c.terms),boolean(c.lunar),boolean(c.events));
+    for(unsigned i=0;i<t.nYears;i++){
+        const auto &y=t.years[i];
+        j.append("%s{\"year\":%d,\"label\":",i?",":"",y.year);j.string(y.label);j.append(",\"days\":[");
+        for(unsigned k=0;k<y.count;k++){
+            const auto &e=t.days[y.offset+k];
+            j.append("%s[%d,%u,",k?",":"",e.date,unsigned(e.work));j.string(e.title);j.byte(']');
+        }
+        j.append("]}");
+    }
+    j.append("],\"events\":[");
+    for(unsigned i=0;i<t.nEvents;i++){
+        const auto &e=t.events[i];
+        j.append("%s[%d,",i?",":"",e.date);j.string(e.title);j.byte(']');
+    }
+    j.append("]}");
+}
+static CAL_API esp_err_t http(httpd_req_t *r){
+    using namespace remote;
+    if(!permitted(r))return fail(r,"401 Unauthorized","pin");
+    const bool writing=r->method==HTTP_POST;
+    if(writing&&!lan::localRequest(r))return fail(r,"403 Forbidden","local controls only");
+    if(writing&&r->content_len>maxInput)return fail(r,"413 Payload Too Large","日历内容过大");
+    auto *t=published.load();
+    if(!t||pending.load())return fail(r,"503 Service Unavailable","日历正在切换，请稍后刷新");
+    const unsigned limit=maxInput+1024;
+    char *buffer=(char*)ps_malloc(limit);
+    if(!buffer)return fail(r,"503 Service Unavailable","内存不足");
+    if(writing){
+        Table *next=(Table*)ps_malloc(sizeof(Table));
+        auto *scratch=servicebank::io::allocate();
+        const char *msg=nullptr;
+        if(!scratch||!next)msg="没有足够内存，原日历未更改";
+        else if(!readBody(r,buffer,limit)||!Reader{buffer}.read(*next))msg="日期或日历格式不正确，原日历未更改";
+        else if(next->rev!=t->rev)msg="另一台设备已更改日历，请刷新后重试";
+        else if(!journal.commit(buffer,r->content_len,t->rev,scratch))msg="日历写入失败，请重新读取";
+        if(scratch)servicebank::io::release(scratch);
+        if(msg){free(next);free(buffer);return fail(r,"409 Conflict",msg);}
+        next->rev=successor(t->rev);
+        published.store(next);pending.store(true);t=next;
+    }
+    Json out;out.buffer=buffer;out.limit=limit;encode(out,*t);
+    httpd_resp_set_type(r,"application/json; charset=utf-8");
+    httpd_resp_set_hdr(r,"Cache-Control","no-store");
+    auto rc=out.n<limit?httpd_resp_send(r,buffer,out.n):fail(r,"500 Internal Server Error","日历输出失败");
+    free(buffer);return rc;
+}
+} // namespace boxCalendar
+#undef CAL_API
+#undef CAL_DATA

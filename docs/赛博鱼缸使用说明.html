@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:,">
-<title>赛博盒子 4.1.0 使用说明 · ESP32-S3</title>
+<title>赛博盒子 4.2.0 使用说明 · ESP32-S3</title>
 <style>
 :root {
   --bg:#f3f8f7;--ink:#102e32;--quiet:#416166;--green:#00675f;--night:#031519;
@@ -272,10 +272,10 @@ footer{padding:14px 0 max(20px,env(safe-area-inset-bottom));color:var(--quiet);f
 <div class="mast"><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 2 37 11 20 20 3 11Z" fill="#87ffe3"/><path d="M3 14 18.5 22V38L3 29Z" fill="#36caaf"/><path d="M21.5 22 37 14V29L21.5 38Z" fill="#5be7d6"/><path d="M20 6l1.7 3.5 5.4 1.4-5.4 1.5L20 16l-1.7-3.6-5.4-1.5 5.4-1.4Z" fill="#0b4c50"/><path d="M7 21l7.3 3.9v4L7 25Z" fill="#0d474e"/></svg>赛博盒子</div>
 <nav aria-label="说明目录"><a href="#connect">连接</a><a href="#directory">目录</a><a href="#tips">留言</a><a href="#help">排查</a></nav></div>
 <div class="intro">
-<div><h1>赛博盒子 4.1.0 使用说明</h1>
+<div><h1>赛博盒子 4.2.0 使用说明</h1>
 <p>适用于 ESP32-S3 玩法包版。插上 USB 电源即可运行，手机和电脑都能用浏览器遥控。盒子自己提供控制网页，关掉电脑也能继续播放。</p>
 <p>点顶部的玩法名称，切换已安装的玩法。除了<a href="#games">原来的九种玩法</a>，还可以<a href="#lua-themes">探索太阳系、壁炉、时钟和立方体</a>，或<a href="#garden">安装赛博养花</a>，亲手浇水、授粉、采花。也可以<a href="#global-fire">在鱼群上方放烟花</a>、在星空下<a href="#tips">给爱人写留言</a>，或让盒子<a href="#global">自动切换主题</a>。</p>
-<p>小智一体机可以<a href="#plugins">按需安装插件</a>，<a href="#voice">用语音控制盒子</a>，也可以<a href="#radio">收听网络电台</a>。已有家庭网络？直接看<a href="#home-network">怎样找到网址</a>。想留在当前画面？查看<a href="#fixed">固定场景</a>。</p></div>
+<p>小智一体机可以<a href="#plugins">按需安装插件</a>，<a href="#voice">用语音控制盒子</a>，也可以<a href="#radio">收听网络电台</a>、<a href="#calendar">更新放假调休表</a>或<a href="#presence">观察 Wi-Fi 信号变化</a>。已有家庭网络？直接看<a href="#home-network">怎样找到网址</a>。想留在当前画面？查看<a href="#fixed">固定场景</a>。</p></div>
 <pre class="tank" aria-label="黑底青色字符鱼示意"><span><em>~  ~ ~         o    ~  ~ ~
      .        o           </em>
     &gt;&lt;(((o&gt;           <em>·</em>
@@ -315,7 +315,7 @@ ___V__________·________V__</em></span></pre>
 <a href="#screen-info"><span aria-hidden="true">↳</span>时间与日期</a><a href="#widgets"><span aria-hidden="true">↳</span>资源与全局</a><a href="#write-note"><span aria-hidden="true">↳</span>导入留言</a><a href="#help"><span aria-hidden="true">↳</span>常见问题</a>
 <a href="#undersea"><span aria-hidden="true">↳</span>海底新伙伴</a><a href="#birthday"><span aria-hidden="true">↳</span>生日祝福</a><a href="#tips"><span aria-hidden="true">↳</span>选播与停播</a><a href="#ipad"><span aria-hidden="true">↳</span>iPad 切换玩法</a>
 <a href="#sound"><span aria-hidden="true">↳</span>语音声效</a><a href="#upload"><span aria-hidden="true">↳</span>上传音频</a><a href="#alarm"><span aria-hidden="true">↳</span>多组闹钟</a><a href="#power"><span aria-hidden="true">↳</span>电量显示</a>
-<a href="#plugins"><span aria-hidden="true">↳</span>插件管理</a><a href="#radio"><span aria-hidden="true">↳</span>网络电台</a>
+<a href="#plugins"><span aria-hidden="true">↳</span>插件管理</a><a href="#calendar"><span aria-hidden="true">↳</span>日期时间</a><a href="#presence"><span aria-hidden="true">↳</span>Wi-Fi 探人</a><a href="#radio"><span aria-hidden="true">↳</span>网络电台</a>
 <a href="#voice"><span aria-hidden="true">↳</span>智能语音</a><a href="#voice-rules"><span aria-hidden="true">↳</span>指令映射表</a><a href="#voice-say"><span aria-hidden="true">↳</span>玩法播报</a><a href="#standby"><span aria-hidden="true">↳</span>自动待机</a>
 </div></div>
 <section id="lan">
@@ -620,8 +620,9 @@ ___V__________·________V__</em></span></pre>
 <p>鱼缸补测实屏为 25.35 和 33.15 帧/秒，较低的一轮恰逢投喂，两个完整窗口的平均绘制耗时分别为 39.1 和 38.0 毫秒。烟花网页两次补测的最长帧间隔为 656 和 508 毫秒，主测为 727 毫秒，三轮均出现超过半秒的画面间隔。仅凭这几次采样无法区分画面内容重复、局域网传输与绘制等待各占多少。</p>
 <p>使用 Chrome 模拟手机视口，每个玩法独立运行约 8.5 秒，预览预热 3 秒后采样约 9.2 秒。实际表现受场景动作、浏览器和无线网络影响。<a href="https://github.com/bigsinger/cyber-fish/blob/main/docs/history/CBR1实机对比.md">查看完整数据和测试方法</a></p>
 </details>
-<details id="upgrade" class="case"><summary>旧版盒子怎样升级到 4.1？</summary>
-<p>在电脑上使用项目 <a href="https://github.com/bigsinger/cyber-fish/tree/main/tools">tools 目录中的一键刷机工具</a>，选择 4.1.0 配套固件和正确的设备，按向导完成备份与升级。已有小智 3.x 或 4.0 的用户请选择“保留数据升级”，保持配套插件目录与固件目录的相对位置。首次升级需要重启。等设备重新联网后，刷新网页，从<a href="#plugins">插件管理</a>检查语音服务和已安装的插件。插件 ZIP 不能代替引擎升级。</p>
+<details id="upgrade" class="case"><summary>旧版盒子怎样升级到 4.2？</summary>
+<p>在电脑上使用项目 <a href="https://github.com/bigsinger/cyber-fish/tree/main/tools">tools 目录中的一键刷机工具</a>，选择 4.2.0 配套固件和正确的设备，按向导完成备份与升级。已有小智 3.x、4.0 或 4.1 的用户请选择“保留数据升级”，保持配套插件目录与固件目录的相对位置。首次升级需要重启。等设备重新联网后，刷新网页，从<a href="#plugins">插件管理</a>检查语音服务和已安装的插件。插件 ZIP 不能代替引擎升级。</p>
+<p>4.0、4.1 有声版首次保留升级到 4.2 时，向导会自动安装并启动“日期时间”，保留原来的闹钟，默认不安装“Wi-Fi 探人”。新机可以在向导里选择预装哪些原生插件。在线试玩保留早期布局，体验插件请打开盒子本机提供的控制台。</p>
 <p><strong>旧玩法包兼容说明</strong></p>
 <p>先刷新实机控制台，展开“全局 → 玩法主题”。若已支持 3.0 玩法 ZIP 或 3.0 场景包，可直接<a href="#garden">安装养花</a>。看到“支持 3.2 模块包”即可安装对应的完整底图模块包。精简版萌宠和信仰之光需要先升级到 3.4.1。包名旁的版本号只表示单个玩法的版本。升级到 3.4 后请刷新网页，确认出现“3.4 独立鱼缸”，并<a href="#lua-themes">更新鱼缸包</a>。</p>
 <p>早期设备若只升级了应用，旧版原生玩法可能仍采用原色。请在“全局 → 玩法主题”逐个更新鱼缸、烟花、农场、萌宠、草原、星海、夜市、之城和信仰之光。五个 Lua 玩法可以继续使用原包。</p>
@@ -651,7 +652,7 @@ ___V__________·________V__</em></span></pre>
 </dl>
 <article id="plugins" class="catch">
 <h3>插件管理 · 随时添加、启动和停止服务</h3>
-<p>带喇叭的小智 S3 <a href="#upgrade">首次升级至 4.1</a> 后，刷新设备控制台，在“互动”和“资源”之间打开<strong>插件</strong>。日常安装、更新、启停和卸载无需重启。收起面板、切换玩法或关闭网页后，已启动的服务仍会运行。</p>
+<p>带喇叭的小智 S3 <a href="#upgrade">首次升级至 4.2</a> 后，刷新设备控制台，在“互动”和“资源”之间打开<strong>插件</strong>。日常安装、更新、启停和卸载无需重启。收起面板、切换玩法或关闭网页后，已启动的服务仍会运行。</p>
 <h4>扩展插件 · 用 ZIP 添加新功能</h4>
 <ol>
 <li>准备与当前引擎兼容的扩展 ZIP，或参考<a href="https://github.com/bigsinger/cyber-fish/blob/main/docs/development/通用插件宿主评估.md">开发指南</a>自行打包。在<strong>扩展插件 → ＋ 安装 ZIP</strong>选择原包。每包最多 96 KiB，最多安装 8 个扩展，与玩法共用存储空间。</li>
@@ -662,9 +663,46 @@ ___V__________·________V__</em></span></pre>
 <dt>更新与回滚</dt><dd>在卡片点“更新”，选择相同 ID 的新版 ZIP 并核对权限。更新时需有空间容纳新包，成功后保留上一版供“回滚”。“释放备份”只回收旧版空间，当前版本仍可使用。回滚前也要核对权限。</dd>
 <dt>卸载</dt><dd>卸载会停止服务并释放当前包和备份。选择“保留设置”方便以后重新安装，选择“一并清除”后确认可删除该插件的设置。</dd>
 </dl>
-<h4>原生插件 · 智能语音和网络电台</h4>
-<p>这两个插件有独立的原生代码空间。请从与当前引擎<strong>同一次构建</strong>的 <a href="https://github.com/bigsinger/cyber-fish/tree/main/packages/plugins">packages/plugins</a> 中选择 <code>voice.zip</code> 或 <code>radio.zip</code>，在<strong>原生插件</strong>对应行点“安装 ZIP”。遇到签名、版本或类型不匹配，先核对引擎与配套 ZIP，不要解压后重新打包。更新或卸载前先结束对话、停止收听，操作期间保持供电和网络连接。</p>
-<p class="hint">运行后在下方的<a href="#voice">智能语音</a>中设置对话与唤醒，或在<a href="#radio">网络电台</a>中选台播放。只想播放互动声效、闹铃或上传的音频，可直接使用<a href="#sound">语音声效</a>。</p>
+<h4>原生插件 · 日期时间、Wi-Fi 探人、智能语音和网络电台</h4>
+<p>四个原生插件各有独立槽位。请从与当前引擎<strong>同一次构建</strong>的 <a href="https://github.com/bigsinger/cyber-fish/tree/main/packages/plugins">packages/plugins</a> 中选择 <code>calendar.zip</code>、<code>presence.zip</code>、<code>voice.zip</code> 或 <code>radio.zip</code>，在<strong>原生插件</strong>对应行点“安装 ZIP”。遇到签名、版本或类型不匹配，先核对引擎与配套 ZIP，不要解压后重新打包。更新或卸载前先结束对话、停止收听，操作期间保持供电和网络连接。</p>
+<p class="hint">运行后在下方的<a href="#voice">智能语音</a>中设置对话与唤醒，或在<a href="#radio">网络电台</a>中选台播放。闹钟在<a href="#calendar">日期时间</a>中管理。只想播放互动声效或上传的音频，可直接使用<a href="#sound">语音声效</a>。</p>
+</article>
+<article id="calendar" class="catch">
+<h3>日期时间 · 日历更新与提醒</h3>
+<p>启动 <strong>插件 → 原生插件 → 日期时间</strong> 后，在同一页展开“日期时间”，检查设备日期、星期、农历和当天节气。<strong>闹钟从“全局”移到了这里。</strong>停止或卸载此服务后，闹钟和日历提醒都会暂停。要在重启后继续响铃，记得开启“开机自启”。</p>
+<ol>
+<li><strong>一键更新调休。</strong>展开“放假与补班”，点“更新本年调休”。浏览器从 <a href="https://github.com/NateScarlet/holiday-cn">holiday-cn</a> 获取中国大陆年度安排，保存后可展开“查看已导入日期”核对。来年安排公布后，可在“日历年份”选下一年更新，无需刷机。</li>
+<li><strong>联网失败时手动导入。</strong>预先下载年度 JSON 或全天 <code>.ics</code> 文件，点“导入调休表”，核对预览中的“班”和“休”再替换。请使用覆盖全年的完整安排，以免漏掉补班日。此操作会改变该年“法定工作日”闹钟的判断。</li>
+<li><strong>只提醒，不改变闹钟。</strong>在“节日与纪念日”点“＋ 添加日期”或“导入提醒日历”。可合并不同国家、地区或国际节日的全天 iCalendar 文件。跨年日历请分别选择年份导入。</li>
+<li><strong>打开“到期提醒”。</strong>设置当天时间、提示音和需要的类别，点“保存提醒设置”。可选放假与补班、节日与纪念日、农历初一和十五、二十四节气，也可仅在屏幕提示。农历与节气支持 2020 至 2050 年。</li>
+</ol>
+<p class="hint"><a href="https://github.com/bigsinger/cyber-fish/blob/main/docs/development/4.2日期时间.md">查看文件下载与导入范围</a>。带具体时刻的会议不会作为全天节日导入。调休数据由第三方整理，请以官方安排为准。</p>
+<h3 id="alarm" class="pet-info">闹钟 · 最多 8 条，独立开关</h3>
+<ol>
+<li>打开带扬声器的小智 S3 控制台，在<strong>“插件 → 日期时间 → 闹钟”</strong>点<strong>“＋ 添加闹钟”</strong>。选择 24 小时制的小时和分钟，设置重复方式、铃声和时长，点<strong>“保存”</strong>。新建默认 07:00、法定工作日、30 秒，保存前可关闭该条开关。</li>
+<li>每条记录右侧的开关单独控制启用状态。点时间或“编辑”进入设置，点“取消”放弃改动。点“删除”并确认，只删除这条闹钟，保留对应音频。原先已设置的多组闹钟会沿用原来的时间、时长、铃声和开关。</li>
+<li>铃声可选预置音频、代码合成音或<a href="#upload">已上传的声音</a>，无需勾入声效歌单。每次响 1～300 秒，短声音循环，时间到自动停止。音量在<a href="#volume">“全局 → 扬声器音量”</a>统一调节。</li>
+<li>同一分钟到点的多条闹钟依列表顺序响铃。响铃时点标题旁的<strong>停止</strong>或短按机身功能键，结束这组闹钟本轮的响铃、排队和重响。其他时刻的闹钟和后续日期的计划不受影响。</li>
+</ol>
+<p class="banner" id="rerings"><strong>没听见？每隔 10 分钟再响，含首次共 3 次。</strong>例如 07:00 开始响铃，若让铃声自然结束，07:10、07:20 会再响两次，07:30 不再响。间隔从开始响铃算起。多条闹钟排队时，按各自实际开始响铃的时间计算。</p>
+<p><strong>两次响铃之间也能取消。</strong>在“插件 → 日期时间 → 闹钟”找到显示下次响铃时间的那一条，点<strong>取消重响</strong>。没有其他声音播放时，短按机身键可取消最近待重响的一组。正在播放普通音频时，短按会先停止那段音频。修改并保存、停用或删除闹钟也会结束该条本轮重响。断电重启后不会延续这轮重响。</p>
+<dl class="options">
+<dt>只一次</dt><dd>只在下一个设定时刻提醒一轮。首次响铃后开关自动关闭，未手动停止时仍会按上面的规则重响。如果本分钟已到或已过，则排在明天。断电错过了已确定的时刻，恢复校时后自动关闭，不补响。</dd>
+<dt>法定工作日</dt><dd>按中国大陆放假调休安排，假期不响，调休补班的周六或周日也会响。优先使用<a href="#calendar">该年导入的调休表</a>。没有导入表时，2025～2027 年使用内置安排，其他年份暂按周一至周五执行。可核对<a href="https://www.beijing.gov.cn/cs/gncs/zcwj/202603/t20260327_4568275.html">2026 年安排</a>与<a href="https://www.forestry.gov.cn/lyj/1/szxx/20261105/695102.html">2027 年安排</a>。</dd>
+<dt>每天</dt><dd>包括周末、节假日，每天在设定时分开始新一轮提醒。</dd>
+</dl>
+<p>使用盒子当前的本地时间。显示“等待校时”时，请用手机或电脑打开控制台同步，或让盒子接入可联网的家庭网络。未校时不响铃，校时后关闭网页可以继续运行。断电期间无法响铃。</p>
+<aside class="banner"><strong>闹钟独立于语音声效总开关。</strong>需要完全静音时，在生效的<a href="#quiet">免打扰时段</a>打开“声效静音”并关闭“允许闹钟响铃”。被拦截的时刻不补响，“只一次”也会自动关闭。</aside>
+</article>
+<article id="presence" class="catch">
+<h3>Wi-Fi 探人 · 观察无线链路波动</h3>
+<p>连接家庭 Wi-Fi，在“插件 → 原生插件”安装并启动“Wi-Fi 探人”。只开盒子直连热点时没有可用的家庭路由器信号。</p>
+<ol>
+<li>把盒子和路由器放在观察区域两侧。展开“Wi-Fi 探人”，保持周围环境稳定约 10 秒，移动设备后点“重新校准”。</li>
+<li>先选“标准”，在两者之间走动，再停下。误触发多时调低灵敏度。优先使用 CSI 信道变化，样本不足时自动参考 RSSI 接收强度。</li>
+<li>可打开“实屏圆点”。屏幕右侧的琥珀色点表示校准，蓝点表示信号平稳，绿色脉冲表示近期波动，断网后圆点消失。默认不显示。</li>
+</ol>
+<p class="hint">一个点代表一条无线链路。门窗、宠物和干扰也能引发波动，静止的人可能没有反应。分值只表示信号变化，不能判断人数、位置、轮廓或生命体征。<a href="https://github.com/bigsinger/cyber-fish/blob/main/docs/development/4.2Wi-Fi探人.md">摆放、隐私与检测限制</a></p>
 </article>
 <article id="radio" class="catch">
 <h3>网络电台 · 边看画面边收听</h3>
@@ -732,11 +770,11 @@ ___V__________·________V__</em></span></pre>
 <a class="back-index" href="#directory">返回操作目录 ↑</a>
 </section>
 <section id="widgets">
-<h2><span>06</span>资源、屏幕信息与闹钟</h2>
+<h2><span>06</span>资源与屏幕信息</h2>
 <p><strong>资源</strong>集中管理共用的<a href="#scene-decor">场景点缀</a>、<a href="#tips">温馨提示</a>与<a href="#sound">语音声效</a>。在这里上传后，到各玩法的“互动”页导入。删除全局原件会解除各玩法的引用。内置图案和声音可恢复，自定义文件请另留原件。</p>
 <p><strong>互动</strong>中的同名分组使用同一个资源库。新版小智 S3 的场景点缀选中即摆放，再点撤下。收起整个分组会隐藏分类和素材，不会撤下屏幕上的装饰。旧版单独选作互动触发的点缀不再自动出现，想继续使用请到相应玩法重新点选。</p>
 <p><strong>按分类查找</strong>　展开“温馨提示”或“语音声效”，点“通用”“节日庆典”等分类查看内容，再点可收起。只给当前玩法使用的提示和声音，可以在<a href="#references">“互动”直接添加</a>。</p>
-<p><strong>全局</strong>里，“闹钟”紧挨“免打扰模式”的上方，“屏幕信息”在“屏幕显示”的上方。闹钟、屏幕信息、音量和作息跨玩法共用。首次升级沿用原配置，之后各玩法独立保存互动选择。</p>
+<p><strong>全局</strong>里，“屏幕信息”在“屏幕显示”的上方。时间和日期星期仍可独立显示。要设闹钟，请打开<a href="#alarm">插件 → 日期时间 → 闹钟</a>。首次升级沿用原配置，之后各玩法独立保存互动选择。</p>
 <p>各组使用统一的蓝灰色标题栏，左侧图标标明功能。<strong>点图标、文字、空白处或箭头</strong>都可以收起或展开。标题栏里的开关和操作按钮仍可单独使用。浏览器会尽量记住本机的选择。折叠面板不会改变开关，也不会暂停定时器。</p>
 <p><strong>文字和声效可以一起播。</strong>在<a href="#tips">“温馨提示”</a>里选几句祝福，在<a href="#sound">“语音声效”</a>里选几段音乐，分别点两组中间的播放键。两个播放器都有自己的播放顺序、上一条、播放或停止、下一条。操作其中一组不会切换或停止另一组。</p>
 <h3 id="screen-info">全局 → 屏幕信息</h3>
@@ -750,22 +788,6 @@ ___V__________·________V__</em></span></pre>
 <h3 id="power" class="pet-info">电量显示 · 电池图标和百分比</h3>
 <p>小智扬声器版在<strong>“全局 → 屏幕信息”</strong>里找到<strong>“电量显示”</strong>。默认关闭。打开后，电池图标优先放在右上角，有其他组件时会选空位。绿色表示电量充足，黄色或红色表示电量较低。</p>
 <p class="hint">电量根据板上电压采样估算，约 5 秒刷新一次。充电和播放声音会影响读数。暂时无法测量时显示“--%”，不代表电量耗尽。</p>
-<h3 id="alarm" class="pet-info">闹钟 · 最多 8 条，独立开关</h3>
-<ol>
-<li>打开带扬声器的小智 S3 控制台，在<strong>“全局 → 闹钟”</strong>点<strong>“＋ 添加闹钟”</strong>。选择 24 小时制的小时和分钟，设置重复方式、铃声和时长，点<strong>“保存”</strong>。新建默认 07:00、法定工作日、30 秒，保存前可关闭该条开关。</li>
-<li>每条记录右侧的开关单独控制启用状态。点时间或“编辑”进入设置，点“取消”放弃改动。点“删除”并确认，只删除这条闹钟，保留对应音频。原先已设置的多组闹钟会沿用原来的时间、时长、铃声和开关。</li>
-<li>铃声可选预置音频、代码合成音或<a href="#upload">已上传的声音</a>，无需勾入声效歌单。每次响 1～300 秒，短声音循环，时间到自动停止。音量在<a href="#volume">“全局 → 扬声器音量”</a>统一调节。</li>
-<li>同一分钟到点的多条闹钟依列表顺序响铃。响铃时点标题旁的<strong>停止</strong>或短按机身功能键，结束这组闹钟本轮的响铃、排队和重响。其他时刻的闹钟和后续日期的计划不受影响。</li>
-</ol>
-<p class="banner" id="rerings"><strong>没听见？每隔 10 分钟再响，含首次共 3 次。</strong>例如 07:00 开始响铃，若让铃声自然结束，07:10、07:20 会再响两次，07:30 不再响。间隔从开始响铃算起。多条闹钟排队时，按各自实际开始响铃的时间计算。</p>
-<p><strong>两次响铃之间也能取消。</strong>在“全局 → 闹钟”找到显示下次响铃时间的那一条，点<strong>取消重响</strong>。没有其他声音播放时，短按机身键可取消最近待重响的一组。正在播放普通音频时，短按会先停止那段音频。修改并保存、停用或删除闹钟也会结束该条本轮重响。断电重启后不会延续这轮重响。</p>
-<dl class="options">
-<dt>只一次</dt><dd>只在下一个设定时刻提醒一轮。首次响铃后开关自动关闭，未手动停止时仍会按上面的规则重响。如果本分钟已到或已过，则排在明天。断电错过了已确定的时刻，恢复校时后自动关闭，不补响。</dd>
-<dt>法定工作日</dt><dd>按中国大陆放假调休安排，假期不响，调休补班的周六或周日也会响。内置 2025～2027 年日历。超出范围后页面会提示，暂按周一到周五执行。可核对<a href="https://www.beijing.gov.cn/cs/gncs/zcwj/202603/t20260327_4568275.html">2026 年安排</a>与<a href="https://www.forestry.gov.cn/lyj/1/szxx/20261105/695102.html">2027 年安排</a>。</dd>
-<dt>每天</dt><dd>包括周末、节假日，每天在设定时分开始新一轮提醒。</dd>
-</dl>
-<p>使用盒子当前的本地时间。显示“等待校时”时，请用手机或电脑打开控制台同步，或让盒子接入可联网的家庭网络。未校时不响铃，校时后关闭网页可以继续运行。断电期间无法响铃。</p>
-<aside class="banner"><strong>闹钟独立于语音声效总开关。</strong>需要完全静音时，在生效的<a href="#quiet">免打扰时段</a>打开“声效静音”并关闭“允许闹钟响铃”。被拦截的时刻不补响，“只一次”也会自动关闭。</aside>
 <h3 class="pet-info" id="scene-decor">场景点缀 · 拖到想放的位置</h3>
 <p>展开<strong>互动 → 场景点缀</strong>，在七个内置分类或自定义分类中选图案。冬天可以试试<strong>火焰 → 炭火微燃·大</strong>，配上深色背景，观察炭块的裂纹、橙黄色火舌和缓缓飘起的火星。同一时间可摆放 <strong>9 件</strong>，同一种只能放一件。各玩法分别保存摆放位置。在预览上拖动到合适的位置，轻点看看反应。再次点已选图卡可移除，点“清空”会移除所有分类里摆好的点缀。</p>
 <dl class="options">
@@ -970,6 +992,6 @@ glimmer　微光</pre>
 <a class="back-index" href="#directory">返回操作目录 ↑</a>
 </section>
 </main>
-<footer class="wrap"><span>赛博盒子 4.1.0 · ESP32-S3 离线说明</span><a href="#top">回到顶部 ↑</a></footer>
+<footer class="wrap"><span>赛博盒子 4.2.0 · ESP32-S3 离线说明</span><a href="#top">回到顶部 ↑</a></footer>
 </body>
 </html>

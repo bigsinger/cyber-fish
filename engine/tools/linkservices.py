@@ -1,4 +1,4 @@
-"""在目标固件链接时拆出两个 XIP 服务。最终 .bin 不包含插件指令和模型。"""
+"""在目标固件链接时拆出四个 XIP 服务。最终 .bin 不包含插件指令和模型。"""
 from pathlib import Path
 import hashlib
 import shutil
@@ -13,14 +13,19 @@ script = (sdk/"qio_opi/sections.ld").read_text("utf8")
 libs = ("esp_audio_codec","wakenet","esp_audio_processor","dl_lib","c_speech_features","hufzip")
 voice = ("boxVoice","voiceMic","voiceBarge","voicewake","voiceEcho","voicebadge","voicecommands",
          "voicediscovery","voiceintent","voicepercent","voicedelta","voicewire","voiceHttp","voiceConfig","voiceRules","voiceDefaults")
-slots = (("voice",0x630000,0x110000,voice),("radio",0x740000,0x30000,("boxRadio",)))
+slots = (("voice",0x630000,0x110000,voice),("radio",0x740000,0x10000,("boxRadio",)),
+         ("calendar",0x750000,0x10000,("boxCalendar",)),
+         ("presence",0x760000,0x10000,("boxPresence",)))
 extra = ""
 for name,offset,capacity,symbols in slots:
     for part in ("text","data"):
         patterns = (".literal",".text") if part=="text" else (".rodata",".srodata")
         fields = " ".join(s+"*"+k+"*" for k in symbols for s in patterns)
-        # GCC 会把同一翻译单元的字符串在不同命名空间之间合并。只将专有模型随指令移动。
+        # GCC 会把同一翻译单元的字符串在不同命名空间之间合并。只将专有模型和显式标注的日期数据随指令移动。
         body = "    *main.cpp.o("+fields+")\n" if part=="text" else "    BYTE(0)\n"
+        if name=="calendar" and part=="data":
+            # 只有明确放入专用段的年表、字模等可进入日期服务只读页。
+            body = "    __cbcal_begin = .;\n    *main.cpp.o(.rodata.cbcalendar.*)\n    __cbcal_end = .;\n"
         if name=="voice" and part=="data":
             body += "    *voicewake_model.c.o(.rodata.wake_*)\n"
         if name=="voice" and part=="text":

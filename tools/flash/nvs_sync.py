@@ -21,7 +21,7 @@ VOICE = b'voice-v1'
 UUID = b'voice-uuid'
 
 # 仅迁移固件能够读取的设置，包含旧版回退键。源端缺失代表使用默认值。
-TYPES = {k: U8 for k in b'view reflect prism screenMode'.split()}
+TYPES = {k: U8 for k in b'view reflect prism screenMode wifi-dot'.split()}
 TYPES.update({k: 4 for k in b'layout2 layout3 periods'.split()})
 # 与 plugins/radio/protocol.h 的 slotCount 保持一致，电台名称与地址同属一个字符串。
 TYPES.update({f'radio{i}'.encode('ascii'): STR for i in range(6)})
@@ -136,6 +136,8 @@ def _parse(data):
         if key[0] == APP and name in TYPES:
             typ = group[-1][1]
             _check(typ == TYPES[name] or (typ == BLOB and TYPES[name] == INDEX), '应用键类型不匹配')
+            if name == b'wifi-dot':
+                _check(group[-1][24] <= 5, 'Wi-Fi 活动设置不在有效范围')
         if key[0] == APP and _plugin(name):
             _check(group[-1][1] in (INDEX, BLOB) and 0 < _blob_size(group) <= 2500, '插件设置类型或大小不匹配')
         items[key] = group

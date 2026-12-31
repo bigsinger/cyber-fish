@@ -3,6 +3,8 @@
 #include "soundplan.h"
 #include "quiet.h"
 #include "alarmplan.h"
+namespace services {static bool dates();}
+namespace boxCalendar {static bool alarm(unsigned,uint32_t,uint32_t);static bool tick(uint32_t);}
 #include "speakerdriver.h"
 #include "soundstore.h"
 #include "mp3stream.h"
@@ -51,7 +53,7 @@ inline bool saveAlarms(Preferences &store){
 // 盒子开机后按小块准备生日曲。由渲染线程独占进度，限时完成，不阻塞触控及网络。
 inline void prepareScores(){
 #ifdef ESP_PLATFORM
-    if(!plan.enabled&&!alarms.enabled())return;
+    if(!plan.enabled&&(!services::dates()||!alarms.enabled()))return;
     static bool done=false;
     if(done||(hidden&(1u<<Candle)))return;
     constexpr unsigned id=Candle;
@@ -214,28 +216,6 @@ inline bool step(bool forward){
     plan.start=millis();
     return true;
 }
-inline bool alarmCommand(unsigned slot,uint32_t word,uint32_t rev){
-    if(slot>=alarmPlan::limit||rev!=alarms.rev)return false;
-    auto &old=alarms.rows[slot];
-    if(word==alarmPlan::dismiss){
-        if(!old.used||!replays.played[slot])return false;
-        if(ringing==int(slot))stop(false);
-        cancelAlarms(1u<<slot);
-        return true;
-    }
-    alarmPlan::Entry e;
-    if(word){
-        e=alarmPlan::Entry::unpack(word);
-        if(!e.valid()||e.pack()!=word||!exists(e.clip))return false;
-        if(old.used&&old.pack()==word)return true;
-        if(old.used&&e.enabled==old.enabled&&e.minute==old.minute&&e.repeat==old.repeat)e.day=old.day;
-        else e.arm(localMinute());
-    }else if(!old.used)return false;
-    if(ringing==int(slot))stop(false);
-    cancelAlarms(1u<<slot);
-    old=e;alarms.bump();clockDirty=true;
-    changed();return true;
-}
 inline void changeList(){
     resetOrder(track);
     if(running){
@@ -329,7 +309,7 @@ inline bool command(unsigned op,unsigned value){
             if(op==13){if(value>=1440)return false;e.minute=value;}
             if(op==14){if(!value||value>300)return false;e.seconds=value;}
             if(op==15){if(!exists(value))return false;e.clip=value;}
-            return alarmCommand(0,e.pack(),alarms.rev);
+            return services::dates()&&boxCalendar::alarm(0,e.pack(),alarms.rev);
         }
         default:return false;
         }
@@ -359,43 +339,9 @@ inline bool command(unsigned op,unsigned value){
 inline int uploadStep(){return boxFiles::step();}
 inline void tick(uint32_t now){
     prepareScores();
-    if(calendar.update(localMinute())){
-        bool modified=false;
-        unsigned due=calendar.due(alarms,modified);
-        if(modified)clockDirty=true;
-        if(due&&!quiet::state.blockAlarm){
-            replays.begin(due);
-            waiting|=due;
-        }
-    }
-    unsigned dueAgain=0;
-    if(quiet::state.blockAlarm){
-        if(isRinging())stop(false);
-        if(waiting||replays.scheduled)cancelAlarms((1u<<alarmPlan::limit)-1);
-    }else{
-        dueAgain=replays.due(now);
-        waiting|=dueAgain;
-    }
-    if(isRinging()){
-        if(speakerDriver::playing()&&int32_t(now-ringUntil)<0)return;
-        stop(false);
-    }
+    if(services::dates()&&boxCalendar::tick(now))return;
+    // 普通音效静音始终由宿主负责，日历插件停用时也生效。
     if(quiet::state.mute&&(running||speakerDriver::playing()))stop(false);
-    // 首响优先于重响。同一分钟的闹钟按槽号依次播放，按停止会取消同一轮。
-    while(waiting){
-        unsigned slot=__builtin_ctz(waiting);
-        for(unsigned i=slot+1;i<alarmPlan::limit&&replays.played[slot];++i)
-            if((waiting&(1u<<i))&&replays.played[i]<replays.played[slot])slot=i;
-        waiting&=~(1u<<slot);
-        const auto &a=alarms.rows[slot];
-        running=false;plan.start=now;
-        if(start(a.clip,false,a.seconds)){
-            replays.started(slot,now,(dueAgain&(1u<<slot))!=0);
-            ringing=int(slot);ringUntil=now+a.seconds*1000u;
-            return;
-        }
-        cancelAlarms(1u<<slot);
-    }
     if(quiet::state.mute){plan.start=now;return;}
 #ifdef CYBERBOX_VOICE
     // 对话暂时独占输出设备，不能把让出喇叭误认为零间隔歌单播放失败。

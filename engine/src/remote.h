@@ -806,7 +806,11 @@ static esp_err_t serve(httpd_req_t *r){
         httpd_resp_set_hdr(r,"Cache-Control","no-store");
         httpd_resp_set_hdr(r,"Content-Encoding","gzip");
         httpd_resp_set_hdr(r,"X-Frame-Options","DENY");
-        httpd_resp_set_hdr(r,"Content-Security-Policy","default-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+        httpd_resp_set_hdr(r,"Content-Security-Policy","default-src 'self'; connect-src 'self'"
+#ifdef CYBERBOX_VOICE
+            " https://raw.githubusercontent.com https://cdn.jsdelivr.net"
+#endif
+            "; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
     }else httpd_resp_set_hdr(r,"Cache-Control","private, max-age=3600");
     return httpd_resp_send(r,(const char*)file->data,file->size);
 }
@@ -975,7 +979,7 @@ bool begin(){
     cfg.stack_size=12288;cfg.max_open_sockets=9;cfg.max_uri_handlers=sizeof(webdata::files)/sizeof(webdata::files[0])+17;
 #endif
 #ifdef CYBERBOX_VOICE
-    cfg.max_uri_handlers+=8;
+    cfg.max_uri_handlers+=12;
 #endif
     cfg.core_id=0;cfg.lru_purge_enable=true;
     cfg.open_fn=connected;
@@ -998,6 +1002,8 @@ bool begin(){
         &&route("/voice",HTTP_GET,voiceRoute)&&route("/voice",HTTP_POST,voiceRoute)
         &&route("/addons",HTTP_GET,addons::http)&&route("/addons",HTTP_POST,addons::http)
         &&route("/plugins",HTTP_GET,serviceHttp)&&route("/plugins",HTTP_POST,serviceHttp)
+        &&route("/presence",HTTP_GET,presenceRoute)&&route("/presence",HTTP_POST,presenceRoute)
+        &&route("/calendar",HTTP_GET,calendarRoute)&&route("/calendar",HTTP_POST,calendarRoute)
         &&route("/radio",HTTP_GET,radioRoute)&&route("/radio",HTTP_POST,radioRoute)
 #endif
         &&route("/sound",HTTP_POST,post)

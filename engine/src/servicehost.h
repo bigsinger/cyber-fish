@@ -3,6 +3,11 @@
 namespace services {
 static void set(unsigned id,bool value){
     if(!mapped[id]||!bank.installed(id)||!hasNvs||enabled(id)==value)return;
+    if(id>=2){
+        bool ok=id==2?boxCalendar::init(value):boxPresence::init(prefs,value);
+        if(ok)on[id].store(value);
+        return;
+    }
     if(id==1){
         if(value&&!boxRadio::idle())return;
         boxRadio::init(prefs,value);
@@ -28,7 +33,7 @@ static void set(unsigned id,bool value){
     }
 }
 static void begin(){
-    if(available)for(unsigned i=0;i<2;i++)if(bank.autostart(i))set(i,true);
+    if(available)for(unsigned i=0;i<servicebank::slots;i++)if(bank.autostart(i))set(i,true);
 }
 static void poll(){
     if(closing){

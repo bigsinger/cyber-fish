@@ -22,6 +22,7 @@ class Firmware:
     build: str
     can_expand: bool
     _digest: bytes = field(default=b"", repr=False)
+    native_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,7 @@ class Plan:
     theme_count: int
     app_size: int
     plugins: Path = None
+    preinstall: tuple = ()
 
 
 _MIB = 1024 * 1024
@@ -235,7 +237,9 @@ def _load(path):
     # live::build 是控制台预览构建号，与应用版本号不同。
     builds = re.findall(rb"(?<![0-9a-f])([0-9a-f]{16})\x00", app)
     tag = next((v.decode() for v in builds if v != b"0123456789abcdef"), "")
-    fw = Firmware(path, hardware, layout, len(app), len(names), tag, False, hashlib.sha256(raw).digest())
+    native_count = (4 if b"CBXIP4S2" in app else 2) if b"CyberBox4Api:" in app else 0
+    fw = Firmware(path, hardware, layout, len(app), len(names), tag, False, hashlib.sha256(raw).digest(),
+                  native_count)
     return fw, parts
 
 
@@ -297,12 +301,16 @@ def packages_in(root: Path) -> List[Path]:
     return [item[2] for item in sorted(found)]
 
 
-def make_plan(fw: Firmware, mode: str, expand: bool = False) -> Plan:
+def make_plan(fw: Firmware, mode: str, expand: bool = False, *, preinstall=()) -> Plan:
     _check(mode in ("upgrade", "factory"), "未知烧录方式")
     _check(not expand or mode == "factory" and fw.can_expand, "保留升级或非配套固件不能扩展玩法")
     try:
         current, parts = _load(fw.path)
         _check(current._digest == fw._digest, "固件包已变化，请重新选择")
+        preinstall = tuple(preinstall)
+        _check(not preinstall or (mode == "factory" and
+               all(type(i) is int and 0 <= i < current.native_count for i in preinstall) and
+               len(set(preinstall)) == len(preinstall)), "预装服务仅用于兼容的清除安装，插件编号不可重复")
         count = current.theme_count
         if expand:
             bank = _expanded(current, parts)
@@ -311,6 +319,6 @@ def make_plan(fw: Firmware, mode: str, expand: bool = False) -> Plan:
                 parts[_B] = bank[_FIRST:]
             count += len(_EXTRA)
         return Plan(mode, parts, current.hardware, current.layout, count, current.app_size,
-                    current.path.parent.parent / "plugins")
+                    current.path.parent.parent / "plugins", preinstall)
     except (OSError, RecursionError) as exc:
         raise ValueError("读取失败，请重新选择固件并检查扩展目录") from exc

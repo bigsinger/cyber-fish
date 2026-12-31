@@ -178,6 +178,24 @@ class DeviceTests(unittest.TestCase):
         self.esp.hard_reset.assert_called_once()
         self.assertFalse(self.tool.detect_chip.call_args.kwargs["port"].is_open)
 
+    def test_preinstall_signed_native_services_and_reject_on_upgrade(self):
+        import firmware
+        package = Path(__file__).resolve().parents[3] / "packages/firmware/esp32-s3-bank-speaker.zip"
+        fw = firmware.inspect_package(package)
+        chosen = tuple(range(fw.native_count))
+        self.assertIn(len(chosen), (2, 4))
+        with self.assertRaises(ValueError):
+            firmware.make_plan(fw, "upgrade", preinstall=chosen)
+        with self.assertRaises(ValueError):
+            firmware.make_plan(fw, "factory", preinstall=(fw.native_count,))
+        self.plan = firmware.make_plan(fw, "factory", preinstall=chosen)
+        self.flash()
+        build = backend.servicebank.build_id(self.plan.segments[0x10000])
+        installed = backend.servicebank.snapshot(self.raw, build)
+        self.assertEqual(set(installed), set(chosen))
+        self.assertTrue(all(p['autostart'] and not p['pending'] for p in installed.values()))
+        self.assertTrue(all(start in self.writes for start in backend.servicebank.DIRECTORIES))
+
     def test_factory_install_clears_foreign_layout(self):
         self.raw[:] = b"X" * len(self.raw)
         self.plan.mode = "factory"

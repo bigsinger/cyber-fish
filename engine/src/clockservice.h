@@ -38,7 +38,11 @@ inline void tick(bool online){
     needsTime=needsTime||quiet::plan.enabled;
 #endif
 #ifdef CYBERBOX_SPEAKER
+#ifdef CYBERBOX_VOICE
+    needsTime=needsTime||services::dates();
+#else
     needsTime=needsTime||boxSound::alarms.enabled();
+#endif
 #endif
     if(needsTime && online && !ntp){
         configTime(0,0,"ntp.aliyun.com","time.cloudflare.com","pool.ntp.org");

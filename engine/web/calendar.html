@@ -16,7 +16,6 @@
 <!--ALARMS-->
 </div>
 <div id="calTools" hidden>
-<div id="calPeriod" class="row"><label for="calYear">日历年份</label><select id="calYear"></select><button type="button" id="calCurrent">本年</button></div>
 <div id="calWork" role="tabpanel" aria-labelledby="calTabWork" hidden>
 <div class="calHeading"><h3>放假与补班</h3><small id="calSource"></small></div>
 <small id="calCoverage"></small>
@@ -30,9 +29,9 @@
 <div id="calBrowse">
 <div class="row calPair"><button type="button" class="primary" id="calNew">＋ 添加日期</button><button type="button" id="calEventImport">导入提醒日历</button></div>
 <small>可导入各国节日的全天 .ics 日历。在「提醒」页设置通知，不影响闹钟。</small>
-<small id="calEmpty" hidden>所选年份还没有纪念日。</small>
+<small id="calEmpty" hidden>本年还没有纪念日。</small>
 <div class="calList" id="calEventList"></div>
-<button type="button" class="calDanger" id="calClearEvents" hidden>删除所选年提醒</button>
+<button type="button" class="calDanger" id="calClearEvents" hidden>清空本年纪念日</button>
 </div>
 <div id="calEditor" hidden>
 <label for="calWhen">日期</label><input type="date" id="calWhen" required>
@@ -51,11 +50,17 @@
 <div class="row"><span>开启提醒</span><button type="button" class="wSwitch" id="calEnabled" aria-label="开启提醒" role="switch" aria-checked="false" aria-controls="calOptions"></button></div>
 <div id="calOptions" hidden>
 <div class="row"><label for="calTime">提醒时间</label><input type="time" id="calTime" step="60" required></div>
-<div class="row"><label for="calClip">提示音</label><select id="calClip"></select></div>
-<div class="row"><span>放假与补班</span><button type="button" class="wSwitch" id="calHoliday" role="switch" aria-label="放假与补班" aria-checked="false"></button></div>
-<div class="row"><span>节日与纪念日</span><button type="button" class="wSwitch" id="calCustom" role="switch" aria-label="节日与纪念日" aria-checked="false"></button></div>
-<div class="row"><span>农历初一和十五</span><button type="button" class="wSwitch" id="calMoon" role="switch" aria-label="农历初一和十五" aria-checked="false"></button></div>
-<div class="row"><span>二十四节气</span><button type="button" class="wSwitch" id="calTerms" role="switch" aria-label="二十四节气" aria-checked="false"></button></div>
+<small>每类可引用一条全局音效。未导入时仅在屏幕上提示，移除引用会保留原件。</small>
+<div id="calSounds">
+<div data-kind="holiday"><div class="row"><span>放假与补班</span><button type="button" class="wSwitch" id="calHoliday" role="switch" aria-label="放假与补班" aria-checked="false"></button></div></div>
+<div data-kind="events"><div class="row"><span>节日与纪念日</span><button type="button" class="wSwitch" id="calCustom" role="switch" aria-label="节日与纪念日" aria-checked="false"></button></div></div>
+<div data-kind="lunar"><div class="row"><span>农历初一和十五</span><button type="button" class="wSwitch" id="calMoon" role="switch" aria-label="农历初一和十五" aria-checked="false"></button></div></div>
+<div data-kind="terms"><div class="row"><span>二十四节气</span><button type="button" class="wSwitch" id="calTerms" role="switch" aria-label="二十四节气" aria-checked="false"></button></div></div>
+</div>
+<div id="calLibrary" role="region" aria-label="全局语音声效" hidden>
+<small id="calNone">请先在「资源 → 语音声效」添加可用音频。</small>
+<div id="calLibraryList"></div>
+</div>
 </div>
 <small>提醒与闹钟独立。农历和节气适用 2020 至 2050 年。</small>
 <button type="button" id="calSave" class="primary">保存提醒设置</button>

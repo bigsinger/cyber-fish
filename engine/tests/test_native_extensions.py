@@ -32,6 +32,9 @@ class NativeServices(unittest.TestCase):
     def test_calendar_service(self):
         self.check('calendar-native')
 
+    def test_alarm_names(self):
+        self.check('alarm-names')
+
     def test_wifi_csi(self):
         self.check('presence', 1)
 

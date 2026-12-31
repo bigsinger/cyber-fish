@@ -12,10 +12,15 @@ namespace boxCalendar {
 struct Glyph { uint32_t cp; uint8_t bits[32]; };
 struct Month {uint16_t start; int8_t number;};
 #include "tables.h"
-constexpr unsigned maxInput=24000, maxYears=8, maxEvents=240, maxRows=1500, glyphLimit=440;
+constexpr unsigned maxInput=24192, maxStored=maxInput+64, maxYears=8, maxEvents=240, maxRows=1500, glyphLimit=440;
+enum Kind : uint8_t { Holiday, Events, Lunar, Terms, Types };
 struct Config {
     bool enabled,holiday,terms,lunar,events;
-    int minute,clip;
+    int minute,clips[Types];
+    bool uploads()const{
+        for(int id:clips)if(id>=11&&id<31)return true;
+        return false;
+    }
 };
 struct Day {int date;bool work;char title[49];};
 struct Year {int year;unsigned offset,count;char label[49];};
@@ -28,12 +33,17 @@ inline bool validDate(int d){
 struct Table {
     uint32_t rev;
     Config cfg;
+    // 上传文件槽位可以被复用。设备保存时绑定目录标识，不能由浏览器指定。
+    uint32_t audio[Types];
+    bool identified;
+    int soundRev;
     unsigned nYears,nDays,nEvents,nGlyph;
     Year years[maxYears];
     Day days[maxRows],events[maxEvents];
     Glyph ink[glyphLimit];
     void reset(){
-        rev=1;cfg={false,true,true,true,true,540,-1};
+        rev=1;cfg={false,true,true,true,true,540,{-1,-1,-1,-1}};
+        identified=false;soundRev=-1;memset(audio,0,sizeof audio);
         nYears=nDays=nEvents=nGlyph=0;
     }
     const Day *find(int date,bool &covered)const{
@@ -145,23 +155,47 @@ struct Reader {
         }
         return -1;
     }
+    bool sounds(Config &c){
+        unsigned seen=0;
+        if(!take('{'))return false;
+        do{
+            int k=key("holiday\0events\0lunar\0terms\0",seen);
+            if(k<0||!integer(c.clips[k],-1,33))return false;
+        }while(take(','));
+        return seen==(1u<<Types)-1&&take('}');
+    }
+    bool identity(Table &out){
+        if(!take('"'))return false;
+        for(auto &tag:out.audio)for(unsigned n=0;n<8;++n){
+            char c=*p++;
+            if(c>='0'&&c<='9')tag=(tag<<4)+c-'0';
+            else if(c>='a'&&c<='f')tag=(tag<<4)+c-'a'+10;
+            else return false;
+        }
+        if(*p++!='"')return false;
+        out.identified=true;return true;
+    }
     bool settings(Config &c){
+        int legacy=-1;
         unsigned seen=0;if(!take('{'))return false;
         do{
             bool ok;
-            switch(key("enabled\0holiday\0terms\0lunar\0events\0minute\0clip\0",seen)){
+            switch(key("enabled\0holiday\0terms\0lunar\0events\0minute\0clip\0clips\0",seen)){
                 case 0:ok=flag(c.enabled);break;
                 case 1:ok=flag(c.holiday);break;
                 case 2:ok=flag(c.terms);break;
                 case 3:ok=flag(c.lunar);break;
                 case 4:ok=flag(c.events);break;
                 case 5:ok=integer(c.minute,0,1439);break;
-                case 6:ok=integer(c.clip,-1,30);break;
+                case 6:ok=integer(legacy,-1,33);break;
+                case 7:ok=sounds(c);break;
                 default:return false;
             }
             if(!ok)return false;
         }while(take(','));
-        return seen==127&&take('}');
+        if((seen&63)!=63||!(seen&192)||!take('}'))return false;
+        if(!(seen&128))for(int &id:c.clips)id=legacy;
+        return true;
     }
     bool row(Day &d,bool rules){
         if(!take('[')||!integer(d.date,19700101,20991231)||!validDate(d.date)||!take(','))return false;
@@ -217,14 +251,19 @@ struct Reader {
         ++p;if(bits||n%sizeof(Glyph))return false;
         out.nGlyph=n/sizeof(Glyph);return true;
     }
-    bool read(Table &out){
+    bool read(Table &out,unsigned *revAt=nullptr){
+        const char *start=p;
         out.reset();
         if(!take('{'))return false;
         unsigned seen=0;
         do{
             int rev;
-            switch(key("rev\0cfg\0years\0events\0ink\0",seen)){
-                case 0:if(!integer(rev,1,2147483647))return false;out.rev=rev;break;
+            switch(key("rev\0cfg\0years\0events\0ink\0audio\0soundRev\0",seen)){
+                case 0:
+                    ws();
+                    if(revAt)*revAt=unsigned(p-start);
+                    if(!integer(rev,1,2147483647))return false;
+                    out.rev=rev;break;
                 case 1:if(!settings(out.cfg))return false;break;
                 case 2:
                     if(!take('['))return false;
@@ -244,6 +283,8 @@ struct Reader {
                     }
                     break;
                 case 4:if(!readInk(out))return false;break;
+                case 5:if(!revAt||!identity(out))return false;break;
+                case 6:if(!integer(out.soundRev,0,2147483647))return false;break;
                 default:return false;
             }
         }while(take(','));

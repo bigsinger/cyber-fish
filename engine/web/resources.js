@@ -447,13 +447,10 @@ const resourceUI=(()=>{
    }
   })
  }
- function locks(off=busy||!online){
-  const c=S?.bundles,blocked=off||uploading||!c?.ready;
-  $('propUpload').disabled=blocked||!c?.decor?.includes('');
-  all('#propStock button,#propRestore button').forEach(b=>b.disabled=blocked);
-  for(const {check} of refs)check.disabled=off;
-  const n=S?.notes,a=S?.sound;
-  for(const btn of all('button.audition')){
+ // 资源库、互动和日期提醒共用试播状态，重建一个列表时只更新该容器。
+ function lockAuditions(off=busy||!online,root=document){
+  const a=S?.sound;
+  for(const btn of root.querySelectorAll('button.audition')){
    const active=!!a?.preview&&a.playing===+btn.dataset.clip;
    const label=active?'停止':'试播';
    if(btn.textContent!==label){
@@ -463,6 +460,14 @@ const resourceUI=(()=>{
    btn.disabled=off||!a||!!a.alarm?.ringing||(!active&&(!a.volume||!!S.quiet?.mute));
    btn.title=active?'停止试播':!a?.volume?'全局音量为 0':S.quiet?.mute?'免打扰静音中':a.alarm?.ringing?'闹钟响铃中':'在盒子上试播一次'
   }
+ }
+ function locks(off=busy||!online){
+  const c=S?.bundles,blocked=off||uploading||!c?.ready;
+  $('propUpload').disabled=blocked||!c?.decor?.includes('');
+  all('#propStock button,#propRestore button').forEach(b=>b.disabled=blocked);
+  for(const {check} of refs)check.disabled=off;
+  const n=S?.notes,a=S?.sound;
+  lockAuditions(off);
   uses.forEach(({k,minutes,chooseImport,create,available,follow,automatic,list})=>{
    const disabled=off||!scope()||!(k?a:n&&library?.rev===n.rev);
    chooseImport.disabled=disabled||!available;
@@ -480,5 +485,5 @@ const resourceUI=(()=>{
    }
   })
  }
- return {catalog:data=>art=data,bind,thumb,paint,category,totals,audio,audition,locks,personal,hiddenSound,playingSound,scopeValid,removeNote}
+ return {catalog:data=>art=data,bind,thumb,paint,category,totals,audio,audition,lockAuditions,locks,personal,hiddenSound,playingSound,scopeValid,removeNote}
 })();

@@ -4,7 +4,7 @@ window.calendarInk=payload=>{
  const add=text=>{for(const ch of text)counts.set(ch,(counts.get(ch)||0)+1)};
  for(const row of payload.events)add(row[1]);
  for(const y of payload.years)for(const row of y.days)add(row[2]);
- const left=24000-new TextEncoder().encode(JSON.stringify({...payload,ink:''})).length;
+ const left=24192-new TextEncoder().encode(JSON.stringify({...payload,ink:''})).length;
  const count=Math.min(440,Math.floor(left/48));
  if(!counts.size||count<=0)return payload;
  try{

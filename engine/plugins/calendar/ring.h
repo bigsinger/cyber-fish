@@ -1,9 +1,11 @@
 #pragma once
 // 主循环调用。用户的 alarm-v2 存档和音频互斥仍由声音宿主管理。
-static CAL_API bool alarm(unsigned slot,uint32_t word,uint32_t rev){
+static CAL_API bool alarm(unsigned slot,uint32_t word,uint32_t rev,const char *name=nullptr){
     using namespace boxSound;
     if(slot>=alarmPlan::limit||rev!=alarms.rev)return false;
     auto &old=alarms.rows[slot];
+    auto &label=alarms.names[slot];
+    if(name&&(!care::validName(name)||strlen(name)>=sizeof(label)))return false;
     if(word==alarmPlan::dismiss){
         if(!old.used||!replays.played[slot])return false;
         if(ringing==int(slot))stop(false);
@@ -14,12 +16,21 @@ static CAL_API bool alarm(unsigned slot,uint32_t word,uint32_t rev){
     if(word){
         e=alarmPlan::Entry::unpack(word);
         if(!e.valid()||e.pack()!=word||!exists(e.clip))return false;
-        if(old.used&&old.pack()==word)return true;
+        if(old.used&&old.pack()==word){
+            // 只改备注不取消本轮响铃或延迟重响，不触碰一次性目标日期。
+            if(!name||!strcmp(name,label))return true;
+            memset(label,0,sizeof(label));strcpy(label,name);
+            alarms.bump();clockDirty=true;changed();return true;
+        }
         if(old.used&&e.enabled==old.enabled&&e.minute==old.minute&&e.repeat==old.repeat)e.day=old.day;
         else e.arm(localMinute());
     }else if(!old.used)return false;
     if(ringing==int(slot))stop(false);
     cancelAlarms(1u<<slot);
+    if(!word||name){
+        memset(label,0,sizeof(label));
+        if(word)strcpy(label,name);
+    }
     old=e;alarms.bump();clockDirty=true;
     changed();return true;
 }

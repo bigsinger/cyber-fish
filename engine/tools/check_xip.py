@@ -26,7 +26,7 @@ ENTRY = {
     },
     'calendar': {
         '_ZN11boxCalendarL4initEb', '_ZN11boxCalendarL4tickEj',
-        '_ZN11boxCalendarL4httpEP9httpd_req', '_ZN11boxCalendarL5alarmEjjj',
+        '_ZN11boxCalendarL4httpEP9httpd_req', '_ZN11boxCalendarL5alarmEjjjPKc',
         '_ZN11boxCalendarL7overlayEPt',
     },
     'presence': {

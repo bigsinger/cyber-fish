@@ -211,11 +211,92 @@ static void reminders(){
     assert(!at(11,540,6700000));assert(snd::tones.size()==2);
     assert(cal::init(false));screen(6700010,false);
 }
+static void references(){
+    // 使用旧单音效存档，模拟停用服务后文件被删除、同槽换成其他音频。
+    auto legacy=payload(9,true);
+    legacy.replace(legacy.find("\"clip\":3"),8,"\"clip\":11");
+    std::fill(flash::mem.begin(),flash::mem.end(),uint8_t(0xff));
+    const cal::Header header={cal::magic,10,unsigned(legacy.size()),flash::crc(0,legacy.data(),unsigned(legacy.size()))};
+    memcpy(flash::mem.data(),&header,sizeof(header));
+    memcpy(flash::mem.data()+sizeof(header),legacy.data(),legacy.size());
+    boxFiles::library[0].check=0x89827162;
+    flash::failAt=0;assert(!cal::init(true));flash::failAt=-1;
+    assert(!memcmp(flash::mem.data()+sizeof(header),legacy.data(),legacy.size()));
+    // 写入过程中断电后仍可从旧副本重新执行绑定。
+    assert(cal::init(true));
+    assert(cal::live->rev==11);
+    includes(request(HTTP_GET),R"("clips":{"holiday":11,"events":11,"lunar":11,"terms":11})");
+    const auto writes=flash::writes;
+    restart();assert(cal::live->rev==11&&flash::writes==writes);
+    assert(!at(4,540,6800000)&&snd::tones.back()==11);
+    const auto previous=cal::soundRevision();
+    assert(cal::init(false));
+    boxFiles::library[0].check=0x12345678;
+    assert(cal::init(true));
+    includes(request(HTTP_GET),R"("clips":{"holiday":-1,"events":-1,"lunar":-1,"terms":-1})");
+    snd::tones.clear();
+    assert(!at(5,540,6900000)&&snd::tones.empty());
+    auto perType=payload(cal::live->rev,true);
+    perType.replace(perType.find("\"clip\":3"),8,R"("clips":{"holiday":31,"events":11,"lunar":-1,"terms":33})");
+    request(HTTP_POST,perType.substr(0,perType.size()-1)+",\"soundRev\":"+std::to_string(previous)+"}",409);
+    packages::hidden=1u<<11;request(HTTP_POST,perType,409);packages::hidden=0;
+    snd::scenes=3;request(HTTP_POST,perType,409);snd::scenes=7;
+    string missing=perType;missing.replace(missing.find("\"events\":11")+9,2,"27");
+    request(HTTP_POST,missing,409);
+    perType=perType.substr(0,perType.size()-1)+",\"soundRev\":"+std::to_string(cal::soundRevision())+"}";
+    perType=perType.substr(0,perType.size()-1)+string(cal::maxInput-perType.size(),' ')+"}";
+    const auto response=request(HTTP_POST,perType);
+    includes(response,R"("clips":{"holiday":31,"events":11,"lunar":-1,"terms":33})");
+    restart();assert(response==request(HTTP_GET));
+    assert(!at(3,540,7000000)&&snd::tones==std::vector<unsigned>{31});
+    assert(!at(4,540,7100000)&&snd::tones.back()==11);
+    assert(!at(4,540,7108000)&&snd::tones.size()==2);
+    boxFiles::library[0].check=0x77777777;
+    assert(!at(5,540,7200000)&&snd::tones.size()==2);
+    includes(request(HTTP_GET),R"("clips":{"holiday":31,"events":-1,"lunar":-1,"terms":33})");
+    restart();includes(request(HTTP_GET),R"("clips":{"holiday":31,"events":-1,"lunar":-1,"terms":33})");
+}
+static void categories(){
+    // 找到农历提醒与节气重合的一天，再加纪念日和放假表，逐项检查四种声音。
+    cal::Date date{};
+    int day=18000;
+    for(;day<29000;++day){
+        date.set(day*1440+540);
+        if((date.lunarDay==1||date.lunarDay==15)&&date.term[0])break;
+    }
+    assert(day<29000);
+    const auto key=std::to_string(date.date);
+    string update="{\"rev\":"+std::to_string(cal::live->rev)+
+        R"(,"cfg":{"enabled":true,"minute":540,"holiday":true,"events":true,"lunar":true,"terms":true,)"
+        R"("clips":{"lunar":31,"events":3,"terms":32,"holiday":33}},"years":[{"year":)"+key.substr(0,4)+
+        R"(,"label":"调休","days":[[)"+key+R"(,0,"放假"]]}],"events":[[)"+key+",\"纪念日\"]]}";
+    request(HTTP_POST,update);restart();
+    snd::tones.clear();snd::mockMinute=day*1440+540;
+    for(unsigned i=0;i<4;++i){
+        assert(!cal::tick(8000000+i*8000));
+        assert(!cal::tick(8000001+i*8000));
+        assert(snd::tones.size()==i+1);
+    }
+    assert(snd::tones==std::vector<unsigned>({3,33,32,31}));
+    assert(!cal::tick(8032000)&&!cal::cards);
+    // 同一类别下连续多张卡片，不占用正在播放的声音。
+    snd::tones.clear();
+    cal::cards=0;
+    cal::add("甲",cal::Events);cal::add("乙",cal::Events);cal::add("丙",cal::Holiday);
+    cal::announce=true;
+    speakerDriver::output=true;
+    assert(!cal::tick(8100000));speakerDriver::output=false;
+    assert(!cal::tick(8108000)&&snd::tones.empty());
+    assert(!cal::tick(8116000)&&snd::tones==std::vector<unsigned>{33});
+    assert(cal::init(false));
+}
 int main(){
     protocol();
     interruptedWrites();
     alarms();
     sameMinuteAndCollisions();
     reminders();
+    references();
+    categories();
     puts("calendar-native: HTTP, revisions, flash cuts, alarm retries, reminders and overlay passed");
 }

@@ -1,5 +1,7 @@
 #pragma once
 #include <stdint.h>
+#include <stddef.h>
+#include "care.h"
 #include <string.h>
 #include <time.h>
 #include "workdays.h"
@@ -34,12 +36,22 @@ struct Entry {
         else if(minute==local%1440)day=local/1440;
     }
 };
+constexpr size_t originalBytes=104;
 struct Book {
     uint32_t version=2,rev=1;
     Entry rows[limit];
+    // 延用原 NVS 键，扩展区与 8 个槽位一次提交。无备注时仍写原来的 104 字节。
+    char names[limit][33]={};
+    size_t bytes()const{
+        for(const auto &name:names)if(*name)return sizeof(Book);
+        return originalBytes;
+    }
     bool valid()const{
         if(version!=2||!rev||rev>0x7fffffffu)return false;
-        for(const auto &e:rows)if(!e.valid())return false;
+        for(unsigned i=0;i<limit;++i){
+            if(!rows[i].valid()||(!rows[i].used&&names[i][0])||
+               !memchr(names[i],0,sizeof(names[i]))||!care::validName(names[i]))return false;
+        }
         return true;
     }
     bool enabled()const{
@@ -52,7 +64,7 @@ struct Book {
     }
     void bump(){rev=rev==0x7fffffffu?1:rev+1;}
 };
-static_assert(sizeof(Book)==104,"alarm-v2 archive layout");
+static_assert(offsetof(Book,names)==originalBytes,"alarm-v2 archive layout");
 
 // 首次响铃与重响构成一轮，运行中的轮次不写入闹钟存档。只一次闹钟在
 // 首响时关闭日历开关，仍可完成本轮。用单调时钟，避免校时、跨日影响间隔。
@@ -165,12 +177,19 @@ inline bool number(const char *&s,unsigned max,unsigned &n,char end){
 template<class Request> inline bool parse(const char *s,Request &q){
     unsigned id,rev,minute,repeat,seconds,clip,enabled;
     if(!number(s,limit-1,id,'\n')||!number(s,0x7fffffffu,rev,'\n')||!rev)return false;
-    q.a=id;q.c=rev;q.b=0;
+    q.a=id;q.c=rev;q.b=0;q.alarmNamed=false;
     if(!strcmp(s,"del"))return true;
     if(!strcmp(s,"dismiss")){q.b=dismiss;return true;}
     if(!number(s,1439,minute,'\n')||!number(s,Daily,repeat,'\n')||
-       !number(s,300,seconds,'\n')||!seconds||!number(s,30,clip,'\n')||
-       !number(s,1,enabled,0))return false;
+       !number(s,300,seconds,'\n')||!seconds||!number(s,30,clip,'\n'))return false;
+    const bool named=strchr(s,'\n')!=nullptr;
+    if(!number(s,1,enabled,named?'\n':0))return false;
+    // 老客户端没有最后一行，编辑或切换开关时保留备注。name= 可显式清空。
+    if(named){
+        if(strncmp(s,"name=",5)||!care::validName(s+5)||strlen(s+5)>=sizeof(q.name))return false;
+        strcpy(q.name,s+5);
+        q.alarmNamed=true;
+    }
     Entry e;
     e.minute=minute;e.repeat=repeat;e.seconds=seconds;e.clip=clip;e.enabled=enabled;
     q.b=e.pack();return true;

@@ -4,18 +4,19 @@
 namespace boxCalendar {
 constexpr unsigned firstBank=0xaf2000, stride=0x7000, sector=4096;
 struct Header {uint32_t magic,rev,length,crc;};
-static_assert(sizeof(Header)==16&&maxInput+sizeof(Header)<=stride&&firstBank+stride*2==0xb00000,"calendar range");
+static_assert(sizeof(Header)==16&&maxStored+sizeof(Header)<=stride&&firstBank+stride*2==0xb00000,"calendar range");
 constexpr uint32_t magic=0x314c4143;
 inline uint32_t successor(uint32_t v){return v==0x7fffffffu?1:v+1;}
 struct Journal {
     int bank;
+    unsigned revAt;
     static bool header(const Header &h){
-        return h.magic==magic&&h.length&&h.length<=maxInput&&h.rev&&h.rev<=0x7fffffffu;
+        return h.magic==magic&&h.length&&h.length<=maxStored&&h.rev&&h.rev<=0x7fffffffu;
     }
     static bool newer(uint32_t a,uint32_t b){
         return a!=b&&(a>b?a-b:0x7fffffffu-b+a)<=0x3fffffffu;
     }
-    // buffer 至少 maxInput+1 字节，scratch 只能使用内部 RAM。
+    // buffer 至少 maxStored+1 字节，scratch 只能使用内部 RAM。
     bool load(Table &table,char *buffer){
         namespace io=servicebank::io;
         bank=-1;
@@ -29,17 +30,40 @@ struct Journal {
             if(!io::read(firstBank+idx*stride+sizeof(Header),buffer,cur.length))return false;
             buffer[cur.length]=0;
             if(io::crc(0,buffer,cur.length)==cur.crc&&strlen(buffer)==cur.length&&
-               Reader{buffer}.read(table)&&successor(table.rev)==cur.rev){
+               Reader{buffer}.read(table,&revAt)&&successor(table.rev)==cur.rev){
                 bank=idx;table.rev=cur.rev;return true;
             }
         }
         table.reset();return true;
     }
-    bool commit(const char *data,unsigned n,uint32_t rev,uint8_t *scratch){
+    // 旧版上传音频引用在首次加载时绑定，一次完成升级。旧区仍可回退。
+    // 仅替换数值，保留已导入的调休、事件和私有字形数据。
+    bool migrate(Table &t,char *data,uint8_t *scratch){
+        unsigned n=unsigned(strlen(data)),end=revAt;
+        while(end<n&&data[end]>='0'&&data[end]<='9')++end;
+        char number[16];
+        const unsigned length=unsigned(snprintf(number,sizeof number,"%u",unsigned(t.rev)));
+        if(end<=revAt||n-(end-revAt)+length+48>maxStored)return false;
+        memmove(data+revAt+length,data+end,n-end);
+        memcpy(data+revAt,number,length);
+        if(!commit(data,n-(end-revAt)+length,t,scratch))return false;
+        t.rev=successor(t.rev);return true;
+    }
+    bool commit(char *data,unsigned n,const Table &t,uint8_t *scratch){
         namespace io=servicebank::io;
-        if(!data||!n||n>maxInput||!scratch)return false;
+        if(!data||!n||n>maxStored||!scratch)return false;
+        if(t.cfg.uploads()){
+            while(n&&data[n-1]!='}')--n;
+            if(!n||!t.identified)return false;
+            --n;
+            const auto &a=t.audio;
+            int tail=snprintf(data+n,maxStored+1-n,",\"audio\":\"%08x%08x%08x%08x\"}",
+                              unsigned(a[0]),unsigned(a[1]),unsigned(a[2]),unsigned(a[3]));
+            if(tail<=0||unsigned(tail)>maxStored-n)return false;
+            n+=unsigned(tail);
+        }
         const int slot=bank==0?1:0;
-        const Header h={magic,successor(rev),n,io::crc(0,data,n)};
+        const Header h={magic,successor(t.rev),n,io::crc(0,data,n)};
         const unsigned address=firstBank+stride*slot,total=n+sizeof(Header);
         for(int i=int((total-1)/sector);i>=0;--i){
             unsigned off=i*sector,len=total-off>sector?sector:total-off;

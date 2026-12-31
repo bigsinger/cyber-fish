@@ -17,7 +17,7 @@ static esp_err_t http(httpd_req_t*);
 namespace boxCalendar {
 static bool init(bool);
 static bool tick(uint32_t);
-static bool alarm(unsigned,uint32_t,uint32_t);
+static bool alarm(unsigned,uint32_t,uint32_t,const char *);
 static esp_err_t http(httpd_req_t*);
 static void overlay(uint16_t*);
 }

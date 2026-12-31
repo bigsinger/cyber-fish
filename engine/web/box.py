@@ -158,11 +158,12 @@ def enhance(html, modules=True):
 <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="18" height="12" rx="2"/><path d="M23 10v4M6 10v4m4-4v4"/></svg>电量显示</h3>
 <small id="powerState"></small><button class="wSwitch" id="powerEnable" role="switch" aria-label="电量显示" aria-checked="false"></button></div></div></div>
 <div id="alarmBox" class="div" hidden>
-<div class="row"><h3>闹钟</h3><small id="alarmState" role="status"></small><button id="alarmStop" hidden>停止</button></div>
+<div class="row"><small id="alarmState" role="status"></small><button id="alarmStop" hidden>停止</button>
+<button type="button" id="alarmAdd" aria-controls="alarmEditor">＋ 添加闹钟</button></div>
 <div id="alarmList" role="group" aria-label="闹钟列表"></div>
-<button type="button" id="alarmAdd" aria-controls="alarmEditor">＋ 添加闹钟</button>
 <div id="alarmEditor" role="group" aria-labelledby="alarmTitle" hidden>
 <div class="row"><h3 id="alarmTitle">添加闹钟</h3><button id="alarmEnable" class="wSwitch" type="button" role="switch" aria-label="启用此闹钟" aria-checked="true"></button></div>
+<div class="row"><label for="alarmName">备注名</label><input type="text" id="alarmName" placeholder="选填，最多 8 个字" maxlength="16" autocomplete="off"></div>
 <div class="row"><label for="alarmHour">时间 · 24 小时</label><div class="alarmTime"><select id="alarmHour" aria-label="闹钟小时"></select>∶<select id="alarmMinute" aria-label="闹钟分钟"></select></div></div>
 <div class="row"><label for="alarmRepeat">重复</label><select id="alarmRepeat"><option value="0">只一次</option><option value="1" selected>法定工作日</option><option value="2">每天</option></select></div>
 <small id="alarmRule"></small>
@@ -217,21 +218,31 @@ def enhance(html, modules=True):
 #alarmBox .row{min-height:48px}
 #alarmBox .alarmTime{display:flex;align-items:center;gap:6px;font-size:16px}
 .alarmTime select{width:65px;font-variant-numeric:tabular-nums;padding:6px}
-#alarmBox label,#alarmBox .foldBody h3{font-size:15px;color:inherit;margin:0;white-space:nowrap;font-weight:500}
+#alarmBox label,#alarmEditor h3{font-size:15px;color:inherit;margin:0;white-space:nowrap;font-weight:500}
 #alarmClip{width:0;flex:1;max-width:74%}
 #alarmSeconds{width:79px;text-align:center}
 #alarmStop{font-size:14px;padding:6px 14px;min-height:36px;color:#031d28;background:var(--glow)}
 #alarmHint{margin-top:9px}
-#alarmBox .alarmItem{min-width:0;gap:10px;border-bottom:1px solid var(--rim)}
-#alarmList .alarmEdit{display:block;flex:1;min-width:0;border:none;background:none;text-align:left;padding:11px 0}
-#alarmList .alarmEdit>span{display:flex;align-items:center;gap:8px}
-#alarmList .alarmEdit b{font-size:23px;font-variant-numeric:tabular-nums;letter-spacing:.4px}
-#alarmList .alarmEdit em{font-size:12px;font-style:normal;font-weight:500;padding:2px 6px;border-radius:6px;background:#7bb3cb1a}
-#alarmList .alarmEdit i{font-size:13px;color:var(--glow);font-style:normal;margin-left:auto}
-#alarmList .alarmEdit small{margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#alarmList .off .alarmEdit span{color:var(--quiet)}
-#alarmList .active .alarmEdit span,#alarmList .active .alarmEdit small{color:var(--glow)}
-#alarmAdd{color:var(--glow);width:100%;margin-top:10px}
+#alarmBox .alarmItem{min-width:0;align-items:center;flex-wrap:nowrap;gap:8px;min-height:44px;border-bottom:1px solid var(--rim)}
+#alarmList .alarmEdit{display:flex;align-items:center;gap:7px;min-height:44px;flex:1;min-width:0;border:none;background:none;text-align:left;padding:0;white-space:nowrap;line-height:1.25}
+#alarmList .alarmEdit b{font-size:19px;font-variant-numeric:tabular-nums;letter-spacing:.2px}
+#alarmList .alarmEdit em{font-size:12px;font-style:normal;font-weight:500;padding:3px 5px;border-radius:6px;background:#7bb3cb1a}
+#alarmList .alarmEdit i{font-size:14px;color:var(--glow);font-style:normal;margin-left:auto}
+#alarmList .alarmEdit :is(b,em,i){flex:none}
+#alarmList .alarmSummary{font-size:14px;font-weight:500;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#alarmList .alarmEdit .detail{color:var(--quiet);font-size:13px;font-weight:400}
+#alarmList .off .alarmEdit{color:var(--quiet)}
+#alarmList .active .alarmEdit{color:var(--glow)}
+#alarmList .alarmDismiss{flex:none;white-space:nowrap;font-size:13px;min-height:36px;padding:5px;color:var(--glow)}
+#alarmBox #alarmState{margin:0 auto 0 0}
+#alarmBox #alarmAdd{color:var(--glow);white-space:nowrap;padding:6px 10px;min-height:38px;font-size:14px}
+#alarmName{flex:1;min-width:0;width:0;font-size:16px;margin:0;max-width:74%}
+@media(max-width:380px){
+ #alarmBox .alarmItem,#alarmList .alarmEdit{gap:5px}
+ #alarmList .alarmEdit b{font-size:17px}
+ #alarmList .alarmEdit em{padding-inline:3px}
+ #alarmList .alarmDismiss{padding-inline:3px}
+}
 #alarmEditor{padding:4px 10px 9px;border:1px solid var(--rim);border-radius:13px;background:#102a3b55;margin-top:9px}
 #alarmEditor .row{gap:6px}
 #alarmEditor label,#alarmEditor h3{margin-right:auto}
@@ -503,6 +514,8 @@ def enhance(html, modules=True):
         icons = icons.replace(between(icons, 'window.modeIcons=', '\n'), '')
     else:
         icons = icons.replace(between(icons, 'window.modeIcons=', '\n'), 'window.modeIcons=paths;')
+    # 日期时间已有独立闹钟子页，不再套用闹钟折叠和旧的折叠偏好。
+    icons = re.sub(r"^ alarmBox:[^\n]*\n", "", icons, flags=re.M)
     # 包装布局专属分组，保留共用的标题点击区域、图标及收起偏好。
     icons = icons.replace(between(icons, ' let bar,active=0;', 'const foldPaths='), """ return {names,bounds,icon,groups,custom,kind}
 })();

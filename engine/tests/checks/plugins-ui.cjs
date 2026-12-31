@@ -114,7 +114,7 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
     assert.equal(cfg.rev,calendar.rev);
     assert.equal(typeof cfg.ink,'string');
     assert.ok(cfg.ink.length>0);
-    assert.ok(Buffer.byteLength(body)<=24000);
+    assert.ok(Buffer.byteLength(body)<=24192);
     delete cfg.ink;
     Object.assign(calendar,cfg);calendar.rev++;
     return route.fulfill({json:calendar})
@@ -228,8 +228,13 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   assert.ok(await $('#alarmBox').isHidden());
   await click('#calTabEvents');await $('#calNew').waitFor();
   await click('#calTabAlarms');await click('#alarmCancel');
-  await click('#calTabAlerts');await click('#calEnabled');await click('#calSave');
+  assert.equal(await $('#alarmBox .panelFold,#calYear,#calCurrent,#calPeriod,#calClip').count(),0);
+  await click('#calTabAlerts');await click('#calEnabled');
+  await click('#calSounds [data-kind=holiday] .calPick');
+  await $('#calLibrary button.audition').first().waitFor();
+  await click('#calLibrary .calUse');await click('#calSave');
   await expectText('#calAlertNotice','已保存');assert.ok(calendar.cfg.enabled);
+  assert.deepEqual(calendar.cfg.clips,{holiday:0,terms:-1,lunar:-1,events:-1});
   accept=false;await click(cal);accept=true;
   assert.ok(await $('#calendarBox').isVisible());
   await click(cal);await $('#calendarBox').waitFor({state:'hidden'});

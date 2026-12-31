@@ -319,6 +319,19 @@ class Services(unittest.TestCase):
         with self.assertRaises(ValueError):
             sb.migration_segments(self.raw, OLD_APP)
 
+    def test_calendar_bound_audio_transfer(self):
+        first = sb.CALENDAR[0]
+        for n in (24192, 24256, 24257):
+            payload = b'{"rev":1,"audio":"' + b'a' * 32 + b'"}'
+            payload = payload.ljust(n)
+            data = sb.CAL_HEADER.pack(b'CAL1', 2, n, zlib.crc32(payload)) + payload
+            apply(self.raw, {first: data})
+            if n <= 24256:
+                self.assertEqual(sb.calendar_segments(self.raw), {first: data})
+            else:
+                with self.assertRaises(ValueError):
+                    sb.calendar_segments(self.raw)
+
     def test_tools_verify_and_rebuild_real_transfer_plan(self):
         sys.path.insert(0, str(HERE.parents[1] / 'tools' / 'flash'))
         import device

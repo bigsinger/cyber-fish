@@ -22,7 +22,40 @@ static int32_t lastMinute=-1,lastReminder=-1;
 static uint32_t began;
 static unsigned cards;
 static const char *titles[8];
+static Kind categories[8];
+static unsigned offered;
 static bool announce;
+static_assert(boxSound::Custom==11&&boxSound::count==31&&boxSound::SceneEnd==34,"calendar clip IDs");
+static bool available(int id){
+    if(id<0||id>=int(boxSound::SceneEnd))return false;
+    if(id>=int(boxSound::count))return (boxSound::sceneAvailable()&(1u<<(id-boxSound::count)))!=0;
+    return boxSound::exists(id)&&!(packages::privateMask(true)&(1u<<id));
+}
+static uint32_t tag(int id){
+    return id>=boxSound::Custom&&id<int(boxSound::count)?boxFiles::entry(id-boxSound::Custom).check:0;
+}
+static int soundRevision(){
+    uint32_t marks[boxSound::count-boxSound::Custom]={};
+    for(unsigned i=boxSound::Custom;i<boxSound::count;++i)
+        if(available(i))marks[i-boxSound::Custom]=tag(i);
+    return int(servicebank::io::crc(0,marks,sizeof(marks))&0x7fffffffu);
+}
+static int resolved(const Table &t,unsigned k){
+    const int id=t.cfg.clips[k];
+    return available(id)&&tag(id)==t.audio[k]?id:-1;
+}
+static bool attach(Table &t,bool migrating){
+    for(unsigned k=0;k<Types;++k){
+        const int id=t.cfg.clips[k];
+        if(id<0)continue;
+        if(!available(id)){
+            if(!migrating)return false;
+            // 旧档只记槽号。若旧文件已经无效，不能在未来重新占用槽位时生效。
+            t.audio[k]=0;
+        }else t.audio[k]=tag(id);
+    }
+    t.identified=true;return true;
+}
 static CAL_API bool init(bool enable){
     if(!enable){
         if(boxSound::isRinging())boxSound::stop();
@@ -32,8 +65,14 @@ static CAL_API bool init(bool enable){
         free(live);live=nullptr;pending=false;
     }else{
         auto *table=(Table*)ps_malloc(sizeof(Table));
-        char *buffer=(char*)ps_malloc(maxInput+1);
+        char *buffer=(char*)ps_malloc(maxStored+1);
         bool ok=table&&buffer&&journal.load(*table,buffer);
+        if(ok&&table->cfg.uploads()&&!table->identified){
+            attach(*table,true);
+            auto *scratch=servicebank::io::allocate();
+            ok=scratch&&journal.migrate(*table,buffer,scratch);
+            if(scratch)servicebank::io::release(scratch);
+        }
         free(buffer);
         if(!ok){free(table);return false;}
         live=table;published.store(table);
@@ -65,10 +104,12 @@ static const char *holidayName(const Table &t,int date){
     }
     return "";
 }
-static void add(const char *title){
+static void add(const char *title,Kind kind){
     if(!title||!*title||cards>=8)return;
-    for(unsigned i=0;i<cards;i++)if(!strcmp(titles[i],title))return;
-    titles[cards++]=title;
+    // 同一标题只合并声音也相同的条目，避免一个分类吞掉另一个分类的提示音。
+    for(unsigned i=0;i<cards;i++)if(!strcmp(titles[i],title)&&
+        (categories[i]==kind||resolved(*live,categories[i])==resolved(*live,kind)))return;
+    categories[cards]=kind;titles[cards++]=title;
 }
 static bool advance(int32_t local){
     const bool changed=pending.load();
@@ -88,27 +129,34 @@ static bool advance(int32_t local){
     if(cfg.enabled&&local%1440==cfg.minute&&today.date!=lastReminder){
         lastReminder=today.date;
         cards=0;
-        if(cfg.events)for(unsigned i=0;i<live->nEvents;i++){
+        const char *holiday=cfg.holiday?holidayName(*live,today.date):"";
+        const bool lunar=cfg.lunar&&(today.lunarDay==1||today.lunarDay==15);
+        // 保证多条纪念日不会挤掉今天的其他类别。每类最多发声一次。
+        const unsigned capacity=8-(*holiday!=0)-(cfg.terms&&*today.term)-lunar;
+        if(cfg.events)for(unsigned i=0;i<live->nEvents&&cards<capacity;i++){
             auto &e=live->events[i];
-            if(e.date==today.date)add(e.title);
+            if(e.date==today.date)add(e.title,Events);
         }
-        if(cfg.holiday)add(holidayName(*live,today.date));
-        if(cfg.terms)add(today.term);
-        if(cfg.lunar&&(today.lunarDay==1||today.lunarDay==15))add(today.lunar);
+        add(holiday,Holiday);
+        if(cfg.terms)add(today.term,Terms);
+        if(lunar)add(today.lunar,Lunar);
         announce=cards!=0;
     }
     return changed;
 }
 static void notify(uint32_t now){
-    if(!announce)return;
-    announce=false;
+    if(!cards)return;
+    if(announce){announce=false;began=now;offered=0;}
     if(panelPaused()||quiet::state.mute||boxVoice::powerOff.load()){
         cards=0;return;
     }
-    began=now;
-    int clip=live->cfg.clip;
-    if(clip>=0&&boxSound::exists(clip)&&!(packages::privateMask(true)&(1u<<clip))&&
-       !boxSound::running&&!speakerDriver::playing()&&
+    const unsigned index=(now-began)/8000u;
+    if(index>=cards){cards=0;return;}
+    const unsigned kind=categories[index],bit=1u<<kind;
+    if(offered&bit)return;
+    offered|=bit;
+    const int clip=resolved(*live,kind);
+    if(clip>=0&&!boxSound::isRinging()&&!boxSound::running&&!speakerDriver::playing()&&
        !calendarAudio::occupied())
         boxSound::command(19,unsigned(clip));
 }
@@ -159,8 +207,11 @@ static void encode(remote::Json &j,const Table &t){
     j.append("{\"rev\":%u,\"today\":%d,\"lunar\":\"%s\",\"term\":\"%s\",\"builtIn\":[",t.rev,d.date,d.lunar,d.term);
     for(int y=workdays::firstYear;y<=workdays::lastYear;y++)j.append("%s%d",y==workdays::firstYear?"":",",y);
     j.append("],\"holiday\":");j.string(holidayName(t,d.date));
-    j.append(",\"cfg\":{\"enabled\":%s,\"minute\":%d,\"clip\":%d,\"holiday\":%s,\"terms\":%s,\"lunar\":%s,\"events\":%s},\"years\":[",
-        boolean(c.enabled),c.minute,c.clip,boolean(c.holiday),boolean(c.terms),boolean(c.lunar),boolean(c.events));
+    j.append(",\"soundRev\":%d",soundRevision());
+    const int h=resolved(t,Holiday),event=resolved(t,Events),l=resolved(t,Lunar),s=resolved(t,Terms);
+    j.append(",\"cfg\":{\"enabled\":%s,\"minute\":%d,\"clip\":%d,\"holiday\":%s,\"terms\":%s,\"lunar\":%s,\"events\":%s,"
+             "\"clips\":{\"holiday\":%d,\"events\":%d,\"lunar\":%d,\"terms\":%d}},\"years\":[",
+        boolean(c.enabled),c.minute,(h==event&&h==l&&h==s)?h:-1,boolean(c.holiday),boolean(c.terms),boolean(c.lunar),boolean(c.events),h,event,l,s);
     for(unsigned i=0;i<t.nYears;i++){
         const auto &y=t.years[i];
         j.append("%s{\"year\":%d,\"label\":",i?",":"",y.year);j.string(y.label);j.append(",\"days\":[");
@@ -195,7 +246,10 @@ static CAL_API esp_err_t http(httpd_req_t *r){
         if(!scratch||!next)msg="没有足够内存，原日历未更改";
         else if(!readBody(r,buffer,limit)||!Reader{buffer}.read(*next))msg="日期或日历格式不正确，原日历未更改";
         else if(next->rev!=t->rev)msg="另一台设备已更改日历，请刷新后重试";
-        else if(!journal.commit(buffer,r->content_len,t->rev,scratch))msg="日历写入失败，请重新读取";
+        else if(next->cfg.uploads()&&next->soundRev>=0&&next->soundRev!=soundRevision())
+            msg="全局音频已更新，请刷新后重新选择";
+        else if(!attach(*next,false))msg="提醒音已移除或不是全局资源，请刷新后重新选择";
+        else if(!journal.commit(buffer,r->content_len,*next,scratch))msg="日历写入失败，请重新读取";
         if(scratch)servicebank::io::release(scratch);
         if(msg){free(next);free(buffer);return fail(r,"409 Conflict",msg);}
         next->rev=successor(t->rev);

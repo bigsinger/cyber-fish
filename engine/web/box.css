@@ -89,7 +89,7 @@
 
 /* 资源只维护目录，互动按当前主题选用；共用标题、分组、网格和留白。 */
 #layout,#interact{--tint:#213845;--accent:#d5e6ed}
-#pane #layout .panel,#pane #interact #friends,#pane #interact #soundBox,#pane #global #alarmBox,#pane #interact #noteBox{padding:0;border:0}
+#pane #layout .panel,#pane #interact #friends,#pane #interact #soundBox,#pane #interact #noteBox{padding:0;border:0}
 /* 间距只由各页的可见板块之间产生。折叠、隐藏或缺少某个板块时不留空位。 */
 #pane>:is(#layout,#interact,#plugins,#components,#global,#settings):not([hidden]){
  display:grid;grid-template-columns:minmax(0,1fr);align-content:start;row-gap:10px;padding-top:10px
@@ -109,7 +109,7 @@
 #elementBox .elementTools button{flex:none}
 #interact .row:not(.foldHead){min-height:42px}
 #pane #interact .folded #clearProps{display:none}
-#interact #friends .foldBody small,#interact #soundBox .foldBody small,#components .foldBody small,#global #alarmBox small{display:block;font-size:13px;line-height:1.55;color:var(--quiet)}
+#interact #friends .foldBody small,#interact #soundBox .foldBody small,#components .foldBody small{display:block;font-size:13px;line-height:1.55;color:var(--quiet)}
 /* 提示与声效使用同样的引用、播放器和计时行。 */
 #pane #interact .refControls{display:flex;align-items:center;gap:8px;margin:4px 0;min-height:42px;font-size:14px}
 #pane #interact .refControls>span{margin-left:auto}

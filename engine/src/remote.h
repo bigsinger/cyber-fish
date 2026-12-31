@@ -66,7 +66,11 @@ struct Workspace {
         uint16_t rows[3072];
     };
 #elif defined(CYBERBOX_S3)
-    char payload[18432]; // 另含声效名称、闹钟列表和当前状态。
+#ifdef CYBERBOX_SPEAKER
+    char payload[18432+alarmPlan::limit*48]; // 每条 JSON 备注含键名与转义最多 42 字节。
+#else
+    char payload[18432];
+#endif
 #else
     char payload[7680]; // 设备资源、宠物名、12 个附近网络及转义字符。
 #endif
@@ -676,7 +680,7 @@ static esp_err_t post(httpd_req_t *r){
         return json(r,work->http.state,ACCEPT);
     }
 #endif
-    char body[80];Request item={};
+    char body[96];Request item={};
 #ifdef CYBERBOX_S3
     // 二进制上传的头部与旧版完全相同，归属单独跟随 HTTP 请求。
     uint8_t owner=0;uint32_t ownerRev=0;

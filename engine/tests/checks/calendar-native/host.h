@@ -51,7 +51,16 @@ namespace speakerDriver {
 static bool output;
 static bool playing(){return output;}
 }
+namespace boxFiles {
+struct Entry {uint32_t check;};
+static Entry library[20];
+static Entry &entry(unsigned i){assert(i<20);return library[i];}
+}
 namespace boxSound {
+enum Clip {Custom=11};
+constexpr unsigned count=31, SceneEnd=34;
+static unsigned scenes=7;
+static unsigned sceneAvailable(){return scenes;}
 static alarmPlan::Book alarms;
 static alarmPlan::Calendar calendar;
 static alarmPlan::Replays replays;
@@ -79,7 +88,8 @@ static bool start(unsigned clip,bool timed,unsigned seconds){
     return true;
 }
 static bool command(unsigned op,unsigned clip){
-    assert(op==19&&exists(clip)&&!isRinging()&&!quiet::state.mute);
+    assert(op==19&&!isRinging()&&!quiet::state.mute);
+    assert(exists(clip)||(clip>=count&&clip<SceneEnd&&(scenes&(1u<<(clip-count)))));
     tones.push_back(clip);
     return true;
 }

@@ -32,6 +32,9 @@ struct Request {uint32_t id;Op op;uint32_t a,b,c;char name[33];
     uint32_t revision;
     bool versioned;
     bool privateEdit;
+#ifdef CYBERBOX_SPEAKER
+    bool alarmNamed;
+#endif
     uint8_t scope; // 0 兼容旧控制台，其他值为调用时的主题槽位 + 1。
 #endif
     uint8_t *body;};

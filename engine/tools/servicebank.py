@@ -236,7 +236,7 @@ def calendar_segments(raw: bytes) -> dict[int, bytes]:
             continue
         tagged = True
         start = offset + CAL_HEADER.size
-        if not 0 < n <= 24000:
+        if not 0 < n <= 24256:  # 24,192 B 输入及 64 B 音频标识余量
             continue
         payload = raw[start:start + n]
         if zlib.crc32(payload) != crc:

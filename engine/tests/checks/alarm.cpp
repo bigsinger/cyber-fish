@@ -10,6 +10,7 @@ static int __builtin_ctz(unsigned v){unsigned long i=0;_BitScanForward(&i,v);ret
 #endif
 #include "notes.h"
 #include "powerstatus.h"
+#include "alarmplan.h"
 namespace boxgame {
 enum Mode {Fish,Fireworks,Farm,Pets,Grass,Space,Market,City,Faith};
 struct Archive { unsigned size; };
@@ -22,7 +23,7 @@ inline int t(){return 0;}
 }
 struct Preferences {
     uint64_t playlist=0,alarm=0;
-    uint8_t data[104]={};
+    uint8_t data[sizeof(alarmPlan::Book)]={};
     size_t length=0;
     unsigned writes=0;
     bool fail=false;
@@ -44,7 +45,7 @@ struct Preferences {
         memcpy(to,data,n);return n;
     }
     size_t putBytes(const char *name,const void *from,size_t n){
-        assert(!strcmp(name,"alarm-v2")&&n==sizeof(data));
+        assert(!strcmp(name,"alarm-v2")&&(n==sizeof(data)||n==alarmPlan::originalBytes));
         if(fail)return 0;
         memcpy(data,from,n);++writes;return length=n;
     }
@@ -61,6 +62,14 @@ static void changed(){}
 #define time(x) utc
 #include "speaker.h"
 #undef time
+namespace services {static bool dates(){return true;}}
+namespace boxCalendar {
+static bool advance(int32_t){return false;}
+static void notify(uint32_t){}
+#define CAL_API
+#include "../../plugins/calendar/ring.h"
+#undef CAL_API
+}
 namespace snd=boxSound;
 namespace ap=alarmPlan;
 static unsigned output,peak;
@@ -89,19 +98,19 @@ static void reboot(Preferences &prefs){
 static void setAlarm(unsigned slot,unsigned minute,unsigned repeat,unsigned seconds,unsigned clip,bool on=true){
     ap::Entry e;
     e.minute=minute;e.seconds=seconds;e.clip=clip;e.repeat=repeat;e.enabled=on;
-    assert(snd::alarmCommand(slot,e.pack(),snd::alarms.rev));
+    assert(boxCalendar::alarm(slot,e.pack(),snd::alarms.rev));
     const auto &saved=snd::alarms.rows[slot];
     assert(saved.used&&saved.pack()==e.pack());
 }
 static void removeAlarm(unsigned slot){
-    assert(snd::alarmCommand(slot,0,snd::alarms.rev));
+    assert(boxCalendar::alarm(slot,0,snd::alarms.rev));
     assert(!snd::alarms.rows[slot].used);
 }
 static void commands(){
     Preferences prefs;
     reboot(prefs);
     assert(!snd::alarms.enabled()&&!snd::clockDirty&&snd::alarms.rows[0].repeat==ap::Workday);
-    struct Request {uint32_t a,b,c;} q={};
+    struct Request {uint32_t a,b,c;char name[33];bool alarmNamed;} q={};
     const char *bad[]={
         "", "-1\n1\ndel","8\n1\ndel","0\n0\ndel","0\n2147483648\ndel","0\n1\ndel\n",
         "0\n1\n1440\n1\n30\n0\n1","0\n1\n1\n3\n30\n0\n1","0\n1\n1\n1\n0\n0\n1",
@@ -111,14 +120,14 @@ static void commands(){
     for(const char *text:bad)assert(!ap::parse(text,q));
     assert(ap::parse("7\n2147483647\n1439\n2\n300\n30\n1",q));
     assert(q.a==7&&q.c==0x7fffffffu&&ap::Entry::unpack(q.b).minute==1439);
-    assert(!snd::alarmCommand(q.a,q.b,1)); // 尚未上传第 20 份音频。
+    assert(!boxCalendar::alarm(q.a,q.b,1)); // 尚未上传第 20 份音频。
     assert(ap::parse("0\n1\n0\n0\n1\n0\n0",q)&&q.b);
-    assert(!snd::alarmCommand(ap::limit,q.b,q.c)&&!snd::alarmCommand(0,0,1));
-    assert(!snd::alarmCommand(0,q.b|0x80000000u,1)&&!snd::alarmCommand(0,1,1));
+    assert(!boxCalendar::alarm(ap::limit,q.b,q.c)&&!boxCalendar::alarm(0,0,1));
+    assert(!boxCalendar::alarm(0,q.b|0x80000000u,1)&&!boxCalendar::alarm(0,1,1));
     assert(!snd::clockDirty&&snd::alarms.rev==1);
-    assert(snd::alarmCommand(q.a,q.b,q.c));
-    assert(!snd::alarmCommand(0,0,q.c)); // 另一个浏览器编辑后拒绝旧页面的删除请求。
-    assert(ap::parse("0\n2\ndel",q)&&!q.b&&snd::alarmCommand(q.a,q.b,q.c));
+    assert(boxCalendar::alarm(q.a,q.b,q.c));
+    assert(!boxCalendar::alarm(0,0,q.c)); // 另一个浏览器编辑后拒绝旧页面的删除请求。
+    assert(ap::parse("0\n2\ndel",q)&&!q.b&&boxCalendar::alarm(q.a,q.b,q.c));
     for(unsigned n=0;n<ap::limit;++n)setAlarm(n,100+n,n%3,30,n,n%2==0);
     const auto prev=snd::alarms.rows[2].pack();
     const auto revision=snd::alarms.rev;
@@ -272,12 +281,12 @@ static void reminders(){
     at(12,420);assert(snd::ringing==0&&snd::waiting==(1u<<5));
     snd::tick(now+=1000);assert(snd::ringing==5);
     snd::tick(now+=1000);assert(!snd::isRinging()&&snd::replays.scheduled==33);
-    struct Request {uint32_t a,b,c;} q={};
+    struct Request {uint32_t a,b,c;char name[33];bool alarmNamed;} q={};
     assert(ap::parse("0\n1\ndismiss",q)&&!q.a&&q.b==ap::dismiss&&q.c==1);
     assert(!ap::parse("0\n1\ndismiss\n",q));
-    assert(!snd::alarmCommand(0,ap::dismiss,snd::alarms.rev-1));
-    assert(snd::alarmCommand(0,ap::dismiss,snd::alarms.rev));
-    assert(!snd::alarmCommand(0,ap::dismiss,snd::alarms.rev));
+    assert(!boxCalendar::alarm(0,ap::dismiss,snd::alarms.rev-1));
+    assert(boxCalendar::alarm(0,ap::dismiss,snd::alarms.rev));
+    assert(!boxCalendar::alarm(0,ap::dismiss,snd::alarms.rev));
     assert(snd::alarms.rows[0].enabled&&snd::replays.scheduled==32);
     snd::tick(now+=gap-2000);assert(!snd::isRinging());
     snd::tick(now+=1000);assert(snd::ringing==5&&snd::replays.played[5]==2);

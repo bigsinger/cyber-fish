@@ -4,7 +4,7 @@
 #include "quiet.h"
 #include "alarmplan.h"
 namespace services {static bool dates();}
-namespace boxCalendar {static bool alarm(unsigned,uint32_t,uint32_t);static bool tick(uint32_t);}
+namespace boxCalendar {static bool alarm(unsigned,uint32_t,uint32_t,const char *);static bool tick(uint32_t);}
 #include "speakerdriver.h"
 #include "soundstore.h"
 #include "mp3stream.h"
@@ -46,7 +46,8 @@ static int32_t localMinute(){
 inline bool isRinging(){return ringing>=0;}
 inline bool saveAlarms(Preferences &store){
     if(!clockDirty)return true;
-    if(store.putBytes(alarmKey,&alarms,sizeof(alarms))!=sizeof(alarms))return false;
+    const size_t n=alarms.bytes();
+    if(store.putBytes(alarmKey,&alarms,n)!=n)return false;
     clockDirty=false;
     return true;
 }
@@ -110,9 +111,10 @@ inline void restore(Preferences &store,bool valid){
                 if(id==Woodbell){a.enabled=0;a.clip=Candle;}
             }
         }
-        alarmPlan::Book saved;
-        if(store.getBytesLength(alarmKey)==sizeof(saved)&&
-           store.getBytes(alarmKey,&saved,sizeof(saved))==sizeof(saved)&&saved.valid())alarms=saved;
+        alarmPlan::Book saved{};
+        const size_t n=store.getBytesLength(alarmKey);
+        if((n==sizeof(saved)||n==alarmPlan::originalBytes)&&
+           store.getBytes(alarmKey,&saved,n)==n&&saved.valid())alarms=saved;
         else clockDirty=alarms.rows[0].used;
     }
     clean();
@@ -309,7 +311,7 @@ inline bool command(unsigned op,unsigned value){
             if(op==13){if(value>=1440)return false;e.minute=value;}
             if(op==14){if(!value||value>300)return false;e.seconds=value;}
             if(op==15){if(!exists(value))return false;e.clip=value;}
-            return services::dates()&&boxCalendar::alarm(0,e.pack(),alarms.rev);
+            return services::dates()&&boxCalendar::alarm(0,e.pack(),alarms.rev,nullptr);
         }
         default:return false;
         }
@@ -438,6 +440,7 @@ template<class Json> void json(Json &j,const Status &s){
         if(!e.used)continue;
         j.append("%s{\"id\":%u,\"minute\":%u,\"repeat\":%u,\"seconds\":%u,\"clip\":%u,\"enabled\":%u",
                  comma?",":"",i,unsigned(e.minute),unsigned(e.repeat),unsigned(e.seconds),unsigned(e.clip),unsigned(e.enabled));
+        if(s.clocks.names[i][0]){j.append(",\"name\":");j.string(s.clocks.names[i]);}
         if(s.played[i])j.append(",\"played\":%u,\"retryMinutes\":%u",unsigned(s.played[i]),unsigned(s.retryMinutes[i]));
         j.append("}");
         comma=true;

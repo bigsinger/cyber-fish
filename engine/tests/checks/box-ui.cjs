@@ -74,8 +74,9 @@ assert.ok(html.includes('function boxFrame('));
    z.alarms=z.alarms.filter(e=>e.id!==op);
    if(v[2]!=='del'){
     const [id,rev,minute,repeat,seconds,clip,enabled]=v.map(Number);
-    assert(v.length===7&&minute<1440&&repeat<=2&&seconds>0&&seconds<=300&&z.names[clip]&&enabled<2);
-    z.alarms.push({id,minute,repeat,seconds,clip,enabled});
+    assert(v.length===8&&v[7].startsWith("name=")&&minute<1440&&repeat<=2&&seconds>0&&seconds<=300&&z.names[clip]&&enabled<2);
+    const name=v[7].slice(5);assert.ok([...name].length<=8);
+    z.alarms.push({id,minute,repeat,seconds,clip,enabled,...(name?{name}:{})});
     z.alarms.sort((a,b)=>a.id-b.id)
    }
    r.rev++;r.enabled=+z.alarms.some(e=>e.enabled)
@@ -482,6 +483,7 @@ assert.ok(html.includes('function boxFrame('));
   assert.equal(await $('#global #alarmBox').count(),0);
   await click('#tab-plugins');
   await $('#calendarBox #alarmBox').waitFor();
+  assert.equal(await $('#alarmBox .panelFold').count(),0);
   const alarmSwitch=$('#alarmList [role=switch]'),editAlarm=$('#alarmList .alarmEdit');
   const fits=async id=>assert.ok(await $(id).evaluate(el=>el.scrollWidth<=el.clientWidth+1),id+' 太宽');
   await click('#alarmAdd');
@@ -496,7 +498,35 @@ assert.ok(html.includes('function boxFrame('));
   await click('#alarmSave');
   assert.deepEqual(s.sound.alarms,[{id:0,minute:1439,seconds:9,clip:10,repeat:1,enabled:1}]);
   await click('#alarmAdd');await $('#alarmRepeat').selectOption('0');await $('#alarmClip').selectOption('4');
-  await click('#alarmSave');assert.equal(await editAlarm.count(),2);await fits('#alarmList');
+  await $('#alarmName').fill('123456789');await click('#alarmSave');assert.equal(s.sound.alarms.length,1);
+  const label='早上提醒🎂"杯水';
+  await $('#alarmName').fill('  '+label+'  ');await click('#alarmSave');
+  assert.equal(await editAlarm.count(),2);await fits('#alarmList');
+  assert.equal(s.sound.alarms[1].name,label);
+  assert.equal(await editAlarm.last().locator('.alarmSummary').textContent(),label);
+  const vp=p.viewportSize();
+  for(const width of [320,375,768,1200]){
+   await p.setViewportSize({width,height:826});
+   await fits('#alarmList');
+   for(const pending of [false,true]){
+    Object.assign(s.sound.alarms[1],{played:pending?1:0,retryMinutes:pending?10:0});
+    await p.evaluate(()=>refresh());
+    assert.equal(await $('#alarmList .alarmDismiss').count(),+pending);
+    const dims=await editAlarm.last().evaluate(e=>{
+     const row=e.closest('.alarmItem'),r=row.getBoundingClientRect(),sw=row.querySelector('button.wSwitch').getBoundingClientRect();
+     const name=e.querySelector('.alarmSummary'),t=e.querySelector('b').getBoundingClientRect(),i=e.querySelector('i').getBoundingClientRect();
+     return [row.scrollWidth-row.clientWidth,Math.abs(i.y+i.height/2-r.y-r.height/2),Math.abs(t.y+t.height/2-i.y-i.height/2),sw.right-r.right,name.clientWidth,r.height]
+    });
+    assert.ok(dims[0]<=1&&dims[1]<=1&&dims[2]<=1&&dims[3]<=1&&dims[4]>10&&dims[5]<=49,width+'px '+JSON.stringify(dims));
+   }
+  }
+  await p.setViewportSize(vp);
+  delete s.sound.alarms[1].played;delete s.sound.alarms[1].retryMinutes;
+  await p.evaluate(()=>refresh());
+  await click(alarmSwitch.last());assert.equal(s.sound.alarms[1].name,label);
+  await click(alarmSwitch.last());assert.equal(s.sound.alarms[1].name,label);
+  await click(editAlarm.last());assert.equal(await $('#alarmName').inputValue(),label);
+  await $('#alarmName').fill('');await click('#alarmSave');assert.equal(s.sound.alarms[1].name,undefined);
   await click(alarmSwitch.first());
   assert.deepEqual(s.sound.alarms.map(a=>a.enabled),[0,1]);
   await click(editAlarm.last());await $('#alarmRepeat').selectOption('2');await click('#alarmSave');

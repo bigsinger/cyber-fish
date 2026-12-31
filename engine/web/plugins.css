@@ -1,4 +1,40 @@
-/* 服务和电台与其他一级分组共享折叠样式。 */
+/* 扩展插件的面板只使用宿主控件，插件不注入样式或 HTML。 */
+#addonBox :is(.row,summary){gap:7px;min-width:0}
+#addonBox .foldBody :is(strong,small,.addonStatus,label){min-width:0;overflow-wrap:anywhere}
+#addonBox .foldBody small{display:block;margin:0;color:var(--quiet);font-size:13px;line-height:1.55}
+#addonBox .foldBody :is(small,.addonStatus,.addonFields):empty{display:none}
+#addonBox .foldBody .row{min-height:38px;flex-wrap:wrap}
+#addonBox .foldBody button:not(.wSwitch){font-size:14px;padding:5px 10px;min-height:37px;border-radius:9px;white-space:nowrap}
+#addonBox #addonSpace{margin-left:auto}
+#addonBox #addonTip{margin-top:8px}
+#addonBox .assetGroup>.assetItems{gap:7px}
+#addonBox .assetGroup .addonState{flex:none;margin-left:auto;font-size:12px}
+#addonBox .assetGroup .addonState.running,#addonBox :is(#addonNotice,.addonResult){color:var(--glow)}
+#addonBox .foldBody :is(.addonRemove,.addonError,.addonErase,.warn){color:#ffb6a2}
+#addonBox #addonCheck,#addonBox .addonForget{
+ background:#102f3b;border:1px solid var(--rim);border-radius:10px;padding:9px;display:grid;gap:6px
+}
+#addonBox #addonCheck{margin:7px 0;border-color:var(--glow)}
+#addonBox .foldBody #addonGrants{color:#d3e9f1}
+#addonBox :is(#addonCheck,.addonForget) .row{justify-content:flex-end}
+#addonBox :is(#addonCancel,.addonUndo){margin-right:auto}
+#addonBox .addonStatus{padding:8px 10px;background:#10333c;border-radius:7px;color:#b9efe7;font-size:14px}
+#addonBox .addonManage{border-top:1px solid var(--rim);padding-top:9px}
+#addonBox .addonRemove{margin-left:auto}
+#addonBox :is(.addonRun,.addonFields) label{color:inherit;font-size:14px;font-weight:500;line-height:1.5;margin:0 auto 0 0}
+#addonBox .addonRun label{display:flex;gap:7px;align-items:center}
+#addonBox .addonFields{display:grid;gap:7px}
+#addonBox .addonFields .row{padding-top:6px;border-top:1px solid var(--rim)}
+#addonBox .addonFields :is(select,input){min-height:38px;min-width:0;max-width:100%;padding:5px 8px;font-size:16px}
+#addonBox .addonFields input[type=number]{width:86px}
+#addonBox .addonFields input[type=text]{width:0;flex:1}
+#addonBox .addonFields button.addonTrigger{width:100%;white-space:normal;overflow-wrap:anywhere}
+#addonBox .addonFields .addonText label{width:100%}
+@media(max-width:380px){
+ #addonBox .foldBody button:not(.wSwitch){font-size:13px;padding-inline:7px}
+ #addonBox .foldBody .row{gap:5px}
+}
+
 #pluginBox .foldBody small,#radioBox .foldBody small{display:block;font-size:13px;color:var(--quiet);overflow-wrap:anywhere;line-height:1.55}
 #plugins :is(#pluginBox,#radioBox) small:empty{display:none}
 #plugins :is(#pluginNotice,#radioNotice){color:var(--glow)}

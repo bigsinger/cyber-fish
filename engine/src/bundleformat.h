@@ -37,18 +37,21 @@ inline uint64_t hiddenDecor(const Directory &d){
     return u32(d.removed)|(uint64_t(d.hiddenFlocks)<<flockFirst)|
            (uint64_t(d.hiddenClouds&15u)<<cloudFirst);
 }
-inline bool valid(const Directory &d){
-    if(d.magic!=signature||d.api!=2||crc32(0,&d,sizeof(d)-4)!=d.check)return false;
+inline bool validBase(const Directory &d,unsigned lastOwner){
+    if(crc32(0,&d,sizeof(d)-4)!=d.check)return false;
     unsigned n[slots+1+decorCount]={};
     for(uint8_t v:d.owner){
-        if(v>slots+1+decorCount)return false;
-        if(v)++n[v-1];
+        if(v>lastOwner)return false;
+        if(v&&v<=slots+1+decorCount)++n[v-1];
     }
     for(unsigned i=0;i<=slots;++i)
         if(d.bytes[i]>limit||n[i]!=(d.bytes[i]+page-1)/page)return false;
     for(unsigned i=0;i<decorCount;i++)
         if(n[slots+1+i]!=(d.picture[i].name[0]?decorSize/page:0))return false;
     return !(u32(d.removed)>>decorFirst);
+}
+inline bool valid(const Directory &d){
+    return d.magic==signature&&d.api==2&&validBase(d,slots+1+decorCount);
 }
 #include "sceneformat.h"
 // REF1 只保存内置资源编号和本包附件开关。安装时检查，不允许指向私人上传槽。

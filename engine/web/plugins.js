@@ -1,4 +1,4 @@
-// 插件页离开前台后停止状态轮询。安装或卸载会重启，沿用控制台的访问码与写入锁。
+// 离开插件页或折叠面板时暂停对应状态轮询。通用 ZIP 和原生服务共用访问码和写入锁。
 const pluginUI=((lockPage)=>{
  const pane=$('plugins'),file=$('pluginFile'),rows=new Map(),radio=$('radioBox');
  const active=()=>online&&!awaiting&&!document.hidden&&!pane.hidden;
@@ -23,6 +23,7 @@ const pluginUI=((lockPage)=>{
  function locks(){
   if(pane.hidden)return;
   const wait=pending||busy||!active();
+  addons.loading(wait);
   $('pluginReload').disabled=wait;
   for(const el of pane.querySelectorAll('#pluginList button'))el.disabled=wait;
   if(tuning()){
@@ -36,6 +37,235 @@ const pluginUI=((lockPage)=>{
   }
   if(active()&&!clock&&!reading&&!pending)schedule(0)
  }
+ // ZIP 插件的界面完全由宿主生成。所有文案和选项只写入文本节点。
+ const addons=(()=>{
+  const file=$('addonFile'),list=$('addonList'),review=$('addonCheck'),rows=new Map();
+  const visible=()=>active()&&!$('addonBoxContent').hidden;
+  const endpoint='/addons',caps=new Map(Object.entries({
+   timer:'定时器',settings:'保存设置','theme.read':'查看当前玩法','message.show':'显示温馨提示',
+   'sound.play':'播放音效','radio.control':'控制网络电台','http.get':'请求 HTTPS 数据'
+  }));
+  let directory=null,check=null,requested='',next=0,serial=0;
+  function result(row,msg,warn=false){
+   if(!row)return notices('addon',msg,warn);
+   row.result.textContent=msg;row.result.classList.toggle('warn',warn)
+  }
+  function loading(wait){
+   if(!visible())return;
+   for(const el of $('addonBoxContent').querySelectorAll('button,input,select'))el.disabled=wait;
+   $('addonAdd').disabled=wait||!directory;
+   $('addonInstall').disabled=wait||!check||check.blocked;
+   $('addonKeep').disabled=wait||!check||check.blocked;
+   for(const row of rows.values())for(const control of row.fields)
+    if(control.save)control.save.disabled=wait||!control.dirty
+  }
+  function card(id){
+   const el=$('addonItem').content.firstElementChild.cloneNode(true),find=q=>el.querySelector(q);
+   const row={el,find,id,fields:[],result:find('.addonResult'),auto:find('button[role=switch]'),run:find('.addonStart')};
+   el.dataset.addon=id;
+   el.ontoggle=()=>{if(el.open&&visible()){next=0;schedule(0)}};
+   row.auto.onclick=()=>write(row,'auto',+!row.data.auto);
+   row.run.onclick=()=>write(row,row.data.running?'stop':'start');
+   find('.addonUpload').onclick=()=>choose(id);
+   find('.addonRollback').onclick=()=>{cancel();write(row,'inspect')};
+   find('.addonRelease').onclick=()=>{
+    if(confirm('释放「'+row.data.name+'」的上版备份？当前版本和设置保持不变，之后将无法回滚。'))write(row,'release')
+   };
+   find('.addonRemove').onclick=()=>{const ask=find('.addonForget');ask.hidden=false;ask.scrollIntoView({block:'nearest'})};
+   find('.addonUndo').onclick=()=>{find('.addonForget').hidden=true};
+   find('.addonRetain').onclick=()=>write(row,'remove',0);
+   find('.addonErase').onclick=()=>{
+    if(confirm('彻底卸载「'+row.data.name+'」并永久删除插件设置？'))write(row,'remove',1)
+   };
+   rows.set(id,row);list.append(el);
+   return row
+  }
+  // 配置草稿只属于当前控件，刷新状态不重建表单，不影响输入法或光标。
+  function field(row,spec){
+   const {key,label,type}=spec,el=document.createElement('div');
+   const add=(tag,text='')=>{const n=document.createElement(tag);n.textContent=text;el.append(n);return n};
+   el.className='row';el.dataset.control=key;
+   if(type==='button'){
+    const b=add('button',label);b.type='button';b.className='addonTrigger';
+    b.onclick=()=>write(row,'button',key);
+    return {el}
+   }
+   const title=add('label',label),input=add(type==='switch'?'button':type==='select'?'select':'input');
+   const c={el,input,key,dirty:false};
+   input.id='addonField'+(++serial);title.htmlFor=input.id;
+   const save=value=>write(row,'set',key+'\n'+value,c);
+   if(type==='switch'){
+    input.type='button';input.className='wSwitch';input.setAttribute('role','switch');
+    input.onclick=()=>save(input.getAttribute('aria-checked')==='true'?0:1);
+    c.paint=value=>input.setAttribute('aria-checked',String(value===true||value===1||value==='1'))
+   }else{
+    if(type==='select'){
+     for(const value of spec.options)input.append(new Option(value,value));
+     input.onchange=()=>{c.dirty=true;save(input.value)}
+    }else{
+     input.type=type;
+     if(type==='number'){
+      input.required=true;input.step='1';input.min=spec.min;input.max=spec.max;
+      if(Number(spec.min)>=0)input.inputMode='numeric';
+      title.append(add('small',spec.min+' ~ '+spec.max))
+     }else{el.classList.add('addonText');input.maxLength=96}
+     c.save=add('button','保存');c.save.type='button';c.save.setAttribute('aria-label','保存'+label);
+     input.oninput=()=>{c.dirty=true;c.save.disabled=false};
+     input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();c.save.click()}};
+     c.save.onclick=()=>{
+      if(type==='number'&&(!input.checkValidity()||!Number.isInteger(input.valueAsNumber))){
+       input.focus();return result(row,'请填写 '+spec.min+' 到 '+spec.max+' 之间的整数。',true)
+      }
+      if(type==='text'&&(/[\x00-\x1f\x7f]/.test(input.value)||new TextEncoder().encode(input.value).length>96)){
+       input.focus();return result(row,'文本不能包含控制字符，最多 96 个 UTF-8 字节。',true)
+      }
+      save(type==='number'?input.valueAsNumber:input.value)
+     }
+    }
+    c.paint=value=>{
+     const v=String(value??spec.default??'');
+     if(!c.dirty&&input.value!==v)input.value=v
+    }
+   }
+   return c
+  }
+  function render(data){
+   if(!Array.isArray(data.items)||!data.maxZip)throw Error();
+   directory=data;
+   $('addonCount').textContent=data.items.filter(p=>p.running).length+' 运行中 · '+data.items.length+' / '+data.capacity;
+   $('addonSpace').textContent='可用 '+fmt(data.free);
+   const ids=new Set();
+   for(const p of data.items){
+    const row=rows.get(p.id)||card(p.id),find=row.find;
+    ids.add(p.id);
+    row.data=p;
+    find('strong').textContent=p.name;
+    const state=find('.addonState');
+    state.textContent=p.error?'异常':p.running?'运行中':'已停止';
+    state.classList.toggle('running',!!p.running&&!p.error);state.classList.toggle('warn',!!p.error);
+    find('.addonInfo').textContent=p.description||'';
+    find('.addonCaps').textContent=permissions(p);
+    const sizes=[p.version,fmt(p.bytes)];
+    if(p.backup)sizes.push('备份 '+fmt(p.backup));
+    if(p.running&&p.used)sizes.push('内存 '+fmt(p.used));
+    find('.addonStorage').textContent=sizes.join(' · ');
+    row.auto.setAttribute('aria-checked',String(!!p.auto));row.auto.setAttribute('aria-label',p.name+'开机自启');
+    row.run.textContent=p.running?'停止':'启动';row.run.classList.toggle('primary',!p.running);
+    find('.addonRollback').hidden=find('.addonRelease').hidden=!p.backup;
+    find('.addonError').textContent=p.error||'';
+    const status=find('.addonStatus'),msg=p.running?p.status||'':'';
+    if(status.textContent!==msg)status.textContent=msg;
+    const fields=find('.addonFields'),specs=Array.isArray(p.ui?.controls)?p.ui.controls:[];
+    const schema=JSON.stringify([p.version,specs]);
+    if(row.schema!==schema){
+     row.schema=schema;
+     row.fields=specs.map(spec=>field(row,spec));
+     fields.replaceChildren(...row.fields.map(c=>c.el));
+     find('.addonForget').hidden=true;
+     result(row,'')
+    }
+    fields.hidden=!p.running;
+    for(const c of row.fields)if(c.paint)c.paint(p.values?.[c.key])
+   }
+   for(const [id,row] of rows)if(!ids.has(id)){row.el.remove();rows.delete(id)}
+   next=Date.now()+([...rows.values()].some(r=>r.el.open&&r.data.running)?2000:10000)
+  }
+  function cancel(){
+   check=null;review.hidden=true;
+   for(const k of ['Title','Summary','Size','Grants','Action'])$('addon'+k).textContent=''
+  }
+  $('addonCancel').onclick=()=>{cancel();result(null,'')};
+  function permissions(p){
+   const names=(p.requires||[]).map(v=>caps.get(v)||v).join('、');
+   return (names?'权限 · '+names:'无额外权限')+(p.hosts?.length?' · 网络主机 '+p.hosts.join('、'):'')
+  }
+  function inspect(p,bytes,row){
+   if(row&&row.id!==p.id)throw {detail:'插件 ID 不一致，请选择「'+row.data.name+'」的更新包。'};
+   const current=rows.get(p.id)?.data;
+   if(bytes&&!!current!==!!p.update)throw {detail:'插件列表已变化，请刷新后再试。'};
+   const verb=!bytes?'回滚':current?'更新':'安装';
+   const need=bytes?Math.ceil(bytes.length/4096)*4096:0;
+   const issue=need>directory.free?'可用空间不足，请释放备份或移除不用的插件。':
+    !current&&rows.size>=directory.capacity?'插件数量已满，请先卸载一个插件。':'';
+   check={id:p.id,version:current?.version,bytes,blocked:!!issue};
+   $('addonTitle').textContent=verb+'「'+p.name+'」';
+   $('addonSummary').textContent=p.id+(p.description?' · '+p.description:'');
+   $('addonSize').textContent=(current?current.version+' → ':'')+p.version+' · '+(need?'需 '+fmt(need)+' 可用空间':'使用本机备份');
+   $('addonGrants').textContent=permissions(p);
+   $('addonAction').textContent=issue||(current?('保留当前启停和自启设置。'+
+    (bytes&&current.backup?'本次更新会替换旧备份。':'')):'仅安装时保持停止。安装并自启会立即启动，并在以后开机时启动。');
+   $('addonKeep').hidden=!!current;$('addonInstall').textContent=current?'确认'+verb:'安装并自启';
+   review.hidden=false;review.scrollIntoView({block:'nearest'});
+   result(row,'');result(null,'')
+  }
+  function choose(id){requested=id;file.click()}
+  $('addonAdd').onclick=()=>choose('');
+  file.onchange=async()=>{
+   const f=file.files?.[0],id=requested;file.value='';
+   if(!f||pending||busy||!visible()||!directory)return;
+   const row=rows.get(id);
+   if(id&&!row)return;
+   cancel();
+   if(!/\.zip$/i.test(f.name)||f.size<22||f.size>directory.maxZip)
+    return result(row,'请选择大小不超过 '+fmt(directory.maxZip)+' 的通用 ZIP 插件。',true);
+   let bytes;
+   try{
+    bytes=new Uint8Array(await f.arrayBuffer());
+    if(new DataView(bytes.buffer).getUint32(0,true)!==0x04034b50)throw Error()
+   }catch{return result(row,'无法读取 ZIP，请检查文件。',true)}
+   write(row,'check',bytes)
+  };
+  function install(start){
+   if(!check||check.blocked)return;
+   const row=rows.get(check.id);
+   if(row?.data.version!==check.version){cancel();return result(null,'版本已变化，请重新确认权限。',true)}
+   if(check.bytes)write(row,'install',check.bytes,null,start);
+   else write(row,'rollback')
+  }
+  $('addonKeep').onclick=()=>install(false);
+  $('addonInstall').onclick=()=>install(true);
+  async function write(row,op,arg='',control=null,start=false){
+   if(pending||busy||!visible())return;
+   const preview=op==='check'||op==='inspect',apply=op==='install'||op==='rollback';
+   const url=endpoint+(op==='check'?'?check=1':op==='install'?'?install='+Number(start):'');
+   const body=arg instanceof Uint8Array?arg:[row.id,op,arg].join('\n');
+   pending=true;const key=++revision;clearTimeout(clock);clock=0;locks();
+   const target=apply?null:row;
+   result(target,preview?'正在检查插件…':apply?'正在应用更改，请保持供电。':'正在处理…');
+   try{
+    const data=await get(url,body,undefined,30000);
+    if(key!==revision||awaiting)return;
+    if(preview)return inspect(data,op==='check'?arg:null,row);
+    if(!data.ok)throw Error();
+    const id=apply?check.id:row.id;
+    if(control)control.dirty=false;
+    if(apply)cancel();
+    const info=await get(endpoint);
+    if(key!==revision||awaiting)return;
+    render(info);
+    const now=rows.get(id);
+    if(apply&&now)now.el.open=true;
+    result(now,({set:'设置已保存。',auto:'开机设置已保存。',install:'插件安装完成。',rollback:'已切回上个版本。',
+     release:'已释放备份。',remove:arg?'已卸载并清除设置。':'已卸载，已保留设置。',button:'已发送。'})[op]||'');
+    if(apply){result(null,'');if(visible())now?.el.scrollIntoView({block:'nearest'})}
+   }catch(e){
+    if(control&&!control.save)control.dirty=false;
+    if(e===401)authFail();
+    else if(key===revision)result(target,apiError(e),true);
+    next=0
+   }finally{
+    pending=false;locks()
+   }
+  }
+  function clear(){
+   cancel();directory=null;requested='';rows.clear();list.replaceChildren();
+   $('addonSpace').textContent=$('addonCount').textContent='';result(null,'')
+  }
+  const refresh=()=>{next=0};
+  $('addonReload').onclick=()=>{refresh();result(null,'');schedule(0)};
+  return {loading,clear,refresh,render,visible,due:()=>visible()&&Date.now()>=next,
+   live:()=>visible()&&[...rows.values()].some(r=>r.el.open&&r.data.running)}
+ })();
  function create(id){
   const item=$('pluginItem').content.firstElementChild.cloneNode(true);
   const row={item,run:item.querySelector('.pluginRun'),auto:item.querySelector('button[role=switch]'),
@@ -43,7 +273,7 @@ const pluginUI=((lockPage)=>{
   row.auto.onclick=()=>change(row.data,'auto',+!row.data.auto);
   row.run.onclick=()=>change(row.data,row.data.running?'stop':'start');
   row.remove.onclick=()=>{
-   if(confirm('卸载「'+row.data.name+'」并重启盒子？'))change(row.data,'remove')
+   if(confirm('卸载「'+row.data.name+'」？通常无需重启，服务正在使用时请先停止。'))change(row.data,'remove')
   };
   row.upload.onclick=()=>{upload=row.data;file.click()};
   item.dataset.plugin=id;
@@ -122,7 +352,7 @@ const pluginUI=((lockPage)=>{
   }catch{return notices('plugin','无法读取 ZIP，请检查文件。',true)}
   const now=rows.get(p.id)?.data;
   if(!now||!!now.installed!==!!p.installed||now.version!==p.version)return notices('plugin','设备上的插件已变化，请重新选择。',true);
-  if(confirm('用「'+f.name+'」'+(p.installed?'更新':'安装')+'「'+p.name+'」并重启盒子？'))change(p,bytes)
+  if(confirm('用「'+f.name+'」'+(p.installed?'更新':'安装')+'「'+p.name+'」？通常无需重启，服务正在使用时请先停止。'))change(p,bytes)
  };
 
  function closeEditor(){
@@ -150,6 +380,8 @@ const pluginUI=((lockPage)=>{
   if(working()){
    if(data.rate>0)info.push(data.rate/1000+' kHz');
    if(data.kbps>0)info.push(data.kbps+' kbps');
+   if(data.bufferMs>0)info.push('缓存 '+(data.bufferMs/1000).toFixed(1)+' 秒');
+   if(data.underruns)info.push('缺数据 '+data.underruns+' 次');
    if(data.retries)info.push('重试 '+data.retries+' 次');
    if(data.remaining>0)info.push('剩余 '+Math.floor(data.remaining/60)+' 分 '+data.remaining%60+' 秒')
   }
@@ -231,10 +463,27 @@ const pluginUI=((lockPage)=>{
   let target='plugin';
   const key=revision;
   try{
-   if(Date.now()>=nextCheck){
-    const data=await get('/plugins');
-    if(key!==revision||!active())return;
-    catalog(data);nextCheck=Date.now()+8000
+   if((!rows.size||!$('pluginBoxContent').hidden)&&Date.now()>=nextCheck){
+    try{
+     const data=await get('/plugins');
+     if(key!==revision||!active())return;
+     catalog(data);nextCheck=Date.now()+8000
+    }catch(e){
+     if(e===401)throw e;
+     if(key!==revision||!active())return;
+     $('pluginSpace').textContent='暂时无法读取';notices('plugin',apiError(e),true)
+    }
+   }
+   if(addons.due()){
+    target='addon';
+    try{
+     const data=await get('/addons');
+     if(key!==revision||!active())return;
+     if(addons.visible())addons.render(data)
+    }catch(e){
+     if(e===401)throw e;
+     if(key===revision&&addons.visible())notices('addon',apiError(e),true)
+    }
    }
    if(tuning()){
     target='radio';
@@ -249,13 +498,13 @@ const pluginUI=((lockPage)=>{
     notices(target,apiError(e),true)
    }
   }finally{
-   reading=false;schedule(tuning()&&working()?1500:3500);locks()
+   reading=false;schedule(tuning()&&working()?1500:addons.live()?2100:3500);locks()
   }
  }
  function visibility(){
-  clearTimeout(clock);clock=0;nextCheck=0;
+  clearTimeout(clock);clock=0;nextCheck=0;addons.refresh();
   if(awaiting){
-   ++revision;restarting=false;program=null;upload=null;timing=false;closeEditor();
+   addons.clear();++revision;restarting=false;program=null;upload=null;timing=false;closeEditor();
    $('radioList').replaceChildren();$('pluginList').replaceChildren();rows.clear();
    $('voiceBox').hidden=radio.hidden=true;
    for(const id of ['radioTitle','radioInfo','radioError','pluginCount','pluginSpace','radioNotice','pluginNotice'])$(id).textContent=''
@@ -263,7 +512,7 @@ const pluginUI=((lockPage)=>{
   if(active())locks()
  }
  const observer=new MutationObserver(visibility);
- for(const el of [pane,$('home'),$('radioBoxContent')])observer.observe(el,{attributes:true,attributeFilter:['hidden']});
+ for(const el of [pane,$('home'),$('radioBoxContent'),$('pluginBoxContent'),$('addonBoxContent')])observer.observe(el,{attributes:true,attributeFilter:['hidden']});
  document.addEventListener('visibilitychange',visibility);
  $('pluginReload').onclick=()=>{nextCheck=0;notices('plugin','');schedule(0)};
  return {locks}

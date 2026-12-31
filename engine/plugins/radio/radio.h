@@ -16,12 +16,13 @@ static std::atomic<int> station{-1};
 static std::atomic<const char*> blocked{"正在初始化电台"};
 static portMUX_TYPE control=portMUX_INITIALIZER_UNLOCKED;
 static char nextUrl[urlMax+1];
+static std::atomic<unsigned> selection{0};
 
 static BOX_RADIO_API bool idle(){return !pending.load()&&!running.load();}
 static BOX_RADIO_API bool busy(){return pending.load()||(running.load()&&!cancel.load());}
 static BOX_RADIO_API void stop(){
     portENTER_CRITICAL(&control);
-    pending.store(false);cancel.store(true);
+    selection.fetch_add(1);pending.store(false);cancel.store(true);
     portEXIT_CRITICAL(&control);
     Player::release();
     if(!running.load())phase.store(Idle);
@@ -33,12 +34,13 @@ static BOX_RADIO_API void init(Preferences &store,bool on){
 }
 
 static void consume(void *context){
+    services::tasks[1].fetch_add(1);
     auto *p=static_cast<Player*>(context);
     p->run();
     p->~Player();
     free(p);
     running.store(false);
-    vTaskDelete(nullptr);
+    services::departed(1);
 }
 static void failedToStart(const char *why){
     fault.store(why);phase.store(Failed);running.store(false);
@@ -96,6 +98,25 @@ static char *load(unsigned i,char (&row)[rowMax]){
     }
     *row=0;return row;
 }
+// 用户操作可打断电台。脚本只能在空闲时请求已有槽位，无法写入或替换地址。
+static bool queueStation(const char *url,unsigned index,unsigned duration,bool manual,unsigned revision){
+    portENTER_CRITICAL(&control);
+    bool ok=enabled.load()&&!blocked.load()&&(manual||(revision==selection.load()&&idle()));
+    if(ok){
+        strcpy(nextUrl,url);
+        station.store(int(index));minutes.store(duration);until.store(millis()+duration*60000u);
+        pending.store(true);
+    }
+    portEXIT_CRITICAL(&control);
+    return ok;
+}
+static BOX_RADIO_API bool preset(unsigned index,unsigned duration){
+    if(index>=slotCount||!duration||duration>1440||!enabled.load()||!storage||blocked.load())return false;
+    unsigned revision=selection.load();
+    if(!idle()||speakerDriver::playing()||boxSound::running||boxSound::isRinging())return false;
+    char row[rowMax];const char *url=load(index,row);
+    return *url&&queueStation(url,index,duration,false,revision);
+}
 static const char *command(char *body){
     if(!strcmp(body,"stop")){stop();return nullptr;}
     char *id=strchr(body,'\n');
@@ -113,13 +134,7 @@ static const char *command(char *body){
         char row[rowMax];const char *url=load(index,row);
         if(!*url)return "请先保存电台";
         stop();
-        portENTER_CRITICAL(&control);
-        if(!enabled.load()){portEXIT_CRITICAL(&control);return "电台已停用";}
-        strcpy(nextUrl,url);
-        station.store(int(index));minutes.store(duration);until.store(millis()+duration*60000u);
-        pending.store(true);
-        portEXIT_CRITICAL(&control);
-        return nullptr;
+        return queueStation(url,index,duration,true,0)?nullptr:"当前电台不可用";
     }
     if(!strcmp(body,"remove")&&!arg){
         if(storage->isKey(key)&&!storage->remove(key))return "删除失败";
@@ -133,6 +148,7 @@ static const char *command(char *body){
         url[-1]='\n';
         if(storage->putString(key,arg)!=strlen(arg))return "保存失败，请检查配置区空间";
     }else return "无法识别的电台操作";
+    selection.fetch_add(1);
     if(station.load()==int(index)){stop();station.store(-1);}
     return nullptr;
 }
@@ -161,6 +177,10 @@ static BOX_RADIO_API esp_err_t http(httpd_req_t *r){
     j.append(",\"bufferMs\":%u,\"targetMs\":%u,\"maxWaitMs\":%u,\"resyncs\":%u,"
              "\"wireBytes\":%u,\"httpStatus\":%u,\"lastDrop\":\"%s\"",
              bufferedMs(),targetMs.load(),worstWait.load(),resyncs.load(),wireBytes.load(),lastStatus.load(),lastDrop.load());
+    unsigned hz=rate.load();
+    unsigned played=hz?unsigned(uint64_t(decoded.load())*(hz>=32000?1152000:576000)/hz):0;
+    j.append(",\"tls\":%s,\"tlsTries\":%u,\"duplicates\":%u,\"stalls\":%u,\"transitMs\":%u,\"audioMs\":%u",
+             secure.load()?"true":"false",tlsTries.load(),duplicates.load(),stalls.load(),transitMs.load(),played);
     j.append(",\"stations\":[");
     for(unsigned i=0;i<slotCount;++i){
         char row[rowMax];const char *url=load(i,row);

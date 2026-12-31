@@ -150,6 +150,72 @@ static void powerLoss(Store &s,Bytes &old,Bytes &update){
     assert(s.remove(slot)&&!s.remove(slot)&&s.rollbackSlot()<0);
     reboot(s);assert(!s.disk.bytes[undo]&&s.locate("test.garden")==-1);
 }
+static void samePlugin(const Store &s,unsigned slot,unsigned copy,const Bytes &data){
+    auto *raw=s.loadPlugin(slot,copy);
+    assert(raw&&s.disk.plugin[slot].bytes[copy]==data.size()&&!memcmp(raw,data.data(),data.size()));
+    free(raw);
+}
+static void testPlugins(Store &s,const Bytes &seed){
+    auto firstZip=file("garden.zip"),secondZip=file("upgrade.zip");
+    const unsigned capacity=s.freeBytes(),serial=s.disk.serial;
+    // 存储层保留上传的精确字节。宿主在提交前验证插件清单、权限和脚本。
+    auto put=[&](unsigned slot,const char *id,const Bytes &data,bool on=false){
+        return s.installPlugin(slot,id,data.data(),unsigned(data.size()),on);
+    };
+    assert(s.disk.api==2&&s.locatePlugin("test.one")==-1);
+    assert(!put(pluginSlots,"test.one",firstZip));
+    assert(!put(0,"../path",firstZip)&&!put(0,"",firstZip));
+    assert(!put(0,"test.one",Bytes(pluginLimit+1)));
+    assert(!s.loadPlugin(pluginSlots)&&!s.loadPlugin(0,2));
+    tear=true;assert(!put(0,"test.one",firstZip));tear=false;
+    reboot(s);assert(s.disk.api==2&&s.freeBytes()==capacity);
+    assert(put(0,"test.one",firstZip,true));reboot(s);
+    assert(s.disk.api==3&&s.disk.serial==serial&&s.disk.order()>serial);
+    assert(u32(flash.data())==sharedSignature&&u32(flash.data()+page)==sharedSignature);
+    assert(s.disk.plugin[0].autostart&&s.locatePlugin("test.one")==0&&!s.loadPlugin(0,1));
+    assert(!put(0,"test.two",secondZip)&&!put(1,"test.one",secondZip));
+    unsigned available=s.freeBytes();
+    assert(available==capacity-((firstZip.size()+page-1)/page)*page);
+    tear=true;assert(!s.autoPlugin(0,false)&&!put(0,"test.one",secondZip));tear=false;
+    reboot(s);samePlugin(s,0,0,firstZip);
+    assert(s.freeBytes()==available&&s.disk.plugin[0].autostart);
+    noMem=true;assert(!s.loadPlugin(0));noMem=false;
+    assert(s.autoPlugin(0,false));reboot(s);
+    assert(!s.disk.plugin[0].autostart&&s.disk.serial==serial);
+    auto oldWrites=writes;
+    assert(s.autoPlugin(0,false)&&writes==oldWrites);
+    assert(put(0,"test.one",secondZip));reboot(s);
+    samePlugin(s,0,0,secondZip);samePlugin(s,0,1,firstZip);
+    // 交由换机工具解析固件原样产出的双目录和离散页，防止两端常量漂移。
+    std::ofstream sample("shared.bin",std::ios::binary);
+    sample.write(reinterpret_cast<const char*>(flash.data()),flash.size());
+    sample.close();assert(sample);
+    assert(s.rollbackPlugin(0));reboot(s);
+    samePlugin(s,0,0,firstZip);samePlugin(s,0,1,secondZip);
+    assert(s.rollbackPlugin(0)&&s.rollbackPlugin(0)&&s.releasePlugin(0));
+    assert(!s.releasePlugin(0)&&!s.rollbackPlugin(0)&&!s.loadPlugin(0,1)&&s.freeBytes()==available);
+    assert(s.disk.serial==serial&&!s.disk.bytes[undo]);
+    for(unsigned i=1;i<pluginSlots;++i)
+        assert(put(i,("test.plg"+std::to_string(i)).c_str(),firstZip));
+    reboot(s);
+    for(unsigned i=0;i<pluginSlots;++i)samePlugin(s,i,0,firstZip);
+    // 与当前主题共享原子提交目录，主题断电、热插件损坏都不应令所有包无法挂载。
+    assert(s.begin(firstZip.data(),unsigned(firstZip.size()),none,s.disk.serial));
+    assert(!s.removePlugin(1)&&!put(0,"test.one",secondZip));
+    assert(s.step()==0);reboot(s);assert(s.disk.serial==serial&&!s.disk.bytes[9]);
+    add(s,firstZip,9);reboot(s);equal(s,9,firstZip);samePlugin(s,0,0,firstZip);
+    assert(put(0,"test.one",secondZip));
+    unsigned p=0;while(p<pages&&s.disk.owner[p]!=pluginOwner(0))++p;
+    assert(p<pages);flash[(p+2)*page]^=1;
+    reboot(s);assert(!s.loadPlugin(0));equal(s,9,firstZip);samePlugin(s,1,0,firstZip);
+    assert(s.rollbackPlugin(0));samePlugin(s,0,0,firstZip);
+    assert(s.remove(9));
+    for(unsigned i=0;i<pluginSlots;++i)assert(s.removePlugin(i));
+    reboot(s);assert(s.freeBytes()==capacity&&s.disk.serial==serial+2);
+    flash=seed;reboot(s);
+    printf("PASS hot install, autostart, rollback, torn writes, shared storage, 8 plugins, CRC, no leaked pages; directory grows %u B in PSRAM\n",
+           unsigned(2*(sizeof(SharedDirectory)-sizeof(Directory))));
+}
 int main(){
     Store s={};
     images=file("images.dat");
@@ -216,6 +282,7 @@ int main(){
     assert(scenes==(sparse?19u:26u));
     printf("PASS official seed, nine ZIPs, %u scenes: %u B, allocated %u B, free %u B\n",scenes,total,used,initial);
     invalid(s);
+    testPlugins(s,seed);
     auto garden=file("garden.zip"),update=file("upgrade.zip"),wrong=file("wrong.zip");
     assert(!s.begin(garden.data(),unsigned(garden.size()),none,0)); // 旧页面
     assert(!s.begin(garden.data(),unsigned(garden.size()),9,s.disk.serial)); // 不能更新空槽
@@ -268,7 +335,18 @@ int main(){
         reboot(s);equal(s,8,large);equal(s,undo,zips[8]);
         assert(!s.items[8].artMask&&s.items[undo].artMask==0x19d);
     }
+    // 精简图集提高了剩余容量。先用真实页写入将可用空间降到不足一份旧包，检查拒绝和回收。
+    unsigned occupied=0,remaining=s.freeBytes();
+    while(s.freeBytes()>=large.size()){
+        unsigned need=unsigned(s.freeBytes()-large.size())+1;
+        Bytes padding(need>pluginLimit?pluginLimit:need,0x5a);
+        std::string id="test.pad"+std::to_string(occupied);
+        assert(occupied<pluginSlots&&s.installPlugin(occupied,id.c_str(),padding.data(),unsigned(padding.size()),false));
+        ++occupied;
+    }
     assert(s.freeBytes()<large.size()&&!s.begin(large.data(),unsigned(large.size()),8,s.disk.serial));
+    while(occupied)assert(s.removePlugin(--occupied));
+    assert(s.freeBytes()==remaining);
     if(sparse){
         assert(s.rollback(8));
         reboot(s);equal(s,8,zips[8]);equal(s,undo,large);

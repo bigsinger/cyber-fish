@@ -975,7 +975,7 @@ bool begin(){
     cfg.stack_size=12288;cfg.max_open_sockets=9;cfg.max_uri_handlers=sizeof(webdata::files)/sizeof(webdata::files[0])+17;
 #endif
 #ifdef CYBERBOX_VOICE
-    cfg.max_uri_handlers+=6;
+    cfg.max_uri_handlers+=8;
 #endif
     cfg.core_id=0;cfg.lru_purge_enable=true;
     cfg.open_fn=connected;
@@ -996,6 +996,7 @@ bool begin(){
 #ifdef CYBERBOX_SPEAKER
 #ifdef CYBERBOX_VOICE
         &&route("/voice",HTTP_GET,voiceRoute)&&route("/voice",HTTP_POST,voiceRoute)
+        &&route("/addons",HTTP_GET,addons::http)&&route("/addons",HTTP_POST,addons::http)
         &&route("/plugins",HTTP_GET,serviceHttp)&&route("/plugins",HTTP_POST,serviceHttp)
         &&route("/radio",HTTP_GET,radioRoute)&&route("/radio",HTTP_POST,radioRoute)
 #endif

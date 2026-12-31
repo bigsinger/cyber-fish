@@ -1,7 +1,6 @@
 """两台小智 S3 之间迁移。源机只读，目标机只改动内容不同的扇区。"""
 import io
 import struct
-import zlib
 from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
@@ -20,29 +19,6 @@ def _u32(data, pos):
     return struct.unpack_from("<I", data, pos)[0]
 
 
-def _catalog_ok(index, pages):
-    """核对 CBP2 双目录和离散页，包含回滚槽位与上传的两张点缀。"""
-    if (index[:8] != b"CBP2\x02\0\0\0" or
-            zlib.crc32(index[:1020]) != _u32(index, 1020)):
-        return False
-    owners = index[148:914]
-    if max(owners) > 19 or _u32(index, 1014) >> 30:
-        return False
-    for slot in range(19):
-        if slot < 17:
-            size, crc = _u32(index, 12 + 4 * slot), _u32(index, 80 + 4 * slot)
-        else:
-            at = 914 + 50 * (slot - 17)
-            size, crc = (8192 if index[at] else 0), _u32(index, at + 46)
-        if size > 1024 * 1024 or owners.count(slot + 1) != (size + PAGE - 1) // PAGE:
-            return False
-        if size:
-            data = b"".join(pages[i*PAGE:(i+1)*PAGE] for i, n in enumerate(owners) if n == slot+1)
-            if zlib.crc32(data[:size]) != crc:
-                return False
-    return True
-
-
 def _fixed_parts(raw):
     hw._require(len(raw) == SIZE and raw[PART] == hw._partitions(),
                 "A 不是受支持的小智 S3 赛博盒子，不能作为换机来源。")
@@ -59,9 +35,12 @@ def _fixed_parts(raw):
     layout = fw._resources(parts, speaker)
     hardware = "s3-speaker" if speaker else "s3-xiaozhi"
     hw._application(raw[0x10000:0x400000], SimpleNamespace(layout=layout, hardware=hardware), installed=True)
-    pages = raw[0x862000:0xA00000] + raw[0xBA0000:0xD00000]
-    hw._require(any(_catalog_ok(raw[pos:pos+1024], pages) for pos in (0x860000, 0x861000)),
-                "A 的玩法目录或内容校验失败，未写入 B。")
+    try:
+        _, catalog = hw.plugcatalog.checked(raw)
+    except ValueError as exc:
+        raise RuntimeError("A 的玩法库不可迁移，" + str(exc)) from exc
+    hw._require(catalog[:8] != hw.plugcatalog.SHARED or hw.plugcatalog.MARKER in app,
+                "A 的应用与插件目录不兼容，未写入 B。")
     # _image 返回摘要之前的有效部分。保留随附的 32 字节摘要，
     # 防止旧 ROM 在应用或图集尾部留下的无关数据进入新设备。
     if hw.servicebank.build_id(app) is not None:
@@ -95,7 +74,7 @@ def build_image(source, before, *, copy_network=True):
     image = bytearray(b"\xff") * SIZE
     for start, part in fixed.items():
         image[start:start+len(part)] = part
-    # 玩法双目录、离散页、上传素材、留言及音频分区作为整体迁移，包含回滚与存档。
+    # 玩法和插件双目录、离散页、上传素材、留言及音频分区作为整体迁移，包含回滚与存档。
     for start, stop in ((0x860000, 0xA40000), (0xBA0000, SIZE)):
         image[start:stop] = source[start:stop]
     image[NVS] = config

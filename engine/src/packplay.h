@@ -187,7 +187,7 @@ static bool activate(unsigned slot,bool reset=false){
 static void mountPackages(Preferences &store,bool nv){
     using namespace packages;
     if(!art||art->size>0xa0000||!packages::mount()){
-        Serial.println("CBP2-S3: resource area unavailable");data.mode=Fish;data.tour=0;
+        Serial.println("CBP2-S3/CBP3-S3: resource area unavailable");data.mode=Fish;data.tour=0;
         notes::setMode(0);return;
     }
     auto *session=(Session*)ps_calloc(1,sizeof(Session));

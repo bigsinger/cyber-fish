@@ -180,6 +180,21 @@ class Services(unittest.TestCase):
         self.assertTrue(self.cpp.applySlot(1))
         self.assertEqual(self.cpp.reads(1), 3)
 
+    def test_hot_uninstall_and_reinstall_only_changes_directory(self):
+        self.mount()
+        self.assertTrue(self.upload(1, self.radio))
+        self.assertTrue(self.cpp.applySlot(1))
+        self.mount()
+        self.assertTrue(self.cpp.detachSlot(1))
+        self.assertEqual(self.cpp.countWrites(), 1)
+        self.assertEqual(sb.snapshot(self.raw, BUILD), {})
+        self.mount()
+        self.assertEqual(self.cpp.reads(1), 0)
+        self.assertTrue(self.upload(1, self.radio))
+        self.assertTrue(self.cpp.applySlot(1))
+        self.assertEqual(self.cpp.countWrites(), 2)
+        self.assertEqual(self.cpp.reads(1), 3)
+
     def test_remove_and_interrupted_directory(self):
         apply(self.raw, self.factory)
         self.mount()

@@ -4,6 +4,8 @@
 #include <string.h>
 
 #ifndef SERVICEBANK_TEST
+#include <atomic>
+#include <esp_timer.h>
 #include <esp_flash.h>
 #include <esp_flash_encrypt.h>
 #include <esp_heap_caps.h>
@@ -14,7 +16,7 @@
 #include "moduletrust.h"
 #endif
 
-// 仅由管理线程操作。正在映射服务时只可上传到备用区，apply/remove 前必须卸载 XIP。
+// 仅由管理线程操作。正在映射服务时只可上传到备用区，apply/remove 前必须封锁入口并等所有工作线程离开 XIP。
 namespace servicebank {
 constexpr uint32_t address(unsigned id){ return id==0?0x630000u:id==1?0x740000u:0; }
 constexpr uint32_t capacity(unsigned id){ return id==0?0x110000u:id==1?0x30000u:0; }
@@ -40,6 +42,15 @@ static_assert(sizeof(Manifest)==84&&sizeof(Record)==160&&sizeof(Index)==344,"CVP
 // 主机回归用模拟闪存和独立签名校验替换此层，不跳过事务、解析或读回核验。
 #ifndef SERVICEBANK_TEST
 namespace io {
+// Flash 擦写会暂停另一个核的任务，不应计入独立脚本的执行预算。
+static portMUX_TYPE measure=portMUX_INITIALIZER_UNLOCKED;
+static unsigned flashUs=0,writing=0;
+inline unsigned executionClock(){
+    portENTER_CRITICAL(&measure);
+    unsigned t=(writing?writing:unsigned(esp_timer_get_time()))-flashUs;
+    portEXIT_CRITICAL(&measure);
+    return t;
+}
 inline bool read(uint32_t at,void *p,unsigned n){
     return esp_flash_read(esp_flash_default_chip,p,at,n)==ESP_OK;
 }
@@ -47,9 +58,17 @@ inline bool replace(uint32_t at,const void *p,unsigned n){
     if((at&(detail::page-1))||n>detail::page||
        !((at>=0x630000&&at<0x800000)||(at>=0xA40000&&at<0xAF2000)))return false;
     // 每次独立擦写一扇区，间歇让出 CPU 给 Wi-Fi 和看门狗。
-    if((at&0x7fff)==0)vTaskDelay(1);
-    return esp_flash_erase_region(esp_flash_default_chip,at,detail::page)==ESP_OK&&
-           (!n||esp_flash_write(esp_flash_default_chip,p,at,n)==ESP_OK);
+    vTaskDelay(1);
+    portENTER_CRITICAL(&measure);
+    writing=unsigned(esp_timer_get_time());
+    portEXIT_CRITICAL(&measure);
+    bool ok=esp_flash_erase_region(esp_flash_default_chip,at,detail::page)==ESP_OK&&
+            (!n||esp_flash_write(esp_flash_default_chip,p,at,n)==ESP_OK);
+    portENTER_CRITICAL(&measure);
+    flashUs+=unsigned(esp_timer_get_time())-writing;
+    writing=0;
+    portEXIT_CRITICAL(&measure);
+    return ok;
 }
 inline bool available(){
     uint32_t size=0;
@@ -266,6 +285,18 @@ public:
         io::release(buffer);
         return ok;
     }
+    // 目录事务立即释放固定槽。原生镜像仅含公开代码和模型，不含用户配置。
+    // 延迟到复用扇区时再擦写，避免在显示和播放期间连续擦除数百页。
+    bool detach(unsigned id){
+        if(!ready||busy||id>=2)return false;
+        auto next=current;
+        uint32_t bit=1u<<id;
+        next.slot[id]={};
+        next.autostart&=~bit;next.pending&=~bit;next.purge&=~bit;
+        if(!commit(next))return false;
+        validMask&=~bit;damagedMask&=~bit;
+        return true;
+    }
     bool remove(unsigned id,bool defer=false){
         if(!ready||busy||id>=2)return false;
         uint32_t bit=1u<<id;
@@ -363,7 +394,8 @@ public:
                 imageCrc=io::crc(imageCrc,buffer+part,take);
                 if(part+take==detail::page||off+take==record.h.size){
                     memset(buffer+part+take,0xff,detail::page-part-take);
-                    if(!io::replace(detail::backup(plugin,off-part),buffer,detail::page))return fail();
+                    uint32_t shadow=detail::backup(plugin,off-part);
+                    if(!detail::same(shadow,buffer,detail::page)&&!io::replace(shadow,buffer,detail::page))return fail();
                 }
             }else{
                 memcpy(suffix+used-(total-sizeof(suffix)),p,take);

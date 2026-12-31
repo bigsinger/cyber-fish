@@ -292,7 +292,7 @@ def enhance(html, modules=True):
         plugins = (here/'plugins.html').read_text('utf8').replace('<!-- VOICE -->', (here/'voice.html').read_text('utf8'))
         change('<section id="components" hidden>', plugins+'<section id="components" hidden>')
         change('  if(!r.ok)throw r.status;', """  if(!r.ok){
-   if((url==='/plugins'||url.startsWith('/plugins?')||url==='/radio')&&r.status!==401&&r.headers.get('content-type')?.startsWith('text/plain'))
+   if((url==='/addons'||url.startsWith('/addons?')||url==='/plugins'||url.startsWith('/plugins?')||url==='/radio')&&r.status!==401&&r.headers.get('content-type')?.startsWith('text/plain'))
     throw {status:r.status,detail:(await r.text()).slice(0,192)};
    throw r.status
   }""")
@@ -485,6 +485,7 @@ def enhance(html, modules=True):
     icons = (proto / 'icons.js').read_text('utf8')
     if speaker:
         icons = icons.replace("const foldPaths={", """const foldPaths={
+ addonBox:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM17.5 14v7M14 17.5h7',
  pluginBox:'M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v4',
  radioBox:'M3 8l16-6M2 8h20v13H2zM6 12h5m-5 4h3M19 14a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
  voiceBox:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8',""")

@@ -4,6 +4,7 @@
 不读写设备或文件。未授权的配置只以完整二进制记录保留，不展示内容。
 """
 import binascii
+import re
 import struct
 import uuid
 
@@ -29,6 +30,11 @@ TYPES.update({k: INDEX for k in (
     b'box1 box2 box3 box4 box5 cbp2 pets pets2 pets3 quiet-v1 widgets1 alarm-v2 '
     b'tips1 tips2 tips3 tips4 tipsPlay tipsPlay3 tipsPlay4 voice-map'
 ).split()})
+
+
+def _plugin(name):
+    # 热插件按 ID 的 FNV-1a 值独立存储。仅迁移设备使用的键格式，包含卸载时保留的设置。
+    return re.fullmatch(b"plg[0-9a-f]{8}", name) is not None
 
 
 def _check(ok, why):
@@ -130,6 +136,8 @@ def _parse(data):
         if key[0] == APP and name in TYPES:
             typ = group[-1][1]
             _check(typ == TYPES[name] or (typ == BLOB and TYPES[name] == INDEX), '应用键类型不匹配')
+        if key[0] == APP and _plugin(name):
+            _check(group[-1][1] in (INDEX, BLOB) and 0 < _blob_size(group) <= 2500, '插件设置类型或大小不匹配')
         items[key] = group
     return spaces, items
 
@@ -277,10 +285,10 @@ def build(source: bytes, target_data: bytes, *, copy_network: bool = False,
     _check(APP in src_spaces, '源分区缺少应用命名空间')
     original_spaces = dict(spaces)
     target = _ensure(spaces, APP)
-    keep = {k: group for k, group in old.items() if k[0] != APP or k[1] not in TYPES}
+    keep = {k: group for k, group in old.items() if k[0] != APP or (k[1] not in TYPES and not _plugin(k[1]))}
     expected = dict(keep)
     for key, group in src.items():
-        if key[0] == APP and key[1] in TYPES:
+        if key[0] == APP and (key[1] in TYPES or _plugin(key[1])):
             expected[key] = _move(group, target)
     home = (NETWORK, b'home')
     if copy_network and home in src:

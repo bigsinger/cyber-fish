@@ -1,6 +1,62 @@
 <section id="plugins" hidden>
+<div id="addonBox">
+<div class="row"><h2>扩展插件</h2><small id="addonCount">正在读取…</small></div>
+<div class="row addonTools">
+<button type="button" id="addonAdd" class="primary" disabled>＋ 安装 ZIP</button>
+<button type="button" id="addonReload" disabled>刷新</button>
+<small id="addonSpace"></small>
+</div>
+<input type="file" id="addonFile" accept=".zip,application/zip" hidden>
+<div id="addonCheck" hidden>
+<strong id="addonTitle"></strong>
+<small id="addonSummary"></small>
+<small id="addonSize"></small>
+<small id="addonGrants"></small>
+<small id="addonAction"></small>
+<div class="row">
+<button type="button" id="addonCancel">取消</button>
+<button type="button" id="addonKeep">仅安装</button>
+<button type="button" id="addonInstall" class="primary">安装并自启</button>
+</div>
+</div>
+<small id="addonNotice" role="status"></small>
+<div id="addonList"></div>
+<small id="addonTip">安装或更新通用插件无需重启。插件可跨玩法运行，与玩法共享存储空间。只安装可信来源的 ZIP。</small>
+<template id="addonItem">
+<details class="assetGroup">
+<summary><strong></strong><small class="addonState"></small></summary>
+<div class="assetItems">
+<small class="addonInfo"></small>
+<small class="addonStorage"></small>
+<small class="addonCaps"></small>
+<div class="row addonRun">
+<label>开机自启 <button type="button" class="wSwitch" role="switch" aria-checked="false"></button></label>
+<button type="button" class="addonStart"></button>
+</div>
+<div class="addonStatus" role="status"></div>
+<small class="addonError" role="alert"></small>
+<div class="addonFields"></div>
+<small class="addonResult" role="status"></small>
+<div class="row addonManage">
+<button type="button" class="addonUpload">更新</button>
+<button type="button" class="addonRollback">回滚</button>
+<button type="button" class="addonRelease">释放备份</button>
+<button type="button" class="addonRemove">卸载</button>
+</div>
+<div class="addonForget" hidden>
+<small>卸载会停止服务并移除插件和备份。重新安装时要继续使用现有设置吗？</small>
+<div class="row">
+<button type="button" class="addonUndo">取消</button>
+<button type="button" class="addonErase">一并清除</button>
+<button type="button" class="addonRetain">保留设置</button>
+</div>
+</div>
+</div>
+</details>
+</template>
+</div>
 <div id="pluginBox">
-<div class="row"><h2>插件管理</h2><small id="pluginSpace" role="status">正在读取…</small></div>
+<div class="row"><h2>原生插件</h2><small id="pluginSpace" role="status">正在读取…</small></div>
 <div id="pluginList"></div>
 <template id="pluginItem">
 <div class="pluginItem">
@@ -16,7 +72,7 @@
 <input id="pluginFile" type="file" accept=".zip,application/zip" hidden>
 <div class="row"><small id="pluginCount"></small><button type="button" id="pluginReload">刷新</button></div>
 <small id="pluginNotice" role="status"></small>
-<small>仅选择来源可信、与设备匹配的插件 ZIP。安装、更新和卸载后盒子会重启。开机自启控制下次开机，启动和停止立即生效。</small>
+<small>请选择与固件配套的原生 ZIP。正常安装、更新和卸载无需重启。服务正在使用时请先停止。</small>
 </div>
 <!-- VOICE -->
 <div id="radioBox" hidden>

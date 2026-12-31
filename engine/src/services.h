@@ -10,6 +10,7 @@ static void tick(uint32_t,bool,bool,bool);
 static void stop();
 static bool idle();
 static bool busy();
+static bool preset(unsigned,unsigned);
 static esp_err_t http(httpd_req_t*);
 }
 
@@ -22,12 +23,19 @@ static const uint8_t binding[] __attribute__((used))={
 };
 static servicebank::Bank bank;
 static std::atomic<bool> on[2];
-static std::atomic<uint32_t> restartAt{0};
+// 保留两个固定映射，空槽禁止调用。最后一个工作线程在宿主内核内交还执行权，随后才能擦写 XIP。
+static std::atomic<unsigned> tasks[2];
+static std::atomic<bool> closing{false};
+static __attribute__((noinline,noclone,noreturn)) void departed(unsigned id){
+    tasks[id].fetch_sub(1);
+    vTaskDelete(nullptr);
+    for(;;)vTaskDelay(portMAX_DELAY);
+}
 static std::atomic<int> change{0};
 static bool mapped[2]={},available=false;
 static uint32_t mapError=0;
 static spi_flash_mmap_handle_t handles[2]={};
-// S3 共用指令/数据 MMU。只在启动早期有序占用虚地址，确认页号后立即退还占位映射。
+// S3 共用指令/数据 MMU。只在启动早期有序占用虚地址，确认页号后立即退还前缀占位映射。
 // 不改 MMU 表，不使用可写 RAM 执行代码。主区必须先通过签名、目标、构建和读回校验。
 static bool reserve(){
     constexpr uintptr_t base=0x42000000,first=0x630000,last=0x770000;
@@ -60,7 +68,7 @@ static bool reserve(){
         if(mapError)break;
     }
     if(start<first)spi_flash_munmap(pad);
-    for(unsigned id=0;id<2;id++)if(mapped[id]&&(mapError||!bank.installed(id))){
+    for(unsigned id=0;id<2;id++)if(mapped[id]&&mapError){
         spi_flash_munmap(handles[id]);mapped[id]=false;
     }
     return !mapError;

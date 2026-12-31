@@ -1,0 +1,12 @@
+{
+  "controls": [
+    {"key": "begin", "type": "button", "label": "开始新一组"},
+    {"key": "pause", "type": "button", "label": "暂停或继续"},
+    {"key": "reset", "type": "button", "label": "结束本组"},
+    {"key": "focus", "type": "number", "label": "专注分钟", "min": 1, "max": 120, "default": 25},
+    {"key": "rest", "type": "number", "label": "休息分钟", "min": 1, "max": 60, "default": 5},
+    {"key": "rounds", "type": "number", "label": "专注轮数", "min": 1, "max": 12, "default": 1},
+    {"key": "note", "type": "switch", "label": "阶段结束时显示温馨提示", "default": false},
+    {"key": "tone", "type": "select", "label": "提示音", "options": ["关闭", "气泡", "木鱼与寺钟", "流星"], "default": "关闭"}
+  ]
+}

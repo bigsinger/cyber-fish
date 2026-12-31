@@ -19,6 +19,9 @@ namespace boxSound {static struct {uint8_t volume;} plan={0};}
 static unsigned elapsed,samples,offset,failures,openSockets;
 static unsigned sampleRemainder,connected,firstOutput,holdCount,paceBytes,headerBytes;
 static unsigned delayMs=3600;
+static unsigned pausedLinks,httpsConnections,certChecks,partialWrites;
+static bool usingTls,rejectUpgrade;
+static const char *address="http://localhost/test.mp3";
 static bool interrupt,outputDropped;
 static uint8_t alarmClip[32];
 static uint32_t millis(){return elapsed;}
@@ -44,21 +47,32 @@ static void vTaskDelay(unsigned ms){
 }
 using esp_transport_handle_t=bool;
 static std::string response,continuation;
-static bool esp_transport_ssl_init(){++openSockets;return true;}
-static bool esp_transport_tcp_init(){++openSockets;return true;}
+static bool esp_transport_ssl_init(){usingTls=true;++openSockets;return true;}
+static bool esp_transport_tcp_init(){usingTls=false;++openSockets;return true;}
 static void esp_transport_destroy(bool){assert(openSockets);--openSockets;}
 static constexpr int esp_crt_bundle_attach=0;
-static void esp_transport_ssl_crt_bundle_attach(bool,int){}
-static int esp_transport_connect(bool,const char*,int,int){
+static void esp_transport_ssl_crt_bundle_attach(bool,int){assert(usingTls);++certChecks;}
+static int esp_transport_connect(bool,const char*,int port,int){
     offset=0;
+    if(usingTls){
+        ++httpsConnections;
+        assert(certChecks==httpsConnections&&port==443);
+        if(rejectUpgrade)return -1;
+    }else assert(port==80);
     if(failures){--failures;return -1;}
     ++connected;
     return 0;
 }
-static int esp_transport_write(bool,const char*,int n,int){return n;}
+static int esp_transport_write(bool,const char*,int n,int){
+    if(n<=43)return n;
+    ++partialWrites;return 43;
+}
 static int esp_transport_read(bool,char *p,unsigned n,int timeout){
     const std::string &wire=connected==1?response:continuation;
-    if(offset>=wire.size())return -1;
+    if(offset>=wire.size()){
+        if(connected>pausedLinks)return -1;
+        vTaskDelay(timeout);return 0;
+    }
     if(paceBytes){
         // 前 9 秒按码率到达，随后每 9 秒断供一段时间再补齐。平均带宽充足。
         unsigned at=offset>headerBytes?(offset-headerBytes)*1000/paceBytes:0;
@@ -92,7 +106,8 @@ static void play(const std::string &wire,unsigned failuresBeforeSuccess=0,
                  const std::string &tail="",unsigned pace=0){
     // 与设备每次启动电台时一致，零初始化全新的工作区。
     std::unique_ptr<boxRadio::Player> player(new boxRadio::Player{});
-    strcpy(player->source,"http://localhost/test.mp3");
+    strcpy(player->source,address);
+    httpsConnections=certChecks=partialWrites=0;
     player->version=speakerDriver::detail::snapshot().version;
     samples=elapsed=connected=firstOutput=sampleRemainder=holdCount=0;
     outputDropped=false;
@@ -171,6 +186,44 @@ int main(){
     assert(connected==2&&boxRadio::retries==1&&boxRadio::phase==boxRadio::Idle);
     assert(!outputDropped&&boxRadio::gaps==0&&boxRadio::decoded==1400);
 
+    // 重连时服务端补发了 60 帧。每帧都带不同的辅助数据，且保持正常的静音解码。
+    std::string seq=frames(830,64);
+    for(unsigned i=0;i<830;++i){
+        seq[i*192+190]=char(i>>8);seq[i*192+191]=char(i);
+    }
+    const std::string header="ICY 200 OK\r\nContent-Type: audio/mpeg\r\n\r\n";
+    play(header+seq.substr(0,700*192),0,file(seq.substr(640*192)));
+    assert(boxRadio::duplicates==60&&boxRadio::decoded==830&&boxRadio::gaps==0);
+    assert(partialWrites>2);
+
+    // 约 13 KiB 的首批数据后无限停送。只申请同主机的加密连接，不把半段旧音频拼到新流。
+    std::string stalled=header+data.substr(0,13000);
+    address="http://stream.example.org/live.mp3";pausedLinks=1;
+    play(stalled,0,file(data));
+    assert(connected==2&&httpsConnections==1&&boxRadio::secure);
+    assert(boxRadio::stalls==1&&boxRadio::tlsTries==1&&boxRadio::decoded==700&&boxRadio::gaps==0);
+    assert(boxRadio::targetMs==6900);
+    assert(boxRadio::worstWait>=4200&&boxRadio::worstWait<4600);
+    assert(boxRadio::phase==boxRadio::Idle&&boxRadio::retries==1);
+
+    // 同主机 TLS 试连失败，保留用户原本填写的 HTTP。原生 HTTPS 的请求始终只用 TLS。
+    rejectUpgrade=true;
+    play(stalled,0,file(data));
+    assert(connected==2&&httpsConnections==1&&!boxRadio::secure&&boxRadio::decoded==700);
+    assert(boxRadio::phase==boxRadio::Idle&&boxRadio::retries==2);
+    rejectUpgrade=false;
+    address="https://stream.example.org/live.mp3";
+    play(stalled,0,file(data));
+    assert(connected==2&&httpsConnections==2&&boxRadio::secure&&boxRadio::tlsTries==0);
+
+    // 一直只吐片段时禁止把互不相邻的开头拼接起来，将失败如实上报。
+    pausedLinks=99;
+    address="http://127.0.0.1/live.mp3";
+    play(stalled,0,stalled);
+    assert(connected==7&&!httpsConnections&&boxRadio::stalls==7);
+    assert(boxRadio::phase==boxRadio::Failed&&!boxRadio::decoded&&!samples);
+    assert(boxRadio::retries==6&&elapsed<45000);
+    pausedLinks=0;
     interrupt=true;
     play(file(body));
     assert(boxRadio::phase==boxRadio::Idle&&speakerDriver::detail::snapshot().data==alarmClip);

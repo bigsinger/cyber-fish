@@ -20,6 +20,7 @@ from firmware import _partitions
 # 打包、控制台升级和换机共享一套插件目录及验签规则。
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "engine" / "tools"))
 import servicebank
+import plugcatalog
 from timing import operation
 
 
@@ -193,8 +194,15 @@ def _can_upgrade(before, plan):
         _require(before[start:start + len(data)] == data,
                  label + "不一致，无法保留升级。未写入，不会自动清除。")
     _application(before[_APP:_RESOURCES], plan, installed=True)
-    _require(any(before[pos:pos + 4] == b"CBP2" for pos in (0x860000, 0x861000)),
-             "未识别赛博盒子玩法库，无法保留升级。")
+    headers = [before[pos:pos+4] for pos in plugcatalog.DIRECTORIES]
+    _require(b"CBP2" in headers or b"CBP3" in headers, "未识别赛博盒子玩法库，无法保留升级。")
+    if b"CBP3" in headers:
+        try:
+            plugcatalog.checked(before)
+        except ValueError as exc:
+            raise RuntimeError("无法保留升级，" + str(exc)) from exc
+        _require(plugcatalog.MARKER in plan.segments[_APP],
+                 "目标固件无法识别共享插件目录。请使用支持 CBP3 的引擎，不可保留降级。")
     old = _image(before[_APP:_RESOURCES], "原应用", exact=False)
     folder = getattr(plan, "plugins", None) or Path(__file__).resolve().parents[2] / "packages/plugins"
     return servicebank.upgrade_segments(before, old, plan.segments[_APP], folder)

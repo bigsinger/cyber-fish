@@ -1,0 +1,10 @@
+{
+  "controls": [
+    {"key": "enabled", "type": "switch", "label": "开启整点提醒", "default": false},
+    {"key": "first", "type": "number", "label": "开始小时", "min": 0, "max": 23, "default": 8},
+    {"key": "last", "type": "number", "label": "结束小时", "min": 0, "max": 23, "default": 21},
+    {"key": "note", "type": "switch", "label": "显示生活关怀提示", "default": false},
+    {"key": "tone", "type": "select", "label": "提示音", "options": ["关闭", "气泡", "木鱼与寺钟", "流星"], "default": "关闭"},
+    {"key": "test", "type": "button", "label": "立即试一次"}
+  ]
+}

@@ -35,6 +35,12 @@ int main(){
     assert(strstr(request,"Host: local\r\n")&&strstr(request,"Connection: keep-alive\r\n"));
     for(auto s:{"http://","http://u:p@a/b","http://a b","http://a\r\nHost: x","file:///s","https://a:0",
         "http://host:65536/","http://a:/","http://host\\path","http://a/#fragment"})assert(!url.parse(s));
+    assert(url.parse("http://stream.example.org/live.mp3")&&url.tlsCandidate());
+    assert(url.request(request,sizeof(request))&&strstr(request,"Cache-Control: no-cache, no-transform\r\n"));
+    for(auto s:{"https://stream.example.org/live.mp3","http://10.0.0.1/a","http://intranet/stream",
+                "http://home.local/stream","http://host.LAN/test","http://stream.example.org:8000/live",
+                "http://stream.example.org/live?channel=1"})
+        assert(url.parse(s)&&!url.tlsCandidate());
     auto header="HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Type: audio/mpeg\r\n";
     string raw="abc"; raw.push_back(1); raw+=string(16,'X');raw+="def";raw.push_back(0);raw+="ghi";
     for(unsigned step=1;step<222;++step){

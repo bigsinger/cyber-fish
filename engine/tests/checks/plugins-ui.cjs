@@ -14,6 +14,57 @@ const s={game,scene:0,style:0,locked:1,live:0,dynamic:1,automatic:0,saved:1,asse
   {slot:10,mode:9,name:'花园',id:'demo.garden',version:'1.0.0',bytes:3000,custom:1}]},
  notes:{enabled:1,mask:1,effective:1,follow:0,rev:1,playing:-1,folder:0,next:0,wait:30,minutes:1,count:1},
  sound:{names:['泡泡'],free:3000000,total:3000000,enabled:1,volume:30,minutes:5,mask:1,playing:-1,wait:0}};
+const hosts=['box.invalid'];
+const controls=[
+ {key:'on',label:'打开功能',type:'switch',default:false},
+ {key:'interval',label:'提醒间隔',type:'number',min:1,max:200,default:25},
+ {key:'source',label:'提醒声音',type:'select',options:['甲','乙'],default:'甲'},
+ {key:'note',label:'显示内容',type:'text',default:'休息片刻'},
+ {key:'fire',label:'立即执行',type:'button'}
+];
+const water={id:'life.water',name:'喝水提醒<span>',description:'<b>工作时记得补充水分。</b>',version:'1.0.0',bytes:910,hosts,
+ requires:['timer','message.show','http.get'],ui:{controls}};
+const apps={api:1,capacity:8,maxZip:98304,free:1237600,items:[]};
+const history=[];
+const makeZip=n=>{const b=Buffer.alloc(910,n);b.writeUInt32LE(0x04034b50);return b};
+const addonRequest=(route,u,req)=>{
+ const fail=body=>route.fulfill({status:422,contentType:'text/plain; charset=utf-8',body});
+ if(u.search){
+  const zip=req.postDataBuffer();
+  assert.equal(req.headers()['content-type'],'application/octet-stream');
+  const ver=zip[10];
+  if(!ver)return fail('不支持的能力');
+  const p={...water};
+  if(ver===2)p.version='2.0.0';
+  if(ver===3){p.id='office.timer';p.name='番茄钟';p.hosts=[];p.requires=['timer']}
+  const current=apps.items.find(e=>e.id===p.id);
+  history.push(u.search);
+  if(u.search==='?check=1')return route.fulfill({json:{...p,update:!!current}});
+  assert.ok(u.search==='?install=0'||u.search==='?install=1');
+  if(current)Object.assign(current,p,{backup:current.bytes});
+  else apps.items.push({...p,installed:true,running:u.search==='?install=1',auto:u.search==='?install=1',
+   status:'<b>正在工作</b>',error:'',used:19000,values:{on:false,interval:27,note:'下班',source:'甲'},backup:0});
+ }else{
+  const body=req.postData(),[id,op,arg,value]=body.split('\n');
+  history.push(body);
+  const p=apps.items.find(e=>e.id===id);
+  if(op==='auto')p.auto=arg==='1';
+  else if(op==='start'||op==='stop')p.running=op==='start';
+  else if(op==='set'){
+   assert.ok(controls.some(c=>c.key===arg));
+   p.values[arg]=value;
+  }else if(op==='button'){
+   assert.equal(arg,'fire');p.status='刚刚执行'
+  }else if(op==='inspect')return route.fulfill({json:{...water,hosts:['archive.invalid']}});
+  else if(op==='rollback'){assert.ok(p.backup);p.version='1.0.0'}
+  else if(op==='release'){assert.ok(p.backup);p.backup=0}
+  else if(op==='remove'){
+   assert.ok(arg==='0'||arg==='1');
+   apps.items.splice(apps.items.indexOf(p),1)
+  }else assert.fail(body)
+ }
+ return route.fulfill({json:{ok:true}})
+};
 const empty=()=>({name:'',url:''});
 const stream={phase:'idle',station:-1,rate:44100,kbps:128,error:'',retries:0,minutes:0,remaining:0,stations:Array.from({length:6},empty)};
 const services={abi:1,free:4096,items:['voice','radio'].map((id,i)=>({id,name:['智能语音','网络电台'][i],installed:!i,running:false,auto:false,bytes:1024,capacity:4096,version:'4.0.0',error:''}))};
@@ -39,13 +90,14 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
    if(path==='/state'&&req.headers()['x-pin']!=='012345')return route.fulfill({status:401});
    if(path==='/state')return route.fulfill({json:s});
    if(path==='/notes')return route.fulfill({json:{rev:1,names,lists,defaults:lists}});
-   if(!['/plugins','/radio','/voice'].includes(path))return binary(Buffer.alloc(0));
+   if(!['/plugins','/radio','/voice','/addons'].includes(path))return binary(Buffer.alloc(0));
    assert.equal(req.headers()['x-pin'],'012345');
    if(expired)return route.fulfill({status:401});
    if(!post){
-    reads.push(path);return route.fulfill({json:path==='/plugins'?services:path==='/radio'?stream:voice})
+    reads.push(path);return route.fulfill({json:path==='/addons'?apps:path==='/plugins'?services:path==='/radio'?stream:voice})
    }
    assert.equal(req.headers()['x-lagoon'],'1');writes.push(path);
+   if(path==='/addons')return addonRequest(route,u,req);
    const body=req.postData();
    if(path==='/radio'){
     assert.ok(services.items[1].running);
@@ -83,7 +135,62 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   assert.deepEqual(await $('#nav button').allTextContents(),['布置','互动','插件','资源','全局','设置']);
   assert.equal(await $('#global #voiceBox').count(),0);assert.deepEqual(reads,[]);
   await click('#tab-plugins');await expectText('#pluginSpace','4 KiB');
-  assert.deepEqual(reads,['/plugins']);assert.ok(await $('#voiceBox').isHidden()&&await $('#radioBox').isHidden());
+  await expectText('#addonCount','0 / 8');assert.deepEqual(reads,['/plugins','/addons']);assert.ok(await $('#voiceBox').isHidden()&&await $('#radioBox').isHidden());
+  // 独立 ZIP 无需重启，预检与安装使用同一份二进制。检查输入中的 HTML 只作文本处理。
+  const add='[data-addon="life.water"] ',other='[data-addon="office.timer"] ';
+  const fixture=async(n,trigger='#addonAdd')=>{
+   const picker=p.waitForEvent('filechooser');await $(trigger).click();
+   await (await picker).setFiles({name:'plugin.zip',mimeType:'application/zip',buffer:makeZip(n)})
+  };
+  const idle=()=>p.waitForFunction(()=>!document.querySelector('#addonReload').disabled);
+  await expectText('#addonCount','0 / 8');
+  await fixture(0);await expectText('#addonNotice','不支持的能力');
+  await fixture(1);await expectText('#addonGrants','box.invalid');
+  assert.ok((await $('#addonGrants').innerText()).includes('温馨提示'));
+  assert.equal(await $('#addonTitle span,#addonSummary b').count(),0);
+  await click('#addonCancel');assert.equal(apps.items.length,0);
+  await fixture(1);await click('#addonKeep');await idle();
+  await expectText(add+'.addonState','已停止');assert.ok(await $(add+'.addonFields').isHidden());
+  assert.ok(!apps.items[0].running&&!apps.items[0].auto);
+  await click(add+'.addonStart');await idle();
+  await click(add+'.addonRun [role=switch]');await idle();
+  assert.ok(apps.items[0].running&&apps.items[0].auto);
+  assert.equal(await $(add+'.addonStatus b').count(),0);
+  const field=k=>add+'[data-control="'+k+'"] ';
+  await click(field('on')+'button');await idle();
+  assert.equal(apps.items[0].values.on,'1');
+  await $(field('source')+'select').selectOption('乙');await idle();assert.equal(apps.items[0].values.source,'乙');
+  const num=field('interval');
+  await $(num+'input').fill('201');await click(num+'button');await expectText(add+'.addonResult','整数');
+  await $(num+'input').fill('99');
+  apps.items[0].values.interval=22;
+  apps.items[0].status='重新计时';
+  await expectText(add+'.addonStatus','重新计时');assert.equal(await $(num+'input').inputValue(),'99');
+  await click(num+'button');await idle();assert.equal(apps.items[0].values.interval,'99');
+  await $(field('note')+'input').fill('云'.repeat(33));
+  await click(field('note')+'button');await expectText(add+'.addonResult','96');
+  await $(field('note')+'input').fill('温馨提示');
+  await click(field('note')+'button');await idle();assert.equal(apps.items[0].values.note,'温馨提示');
+  await click(field('fire')+'button');await expectText(add+'.addonStatus','刚刚执行');
+  await click(add+'.addonStart');await idle();assert.equal(apps.items[0].running,false);
+  await fixture(3,add+'.addonUpload');await expectText(add+'.addonResult','ID 不一致');
+  await fixture(2,add+'.addonUpload');await expectText('#addonSize','2.0.0');
+  assert.ok(await $('#addonKeep').isHidden());
+  await click('#addonInstall');await idle();await expectText(add+'.addonStorage','2.0.0');
+  assert.equal(apps.items[0].running,false);assert.equal(apps.items[0].auto,true);
+  await click(add+'.addonRollback');await expectText('#addonGrants','archive.invalid');await click('#addonInstall');await idle();
+  await expectText(add+'.addonStorage','1.0.0');
+  await click(add+'.addonRelease');await idle();assert.ok(await $(add+'.addonRollback').isHidden());
+  await fixture(3);await click('#addonInstall');await idle();
+  assert.ok(apps.items[1].running&&apps.items[1].auto);
+  await click(add+'.addonRemove');await click(add+'.addonRetain');await idle();assert.equal(history.at(-1),'life.water\nremove\n0');
+  await click(other+'.addonRemove');
+  accept=false;await click(other+'.addonErase');assert.equal(apps.items.length,1);accept=true;
+  await click('#addonBox .panelFold');
+  const closed=reads.filter(path=>path==='/addons').length;
+  await p.waitForTimeout(3600);
+  assert.equal(reads.filter(path=>path==='/addons').length,closed);
+  await click('#addonBox .panelFold');
   await click(v+'[role=switch]');assert.equal(await $(v+'[role=switch]').getAttribute('aria-checked'),'true');
   assert.equal(services.items[0].running,false);
   await click(v+'.pluginRun');await $('#voiceBox').waitFor();
@@ -120,6 +227,7 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
    const over=await p.evaluate(()=>[...document.querySelectorAll('#nav,#plugins,#plugins .foldBody,#plugins .row')].filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>[e.id,e.className,e.clientWidth,e.scrollWidth]));
    assert.deepEqual(over,[],'横向溢出 '+width+' '+JSON.stringify(over))
   }
+  await click(other+'.addonErase');await idle();assert.equal(history.at(-1),'office.timer\nremove\n1');
   await click('#radioRemove');await $('#station0').waitFor({state:'detached'});
   accept=false;await click(r+'.pluginRemove');assert.ok(services.items[1].installed);
   accept=true;await click(r+'.pluginRemove');await expectText(r+'.pluginState','未安装');
@@ -129,6 +237,6 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   await p.waitForTimeout(3700);assert.equal(reads.length,count);
   expired=true;await $('#tab-plugins').tap();await $('#login').waitFor();assert.ok(await $('#home').isHidden());
   assert.deepEqual(errors,[]);
-  console.log('插件控制台通过 · 访问码、安装更新、重启重连、启停自启、语音按需加载、电台管理和播放、卸载、页签轮询及窄屏');
+  console.log('插件控制台通过 · 双插件热插拔、权限确认、表单和回滚备份、访问码、安装更新、重启重连、启停自启、语音按需加载、电台管理和播放、卸载、页签轮询及窄屏');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e.stack);process.exitCode=1});

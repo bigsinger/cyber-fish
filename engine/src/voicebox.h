@@ -211,10 +211,11 @@ static void session(Command op,const Config &c,bool follow=false){
             else{
                 std::atomic<int> result{0};
                 auto discover=[](void *arg){
+                    services::tasks[0].fetch_add(1);
                     auto *out=(std::atomic<int>*)arg;
                     const int value=voicediscovery::fetch(uuid,endpoint)?1:-1;
                     out->store(value);
-                    vTaskDelete(nullptr);
+                    services::departed(0);
                 };
                 if(xTaskCreatePinnedToCore(discover,"voice-setup",10240,&result,2,nullptr,0)!=pdPASS){
                     fail("语音配置内存不足");return;
@@ -332,6 +333,7 @@ static void session(Command op,const Config &c,bool follow=false){
     }
 }
 static void worker(void*){
+    services::tasks[0].fetch_add(1);
     bool listening=false;
     int16_t buf[voiceMic::samples];
     unsigned warmed=0;
@@ -413,7 +415,7 @@ static void worker(void*){
         // 避免推理超时积压时饿死同核空闲任务。
         delay(1);
     }
-    vTaskDelete(nullptr);
+    services::departed(0);
 }
 static bool launch(){
     // 持锁调用。未使用时不占任务栈和 I²S DMA。

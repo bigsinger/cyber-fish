@@ -1,10 +1,10 @@
 #pragma once
-#include "bundleformat.h"
+#include "plugstore.h"
 
 namespace packages {
 // 目录只描述已提交页。写入中停电仍可读取前一份，旧版包在更新后可手动回滚。
 struct Store {
-    Directory disk,next;
+    SharedDirectory disk,next;
     Meta items[slots+1],incoming;
     uint16_t map[pages],start[slots+1],part[limit/page];
     int active=0,target=-1;
@@ -29,6 +29,8 @@ struct Store {
         return true;
     }
     bool importPicture(const uint8_t *file,unsigned bytes,uint32_t seq){
+        StoreGuard guard;
+        if(!guard.acquired)return false;
         if(!ready||upload||!file||bytes!=46+decorSize||seq!=disk.serial||
            freeBytes()<decorSize||!pictureName((const char*)file))return false;
         unsigned i=0;
@@ -54,6 +56,8 @@ struct Store {
         return true;
     }
     bool modifyPicture(unsigned op,unsigned id,uint32_t seq){
+        StoreGuard guard;
+        if(!guard.acquired)return false;
         if(!ready||upload||seq!=disk.serial)return false;
         next=disk;
         if(op==3&&id>=decorFirst&&id<decorFirst+decorCount){
@@ -106,6 +110,7 @@ struct Store {
     }
     bool catalog(int which){
         if(!readDisk(which*page,&disk,sizeof(disk))||!valid(disk))return false;
+        if(disk.api==2)memset(disk.plugin,0,sizeof(disk.plugin));
         index();
         if(!pictures())return false;
         for(unsigned s=0;s<=slots;++s){
@@ -124,14 +129,14 @@ struct Store {
     bool mount(){
         ready=false;upload=nullptr;
         if(!readDisk(0,&disk,sizeof(disk))||!readDisk(page,&next,sizeof(next)))return false;
-        int best=valid(next)&&(!valid(disk)||int32_t(next.serial-disk.serial)>0);
+        int best=valid(next)&&(!valid(disk)||int32_t(next.order()-disk.order())>0);
         if(catalog(best)||catalog(1-best))return ready=true;
         // 无法识别时不覆盖存量数据。仅全擦除区域允许通过控制台初始化。
         for(unsigned p=0;p<pages+2;p++){
             if(!readDisk(p*page,scratch,page))return false;
             for(auto b:scratch)if(b!=255)return false;
         }
-        disk={};disk.magic=signature;disk.api=2;active=1;
+        memset(&disk,0,sizeof(disk));disk.magic=signature;disk.api=2;active=1;
         memset(items,0,sizeof(items));return ready=true;
     }
     int locate(const char *id) const{
@@ -145,17 +150,118 @@ struct Store {
         if(!writeDisk(p*page,data,bytes)||!readDisk(p*page,scratch,bytes))return false;
         return !memcmp(scratch,data,bytes);
     }
-    bool commit(){
-        next.serial=disk.serial+1;
-        next.check=crc32(0,&next,sizeof(next)-4);
-        if(!valid(next)||!write(1-active,&next,sizeof(next)))return false;
-        active=1-active;disk=next;index();return true;
+    bool commit(bool onlyPlugins=false){
+        if(!onlyPlugins)next.serial=disk.serial+1;
+        next.check=crc32(0,&next,sizeof(Directory)-4);
+        if(next.api==3){
+            next.sequence=disk.order()+1;
+            next.checksum=crc32(0,&next,sizeof(next)-4);
+        }
+        if(!valid(next)||!write(1-active,&next,next.length()))return false;
+        active=1-active;
+        if(onlyPlugins){
+            // 不改写正在由主循环、语音和 Web 预览读取的玩法页索引、序号与点缀。
+            disk.magic=next.magic;disk.api=next.api;disk.check=next.check;
+            disk.sequence=next.sequence;disk.checksum=next.checksum;
+            memcpy(disk.plugin,next.plugin,sizeof(disk.plugin));
+            for(unsigned p=0;p<pages;++p)if(disk.owner[p]!=next.owner[p])disk.owner[p]=next.owner[p];
+        }else{disk=next;index();}
+        return true;
+    }
+    int locatePlugin(const char *id) const{
+        if(ready&&pluginIdValid(id))
+            for(unsigned i=0;i<pluginSlots;++i)if(!strcmp(id,disk.plugin[i].id))return int(i);
+        return -1;
+    }
+    uint8_t *loadPlugin(unsigned i,unsigned copy=0) const{
+        StoreGuard guard;
+        if(!guard.acquired||!ready||i>=pluginSlots||copy>1)return nullptr;
+        const auto &r=disk.plugin[i];
+        unsigned size=r.bytes[copy],pos=0;
+        if(!size||size>pluginLimit)return nullptr;
+        auto *buf=static_cast<uint8_t*>(ps_malloc(size));
+        if(!buf)return nullptr;
+        // 逐包校验，损坏的独立插件不能阻止其他插件和所有玩法启动。
+        for(unsigned p=0;p<pages&&pos<size;++p)if(disk.owner[p]==pluginOwner(i,copy)){
+            unsigned n=size-pos>page?page:size-pos;
+            if(!readDisk((p+2)*page,buf+pos,n)){free(buf);return nullptr;}
+            pos+=n;
+        }
+        if(pos==size&&crc32(0,buf,size)==r.crc[copy])return buf;
+        free(buf);return nullptr;
+    }
+    bool pluginWritable(unsigned i)const{
+        return ready&&!upload&&i<pluginSlots&&disk.plugin[i].bytes[0];
+    }
+    void dropPluginCopy(unsigned i,unsigned copy){
+        for(auto &v:next.owner)if(v==pluginOwner(i,copy))v=0;
+        next.plugin[i].bytes[copy]=next.plugin[i].crc[copy]=0;
+    }
+    bool installPlugin(unsigned i,const char *id,const uint8_t *zip,unsigned size,bool autostart){
+        StoreGuard guard;
+        if(!guard.acquired||!ready||upload||!zip||!size||size>pluginLimit||i>=pluginSlots||
+           !pluginIdValid(id)||freeBytes()<size)return false;
+        if(locatePlugin(id)!=(disk.plugin[i].bytes[0]?int(i):-1))return false;
+        // 先提交无插件的 CBP3 副本，再写新包和另一份目录。任意一步断电都有完整的旧状态。
+        // 成功后两个目录均为 CBP3，旧写入器不会误读 CBP2 过期映射。
+        if(disk.api==2){
+            next=disk;next.api=3;next.magic=sharedSignature;
+            if(!commit(true))return false;
+        }
+        next=disk;
+        auto &r=next.plugin[i];
+        dropPluginCopy(i,1);
+        for(auto &v:next.owner)if(v==pluginOwner(i))v=pluginOwner(i,1);
+        r.bytes[1]=r.bytes[0];r.crc[1]=r.crc[0];
+        memcpy(r.id,id,strlen(id)+1);
+        r.autostart=autostart;r.bytes[0]=size;r.crc[0]=crc32(0,zip,size);
+        unsigned pos=0;
+        for(unsigned p=0;p<pages&&pos<size;++p)if(!disk.owner[p]){
+            unsigned n=size-pos>page?page:size-pos;
+            if(!write(p+2,zip+pos,n))return false;
+            next.owner[p]=pluginOwner(i);pos+=n;
+#ifdef ESP_PLATFORM
+            if(pos<size)vTaskDelay(1); // 大包写入期间给绘图、网络和声音输出让出调度时间。
+#endif
+        }
+        return pos==size&&commit(true);
+    }
+    bool autoPlugin(unsigned i,bool on){
+        StoreGuard guard;
+        if(!guard.acquired||!pluginWritable(i))return false;
+        if(bool(disk.plugin[i].autostart)==on)return true;
+        next=disk;next.plugin[i].autostart=on;
+        return commit(true);
+    }
+    bool rollbackPlugin(unsigned i){
+        StoreGuard guard;
+        if(!guard.acquired||!pluginWritable(i)||!disk.plugin[i].bytes[1])return false;
+        next=disk;
+        for(auto &v:next.owner)if(v==pluginOwner(i)||v==pluginOwner(i,1))v^=1;
+        for(unsigned j=0;j<2;++j){
+            next.plugin[i].bytes[j]=disk.plugin[i].bytes[1-j];
+            next.plugin[i].crc[j]=disk.plugin[i].crc[1-j];
+        }
+        return commit(true);
+    }
+    bool releasePlugin(unsigned i){
+        StoreGuard guard;
+        if(!guard.acquired||!pluginWritable(i)||!disk.plugin[i].bytes[1])return false;
+        next=disk;dropPluginCopy(i,1);return commit(true);
+    }
+    bool removePlugin(unsigned i){
+        StoreGuard guard;
+        if(!guard.acquired||!pluginWritable(i))return false;
+        next=disk;dropPluginCopy(i,0);dropPluginCopy(i,1);next.plugin[i]={};
+        return commit(true);
     }
     void discard(unsigned s){
         for(auto &v:next.owner)if(v==s+1)v=0;
         next.bytes[s]=next.crc[s]=0;
     }
     bool remove(unsigned s){
+        StoreGuard guard;
+        if(!guard.acquired)return false;
         if(!ready||upload||s>slots||!disk.bytes[s])return false;
         next=disk;
 #ifdef CYBER_PLAY_ABI
@@ -170,6 +276,8 @@ struct Store {
         items[s]={};return true;
     }
     bool rollback(unsigned s){
+        StoreGuard guard;
+        if(!guard.acquired)return false;
         if(!ready||upload||s>=slots||int(s)!=rollbackSlot())return false;
 #ifdef CYBER_PLAY_ABI
         if(s<sceneMode&&!items[undo].play.bytes)return false;
@@ -184,6 +292,8 @@ struct Store {
     }
     // expected 为 none 表示只添加。更新只能覆盖用户确认的同 ID、同渲染器槽位。
     bool begin(uint8_t *body,unsigned bytes,unsigned expected,uint32_t revision){
+        StoreGuard guard;
+        if(!guard.acquired)return false;
         if(!ready||upload||revision!=disk.serial||bytes>freeBytes()||!parse(body,bytes,incoming,true))return false;
 #ifdef CYBER_PLAY_ABI
         if(incoming.mode<sceneMode&&!incoming.play.bytes&&
@@ -212,6 +322,8 @@ struct Store {
         target=id;done=0;upload=body;return true;
     }
     int step(){
+        StoreGuard guard;
+        if(!guard.acquired)return 0;
         if(!upload)return -1;
         unsigned n=next.bytes[target]-done;
         if(n){

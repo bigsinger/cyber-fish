@@ -18,6 +18,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import bundlepack as pack
+import plugcatalog
 
 
 def archive(entries, compression=ZIP_STORED):
@@ -173,6 +174,17 @@ def main():
             flags = ["-std=c++11", "-O2", "-I", str(ROOT / "src"), "-o", str(binary)]
         subprocess.run([cxx, *flags, str(HERE / "bundles.cpp")], cwd=work, check=True)
         subprocess.run([str(binary)], cwd=work, check=True)
+        data = (work / "shared.bin").read_bytes()
+        raw = bytearray(b"\xff" * 0x1000000)
+        raw[0x860000:0xA00000] = data[:0x1A0000]
+        raw[0xBA0000:0xD00000] = data[0x1A0000:]
+        _, index = plugcatalog.checked(raw)
+        assert index[:8] == plugcatalog.SHARED
+        name, current, prior, *_ = plugcatalog.PLUGIN.unpack_from(index, 1028)
+        assert name.rstrip(b"\0") == b"test.one"
+        assert current == (work / "upgrade.zip").stat().st_size
+        assert prior == (work / "garden.zip").stat().st_size
+        print("PASS firmware CBP3 catalog and ZIPs verified by the migration tooling")
 
 
 if __name__ == "__main__":

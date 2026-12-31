@@ -74,5 +74,6 @@ PUBLIC int upload(unsigned id,const uint8_t *p,unsigned length,unsigned declared
     return stream.finish();
 }
 PUBLIC int applySlot(unsigned id){ return bank.apply(id); }
+PUBLIC int detachSlot(unsigned id){ return bank.detach(id); }
 PUBLIC int removeSlot(unsigned id,int defer){ return bank.remove(id,!!defer); }
 PUBLIC int setAuto(unsigned id,int enable){ return bank.setAuto(id,!!enable); }

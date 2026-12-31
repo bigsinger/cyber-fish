@@ -91,12 +91,14 @@ static float fishEventDelay(){
 #endif
 #ifdef CYBERBOX_VOICE
 #include "services.h"
+namespace addons {static esp_err_t http(httpd_req_t*);}
 #include "voicebox.h"
 #endif
 #include "remote.h"
 #ifdef CYBERBOX_VOICE
 #include "radio/radio.h"
 #include "servicehost.h"
+#include "addonhost.h"
 #endif
 #include "clockservice.h"
 #include "notemanager.h"
@@ -730,6 +732,7 @@ void setup() {
 #endif
 #ifdef CYBERBOX_VOICE
     services::begin();
+    addons::begin();
 #endif
     if(!remote::begin())note("Network startup failed");
 #ifndef FISH_C3
@@ -801,6 +804,7 @@ void loop() {
     boxSound::tick(millis());
 #ifdef CYBERBOX_VOICE
     services::poll();
+    addons::poll(paused);
     if(services::voice())boxVoice::tick(millis(),paused,lan::current.ip!=0);
     if(services::radio())boxRadio::tick(millis(),quiet::state.mute||boxVoice::powerOff.load(),
         lan::current.ip!=0,services::voice()&&boxVoice::active());

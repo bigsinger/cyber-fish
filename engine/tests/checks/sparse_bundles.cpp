@@ -116,6 +116,7 @@ static void reboot(unsigned mask,unsigned rev){
             assert(block&&bytes==m.image[j].bytes&&validImage(block,bytes,115200));free(block);
         }
     }
+    for(auto &plugin:db->disk.plugin)for(auto n:plugin.bytes)available-=((n+page-1)/page)*page;
     assert(nextSlot(previous)==initial&&db->freeBytes()==available&&writes==before);
 }
 static void install(unsigned slot,unsigned &mask,unsigned &rev,bool update=false){
@@ -154,10 +155,23 @@ int main(int argc,char **argv){
     assert(mask==0x1ff);
     if(db->items[8].artMask){
         assert(db->items[3].artMask==0x029&&db->freeBytes()>=0x160000);
+        // 精简底图后信仰包可能恰好不再跨段。用同一页池中的插件占位，覆盖 A/B 两段。
+        const unsigned rounded=unsigned((zips[8].size()+page-1)/page)*page;
+        const unsigned bytes=db->freeBytes()-0x160000;
+        const unsigned pad=bytes>=rounded?bytes-rounded+page:0;
+        assert(pad<=pluginLimit);
+        Bytes plugin(pad,0x5a);
+        if(pad)assert(db->installPlugin(0,"test.pad",plugin.data(),pad,false));
         const unsigned freeBefore=db->freeBytes();
         install(8,mask,rev,true);
         assert(db->freeBytes()==freeBefore);
         assert(db->map[db->start[8]]<first&&db->map[db->start[8]+(zips[8].size()-1)/page]>=first);
+        if(pad){
+            auto *p=db->loadPlugin(0);
+            assert(p&&!memcmp(p,plugin.data(),pad));free(p);
+            assert(db->removePlugin(0)&&db->freeBytes()==freeBefore+pad);
+            reboot(mask,rev);
+        }
     }else assert(!db->items[3].artMask&&db->freeBytes()<0x160000);
     assert(db->remove(0));mask&=~1u;
     reboot(mask,++rev);

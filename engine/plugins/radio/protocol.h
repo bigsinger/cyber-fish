@@ -65,11 +65,24 @@ struct Endpoint {
         else n=snprintf(dest,sizeof(dest),"%s",location);
         return n>0&&n<int(sizeof(dest))&&parse(dest)&&(!wasSecure||tls);
     }
+    // 仅公网形式的标准 HTTP 主机可尝试同一主机的 TLS。局域网地址、私有查询、
+    // 数字地址及自定义端口保持原样。HTTPS 与已生效的加密连接不允许回退。
+    bool tlsCandidate()const{
+        if(tls||port!=80||strchr(path,'?'))return false;
+        const char *ext=strrchr(host,'.');
+        if(!ext||ext==host||!ext[1])return false;
+        for(const char *p=ext+1;*p;++p)
+            if((*p<'a'||*p>'z')&&(*p<'A'||*p>'Z'))return false;
+        return strcasecmp(ext,".local")&&strcasecmp(ext,".lan")&&strcasecmp(ext,".test")&&
+               strcasecmp(ext,".arpa")&&strcasecmp(ext,".localhost")&&strcasecmp(ext,".internal")&&
+               strcasecmp(ext,".home")&&strcasecmp(ext,".invalid")&&strcasecmp(ext,".example");
+    }
     int request(char *buf,size_t cap)const{
         char suffix[8]={};
         if(port!=(tls?443u:80u))snprintf(suffix,sizeof(suffix),":%u",port);
         int n=snprintf(buf,cap,"GET %s HTTP/1.1\r\nHost: %s%s\r\nUser-Agent: CyberBox/4\r\n"
                        "Accept: audio/mpeg, */*\r\nAccept-Encoding: identity\r\nIcy-MetaData: 0\r\n"
+                       "Cache-Control: no-cache, no-transform\r\nPragma: no-cache\r\n"
                        "Connection: keep-alive\r\n\r\n",path,host,suffix);
         return n>0&&size_t(n)<cap?n:0;
     }

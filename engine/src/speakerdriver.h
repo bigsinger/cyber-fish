@@ -243,7 +243,8 @@ static bool output(const Request &clip
     const bool broadcast=!pull&&clip.nativeRate&&clip.duration==UINT32_MAX;
     if(heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)>49152){
         if(pull)cfg.dma_buf_count=8;
-        if(broadcast)cfg.dma_buf_count=12;
+        if(broadcast)cfg.dma_buf_count=clip.nativeRate>=44100&&
+            heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)>73728?16:12;
     }
 #endif
     cfg.dma_buf_len=outFrames;

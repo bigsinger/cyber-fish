@@ -103,6 +103,30 @@ class Refresh(unittest.TestCase):
         with self.assertRaises(ValueError):
             up.plan_refresh(snapshot(self.slots),self.new,self.previous,scenes={(8,7):image})
 
+    def test_shared_pages_and_independent_catalog_counter(self):
+        raw = bytearray(snapshot({2: self.slots[2]}))
+        _, pos, head = up.directory(raw)
+        fmt = up.plugcatalog
+        h = bytearray(fmt.LENGTH)
+        h[:1024] = head
+        h[:8] = fmt.SHARED
+        data = b"plugin" * 500
+        page = h[up.START:up.START+up.PAGES].index(0)
+        raw[up.offset(page):up.offset(page)+len(data)] = data
+        h[up.START+page] = 20
+        struct.pack_into("<I", h, 1020, zlib.crc32(h[:1020]))
+        struct.pack_into("<I", h, 1024, 97)
+        fmt.PLUGIN.pack_into(h, 1028, b"test.one", len(data), 0, zlib.crc32(data), 0, 1, 0, 0, 0)
+        struct.pack_into("<I", h, len(h)-4, zlib.crc32(h[:-4]))
+        raw[pos:pos+len(h)] = h
+        for addr, block in up.plan_refresh(bytes(raw), self.new, self.previous).items():
+            raw[addr:addr+len(block)] = block
+        rev, newpos, updated = up.directory(raw)
+        self.assertEqual((rev, fmt.sequence(updated)), (43, 98))
+        self.assertNotEqual(pos, newpos)
+        self.assertEqual(h[1028:-4], updated[1028:-4])
+        self.assertEqual(raw[up.offset(page):up.offset(page)+len(data)], data)
+
     def test_all_slots_and_old_directory(self):
         raw = snapshot(self.slots)
         rev, pos, h = up.directory(raw)

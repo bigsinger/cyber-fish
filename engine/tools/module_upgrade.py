@@ -1,4 +1,4 @@
-"""离线为已安装的 CBP2 玩法规划增量页和新目录。只读本地备份，不开串口。
+"""离线为已安装的 CBP2/CBP3 玩法规划增量页和新目录。只读本地备份，不开串口。
 
 仅迁移官方旧包或刷新已知版本的原生模块。保留现有槽、目录标记、上传的图片、回滚副本和其他包。
 旧目录的所有数据页都保持原样。写新目录前，先写并核对新数据页。
@@ -10,6 +10,7 @@ from pathlib import Path
 import struct
 import zipfile
 import zlib
+import plugcatalog
 
 PAGE=4096
 SLOTS=17
@@ -40,19 +41,11 @@ def entries(raw):
 def directory(raw):
     if len(raw)!=0x1000000:
         raise ValueError('仅支持 16 MiB 小智 S3 完整备份')
-    valid=[]
-    for pos in (DIR,DIR+PAGE):
-        h=raw[pos:pos+1024]
-        if h[:8]!=b'CBP2\x02\0\0\0' or u32(h,1020)!=zlib.crc32(h[:1020]):
-            continue
-        table=h[START:START+PAGES]
-        if max(table)>19 or any(u32(h,12+i*4)>1048576 or
-                                table.count(i+1)!=(u32(h,12+i*4)+PAGE-1)//PAGE for i in range(SLOTS)):
-            raise ValueError('目录页数不符')
-        valid.append((u32(h,8),pos,h))
-    if not valid or max(valid)[0]>=0xffffffff or (len(valid)==2 and not 0<abs(valid[0][0]-valid[1][0])<=0x7fffffff):
-        raise ValueError('未找到明确的 CBP2 活动目录')
-    return max(valid)
+    pos,h=plugcatalog.checked(raw)
+    revision=u32(h,8)
+    if revision==0xffffffff:
+        raise ValueError('玩法目录修订号已达上限')
+    return revision,pos,h
 
 
 def payload(raw,h,slot):
@@ -215,6 +208,9 @@ def _stage(raw,rev,address,h,changed):
         struct.pack_into('<I',nextdir,80+slot*4,zlib.crc32(new))
     struct.pack_into('<I',nextdir,8,rev+1)
     struct.pack_into('<I',nextdir,1020,zlib.crc32(nextdir[:1020]))
+    if h[:8]==plugcatalog.SHARED:
+        struct.pack_into('<I',nextdir,1024,(plugcatalog.sequence(h)+1)&0xffffffff)
+        struct.pack_into('<I',nextdir,len(nextdir)-4,zlib.crc32(nextdir[:-4]))
     trial=bytearray(raw)
     blocks={}
     end=0

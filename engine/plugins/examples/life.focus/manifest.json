@@ -1,0 +1,15 @@
+{
+  "id": "life.focus",
+  "name": "番茄钟",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "交替专注和休息，完成最后一轮专注后结束。调整时长在下次开始时生效。",
+  "entry": "main.lua",
+  "ui": "ui.json",
+  "requires": [
+    "timer",
+    "settings",
+    "message.show",
+    "sound.play"
+  ]
+}

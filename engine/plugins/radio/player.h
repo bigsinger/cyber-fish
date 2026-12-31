@@ -4,6 +4,8 @@ namespace boxRadio {
 constexpr unsigned fifoBytes=512*1024,initialMs=4800;
 static std::atomic<unsigned> rate{0},readySamples{0},targetMs{initialMs},resyncs{0},wireBytes{0},worstWait{0},lastStatus{0};
 static std::atomic<const char*> lastDrop{""};
+static std::atomic<unsigned> stalls{0},duplicates{0},tlsTries{0},transitMs{0};
+static std::atomic<bool> secure{false};
 static unsigned bufferedMs(){
     unsigned hz=rate.load();
     return hz?unsigned(uint64_t(readySamples.load())*1000/hz):0;
@@ -19,10 +21,14 @@ struct Player {
     Endpoint url;
     char source[urlMax+1],request[768];
     uint8_t packet[4096];
-    uint8_t carry[sizeof(packet)+boxMp3::capacity+8];
+    uint8_t carry[sizeof(packet)+2*boxMp3::capacity+8];
     unsigned used,hz,skipped,invalid,received;
-    bool locked;
-    uint32_t version;
+    // 保存最近帧在 FIFO 内的偏移，不复制 PCM。256 帧即使按最大帧长也小于 FIFO。
+    static constexpr unsigned tail=256;
+    static_assert(tail*boxMp3::capacity<fifoBytes,"radio history");
+    unsigned recent[tail],cursor,count,repeat;
+    bool locked,matchTail,stalled,probeAllowed;
+    uint32_t version,startedAt;
     bool live,starved;
     const char *hardError;
 
@@ -99,6 +105,23 @@ struct Player {
         if(current.data&&current.read==sample){++current.version;current.data=nullptr;error=false;}
         portEXIT_CRITICAL(&mux);
     }
+    // 直播服务有时会在重连后补发一段旧节目。只比较相邻的两帧且内容须有变化，
+    // 然后逐帧核对，避免把长静音或格式相同的不同帧误当重播。仅网络任务访问。
+    bool same(unsigned back,const uint8_t *frame,unsigned size)const{
+        unsigned pos=recent[(cursor-back)&(tail-1)];
+        unsigned end=back==1?writeAt.load():recent[(cursor-back+1)&(tail-1)];
+        if(end-pos!=size)return false;
+        unsigned offset=pos&(fifoBytes-1),first=fifoBytes-offset;
+        if(first>size)first=size;
+        return !memcmp(fifo+offset,frame,first)&&(first==size||!memcmp(fifo,frame+first,size-first));
+    }
+    void comparePrefix(const uint8_t *head,unsigned bytes,unsigned second){
+        matchTail=false;
+        if(bytes==second&&!memcmp(head,head+bytes,bytes))return;
+        for(unsigned i=2;i<=count;++i){
+            if(same(i,head,bytes)&&same(i-1,head+bytes,second)){repeat=i;return;}
+        }
+    }
     // 网络任务只发布完整帧。断线时丢弃未收完的半帧，已入队的音频继续播放。
     bool enqueue(const uint8_t *p,unsigned n,unsigned samples){
         unsigned end=writeAt.load();
@@ -110,6 +133,8 @@ struct Player {
         if(first>n)first=n;
         memcpy(fifo+offset,p,first);
         if(n>first)memcpy(fifo,p+first,n-first);
+        recent[cursor++&(tail-1)]=end;
+        if(count<tail)++count;
         writeAt.store(end+n);
         received+=samples;
         unsigned ready=readySamples.fetch_add(samples)+samples;
@@ -135,13 +160,23 @@ struct Player {
                 if(++skipped>65536){hardError="未识别到连续的 MP3 音频帧";return false;}
                 continue;
             }
+            if(matchTail){
+                unsigned second=boxMp3::frameSize(head+bytes,g);
+                if(used-pos<bytes+second)break;
+                comparePrefix(head,bytes,second);
+            }
             if(!hz){
                 hz=f.rate;rate.store(hz);
                 bitrate.store(((bytes*hz+f.samples/2)/f.samples+62)/125);
             }else if(hz!=f.rate){hardError="MP3 流中途改变采样率";return false;}
             if(skipped&&received)resyncs.fetch_add(1);
             skipped=0;locked=true;
-            if(!enqueue(head,bytes,f.samples))return false;
+            if(repeat&&same(repeat,head,bytes)){
+                --repeat;duplicates.fetch_add(1);
+            }else{
+                repeat=0;
+                if(!enqueue(head,bytes,f.samples))return false;
+            }
             pos+=bytes;
         }
         used-=pos;
@@ -153,9 +188,14 @@ struct Player {
         if(esp_transport_connect(net,url.host,int(url.port),5000)<0||halted()){
             lastDrop.store("connect");return false;
         }
+        secure.store(url.tls);
         int length=url.request(request,sizeof(request));
-        if(!length||esp_transport_write(net,request,length,2500)!=length){
-            lastDrop.store("request");return false;
+        if(!length){hardError="电台请求过长";return false;}
+        for(int sent=0;sent<length;){
+            int n=esp_transport_write(net,request+sent,length-sent,2500);
+            if(n<=0||n>length-sent){lastDrop.store("request");return false;}
+            sent+=n;
+            if(halted())return false;
         }
         uint32_t last=millis(),start=last;
         while(http.stage!=HTTP::End&&!halted()&&!badFrame.load()){
@@ -163,11 +203,16 @@ struct Player {
                 hardError="扬声器输出失败，请稍后重试";return false;
             }
             int n=esp_transport_read(net,reinterpret_cast<char*>(packet),sizeof(packet),250);
+            transitMs.store(millis()-startedAt);
             unsigned wait=millis()-last;
             if(wait>worstWait.load())worstWait.store(wait);
             if(n<=0){
-                unsigned limit=(!http.sized&&live&&bufferedMs()<1600)?4200:9000;
+                // 只收到了开头的一小段，随后挂起。区别正常的 2~3 秒分批收包。
+                bool early=received&&received<3*hz&&!live;
+                unsigned limit=(!http.sized&&(early||(live&&bufferedMs()<1600)))?4200:9000;
                 if(!n&&wait<limit)continue;
+                stalled=!n&&http.status==200&&(!http.sized||http.chunked);
+                if(stalled)stalls.fetch_add(1);
                 lastDrop.store(n<0?"disconnect":"timeout");
                 if(http.sized&&!http.chunked&&http.left)hardError="音频文件传输中断";
                 return false;
@@ -181,13 +226,19 @@ struct Player {
             }
             // 环形缓冲满时的生产者等待不算网络抖动。
             last=millis();
-            if(!live&&last-start>24000){lastDrop.store("slow");return false;}
+            if(!live&&last-start>14000){
+                if(http.sized&&!http.chunked)hardError="音频文件传输过慢";
+                else if(http.status==200){stalled=true;stalls.fetch_add(1);}
+                lastDrop.store("slow");return false;
+            }
         }
         return !halted()&&!badFrame.load();
     }
-    bool stream(){
-        used=skipped=received=0;locked=false;
+    bool stream(bool tryTls){
+        used=skipped=received=repeat=0;locked=stalled=false;matchTail=count>=2;
         if(!url.parse(source)){hardError="电台地址格式无效";return false;}
+        if(tryTls){url.tls=true;url.port=443;}
+        probeAllowed=url.tlsCandidate();
         for(unsigned redirect=0;redirect<=3&&!halted();++redirect){
             http.reset();
             esp_transport_handle_t net=url.tls?esp_transport_ssl_init():esp_transport_tcp_init();
@@ -200,22 +251,51 @@ struct Player {
                 if(!live&&!begin())return false;
                 return true;
             }
+            probeAllowed=false;
             if(!url.redirect(http.location))break;
         }
         hardError="跳转过多或地址无效，不允许 HTTPS 降级";
         return false;
     }
     void run(){
-        hardError=nullptr;hz=0;live=false;
+        hardError=nullptr;hz=cursor=count=0;live=false;
+        bool tlsRoute=false,testing=false;
+        startedAt=millis();
+        stalls.store(0);duplicates.store(0);tlsTries.store(0);transitMs.store(0);secure.store(false);
         readAt.store(0);writeAt.store(0);badFrame.store(false);dry.store(false);finished.store(false);
         readySamples.store(0);targetMs.store(initialMs);resyncs.store(0);wireBytes.store(0);
         worstWait.store(0);lastStatus.store(0);lastDrop.store("");
         for(unsigned failures=0;!halted();){
             if(!live)phase.store(Connecting);
-            if(stream()||halted()||hardError||badFrame.load())break;
-            // 直播重连与解码并行，不撤销 I²S，也不从头播放定长文件。
-            if(hz&&received>=hz*2)failures=0;
-            if(failures>=6){hardError="电台连接失败，请检查地址和网络";break;}
+            uint32_t before=millis();
+            if(stream(tlsRoute)||halted()||badFrame.load())break;
+            if(testing){
+                // 仅在原地址为 HTTP 且曾卡住时尝试同主机 HTTPS 一次。证书由系统校验。
+                // 试连未得到音频时恢复用户输入的原地址。已生效的 TLS 绝不回退。
+                if(!received){tlsRoute=false;hardError=nullptr;}
+                testing=false;
+            }
+            if(hardError)break;
+            unsigned span=millis()-before;
+            unsigned media=hz?unsigned(uint64_t(received)*1000/hz):0;
+            if(stalled&&!live&&media<initialMs){
+                // 不拼接多次超时的零散开头凑够预缓冲。尚未领取 I²S，清除过时首包。
+                // 弱网起播要同时容纳后续停送和重连时去掉的重复片段。
+                targetMs.store(6900);
+                hz=cursor=count=0;
+                readAt.store(0);writeAt.store(0);readySamples.store(0);
+            }
+            if(stalled&&probeAllowed&&!tlsTries.load()){
+                tlsRoute=testing=true;
+                tlsTries.fetch_add(1);
+            }
+            // 慢源每次吐一小段也会重试耗尽，不以收到几个帧为由永远重连。
+            if(media>=6000&&media>=span-span/5)failures=0;
+            if(failures>=6){
+                hardError=stalls.load()?"电台持续停送，无法连续播放，请检查网络或更换直播地址":
+                                        "电台连接失败，请检查地址和网络";
+                break;
+            }
             if(!live||!readySamples.load())phase.store(Retrying);
             retries.fetch_add(1);
             uint32_t wait=150u<<failures++;
@@ -230,6 +310,7 @@ struct Player {
             // 即使用户切台也等待 I²S 最后的淡出，避免访问已释放的缓冲区。
             while(!speakerDriver::releasedFile(token()))vTaskDelay(1);
         }
+        transitMs.store(millis()-startedAt);
         readySamples.store(0);
         if(badFrame.load())hardError="MP3 流中途损坏";
         if(hardError&&!halted()){fault.store(hardError);phase.store(Failed);}

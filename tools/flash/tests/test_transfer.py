@@ -158,6 +158,64 @@ class MigrationTests(unittest.TestCase):
         clean = tx.build_image(self.source, self.prior)
         self.assertEqual(tx.build_image(self.raw_a, self.prior), clean)
 
+    def shared_directory(self):
+        # 两个目录的玩法版本相同，只有物理代次能分辨自启标记和插件槽位的更新。
+        fmt = hw.plugcatalog
+        p, old = fmt.checked(self.raw_a)
+        h = bytearray(fmt.LENGTH)
+        h[:1024] = old
+        h[:8] = fmt.SHARED
+        data, previous = b"new" * 1800, b"old" * 600
+        pages = [i for i, tag in enumerate(h[148:914]) if not tag]
+        for i, (tag, block) in enumerate(((20, data[:4096]), (21, previous), (20, data[4096:]))):
+            page = pages[i]
+            h[148+page] = tag
+            offset = 0x862000+page*4096 if page < 414 else 0xba0000+(page-414)*4096
+            self.raw_a[offset:offset+len(block)] = block
+        struct.pack_into("<I", h, 1020, zlib.crc32(h[:1020]))
+        for copy, pos in enumerate(fmt.DIRECTORIES):
+            struct.pack_into("<I", h, 1024, 10+copy)
+            fmt.PLUGIN.pack_into(h, 1028, b"life.water", len(data), len(previous),
+                                 zlib.crc32(data), zlib.crc32(previous), copy, 0, 0, 0)
+            struct.pack_into("<I", h, len(h)-4, zlib.crc32(h[:-4]))
+            self.raw_a[pos:pos+len(h)] = h
+        self.assertEqual(fmt.checked(self.raw_a), (fmt.DIRECTORIES[1], h))
+        return offset, h
+
+    def test_plugin_pages_backup_and_private_config(self):
+        _, h = self.shared_directory()
+        spaces, rows = nvs._parse(bytes(self.raw_a[tx.NVS]))
+        slot = 2166136261
+        for c in b"life.water":
+            slot = ((slot ^ c)*16777619) & 0xffffffff
+        key = ("plg%08x" % slot).encode()
+        value = nvs._record(1, key, nvs.DATA, b'life.water\0{"minutes":15}')
+        rows[nvs.APP, key] = value
+        self.raw_a[tx.NVS] = nvs._pack(spaces, rows)
+        # 既有 CBP2 的离线发行包也能模拟部署新版的来源。保留硬件、布局与原生插件检查。
+        with patch.object(hw.plugcatalog, "MARKER", b"CBP2-S3"):
+            raw = tx.build_image(self.raw_a, self.prior)
+        self.assertEqual(hw.plugcatalog.checked(raw)[1], h)
+        self.assertEqual(nvs._parse(bytes(raw[tx.NVS]))[1][nvs.APP, key], value)
+        self.assertNotIn((nvs.APP, key), nvs._parse(nvs.build(bytes(self.prior[tx.NVS]), bytes(raw[tx.NVS])))[1])
+
+    def test_plugin_directory_downgrade_and_payload_damage(self):
+        offset, h = self.shared_directory()
+        package = ROOT / "packages" / "firmware" / "esp32-s3-bank-speaker.zip"
+        plan = firmware.make_plan(firmware.inspect_package(package), "upgrade")
+        with patch.object(hw.plugcatalog, "MARKER", b"unsupported-test-abi"):
+            with self.assertRaisesRegex(RuntimeError, "不可保留降级"):
+                hw._can_upgrade(self.raw_a, plan)
+        # 备用目录损坏时仍能读当前目录，数据损坏不能用过期目录掩盖。
+        self.raw_a[0x860000+len(h)-1] ^= 1
+        self.assertEqual(hw.plugcatalog.checked(self.raw_a)[1], h)
+        self.raw_a[offset] ^= 1
+        with self.assertRaisesRegex(RuntimeError, "插件内容校验"):
+            hw._can_upgrade(self.raw_a, plan)
+        with self.assertRaisesRegex(RuntimeError, "插件内容校验"):
+            self.migrate()
+        self.tool.cmds.write_flash.assert_not_called()
+
     def test_corrupt_hidden_decoration_flags_fail_before_write(self):
         for pos in (0x860000, 0x861000):
             self.raw_a[pos+1017] |= 0xc0

@@ -2,7 +2,7 @@
 from io import BytesIO
 import json
 from pathlib import Path
-import shutil
+import re
 import sys
 import tempfile
 import unittest
@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'engine/tools'))
 import addon_pack
 
-EXAMPLES = ROOT / 'engine/plugins/examples'
+GUIDE = ROOT / 'docs/development/通用插件宿主评估.md'
 
 
 class ServicePack(unittest.TestCase):
@@ -20,7 +20,14 @@ class ServicePack(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.src = Path(folder.name) / 'test'
-        shutil.copytree(EXAMPLES / 'life.focus', self.src)
+        self.src.mkdir()
+        self.manifest = {'id': 'test.form', 'name': '表单测试', 'api': 1,
+                         'entry': 'main.lua', 'version': '1.0', 'ui': 'ui.json',
+                         'requires': ['settings']}
+        controls = [{'key': 'active', 'label': '启用', 'type': 'switch', 'default': False}]
+        for name, obj in [('manifest.json', self.manifest), ('ui.json', {'controls': controls})]:
+            (self.src / name).write_bytes(json.dumps(obj, ensure_ascii=False).encode())
+        (self.src / 'main.lua').write_bytes(b'function on_event(event) end')
 
     def change(self, filename, **fields):
         path = self.src / filename
@@ -28,23 +35,29 @@ class ServicePack(unittest.TestCase):
         item.update(fields)
         path.write_bytes(json.dumps(item, ensure_ascii=False).encode())
 
-    def test_packages_match_sources(self):
-        for key in ('life.focus', 'life.hourly'):
-            for store in (True, False):
-                ident, data = addon_pack.build(EXAMPLES / key, store)
-                self.assertEqual(ident, key)
-                with zipfile.ZipFile(BytesIO(data)) as local, zipfile.ZipFile(
-                        ROOT / 'packages/addons' / (key + '.zip')) as shipped:
-                    self.assertEqual(shipped.namelist(), local.namelist())
-                    for name in local.namelist():
-                        self.assertEqual(local.read(name), shipped.read(name))
-                    self.assertLessEqual(len(data), 98304)
+    def test_documented_package_round_trip(self):
+        guide = GUIDE.read_text(encoding='utf8')
+        examples = dict(re.findall(r'\*\*(manifest\.json|ui\.json|main\.lua)\*\*\n\n```(?:json|lua)\n(.*?)\n```', guide, re.S))
+        self.assertEqual(set(examples), {'manifest.json', 'ui.json', 'main.lua'})
+        for name, source in examples.items():
+            (self.src / name).write_bytes(source.encode())
+        for store in (True, False):
+            ident, data = addon_pack.build(self.src, store)
+            self.assertEqual(ident, 'life.water')
+            self.assertEqual(data, addon_pack.build(self.src, store)[1])
+            self.assertLessEqual(len(data), 98304)
+            with zipfile.ZipFile(BytesIO(data)) as z:
+                self.assertEqual(set(z.namelist()), set(examples))
+                for name, source in examples.items():
+                    self.assertEqual(z.read(name), source.encode())
+                    self.assertEqual(z.getinfo(name).compress_type,
+                                     zipfile.ZIP_STORED if store else zipfile.ZIP_DEFLATED)
 
     def test_capabilities_and_required_schema(self):
         for fields in ({'id': 'voice'}, {'id': 'radio'}, {'id': '../escape'},
                        {'api': 9}, {'requires': ['settings', 'gpio']},
                        {'requires': ['timer']}, {'requires': ['settings', 'http.get']}):
-            data = json.loads((EXAMPLES / 'life.focus/manifest.json').read_bytes())
+            data = self.manifest.copy()
             data.update(fields)
             self.change('manifest.json', **data)
             with self.assertRaises(ValueError, msg=fields):

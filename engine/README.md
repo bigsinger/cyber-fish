@@ -8,7 +8,7 @@
 
 ## 4.1.0 插件
 
-[通用 ZIP 服务宿主与 Lua API](../docs/development/通用插件宿主评估.md) · [两个独立示例](plugins/examples/)
+[通用 ZIP 服务宿主与 Lua API](../docs/development/通用插件宿主评估.md) · [扩展打包工具](tools/addon_pack.py)
 
 [插件区与构建流程](../docs/development/4.0原生插件.md) · [网络电台](../docs/development/4.0网络电台.md)
 

@@ -25,14 +25,9 @@
 
 4.1 的「插件 → 扩展插件」支持**热插拔**。第一次用 [Tools 保留升级](tools/) 安装宿主。以后，使用已有 API 的新插件只要上传 ZIP，控制台就会自动生成操作面板。切换玩法或关掉手机上的页面，服务仍在运行。
 
-| 先试这两个包 | 可以做什么 |
-| --- | --- |
-| [番茄钟](packages/addons/life.focus.zip) | 设置专注和休息时长、轮数，随时暂停或继续 |
-| [整点报时](packages/addons/life.hourly.zip) | 指定生效时段，跨午夜也能用，按需引用语录和提示音 |
-
 点「＋ 安装 ZIP」检查能力清单，再选择仅安装或安装并自启。支持独立启停、更新、回滚、释放备份、卸载和选择是否清除设置。最多安装 8 个扩展，每个 ZIP 上限 96 KiB，与玩法共用剩余闪存，玩法槽位独立。首次安装会升级到 CBP3，之后请使用支持 CBP3 的固件与换机工具。
 
-[示例源码](engine/plugins/examples/) · [开发自己的服务](docs/development/通用插件宿主评估.md) · [打包工具](engine/tools/addon_pack.py)
+[开发自己的服务](docs/development/通用插件宿主评估.md) · [打包工具](engine/tools/addon_pack.py)
 
 ## 让盒子听你说话，或陪你听电台
 

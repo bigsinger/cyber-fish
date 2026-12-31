@@ -36,7 +36,7 @@ const addonRequest=(route,u,req)=>{
   if(!ver)return fail('不支持的能力');
   const p={...water};
   if(ver===2)p.version='2.0.0';
-  if(ver===3){p.id='office.timer';p.name='番茄钟';p.hosts=[];p.requires=['timer']}
+  if(ver===3){p.id='office.timer';p.name='测试计时器';p.hosts=[];p.requires=['timer']}
   const current=apps.items.find(e=>e.id===p.id);
   history.push(u.search);
   if(u.search==='?check=1')return route.fulfill({json:{...p,update:!!current}});

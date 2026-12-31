@@ -654,13 +654,11 @@ ___V__________·________V__</em></span></pre>
 <p>带喇叭的小智 S3 <a href="#upgrade">首次升级至 4.1</a> 后，刷新设备控制台，在“互动”和“资源”之间打开<strong>插件</strong>。日常安装、更新、启停和卸载无需重启。收起面板、切换玩法或关闭网页后，已启动的服务仍会运行。</p>
 <h4>扩展插件 · 用 ZIP 添加新功能</h4>
 <ol>
-<li>从<a href="https://github.com/bigsinger/cyber-fish/tree/main/packages/addons">扩展示例目录</a>下载 ZIP。在<strong>扩展插件 → ＋ 安装 ZIP</strong>选择原包。每包最多 96 KiB，最多安装 8 个扩展，与玩法共用存储空间。</li>
+<li>准备与当前引擎兼容的扩展 ZIP，或参考<a href="https://github.com/bigsinger/cyber-fish/blob/main/docs/development/通用插件宿主评估.md">开发指南</a>自行打包。在<strong>扩展插件 → ＋ 安装 ZIP</strong>选择原包。每包最多 96 KiB，最多安装 8 个扩展，与玩法共用存储空间。</li>
 <li>核对插件名称、ID、版本、占用空间和申请的权限。有联网能力时检查允许访问的主机。只安装可信来源的包。点<strong>仅安装</strong>保存为停止状态，或点<strong>安装并自启</strong>立即运行并在以后开机时自动启动。</li>
 <li>展开插件卡片，点“启动”或“停止”控制本次运行。<strong>开机自启</strong>只管下次通电。运行时可使用插件提供的按钮和开关，输入数字或文字后点旁边的“保存”。</li>
 </ol>
 <dl>
-<dt>番茄钟</dt><dd><a href="https://github.com/bigsinger/cyber-fish/raw/refs/heads/main/packages/addons/life.focus.zip">下载 life.focus.zip</a>。默认专注 25 分钟、休息 5 分钟，共 1 轮。点“开始新一组”才开始计时。多轮时在相邻两轮之间休息，最后一轮专注结束即完成。可暂停、继续或结束，时长和轮数调整从下一组生效。</dd>
-<dt>整点报时</dt><dd><a href="https://github.com/bigsinger/cyber-fish/raw/refs/heads/main/packages/addons/life.hourly.zip">下载 life.hourly.zip</a>。开启“整点提醒”后按盒子本地时间运行。默认 8 点到 21 点，包含两端，支持跨午夜。可先点“立即试一次”。两个示例的提示音和文字提示默认都关闭，按需开启。</dd>
 <dt>更新与回滚</dt><dd>在卡片点“更新”，选择相同 ID 的新版 ZIP 并核对权限。更新时需有空间容纳新包，成功后保留上一版供“回滚”。“释放备份”只回收旧版空间，当前版本仍可使用。回滚前也要核对权限。</dd>
 <dt>卸载</dt><dd>卸载会停止服务并释放当前包和备份。选择“保留设置”方便以后重新安装，选择“一并清除”后确认可删除该插件的设置。</dd>
 </dl>

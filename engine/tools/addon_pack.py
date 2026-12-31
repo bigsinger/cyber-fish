@@ -1,7 +1,7 @@
 """生成可直接上传的 API 1 扩展插件包。只用 Python 标准库。
 
 从仓库根目录打包示例
-    python engine/tools/addon_pack.py engine/plugins/examples/life.focus -o packages/addons
+    python engine/tools/addon_pack.py life.water
 
 可以一次传入多个源目录。默认在每个源目录旁生成 <插件 ID>.zip。
 只打包 manifest.json、main.lua、ui.json 和 assets/ 下的资源。

@@ -23,3 +23,12 @@
 #presencePanel [aria-pressed=true]{color:var(--glow);border-color:var(--glow);background:#164047}
 #presencePanel #presenceWarning{color:#ffbd9e}
 #presenceWarning:empty{display:none}
+#pane #presenceDiag{margin:0}
+#pane #presenceDiag .assetItems{padding:10px 12px;gap:9px}
+#presenceDiag dl{margin:0;display:grid;gap:6px;font-size:13px}
+#presenceDiag dl>div{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+#presenceDiag dt{color:var(--quiet)}
+#presenceDiag dd{margin:0 0 0 auto;font-weight:600;font-variant-numeric:tabular-nums}
+#pane #presenceDiag[data-status="ready"] #presenceHealth{color:var(--glow)}
+#pane #presenceDiag:is([data-status="driver"],[data-status="sparse"]) #presenceHealth{color:#ffcc75}
+#presenceDiag #presenceReason{border-top:1px solid var(--rim);padding-top:8px}

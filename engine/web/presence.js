@@ -10,8 +10,35 @@ const presenceUI=(()=>{
   el('Dot').disabled=lock;
   el('Learn').disabled=lock||info.phase==='offline'||info.phase==='calibrating'
  }
+ // 共用面板的读数，不额外请求。旧版无诊断字段时保持原布局。
+ const diag=el('Diag'),states={
+  offline:['等待联网','需连接家庭 Wi-Fi，直连热点不能提供采样。'],
+  unsupported:['不支持 CSI','当前固件没有开启 CSI，仅使用信号强度。'],
+  driver:['CSI 未就绪','无线驱动尚未就绪，盒子会自动重试。'],
+  waiting:['等待 CSI','还没有收到有效的 CSI 样本。保持家庭 Wi-Fi 连接，等待采样。'],
+  sparse:['CSI 样本不足','有效样本不够连续，暂用信号强度。样本稳定后会自动切换。'],
+  calibrating:['CSI 校准中','正在建立信道基线，请让盒子和路由器保持静止。'],
+  ready:['CSI 就绪','已完成信道校准。采样速率反映数据更新频率，与人体活动强度无关。']
+ };
+ function diagnostics(v){
+  const key=v?.csiStatus,labels=states[key];
+  diag.hidden=!Array.isArray(labels);
+  if(diag.hidden)return;
+  const set=(id,value)=>{const node=el(id);if(node.textContent!==value)node.textContent=value};
+  diag.dataset.status=key;
+  set('Health',labels[0]);
+  if(!diag.open)return;
+  const age=v.csiAgeMs;
+  set('Mode',v.mode==='csi'?'CSI 信道变化':v.mode==='rssi'?'RSSI 信号强度':'暂无信号');
+  set('Rate',v.csiHz10>=0?(v.csiHz10/10).toFixed(1)+' Hz':'—');
+  set('Progress',v.csiProgress>=0?v.csiProgress+'%':'—');
+  set('Age',!(age>=0)?'暂无样本':age<1000?age+' 毫秒':age<60000?(age/1000).toFixed(1)+' 秒':Math.floor(age/60000)+' 分钟');
+  set('Count',v.csiSamples>=0?String(v.csiSamples):'—');
+  set('Reason',labels[1]+(key==='driver'&&v.csiError?' 错误码 '+v.csiError:''))
+ }
+ diag.ontoggle=()=>{if(diag.open)diagnostics(info)};
  function render(v){
-  info=v;
+  info=v;diagnostics(v);
   const state=v?.phase||'offline',off=state==='offline',cal=state==='calibrating',csi=v?.mode==='csi';
   panel.dataset.phase=state;
   el('Source').textContent=off?'无数据':csi?'CSI · 信道变化':'RSSI · 强度参考';
@@ -23,6 +50,7 @@ const presenceUI=(()=>{
    cal?'将盒子和路由器固定在观察区域两侧，尽量保持安静，校准约需 10 秒。':
    v.rssi<-82?'信号较弱，结果易受干扰。建议靠近路由器后重新校准。':
    csi?'在盒子和路由器之间走动试试。位置改变后请重新校准，分值仅表示波动强弱。':
+   v.csiStatus?'当前仅参考信号强度。展开「信号诊断」查看 CSI 采样情况。':
    'CSI 暂不可用或样本不足，强度变化仅供参考。收到稳定样本后自动切换。';
   if(v){
    el('Dot').setAttribute('aria-checked',String(!!v.dot));

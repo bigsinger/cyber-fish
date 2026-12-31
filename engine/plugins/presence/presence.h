@@ -2,6 +2,7 @@
 #include <atomic>
 #include <esp_wifi.h>
 #include "motion.h"
+#include "probe.h"
 
 // Wi-Fi 任务可能在服务停止之后才递交最后一包，故回调驻留在宿主。
 // 仅留一个约 128 字节的 LLTF 样本。没有句柄指向可卸载插件，回调只用宿主数据，
@@ -10,22 +11,28 @@
 namespace csiMailbox {
 struct Sample { int8_t iq[128]; uint8_t layout; };
 static Sample slot;
+struct Counters {uint32_t callbacks=0,bad=0,foreign=0,wrongChannel=0,sampled=0;};
+static Counters counters;
 static uint8_t accessPoint[6],primary;
 static uint32_t stamp;
 static uintptr_t epoch;
 static bool ready,enabled;
 static portMUX_TYPE lock=portMUX_INITIALIZER_UNLOCKED;
 static void receive(void *cookie,wifi_csi_info_t *info){
-    if(!info||!info->buf||info->len<128||info->rx_ctrl.rx_state)return;
+    if(!info)return;
     const auto &rx=info->rx_ctrl;
     const uint32_t now=uint32_t(esp_timer_get_time());
     portENTER_CRITICAL(&lock);
-    if(enabled&&uintptr_t(cookie)==epoch&&uint32_t(now-stamp)>=80000&&
-       rx.channel==primary&&!memcmp(info->mac,accessPoint,6)){
-        memcpy(slot.iq,info->buf,sizeof(slot.iq));
-        slot.layout=uint8_t(rx.secondary_channel|(rx.cwb<<2));
-        stamp=now;
-        ready=true;
+    if(enabled&&uintptr_t(cookie)==epoch){
+        ++counters.callbacks;
+        if(!info->buf||info->len<128||rx.rx_state||rx.secondary_channel>2)++counters.bad;
+        else if(rx.channel!=primary)++counters.wrongChannel;
+        else if(memcmp(info->mac,accessPoint,6))++counters.foreign;
+        else if(!counters.sampled||uint32_t(now-stamp)>=75000){
+            memcpy(slot.iq,info->buf,sizeof(slot.iq));
+            slot.layout=uint8_t(rx.secondary_channel);
+            stamp=now;ready=true;++counters.sampled;
+        }
     }
     portEXIT_CRITICAL(&lock);
 }
@@ -43,6 +50,8 @@ static uint8_t source[6],channel;
 static uint32_t sampleAt,checkAt;
 #if CONFIG_ESP32_WIFI_CSI_ENABLED
 static uint32_t retryAt;
+static Support support;
+static int driverError;
 #endif
 static portMUX_TYPE guard=portMUX_INITIALIZER_UNLOCKED;
 enum Phase : uint8_t { NoData, Learning, Steady, Change };
@@ -52,6 +61,15 @@ struct View {
     int8_t strength;
     uint8_t progress,score;
     uint16_t count;
+    uint8_t hz10,csiProgress;
+    uint32_t total,at;
+    int error;
+    bool subscribed,probing;
+    uint32_t requests,replies;
+    int probeError;
+#if CONFIG_ESP32_WIFI_CSI_ENABLED
+    csiMailbox::Counters counts;
+#endif
 };
 static View view;
 static void publish(const View &state){
@@ -67,6 +85,7 @@ static View snapshot(){
 }
 static void disableCsi(){
 #if CONFIG_ESP32_WIFI_CSI_ENABLED
+    support.stop(millis());
     if(!listening)return;
     portENTER_CRITICAL(&csiMailbox::lock);
     csiMailbox::enabled=false;csiMailbox::ready=false;
@@ -82,16 +101,21 @@ static void disableCsi(){
 static void enableCsi(){
     wifi_csi_config_t cfg={};
     cfg.lltf_en=true;
+    cfg.ltf_merge_en=true;
     cfg.channel_filter_en=true;
-    if(esp_wifi_set_csi_config(&cfg)!=ESP_OK)return;
+    driverError=esp_wifi_set_csi_config(&cfg);
+    if(driverError!=ESP_OK)return;
     portENTER_CRITICAL(&csiMailbox::lock);
     memcpy(csiMailbox::accessPoint,source,sizeof(source));
     csiMailbox::primary=channel;
     csiMailbox::stamp=0;
+    csiMailbox::counters={};
     uintptr_t token=++csiMailbox::epoch;
     portEXIT_CRITICAL(&csiMailbox::lock);
-    if(esp_wifi_set_csi_rx_cb(csiMailbox::receive,reinterpret_cast<void*>(token))!=ESP_OK)return;
-    if(esp_wifi_set_csi(true)!=ESP_OK){
+    driverError=esp_wifi_set_csi_rx_cb(csiMailbox::receive,reinterpret_cast<void*>(token));
+    if(driverError!=ESP_OK)return;
+    driverError=esp_wifi_set_csi(true);
+    if(driverError!=ESP_OK){
         esp_wifi_set_csi_rx_cb(nullptr,nullptr);
         return;
     }
@@ -125,7 +149,7 @@ static BOX_PRESENCE_API void tick(uint32_t now,bool online){
     if(!active.load())return;
     if(!online){if(connected)resetLink();return;}
     if(int32_t(now-sampleAt)<0)return;
-    sampleAt=now+80;
+    sampleAt=now+44;
     if(relearn.exchange(false)){track.reset();checkAt=now;}
     unsigned sensitivity=config.load()>>1;
     if(int32_t(now-checkAt)>=0){
@@ -141,6 +165,7 @@ static BOX_PRESENCE_API void tick(uint32_t now,bool online){
             connected=true;
 #if CONFIG_ESP32_WIFI_CSI_ENABLED
             retryAt=now;
+            support.requests=support.replies=0;support.error=0;
 #endif
         }
 #if CONFIG_ESP32_WIFI_CSI_ENABLED
@@ -150,14 +175,17 @@ static BOX_PRESENCE_API void tick(uint32_t now,bool online){
             enableCsi();
             retryAt=now+(listening?60000u:30000u);
         }
+        if(listening)support.poll(now,track.rate10(now),track.total?now-track.prevAt:0xffffffffu);
 #endif
         track.signal(now,ap.rssi,sensitivity);
     }
     if(!connected)return;
+    View v={};
 #if CONFIG_ESP32_WIFI_CSI_ENABLED
     if(listening){
         csiMailbox::Sample data={};
         portENTER_CRITICAL(&csiMailbox::lock);
+        v.counts=csiMailbox::counters;
         bool got=csiMailbox::ready;
         if(got){data=csiMailbox::slot;csiMailbox::ready=false;}
         portEXIT_CRITICAL(&csiMailbox::lock);
@@ -172,8 +200,16 @@ static BOX_PRESENCE_API void tick(uint32_t now,bool online){
     // 稀疏的突发包不能把已正常工作的 RSSI 反复切回“校准中”。
     const bool csi=track.useCsi&&(track.csi.ready||!track.rssi.ready);
     const Detector &m=csi?track.csi:track.rssi;
-    publish({!m.ready?Learning:m.moving?Change:Steady,csi,int8_t(track.strength),
-             uint8_t(m.progress(now,csi?30:16)),m.level,m.count});
+    v.phase=!m.ready?Learning:m.moving?Change:Steady;
+    v.csi=csi;v.strength=int8_t(track.strength);v.progress=uint8_t(m.progress(now,csi?30:16));
+    v.score=m.level;v.count=m.count;
+#if CONFIG_ESP32_WIFI_CSI_ENABLED
+    v.hz10=uint8_t(track.rate10(now));v.csiProgress=uint8_t(track.csi.progress(now,30));
+    v.total=track.total;v.at=track.prevAt;v.error=driverError;
+    v.subscribed=listening;v.probing=support.session!=nullptr;
+    v.requests=support.requests;v.replies=support.replies;v.probeError=support.error;
+#endif
+    publish(v);
 }
 static BOX_PRESENCE_API void overlay(uint16_t *pixels){
     if(!(config.load()&1u)||!pixels)return;
@@ -219,11 +255,34 @@ static BOX_PRESENCE_API esp_err_t http(httpd_req_t *r){
     if(relearn.load()&&s.phase!=NoData){s.phase=Learning;s.count=0;s.progress=s.score=0;}
     unsigned value=config.load();
     const char *stage=s.phase==Learning?"calibrating":s.phase==Steady?"steady":s.phase==Change?"activity":"offline";
-    char out[216];
+    int age=s.total?int((millis()-s.at)&0x7fffffffu):-1;
+    const char *health="offline";
+    if(s.phase!=NoData){
+#if CONFIG_ESP32_WIFI_CSI_ENABLED
+        health=!s.subscribed?"driver":!s.total?"waiting":age>=780||s.hz10<20?"sparse":
+            s.csiProgress<100?"calibrating":s.csi?"ready":"sparse";
+#else
+        health="unsupported";
+#endif
+    }
+    char out[680];
     int len=snprintf(out,sizeof(out),
-       "{\"phase\":\"%s\",\"mode\":\"%s\",\"rssi\":%d,\"score\":%u,\"progress\":%u,\"samples\":%u,\"dot\":%s,\"gain\":%u}",
+       "{\"phase\":\"%s\",\"mode\":\"%s\",\"rssi\":%d,\"score\":%u,\"progress\":%u,\"samples\":%u,\"dot\":%s,\"gain\":%u,"
+       "\"csiHz10\":%u,\"csiProgress\":%u,\"csiAgeMs\":%d,\"csiStatus\":\"%s\",\"csiSamples\":%u,\"csiError\":%d,"
+       "\"probing\":%s,\"probeSent\":%u,\"probeReply\":%u,\"probeError\":%d"
+#if CONFIG_ESP32_WIFI_CSI_ENABLED
+       ",\"rxTotal\":%u,\"rxInvalid\":%u,\"rxOther\":%u,\"rxChannel\":%u,\"rxAccepted\":%u"
+#endif
+       "}",
        stage,s.phase==NoData?"none":s.csi?"csi":"rssi",int(s.strength),unsigned(s.score),
-       unsigned(s.progress),unsigned(s.count),value&1u?"true":"false",value>>1);
+       unsigned(s.progress),unsigned(s.count),value&1u?"true":"false",value>>1,
+       unsigned(s.hz10),unsigned(s.csiProgress),age,health,unsigned(s.total),s.error,
+       s.probing?"true":"false",unsigned(s.requests),unsigned(s.replies),s.probeError
+#if CONFIG_ESP32_WIFI_CSI_ENABLED
+       ,unsigned(s.counts.callbacks),unsigned(s.counts.bad),unsigned(s.counts.foreign),
+       unsigned(s.counts.wrongChannel),unsigned(s.counts.sampled)
+#endif
+       );
     if(len<=0||unsigned(len)>=sizeof(out))return httpd_resp_send_500(r);
     httpd_resp_set_type(r,"application/json; charset=utf-8");
     httpd_resp_set_hdr(r,"Cache-Control","no-store");

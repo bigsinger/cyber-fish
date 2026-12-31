@@ -14,7 +14,7 @@ struct wifi_csi_info_t {
     uint16_t len=128;
 };
 struct wifi_csi_config_t {
-    bool lltf_en,channel_filter_en;
+    bool lltf_en,channel_filter_en,ltf_merge_en;
 };
 using Rx=void(*)(void*,wifi_csi_info_t*);
 static Rx callback=nullptr;

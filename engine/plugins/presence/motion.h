@@ -40,14 +40,42 @@ inline unsigned delta(const Band &a,const Band &b){
     }
     return (total+6)/12;
 }
+// 不同人的移动速度差异很大。同时比较相邻谱和约半秒的平滑谱。
+// 趋势每步限幅，避免一次异常帧污染随后多次判定。
+struct Lane {
+    Band previous{};
+    int16_t mean[12]={};  // Q3
+    uint32_t at=0;
+    bool valid=false;
+    bool push(const Band &b,uint32_t stamp,unsigned &change){
+        bool pair=valid&&stamp-at<780;
+        unsigned trend=0;
+        for(unsigned i=0;i<12;i++){
+            int v=int(b.amplitude[i])*8;
+            if(!pair){mean[i]=v;continue;}
+            int d=v-mean[i];
+            trend+=unsigned(d<0?-d:d);
+            mean[i]+=d>64?16:d< -64?-16:d/4;
+        }
+        if(pair){
+            unsigned fast=delta(b,previous);
+            unsigned slow=(trend+48)/96;
+            change=fast>slow?fast:slow;
+        }
+        previous=b;valid=true;at=stamp;return pair;
+    }
+};
+
 struct Detector {
     static constexpr uint32_t training=10000;
     uint32_t first=0,last=0,hit=0;
     uint16_t count=0,calibration=0;
-    uint32_t sum=0;
-    uint8_t history=0,level=0;
+    uint16_t bins[32]={};
+    unsigned used=0;
+    uint8_t history=0,level=0,gain=255;
     bool ready=false,moving=false;
     void clear(){*this=Detector{};}
+    void pause(){level=history=0;moving=false;}
     unsigned progress(uint32_t now,unsigned minSamples)const{
         if(ready)return 100;
         if(!count)return 0;
@@ -55,40 +83,64 @@ struct Detector {
         unsigned byCount=count*100/minSamples;
         return byCount<byTime?byCount:byTime;
     }
+    unsigned quantile(unsigned rank) const{
+        for(unsigned i=0;i<32;i++){
+            if(bins[i]>=rank)return i;
+            rank-=bins[i];
+        }
+        return 31;
+    }
+    void learn(unsigned diff,bool csi){
+        ++bins[diff<32?diff:31];++used;
+        // 中位数与上四分位估计噪声幅度，单个尖峰不会抬高整段阈值。
+        if(!ready||used>=120){
+            const unsigned mid=quantile((used+1)/2),upper=quantile((used*3+3)/4);
+            const unsigned floor=csi?4:3;
+            const unsigned target=upper+(upper-mid)+mid/2+2;
+            const unsigned next=target>floor?target:floor;
+            if(!ready)calibration=uint16_t(next);
+            else{
+                if(calibration<next)++calibration;
+                else if(calibration>next)--calibration;
+            }
+            if(used>=120){used=0;memset(bins,0,sizeof(bins));}
+        }
+    }
+    unsigned threshold(unsigned sensitivity) const{
+        unsigned v=(calibration*(sensitivity==0?14u:sensitivity==2?7u:10u)+5u)/10u;
+        return v<2?2:v;
+    }
     void observe(uint32_t now,unsigned diff,bool csi,unsigned sensitivity){
-        if(count&&now-last>(csi?950u:1500u))clear();
+        if(count&&now-last>(csi?900u:1500u))pause();
+        if(gain!=sensitivity){gain=uint8_t(sensitivity);pause();}
         last=now;
         if(!count)first=now;
         if(count<65535)++count;
         if(!ready){
-            sum+=diff;
+            learn(diff,csi);
             if(now-first>=training&&count>=(csi?30u:16u)){
-                // 校准取样本平均波动的三倍，再加最小门槛，闲置时不把偶然微动当活动。
-                calibration=uint16_t((3u*sum+count/2)/count+(csi?6u:3u));
-                ready=true;
+                ready=true;used=0;memset(bins,0,sizeof(bins));
             }
             return;
         }
-        const unsigned threshold=(calibration*(sensitivity==0?14:sensitivity==2?7:10)+5)/10;
-        unsigned strength=diff*55u/threshold;
+        const unsigned gate=threshold(sensitivity);
+        unsigned strength=diff*55u/gate;
         if(strength>100)strength=100;
         level=uint8_t((2*level+strength+1)/3);
-        history=uint8_t(((history<<1)|(diff>=threshold))&0x3f);
-        // 六个采样至少三次变化，单个离群值来回跳动两次仍不触发。
+        history=uint8_t(((history<<1)|(diff>=gate))&0x3f);
         unsigned votes=0;
         for(unsigned vote=history;vote;vote&=vote-1)++votes;
-        if(diff>=threshold&&votes>=3){
-            moving=true;
-            hit=now;
-        }
+        if(diff>=gate&&votes>=3){moving=true;hit=now;}
         if(moving&&now-hit>=2300u)moving=false;
+        if(!moving&&diff<gate)learn(diff,csi);
     }
 };
+
 struct Analysis {
     Detector csi,rssi;
-    Band prev{};
+    Lane lane[3];
     int strength=0;
-    uint32_t prevAt=0,lastAp=0;
+    uint32_t prevAt=0,lastAp=0,total=0,stamps[32]={};
     unsigned streak=0;
     bool useCsi=false;
     void reset(){*this=Analysis{};}
@@ -99,21 +151,30 @@ struct Analysis {
         }else rssi.clear();
         lastAp=now;strength=dBm;
     }
+    // 最近两秒的有效频谱数，空窗也会自行衰减。每秒最多接收约 13 个。
+    unsigned rate10(uint32_t now)const{
+        unsigned n=0;
+        while(n<32&&n<total&&now-stamps[(total-1-n)&31]<2000)++n;
+        return n*5;
+    }
     void receive(uint32_t now,const Band &next,unsigned sensitivity){
-        if(streak&&prev.layout==next.layout&&now-prevAt<600u){
-            csi.observe(now,delta(prev,next),true,sensitivity);
-            if(streak<12)++streak;
-            if(streak>=9)useCsi=true;
-        }else{
-            streak=1;
-            csi.clear();
-            useCsi=false;
-        }
-        prev=next;prevAt=now;
+        // LLTF 子载波排列由副信道位置确定。同一布局的 20/40 MHz 帧共用历史。
+        unsigned kind=next.layout&3;
+        if(kind>2)return;
+        if(total&&now-prevAt>=780){streak=0;useCsi=false;csi.pause();}
+        prevAt=now;stamps[total++&31]=now;
+        unsigned diff;
+        if(!lane[kind].push(next,now,diff))return;
+        csi.observe(now,diff,true,sensitivity);
+        if(streak<12)++streak;
+        if(streak>=6&&rate10(now)>=30)useCsi=true;
     }
     void expire(uint32_t now){
-        if(streak&&now-prevAt>=600u){
-            streak=0;useCsi=false;csi.clear();
+        if(total&&now-prevAt>=30000&&csi.count){
+            csi.clear();for(auto &l:lane)l.valid=false;
+        }
+        if(streak&&(now-prevAt>=780||now-csi.last>=900||(useCsi&&rate10(now)<20))){
+            streak=0;useCsi=false;csi.pause();
         }
     }
 };

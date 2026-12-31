@@ -163,7 +163,57 @@ const calendarUI=(()=>{
   const node=$(id);node.textContent=s;node.classList.toggle('warn',!!bad)
  };
  let data=null,shown=false,wait=false,hold=false,staged=null,request=null,importWork=false,dirty=false,again=false,stale=false;
- const changed=()=>{dirty=true;msg('设置有改动，记得保存。',false,'calAlertNotice');locks()};
+ // 闹钟沿用声音服务的编辑器。分页只切换可见性，不重建表单或轮询设备。
+ const tabs=[...$('calTabs').children],ring=$('calRing'),stop=$('alarmStop');
+ let page='calAlarms',draftYear=0;
+ function showRing(){ring.hidden=!stop||stop.hidden||page==='calAlarms'}
+ if(stop){
+  new MutationObserver(showRing).observe(stop,{attributes:true,attributeFilter:['hidden']});
+  ring.onclick=()=>stop.click()
+ }
+ function renderPage(){
+  for(const b of tabs){
+   const id=b.getAttribute('aria-controls'),active=page===id;
+   b.setAttribute('aria-selected',String(active));b.classList.toggle('sel',active);b.tabIndex=active?0:-1;
+   $(id).hidden=!active
+  }
+  $('calTools').hidden=page==='calAlarms';
+  $('calPeriod').hidden=page==='calAlerts'||!editor.hidden&&page==='calEvents'||!!staged;
+  showRing()
+ }
+ function closePreview(){
+  if(!staged)return;
+  staged=null;preview.hidden=true;
+  preview.parentElement.classList.remove('importing');
+  renderPage()
+ }
+ function changePage(b,focus=false){
+  const next=b.getAttribute('aria-controls');
+  if(page!==next){
+   if(staged&&!confirm('离开将取消本次导入预览。继续吗？')){
+    tabs.find(t=>t.tabIndex===0).focus({preventScroll:true});return
+   }
+   closePreview();
+   if(data&&!wait&&!stale)msg();
+   page=next;renderPage();locks()
+  }
+  if(focus)b.focus({preventScroll:true})
+ }
+ tabs.forEach((b,i)=>{
+  b.onclick=()=>changePage(b);
+  b.onkeydown=e=>{
+   const n={ArrowLeft:(i+tabs.length-1)%tabs.length,ArrowRight:(i+1)%tabs.length,Home:0,End:tabs.length-1}[e.key];
+   if(Number.isInteger(n)){e.preventDefault();changePage(tabs[n],true)}
+  }
+ });
+ const changed=()=>{
+  dirty=true;$('calAlertState').textContent='未保存';
+  msg('设置有改动，记得保存。',false,'calAlertNotice');locks()
+ };
+ function closeEditor(){
+  editor.hidden=true;$('calBrowse').hidden=false;draftYear=0;renderPage()
+ }
+ renderPage();
  function locks(blocked=hold){
   hold=!!blocked;
   if(!shown)return;
@@ -174,6 +224,10 @@ const calendarUI=(()=>{
    if(el.disabled!==disabled)el.disabled=disabled
   }
   $('calReload').disabled=off||!!staged;
+  ring.disabled=hold||busy||!online;
+  $('calTabAlerts').classList.toggle('calDraft',dirty);
+  $('calTabEvents').classList.toggle('calDraft',!editor.hidden);
+  $('calTabAlarms').classList.toggle('calDraft',$('alarmEditor')?.hidden===false);
  }
  function soundOptions(clip){
   const list=$('calClip');
@@ -211,10 +265,12 @@ const calendarUI=(()=>{
   }
   root.replaceChildren(frag)
  }
- function chooseYear(y){
+ function chooseYear(y,keep=false){
   year.value=y;
   const table=byYear(),built=data.builtIn.includes(y),ev=events();
-  editor.hidden=true;
+  if(!keep)closeEditor();
+  $('calDays').open=false;
+  $('calEmpty').hidden=!!ev.length;
   const count=table?.days.length||0;
   $('calSource').textContent=table?'已导入 · '+count+' 天':built?'内置':'周一至周五';
   $('calCoverage').textContent=table?y+' 年按「'+table.label+'」执行，其他日期按周一至周五。':built?y+' 年使用内置中国大陆日历。':y+' 年没有调休记录，暂按周一至周五。';
@@ -226,9 +282,11 @@ const calendarUI=(()=>{
   $('calTotal').textContent=ev.length+' 条';
   list($('calDates'),table?.days||[],true);
   list($('calEventList'),ev,false,true);
-  const lo=y+'-01-01';
-  $('calWhen').min=lo;$('calWhen').max=y+'-12-31';
-  $('calWhen').value=data.today&&current()===y?date(data.today):lo;
+  if(editor.hidden){
+   const lo=y+'-01-01';
+   $('calWhen').min=lo;$('calWhen').max=y+'-12-31';
+   $('calWhen').value=data.today&&current()===y?date(data.today):lo
+  }
   msg();locks()
  }
  function paint(next,init,resetCfg){
@@ -245,13 +303,13 @@ const calendarUI=(()=>{
    const i=+opt.value,saved=data.years.some(r=>r.year===i)||data.events.some(r=>part(r[0])===i);
    opt.text=i+' 年'+(saved?' · 已存':'')
   }
-  chooseYear(init?current():selected());
+  chooseYear(init?current():selected(),true);
   if(!dirty||resetCfg)settings()
  }
  function error(e,id){
   if(e===401){authFail();return}
   const code=e?.status||e;
-  if(code===409){stale=true;staged=null;preview.hidden=true}
+  if(code===409){stale=true;closePreview()}
   const value=e instanceof Error&&!['AbortError','TypeError'].includes(e.name)?e.message:'';
   msg(({400:'日历或提醒格式有误，请核对后重试。',409:'设备日历已变化，请刷新后再操作。',413:'日历容量不足，请减少条目。',507:'日历未能写入，请先检查可用空间。'})[code]||value||'设备未确认，请检查连接并刷新。',true,id)
  }
@@ -259,12 +317,13 @@ const calendarUI=(()=>{
   if(wait){again=true;return}
   if(!shown||staged)return;
   if(!online||busy||hold){again=true;return}
-  if(force&&dirty&&!confirm('刷新将放弃未保存的提醒设置，继续吗？'))return;
+  if(force&&(dirty||!editor.hidden)&&!confirm('刷新将放弃未保存的提醒设置或纪念日，继续吗？'))return;
   wait=true;locks();
   try{
    const next=await get('/calendar',undefined,undefined,12000);
    if(!shown)return;
-   paint(next,!data,force)
+   paint(next,!data,force);
+   if(force)closeEditor()
   }catch(e){error(e)}
   finally{finish()}
  }
@@ -296,7 +355,8 @@ const calendarUI=(()=>{
    const body=JSON.stringify(window.calendarInk?.(payload)||payload);
    check(size(body)<=24000,'日历字模过大，请减少条目后重试。');
    const result=await get('/calendar',body,undefined,16000);
-   staged=null;preview.hidden=true;
+   closePreview();
+   if(diff.events)closeEditor();
    paint(result,false,!!diff.cfg);
    msg(done,false,notice)
   }catch(e){error(e,notice)}
@@ -318,8 +378,12 @@ const calendarUI=(()=>{
   next.sort((a,b)=>a[0]-b[0]);
   return save({events:next},selected()+' 年共 '+next.filter(e=>part(e[0])===selected()).length+' 条提醒。')
  }
- year.onchange=()=>chooseYear(selected());
- $('calCurrent').onclick=()=>chooseYear(current());
+ function switchYear(y){
+  if(draftYear&&y!==draftYear&&!confirm('切换年份将放弃正在编辑的纪念日。继续吗？')){year.value=draftYear;return}
+  chooseYear(y)
+ }
+ year.onchange=()=>switchYear(selected());
+ $('calCurrent').onclick=()=>switchYear(current());
  $('calReload').onclick=()=>read(true);
  $('calUpdate').onclick=async()=>{
   if(wait||!data||busy)return;
@@ -346,7 +410,7 @@ const calendarUI=(()=>{
    check(f.size<=2097152,'文件超过 2 MiB，请导出较小的全年日历。');
    const raw=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer());
    const {rows,skipped,shortened}=parse(raw,y,work);
-   if(!shown||y!==selected())return;
+   if(!shown||y!==selected()||page!==(work?'calWork':'calEvents'))return;
    const on=rows.filter(r=>r[1]===1).length;
    staged={rows,work,label:/^\s*\{/.test(raw)?'年度 JSON':'导入日历'};
    $('calPreviewTitle').textContent=y+' 年 · '+(work?'放假 '+(rows.length-on)+' 天 · 上班 '+on+' 天':rows.length+' 条提醒');
@@ -354,14 +418,15 @@ const calendarUI=(()=>{
    $('calMerge').hidden=work;
    $('calReplace').textContent=work?'确认替换全年':'替换';
    list($('calPreviewList'),rows,work);
-   preview.hidden=false;
+   $(page).append(preview);$(page).classList.add('importing');preview.hidden=false;
+   renderPage();$('calPreviewTitle').focus({preventScroll:true});
    preview.scrollIntoView({block:'nearest'})
   }catch(e){error(e instanceof TypeError?Error('请提供 UTF-8 编码的日历文件。'):e)}
   finally{finish()}
  };
  $('calReplace').onclick=()=>staged.work?applyDays(staged.rows,staged.label):applyEvents(staged.rows,true);
  $('calMerge').onclick=()=>applyEvents(staged.rows,false);
- $('calBack').onclick=()=>{staged=null;preview.hidden=true;msg();locks()};
+ $('calBack').onclick=()=>{closePreview();msg();locks();$(page==='calWork'?'calImport':'calEventImport').focus({preventScroll:true})};
  $('calClearDays').onclick=()=>{
   if(confirm('移除 '+selected()+' 年导入表？如无内置日历，法定工作日将按周一至周五。'))
    save({years:data.years.filter(r=>r.year!==selected())},'已移除该年度导入表。')
@@ -369,13 +434,24 @@ const calendarUI=(()=>{
  $('calClearEvents').onclick=()=>{
   if(confirm('删除 '+selected()+' 年全部提醒？闹钟和其他年份不变。'))applyEvents([],true)
  };
- $('calNew').onclick=()=>{editor.hidden=false;$('calName').value='';$('calWhen').focus()};
- $('calCancel').onclick=()=>{editor.hidden=true;msg()};
+ $('calNew').onclick=()=>{
+  draftYear=selected();editor.hidden=false;$('calBrowse').hidden=true;
+  $('calName').value='';$('calWhen').value=data.today&&current()===draftYear?date(data.today):draftYear+'-01-01';
+  msg();renderPage();locks();$('calWhen').focus()
+ };
+ $('calCancel').onclick=()=>{closeEditor();msg();locks();$('calNew').focus({preventScroll:true})};
+ editor.onkeydown=e=>{
+  if(e.isComposing)return;
+  if(e.key==='Escape')$('calCancel').click();
+  if(e.key==='Enter'&&e.target===$('calName'))$('calAdd').click()
+ };
  $('calAdd').onclick=()=>{
   try{
    const field=$('calWhen');check(field.checkValidity(),'请选择 '+selected()+' 年的日期。');
    const n=compact(stamp(field.value.replace(/-/g,'')));check(part(n)===selected(),'请核对年份。');
-   applyEvents([[n,title($('calName').value)]],false)
+   const name=title($('calName').value);
+   check(!events().some(([d,t])=>d===n&&t===name),'这一天已有同名纪念日。');
+   applyEvents([[n,name]],false)
   }catch(e){error(e)}
  };
  for(const id of Object.values(toggles))$(id).onclick=()=>{

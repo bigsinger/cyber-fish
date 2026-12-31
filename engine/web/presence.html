@@ -21,6 +21,19 @@
     <button id="presenceLearn" type="button">重新校准</button>
   </div>
   <small id="presenceWarning" role="status"></small>
+  <details id="presenceDiag" class="assetGroup" hidden>
+    <summary>信号诊断<small id="presenceHealth"></small></summary>
+    <div class="assetItems">
+      <dl>
+        <div><dt>当前依据</dt><dd id="presenceMode"></dd></div>
+        <div><dt>有效 CSI 速率</dt><dd id="presenceRate"></dd></div>
+        <div><dt>CSI 校准进度</dt><dd id="presenceProgress"></dd></div>
+        <div><dt>距上次有效采样</dt><dd id="presenceAge"></dd></div>
+        <div><dt>累计有效 CSI 样本</dt><dd id="presenceCount"></dd></div>
+      </dl>
+      <small id="presenceReason"></small>
+    </div>
+  </details>
   <small>圆点只表示这条无线链路的波动。门窗、宠物和信号干扰也会触发，静止的人可能无反应。无法判断人数、位置、轮廓或生命体征。</small>
 </div>
 </div>

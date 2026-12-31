@@ -224,8 +224,11 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   assert.equal(await $('#global #alarmBox').count(),0);
   assert.equal(await $('#calendarBox #alarmBox').count(),1);
   await click(cal);await expectText('#calSpecial','元旦');await expectText('#calLunar','农历');
-  await click('#alarmAdd');await click('#alarmCancel');
-  await click('#calAlerts summary');await click('#calEnabled');await click('#calSave');
+  await click('#alarmAdd');await click('#calTabWork');await $('#calUpdate').waitFor();
+  assert.ok(await $('#alarmBox').isHidden());
+  await click('#calTabEvents');await $('#calNew').waitFor();
+  await click('#calTabAlarms');await click('#alarmCancel');
+  await click('#calTabAlerts');await click('#calEnabled');await click('#calSave');
   await expectText('#calAlertNotice','已保存');assert.ok(calendar.cfg.enabled);
   accept=false;await click(cal);accept=true;
   assert.ok(await $('#calendarBox').isVisible());

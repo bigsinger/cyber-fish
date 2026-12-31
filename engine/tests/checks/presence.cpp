@@ -75,7 +75,64 @@ int main(){
     d.observe(start+12200,30,true,1);
     assert(d.moving);
     d.observe(start+14600,0,true,1);
-    assert(!d.ready&&!d.moving);
+    assert(d.ready&&!d.moving); // 短缺口不丢基线
+    assert(d.threshold(0)>d.threshold(1)&&d.threshold(1)>d.threshold(2));
+    // 同一组确定性样本，分别检验静稳噪声、瞬时突变与缓慢、往返的频谱变化。
+    // 每 150 ms 取一次，频点交替增减，保持平均能量不变。
+    for(unsigned gain=0;gain<3;++gain)for(int kind=0;kind<3;++kind){
+        for(unsigned seed=1;seed<=100;++seed){
+            Analysis example;
+            unsigned rng=seed;
+            bool hit=false;
+            for(int j=0;j<112;++j){
+                Band input{};
+                int amplitude=0;
+                if(kind==1&&j==82)amplitude=28;
+                if(kind==2&&j>=80&&j<96)amplitude=2*(j<88?j-79:95-j);
+                for(int k=0;k<12;++k){
+                    rng=rng*1664525u+1013904223u;
+                    int noise=int((rng>>16)%3)-1;
+                    input.amplitude[k]=uint8_t(64+(k%2?amplitude:-amplitude)+noise);
+                }
+                example.receive(1+j*150,input,gain);
+                example.expire(1+j*150);
+                if(j>=80&&example.useCsi&&example.csi.ready&&example.csi.moving)hit=true;
+            }
+            assert(hit==(kind==2));
+        }
+    }
+    Analysis mixed;
+    Band normal{};memset(normal.amplitude,64,12);
+    for(unsigned i=0;i<120;i++){
+        normal.layout=uint8_t((i%3)|((i&1)<<2));
+        mixed.receive(start+i*100,normal,1);
+        mixed.expire(start+i*100);
+    }
+    assert(mixed.useCsi&&mixed.csi.ready&&mixed.rate10(start+11900)==100);
+    mixed.expire(start+12800);
+    assert(!mixed.useCsi&&mixed.csi.ready&&!mixed.csi.moving);
+    for(unsigned i=0;i<10;++i)mixed.receive(start+13000+i*100,normal,1);
+    assert(mixed.useCsi&&mixed.csi.ready&&!mixed.csi.moving);
+    // 单个异常频谱及其回落不应形成一次活动。
+    normal.amplitude[1]=224;mixed.receive(start+14000,normal,1);
+    normal.amplitude[1]=64;
+    for(unsigned i=1;i<9;++i)mixed.receive(start+14000+i*100,normal,1);
+    assert(!mixed.csi.moving);
+    mixed.expire(start+46000);
+    assert(!mixed.csi.ready&&!mixed.useCsi);
+#if CONFIG_ESP32_WIFI_CSI_ENABLED
+    assert(Support::allowed(WiFi.localIP(),WiFi.subnetMask(),WiFi.gatewayIP()));
+    for(uint32_t v:{0u,WiFi.localIP(),0x1002a8c0u,0xff01a8c0u,0x0001a8c0u,0x0100007fu})
+        assert(!Support::allowed(WiFi.localIP(),WiFi.subnetMask(),v));
+    Support test;
+    pingDenied=true;test.poll(0,0,5000);assert(!pingOpen&&test.error==19);
+    pingDenied=false;test.poll(5000,0,5000);assert(!pingOpen);
+    test.poll(10001,0,5000);assert(pingOpen==1);
+    for(int i=1;i<=20;++i)test.poll(10001+i*400,100,50);
+    assert(!pingOpen);test.poll(19100,0,5000);assert(!pingOpen);
+    test.poll(20500,0,5000);assert(pingOpen);
+    test.poll(36000,0,20000);assert(!pingOpen);
+#endif
 
     assert(init(settings,true)&&getStatus()==200&&req.sent.find("offline")!=std::string::npos);
     tick(ms,true);
@@ -103,17 +160,21 @@ int main(){
     samples(55,false);assert(snapshot().phase==Steady);
     frame.len=128;
     for(int i=0;i<5;i++){
-        samples(16,true);assert(!snapshot().csi&&snapshot().phase==Steady);
+        // 持续满十秒后，即使校准期间夹有短缺口，仍可进入 CSI。
+        samples(16,true);assert(snapshot().csi==(i==4)&&snapshot().phase==Steady);
         samples(8,false);assert(!snapshot().csi&&snapshot().phase==Steady);
     }
     samples(114,true);assert(snapshot().csi&&snapshot().phase==Steady);
+    assert(getStatus()==200&&req.sent.find("\"csiStatus\":\"ready\"")!=std::string::npos);
+    assert(snapshot().counts.foreign&&snapshot().counts.wrongChannel&&snapshot().counts.bad);
+    assert(snapshot().hz10==100&&snapshot().csiProgress==100);
     samples(8,true,true);assert(snapshot().csi&&snapshot().phase==Change);
     samples(30,true);assert(snapshot().phase==Steady);
     samples(8,false);assert(!snapshot().csi&&snapshot().phase==Steady);
     const auto oldRx=callback;void *oldCookie=mockCookie;
     fake.bssid[5]++;
     samples(5,false);assert(snapshot().phase==Learning);
-    assert(init(settings,false)&&!callback&&!csiEnabled&&getStatus()==409);
+    assert(init(settings,false)&&!callback&&!csiEnabled&&!pingOpen&&getStatus()==409);
     oldRx(oldCookie,&frame);assert(!csiMailbox::ready);
     assert(init(settings,true)&&config.load()==5);tick(ms,true);
     frame.mac[5]++;ms+=100;

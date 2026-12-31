@@ -36,7 +36,8 @@ const speaker=(()=>{
  const alarmList=$('alarmList'),editor=$('alarmEditor'),repeat=$('alarmRepeat'),enable=$('alarmEnable');
  const alarmName=$('alarmName');
  const alarmTime=m=>pad(Math.floor(m/60))+':'+pad(m%60);
- const labels=['只一次','法定工作日','每天'];
+ const labels=['只一次','法定工作日','每天'],brief=['单次','工作日','每天'];
+ const addAlarm=$('alarmAdd'),duration=$('alarmDuration');
  let draft=null,alarmKey='';
  // 闹钟命令以 34 表示仅屏幕提示。资源选择器内部统一用 -1 表示没有引用。
  const silent=34;
@@ -55,6 +56,7 @@ const speaker=(()=>{
  function alarmLocks(a){
   if(draft){
    picker.sync(key);
+   duration.textContent=picker.radios.alarm?'备用铃声时长':'提醒时长';
    resourceUI.lockAuditions(busy||!online,$('alarmSound'))
   }
   const stale=draft&&draft.rev!==a.alarm.rev;
@@ -62,29 +64,75 @@ const speaker=(()=>{
    draft&&picker.missing('alarm')?'铃声已变化，请更换或移除后再保存。':'';
   $('alarmWarn').hidden=!warning;$('alarmWarn').textContent=warning;
   $('alarmSave').disabled=!!warning;$('alarmDelete').disabled=!!stale;
-  $('alarmAdd').disabled=a.alarms.length>=a.alarm.limit;
+  addAlarm.disabled=!draft?.fresh&&a.alarms.length>=a.alarm.limit;
+  // 避免列表开关写入新版本、使正在编辑的草稿失效。停止响铃始终可用。
+  for(const el of alarmList.querySelectorAll('.alarmItem .wSwitch')){
+   el.disabled=!!draft||busy||!online;
+   el.title=draft?'请先保存或取消当前编辑':''
+  }
+ }
+ function draftValue(){
+  return JSON.stringify([alarmName.value,hours.value,mins.value,repeat.value,seconds.value,
+   enable.getAttribute('aria-checked'),picker.refs.alarm,picker.radios.alarm])
+ }
+ function discard(){
+  return !draft||draft.initial===draftValue()||confirm('闹钟还有未保存的修改。放弃这些修改？')
+ }
+ function itemFor(id){return alarmList.querySelector('.alarmItem[data-id="'+id+'"]')}
+ function showEditor(a){
+  const add=!!draft?.fresh,full=a.alarms.length>=a.alarm.limit;
+  const selected=draft&&!add?itemFor(draft.id):null;
+  addAlarm.textContent=add?'收起':full?'已满 '+a.alarm.limit+' 条':'＋ 添加闹钟';
+  addAlarm.setAttribute('aria-expanded',String(add));
+  for(const row of alarmList.querySelectorAll('.alarmItem')){
+   const on=row===selected,edit=row.querySelector('.alarmEdit');
+   row.classList.toggle('editing',on);edit.textContent=on?'收起':'编辑';
+   edit.setAttribute('aria-expanded',String(on));
+   edit.setAttribute('aria-label',(on?'收起 ':'编辑 ')+edit.title)
+  }
  }
  function editAlarm(entry){
   if(busy||!online)return;
   const a=S.sound;
+  const same=draft&&(entry?!draft.fresh&&draft.id===entry.id:draft.fresh);
+  if(!discard())return;
+  if(same){closeAlarm();return}
   let id=0;
   while(a.alarms.some(r=>r.id===id))id++;
   if(!entry&&id>=a.alarm.limit)return;
   const e=entry||{id,minute:420,repeat:1,enabled:1,seconds:30,clip:tracks.includes(10)?10:tracks[0]??silent};
-  draft={id:e.id,rev:a.alarm.rev};
+  const anchor=entry?itemFor(e.id):addAlarm;
+  const before=anchor.getBoundingClientRect().top;
+  draft={id:e.id,rev:a.alarm.rev,fresh:!entry};
   alarmName.value=e.name||'';
-  $('alarmTitle').textContent=entry?'编辑闹钟':'添加闹钟';
+  $('alarmTitle').textContent=entry?'编辑 '+alarmTime(e.minute):'添加闹钟';
   $('alarmDelete').hidden=!entry;
   hours.value=Math.floor(e.minute/60);mins.value=e.minute%60;repeat.value=e.repeat;
   enable.setAttribute('aria-checked',String(!!e.enabled));
   seconds.value=e.seconds;picker.reset({alarm:e.clip===silent?-1:e.clip},-1,{alarm:e.radio||0});
-  alarmList.hidden=$('alarmAdd').hidden=true;editor.hidden=false;rule();alarmLocks(a);
-  hours.focus()
+  draft.initial=draftValue();
+  if(entry)anchor.after(editor);else alarmList.prepend(editor);
+  editor.hidden=false;showEditor(a);rule();alarmLocks(a);
+  // 从下面一条切到上面一条时，只补偿前一编辑器移走产生的偏移。
+  let pane=alarmList.parentElement;
+  while(pane&&pane!==document.body&&!(pane.scrollHeight>pane.clientHeight&&/auto|scroll/.test(getComputedStyle(pane).overflowY)))pane=pane.parentElement;
+  if(!pane||pane===document.body)pane=document.scrollingElement;
+  if(pane)pane.scrollTop+=anchor.getBoundingClientRect().top-before;
+  hours.focus({preventScroll:true})
  }
  function closeAlarm(){
-  picker.close();draft=null;editor.hidden=true;alarmList.hidden=$('alarmAdd').hidden=false;
-  if(S?.sound)paintAlarms(S.sound);
+  const id=draft?.id;
+  picker.close();draft=null;editor.hidden=true;alarmList.after(editor);
+  if(S?.sound){paintAlarms(S.sound);showEditor(S.sound)}
+  if(id!=null){
+   const target=itemFor(id)?.querySelector('.alarmEdit')||addAlarm;
+   target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'})
+  }
  }
+ function cancelAlarm(){if(!busy&&discard())closeAlarm()}
+ editor.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!e.defaultPrevented&&!e.isComposing){e.preventDefault();cancelAlarm()}
+ });
  async function writeAlarm(id,rev,entry){
   if(!online||busy)return;
   const args=entry?[entry.minute,entry.repeat,entry.seconds,entry.clip,+entry.enabled]:['del'];
@@ -100,65 +148,68 @@ const speaker=(()=>{
   const r=a.alarm,entries=a.alarms;
   const key=JSON.stringify([entries,r.active,r.rev,a.names]);
   if(key!==alarmKey){
-   alarmKey=key;alarmList.replaceChildren();
+   alarmKey=key;
+   // 保留编辑器本身。刷新待重响倒计时、铃声列表时不重置输入框或光标。
+   for(const old of alarmList.querySelectorAll('.alarmItem'))old.remove();
+   let above=draft&&!draft.fresh&&entries.some(e=>e.id===draft.id);
    entries.forEach(e=>{
     const row=document.createElement('div'),edit=document.createElement('button'),sw=document.createElement('button');
-    const time=document.createElement('b'),tag=document.createElement('em');
-    const text=document.createElement('span'),more=document.createElement('i'),active=r.ringing&&r.active===e.id;
-    const pending=!active&&e.played>0;
-    row.className='row alarmItem'+(active?' active':e.enabled||pending?'':' off');
+    const time=document.createElement('b'),name=document.createElement('span'),text=document.createElement('span');
+    const active=r.ringing&&r.active===e.id,pending=!active&&e.played>0;
+    row.className='row alarmItem'+(active?' active':e.enabled||pending?'':' off')+(e.name?' named':'');
+    row.dataset.id=e.id;
     edit.type=sw.type='button';edit.className='alarmEdit';sw.className='wSwitch';
     const stamp=alarmTime(e.minute);
-    time.textContent=stamp;tag.textContent=labels[e.repeat];more.textContent='编辑';
-    const detail=e.seconds+' 秒 · '+(e.radio?'网络电台':e.clip===silent?'仅屏幕提示':a.names[e.clip]||'请选择铃声');
+    time.textContent=stamp;name.className='alarmName';name.textContent=e.name||'';
     const status=active?'第 '+(e.played||1)+' 次提醒':pending?(e.retryMinutes?'约 '+e.retryMinutes+' 分钟后再提醒':'排队中'):'';
+    const detail=e.radio?'网络电台 · 持续播放':(e.clip===silent?'仅屏幕提示':a.names[e.clip]||'请选择铃声')+' · '+e.seconds+' 秒';
+    const kind=e.radio?'电台':e.clip===silent?'屏幕':'铃声';
     text.className='alarmSummary';
-    text.textContent=e.name||status||detail;
-    if(!e.name&&!status)text.classList.add('detail');
-    edit.title=[stamp,labels[e.repeat],e.name,status,detail].filter(Boolean).join(' · ');
-    edit.setAttribute('aria-label','编辑 '+edit.title);
-    edit.append(time);
-    if(!pending)edit.append(tag);
-    edit.append(text,more);
+    text.textContent=active?'提醒中':e.name?brief[e.repeat]+' · '+kind:labels[e.repeat]+' · '+(e.radio?'网络电台':e.clip===silent?'仅屏幕提示':a.names[e.clip]||'铃声');
+    row.title=edit.title=[stamp,labels[e.repeat],e.name,status,detail].filter(Boolean).join(' · ');
+    edit.setAttribute('aria-controls','alarmEditor');
     edit.onclick=()=>editAlarm(e);
     sw.setAttribute('role','switch');sw.setAttribute('aria-label',stamp+' '+(e.name||'')+' '+labels[e.repeat]+'闹钟');
     sw.setAttribute('aria-checked',String(!!e.enabled));
-    sw.onclick=()=>writeAlarm(e.id,r.rev,{...e,enabled:+!e.enabled});
-    row.append(edit,sw);
+    sw.onclick=()=>{if(!draft)writeAlarm(e.id,r.rev,{...e,enabled:+!e.enabled})};
+    row.append(time);
+    if(e.name)row.append(name);
     if(pending){
      const cancel=document.createElement('button');
      cancel.type='button';cancel.className='alarmDismiss';
-     cancel.textContent=e.clip===silent&&!e.radio?'取消再提醒':'取消重响';
-     cancel.title=status+' · 第 '+(e.played+1)+' 次';
+     cancel.textContent=e.retryMinutes?e.retryMinutes+' 分后 ×':'取消重响';
+     cancel.title='取消重响 · '+status+' · 第 '+(e.played+1)+' 次';
      cancel.setAttribute('aria-label','取消 '+stamp+' 闹钟后续提醒，'+cancel.title);
      cancel.onclick=()=>command('alarm',e.id,r.rev,'dismiss');
-     sw.before(cancel)
-    }
-    alarmList.append(row)
-   })
+     row.append(cancel)
+    }else row.append(text);
+    row.append(edit,sw);
+    if(above)editor.before(row);else alarmList.append(row);
+    if(above&&e.id===draft.id)above=false
+   });
+   showEditor(a)
   }
   $('alarmStop').hidden=!r.ringing;
   const count=entries.filter(e=>e.enabled).length,pending=entries.filter(e=>e.played>0).length;
   $('alarmState').textContent=r.ringing?alarmStatus(a):pending?pending+' 条待提醒':!entries.length?'未设置':!r.synced&&count?'等待校时':count+' / '+entries.length+' 已开启';
-  $('alarmAdd').textContent=entries.length>=r.limit?'已满 '+r.limit+' 条':'＋ 添加闹钟';
   const info=[];
   if(a.volume===0)info.push('全局音量为 0%，闹钟静音。');
   if(!tracks.length)info.push('暂无本地铃声，可选电台、设屏幕提醒或在「资源 → 语音声效」添加音频。');
   if(!r.synced)info.push('等待校时，请保持控制台打开或连接家庭网络。');
   if(r.synced&&(r.year<r.firstYear||r.year>r.lastYear)&&!(typeof calendarUI!=='undefined'&&calendarUI.covered(r.year)))info.push('当前年份未使用内置日历。未导入调休表时按周一至周五执行。');
   if(S?.quiet?.blockAlarm)info.push('本段免打扰已暂停闹钟，结束后不补提醒。');
-  info.push('未停止时每隔 10 分钟再提醒，含首次共 3 次。按机身键或点「停止」可结束本轮，间隔内也可取消后续提醒。');
+  info.push('铃声或屏幕提示结束后，未手动停止时每隔 10 分钟再提醒，共 3 次。按机身键或点「停止」可结束本轮。');
   info.push('最多 '+r.limit+' 条，独立于声效开关。音量在「全局」调整。');
   $('alarmHint').textContent=info.join('');
   if(!busy&&online)alarmLocks(a)
  }
  $('alarmAdd').onclick=()=>editAlarm();
- $('alarmCancel').onclick=closeAlarm;
+ $('alarmCancel').onclick=cancelAlarm;
  enable.onclick=()=>enable.setAttribute('aria-checked',String(enable.getAttribute('aria-checked')!=='true'));
  repeat.onchange=rule;
  $('alarmSave').onclick=()=>{
   if(!draft||picker.missing('alarm')||draft.rev!==S.sound.alarm.rev)return;
-  if(!seconds.validity.valid){message('提醒时长请输入 1 到 300 的整数。');seconds.focus();return}
+  if(!seconds.validity.valid){message(duration.textContent+'请输入 1 到 300 的整数。');seconds.focus();return}
   const name=alarmName.value.trim();
   if([...name].length>8||/[\u0000-\u001f\u007f-\u009f]|[\ud800-\udfff]/u.test(name)){
    message('备注名请使用 8 个字以内的可显示文字。');alarmName.focus();return
@@ -167,7 +218,9 @@ const speaker=(()=>{
    seconds:+seconds.value,clip:picker.refs.alarm<0?silent:picker.refs.alarm,radio:picker.radios.alarm,enabled:enable.getAttribute('aria-checked')==='true'})
  };
  $('alarmDelete').onclick=()=>{
-  if(draft&&confirm('删除这条闹钟？铃声文件会保留。'))writeAlarm(draft.id,draft.rev,null)
+  if(!draft||draft.fresh||draft.rev!==S.sound.alarm.rev)return;
+  const e=S.sound.alarms.find(x=>x.id===draft.id);
+  if(e&&confirm('删除「'+[alarmTime(e.minute),e.name].filter(Boolean).join(' ')+'」闹钟？已保存的电台和音效会保留。'))writeAlarm(draft.id,draft.rev,null)
  };
  $('alarmStop').onclick=()=>set(7,0);
  $('powerEnable').onclick=()=>set(11,+!S.sound.power.enabled);

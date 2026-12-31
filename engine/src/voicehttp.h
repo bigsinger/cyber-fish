@@ -81,7 +81,9 @@ static esp_err_t voiceRules(httpd_req_t *r,const char *op){
     if(!strncmp(op,"rules-test\n",11)){
         if(!op[11]||strlen(op+11)>191)return fail(r,"400 Bad Request","phrase");
         char msg[180];
-        {boxVoice::Lock lock;cmd::preview(op+11,msg,sizeof msg);}
+        bool matched;
+        {boxVoice::Lock lock;matched=cmd::preview(op+11,msg,sizeof msg);}
+        if(!matched)stationLink::command(op+11,msg,sizeof msg);
         j.append("{\"result\":");j.string(msg);j.append("}");
     }else if(!strncmp(op,"rules-save\n",11)){
         if(boxVoice::active())return fail(r,"409 Conflict","busy");

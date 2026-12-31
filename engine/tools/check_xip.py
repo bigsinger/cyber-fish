@@ -37,6 +37,7 @@ ENTRY = {
         '_ZN8boxRadioL4httpEP9httpd_req', '_ZN8boxRadioL4initER11Preferencesb',
         '_ZN8boxRadioL4idleEv', '_ZN8boxRadioL4busyEv', '_ZN8boxRadioL4stopEv',
         '_ZN8boxRadioL4tickEjbbb', '_ZN8boxRadioL6presetEjj', '_ZN8boxRadioL8scheduleEjbRj',
+        '_ZN8boxRadioL9voiceTuneEPKcPcj',
     },
 }
 

@@ -154,6 +154,8 @@ static bool streamNative(const Request &clip){
     int gain=int(snapshot().volume)*32768/100;
     uint32_t at=0;
     for(uint32_t pos=0;pos<clip.duration;){
+        // 直播只把位置零当作解码器初始化。提前滑动计数，跨过 2^32 个样本也不淡出或重置。
+        if(clip.duration==UINT32_MAX&&pos>=0x80000000u)pos=at=attackSamples;
         const Request latest=snapshot();
         const bool cancel=latest.version!=clip.version;
         if(cancel&&!pos)break;

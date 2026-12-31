@@ -13,7 +13,7 @@ script = (sdk/"qio_opi/sections.ld").read_text("utf8")
 libs = ("esp_audio_codec","wakenet","esp_audio_processor","dl_lib","c_speech_features","hufzip")
 voice = ("boxVoice","voiceMic","voiceBarge","voicewake","voiceEcho","voicebadge","voicecommands",
          "voicediscovery","voiceintent","voicepercent","voicedelta","voicewire","voiceHttp","voiceConfig","voiceRules","voiceDefaults")
-slots = (("voice",0x630000,0x110000,voice),("radio",0x740000,0x10000,("boxRadio",)),
+slots = (("voice",0x630000,0x110000,voice),("radio",0x740000,0x10000,("boxRadio","stationMatch")),
          ("calendar",0x750000,0x10000,("boxCalendar",)),
          ("presence",0x760000,0x10000,("boxPresence",)))
 extra = ""

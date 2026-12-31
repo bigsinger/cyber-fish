@@ -86,7 +86,7 @@ function soundPicker({items,libraryId,changed,locks}){
    const tip=document.createElement('small');
    const reason=error||(!current&&loaded?'原引用已失效，请重选。':svc&&!svc.running?'电台服务未运行。':'');
    const fallback=refs[k]>=0?'播放备用音效':alarm?'改用内置提示音':'仅在屏幕提示';
-   tip.textContent=reason+(alarm?'开播后按提醒时长播放。':'电台播放 60 秒。')+'8 秒内未开播或电台不可用时'+fallback+'。';
+   tip.textContent=reason+(alarm?'电台持续播放，直到手动停止、下一条闹钟响起或免打扰禁止闹钟。':'电台播放 60 秒。')+'8 秒内未开播或电台不可用时'+fallback+'。';
    if(reason)tip.className='warn';
    root.append(tip);serviceLink(root,k)
   }

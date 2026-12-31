@@ -33,7 +33,7 @@ static std::atomic<unsigned> state{Idle},pending{None},wakes{0},level{0},peak{0}
 static std::atomic<unsigned> interruptions{0};
 static uint32_t changedAt,missedAt;
 static bool wasSwitch;
-static std::atomic<bool> powerOff{false};
+static std::atomic<bool> powerOff{false},radioLive{false};
 static uint8_t lastVolume=25;
 static bool applyVoice(const voiceintent::Action &action);
 static std::atomic<unsigned> listenUntil{0},turns{0},reused{0};
@@ -61,7 +61,7 @@ static void meter(const int16_t *samples){
     level.store(bar);if(bar>peak.load())peak.store(bar);
 }
 // 音频任务只提交转写，渲染任务独占玩法切换。收到执行结果前先缓住云端回放。
-enum Route : unsigned {Chat,Pending,Applying,Changed,Rejected};
+enum Route : unsigned {Chat,Pending,Applying,Changed,Rejected,Tuned};
 static std::atomic<unsigned> route{Chat};
 static bool localResult(){return route.load()>=Changed;}
 static void transcript(const char *text){
@@ -119,7 +119,8 @@ static void session(Command op,const Config &c,bool follow=false){
         // 控制结果由画面反馈。取消该轮云端回答，避免助手误报自己不能切换。
         voicewire::abort();
         rx.store(0);
-        if(!interrupted()&&!*issue.load())answered=true;
+        // 点播成功立即释放语音会话，不在接话窗口录入刚开播的节目。
+        if(route.load()!=Tuned&&!interrupted()&&!*issue.load())answered=true;
     };
     const bool check=op==Pair,readOnly=op==Say||op==Sample;
     const bool automatic=op==Auto;
@@ -387,7 +388,8 @@ static void worker(void*){
             running=false;
             break;
         }
-        if(speakerDriver::playing()||millis()-stamp.load()<600){
+        // 只有用户同时允许本地唤醒和打断时，普通电台收听中才响应唤醒词。
+        if((speakerDriver::playing()&&!(radioLive.load()&&c.barge()))||millis()-stamp.load()<600){
             if(listening){voicewake::end();listening=false;}
             warmed=0;detecting.store(false);voiceMic::end();delay(45);continue;
         }
@@ -568,7 +570,15 @@ static __attribute__((noinline,noclone)) void tick(uint32_t now,bool sleep,bool 
     if(*phrase){
         voiceintent::Action command;
         {Lock lock;command=voicecommands::resolve(phrase);}
-        if(command.kind!=voiceintent::Ignore&&!interrupted()){
+        // 原有明确命令优先。目录访问不得在语音互斥锁内执行。
+        const int radio=command.kind==voiceintent::Ignore&&!interrupted()?
+            stationLink::command(phrase,nullptr,0):-1;
+        if(radio>=0){
+            wasSwitch=false;
+            if(radio){changedAt=millis();missedAt=0;}
+            else{missedAt=millis();changedAt=0;fail("电台未选中，请先收听一次或说完整台名");}
+            route.store(radio==1?Tuned:radio==2?Changed:Rejected);
+        }else if(command.kind!=voiceintent::Ignore&&!interrupted()){
             if(applyVoice(command)){
                 wasSwitch=command.kind==voiceintent::Theme;
                 if(wasSwitch)switched.fetch_add(1);

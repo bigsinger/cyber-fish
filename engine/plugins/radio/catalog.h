@@ -27,6 +27,24 @@ struct Book {
     uint8_t *raw=nullptr;
     Record **list=nullptr;
     unsigned count=0,cursor=0,total=0;
+    // 复用原有播放日志，不另写 NVS。整理目录时用高位标记仅表示顺序，不重复计次。
+    static constexpr unsigned history=8;
+    uint32_t heard[history]={};
+    void remember(const Record &row){
+        auto ref=row.reference();
+        unsigned i=0;
+        while(i+1<history&&heard[i]&&heard[i]!=ref)++i;
+        for(;i>0;--i)heard[i]=heard[i-1];
+        heard[0]=ref;
+    }
+    int recent()const{
+        for(auto ref:heard){
+            if(!ref)break;
+            int i=resolve(ref);
+            if(i>=0)return i;
+        }
+        return -1;
+    }
     Book()=default;
     Book(const Book&)=delete;
     ~Book(){free(raw);free(list);}
@@ -112,8 +130,10 @@ struct Book {
             if(log[0]==UINT32_MAX&&log[1]==UINT32_MAX)continue;
             cursor=at+8;
             if(log[0]!=~log[1])continue;
-            int i=find(log[0]);
-            if(i>=0&&list[i]->hits!=UINT32_MAX)++list[i]->hits;
+            int i=find(log[0]&~pinBit);
+            if(i<0)continue;
+            if(!(log[0]&pinBit)&&list[i]->hits!=UINT32_MAX)++list[i]->hits;
+            if(list[i]->hits)remember(*list[i]);
         }
         return true;
     }
@@ -133,6 +153,16 @@ struct Book {
             at+=v->length();
         }
         new(buf)BookHeader{bookMagic,used,count,packages::crc32(0,buf+sizeof(BookHeader),used-sizeof(BookHeader))};
+        // 目录提交本身已经回读整页。旧版读取器跳过高位编号，旧日志则直接恢复播放顺序。
+        static_assert(history*8<=256,"station order must fit the journal reserve");
+        unsigned log=used;
+        for(int j=history-1;j>=0;--j)if(heard[j]){
+            int i=resolve(heard[j]);
+            if(i<0)continue; // 移除或地址改变后旧引用失效，不能指向复用编号的台。
+            const unsigned mark=list[i]->id()|pinBit;
+            const uint32_t pair[]={mark,~mark};
+            memcpy(buf+log,pair,sizeof pair);log+=sizeof pair;
+        }
         bool ok=true;
         if(db->disk.api==2){
             db->next=db->disk;db->next.api=3;db->next.magic=packages::sharedSignature;
@@ -152,8 +182,12 @@ struct Book {
     }
     bool hit(unsigned id,const char *source){
         int i=find(id);
-        if(i<0||strcmp(list[i]->url(),source)||list[i]->hits==UINT32_MAX)return true;
-        if(!total||cursor==total){++list[i]->hits;return save();}
+        if(i<0||strcmp(list[i]->url(),source))return true;
+        if(list[i]->hits==UINT32_MAX&&heard[0]==list[i]->reference())return true;
+        if(!total||cursor==total){
+            if(list[i]->hits!=UINT32_MAX)++list[i]->hits;
+            remember(*list[i]);return save();
+        }
         // 一次收听只追加一次，不在解码回调、渲染循环或重连路径擦写目录。
         const uint32_t entry[]={id,~id};
         uint32_t check[2];

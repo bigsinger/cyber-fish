@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "voicepercent.h"
+#include "spokentext.h"
 
 // 在主机、设备预览和实际转写之间共用。这里只返回白名单动作，不执行任意脚本。
 namespace voiceintent {
@@ -15,17 +16,7 @@ struct Catalog {
 };
 struct Error { unsigned line; const char *reason; };
 namespace detail {
-inline bool utf8(const char *s){
-    const auto *p=(const unsigned char*)s;
-    while(*p){
-        unsigned c=*p++;
-        if(c<128){if((c<32&&c!='\t'&&c!='\n'&&c!='\r')||c==127)return false;continue;}
-        if(c<194||c>244)return false;
-        if((c==224&&*p<160)||(c==237&&*p>=160)||(c==240&&*p<144)||(c==244&&*p>=144))return false;
-        for(unsigned i=c<224?1:c<240?2:3;i;i--)if((*p++&192)!=128)return false;
-    }
-    return true;
-}
+using spoken::utf8;
 inline char *trim(char *s){
     while(*s==' '||*s=='\t')++s;
     char *p=s+strlen(s);
@@ -41,39 +32,8 @@ inline int valueOf(const char *s){
     }
     return v<=100?v:-1;
 }
-inline bool take(const char *&p,const char *words){
-    while(*words){
-        const char *end=strchr(words,'|');
-        size_t n=end?size_t(end-words):strlen(words);
-        if(n&&!strncmp(p,words,n)){p+=n;return true;}
-        if(!end)break;
-        words=end+1;
-    }
-    return false;
-}
-inline bool clean(const char *text,char *out,size_t cap){
-    if(!text||!*text||strlen(text)>=cap||!utf8(text)||strpbrk(text,"\n\r?")||strstr(text,"？"))return false;
-    const char *p=text;
-    while(take(p," |　|\t")){}
-    while(!strncmp(p,"<|",2)){
-        const char *q=strstr(p+2,"|>");
-        if(!q||q-p>40)return false;
-        p=q+2;
-        while(take(p," |　|\t")){}
-    }
-    char *d=out;
-    while(*p){
-        // 数值中间的分隔符不能消失，避免把“5.5”或“5，5”误判为 55。
-        if(take(p," |　|\t|，|,|。|！|!|…|、|：|:")){
-            if(d>out&&d[-1]>='0'&&d[-1]<='9'&&*p>='0'&&*p<='9')return false;
-            continue;
-        }
-        *d++=*p++;
-    }
-    if(d>out&&d[-1]=='.')--d;
-    *d=0;
-    return d!=out;
-}
+using spoken::take;
+using spoken::clean;
 inline bool tail(const char *p){
     take(p,"看一下|试一下|看看|试试|一下");
     take(p,"了吧|吧|啊|呀|哦|啦|哈|呗|喔|哟|呢|嘛");

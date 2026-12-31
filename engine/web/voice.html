@@ -42,6 +42,7 @@
 <div class="row div"><h3>离线唤醒</h3><button type="button" class="wSwitch" id="voiceWake" role="switch" aria-label="离线唤醒" aria-checked="false"></button></div>
 <small id="voiceWakeHint"></small>
 <div class="row"><h3>语音控制</h3><button type="button" class="wSwitch" id="voiceControl" role="switch" aria-label="语音控制" aria-describedby="voiceControlHint" aria-checked="false"></button></div>
+<small>启动网络电台插件后，说“播放电台”加台名，或“广播”加台名。没说台名、匹配不明确时，续播最近成功收听的台。说“关闭电台”可停止。普通收听时需同时开启唤醒和打断才能喊“你好小智”。</small>
 <small id="voiceControlHint">试说“切换到赛博鱼缸”“音量调到 30%”“亮度调到 60%”。互动跟随当前玩法，例如在鱼缸里说“喂食”。说“关机”后立即软关机，屏幕熄灭，声音静音。按 BOOT 或在本组顶部点“恢复开机”。</small>
 <details class="assetGroup" id="voiceRules">
 <summary>指令映射表<small id="voiceRuleKind"></small></summary>
@@ -60,7 +61,7 @@
 <small id="voiceRuleNotice" role="status"></small>
 <button type="button" id="voiceRuleRetry" hidden>重新读取</button>
 <div class="voiceRuleTry"><input id="voiceRuleQuery" type="text" placeholder="输入一句话" aria-label="要匹配的短句" aria-describedby="voiceRuleTryHint" autocomplete="off" enterkeyhint="go"><button type="button" id="voiceRuleTest" disabled>预览匹配</button></div>
-<small id="voiceRuleTryHint">只匹配已保存的指令，不执行动作。</small>
+<small id="voiceRuleTryHint">可试“电台＋台名”或“广播＋台名”。只预览匹配结果，不播放。</small>
 <small id="voiceRuleResult" role="status"></small>
 </div>
 </details>

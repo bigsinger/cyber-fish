@@ -77,7 +77,7 @@ template<class Lock> static void sync(){
 static Action resolve(const char *phrase){
     return book&&catalog?book->match(phrase,*catalog):Action{Ignore,-1};
 }
-static void preview(const char *text,char *out,size_t n){
+static bool preview(const char *text,char *out,size_t n){
     auto a=resolve(text);
     switch(a.kind){
     case Theme:snprintf(out,n,"切换到%s",catalog->names[a.value]);break;
@@ -90,5 +90,6 @@ static void preview(const char *text,char *out,size_t n){
     case Off:snprintf(out,n,"软关机 · 黑屏静音，按 BOOT 或网页恢复");break;
     default:snprintf(out,n,"未匹配唯一指令，请检查当前玩法或换一种说法。");break;
     }
+    return a.kind!=Ignore;
 }
 } // namespace voicecommands

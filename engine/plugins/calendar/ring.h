@@ -51,6 +51,9 @@ static bool backupTone(const alarmPlan::Entry &a,unsigned seconds){
 #endif
 static CAL_API bool tick(uint32_t now){
     using namespace boxSound;
+#ifdef CYBERBOX_CALENDAR_STREAM
+    auto &stream=calendarAudio::stream;
+#endif
     const auto local=localMinute();
     const bool updated=calendar.update(local);
     const bool refreshed=advance(local);
@@ -59,28 +62,38 @@ static CAL_API bool tick(uint32_t now){
         unsigned due=calendar.due(alarms,modified);
         if(modified)clockDirty=true;
         if(due&&!quiet::state.blockAlarm){
+#ifdef CYBERBOX_CALENDAR_STREAM
+            // 新到点的闹钟接管正在收听的电台，含次日同一槽的首响。
+            if(stream.active&&stream.alarm&&isRinging())stop();
+#endif
             replays.begin(due);
             waiting|=due;
         }
     }
     unsigned dueAgain=0;
     if(quiet::state.blockAlarm){
-        if(isRinging())stop(false);
+        if(isRinging())stop();
         if(waiting||replays.scheduled)cancelAlarms((1u<<alarmPlan::limit)-1);
     }else{
         dueAgain=replays.due(now);
         waiting|=dueAgain;
     }
 #ifdef CYBERBOX_CALENDAR_STREAM
-    auto &stream=calendarAudio::stream;
     if(stream.active&&stream.alarm){
+        // 旧铃声的延迟重响不抢占直播，也不在用户停止后补响。
+        if(dueAgain)cancelAlarms(dueAgain);
         const auto result=calendarAudio::poll(now);
         if(result==calendarAudio::Active&&isRinging())return true;
         calendarAudio::cancel();
         if(isRinging()){
             if(result==calendarAudio::Failed){
-                const unsigned left=calendarAudio::secondsLeft(now);
-                if(backupTone(alarms.rows[ringing],left)){ringUntil=now+left*1000u;return true;}
+                // 断流后完整播放备用铃声，从此刻起算下一次重响，避免补响积压。
+                const auto &a=alarms.rows[ringing];
+                if(replays.played[ringing]<alarmPlan::maxRings){
+                    replays.next[ringing]=now+alarmPlan::intervalMs;
+                    replays.scheduled|=1u<<ringing;
+                }
+                if(backupTone(a,a.seconds)){ringUntil=now+a.seconds*1000u;return true;}
             }
             stop(result==calendarAudio::Dismissed);
         }
@@ -93,11 +106,12 @@ static CAL_API bool tick(uint32_t now){
         }
         stop(false);
     }
-    // 首响优先于重响。同一分钟的闹钟按槽号依次播放，按停止会取消同一轮。
+    // 首响优先于重响。同一轮先响限时铃声，最后收听槽号最小的电台。
     while(waiting){
         unsigned slot=__builtin_ctz(waiting);
-        for(unsigned i=slot+1;i<alarmPlan::limit&&replays.played[slot];++i)
-            if((waiting&(1u<<i))&&replays.played[i]<replays.played[slot])slot=i;
+        auto rank=[](unsigned i){return 2u*replays.played[i]+(alarms.radios[i]?1u:0u);};
+        for(unsigned i=slot+1;i<alarmPlan::limit;++i)
+            if((waiting&(1u<<i))&&rank(i)<rank(slot))slot=i;
         waiting&=~(1u<<slot);
         const auto &a=alarms.rows[slot];
         const auto ref=alarms.radios[slot];
@@ -115,6 +129,12 @@ static CAL_API bool tick(uint32_t now){
         if(ready){
             replays.started(slot,now,(dueAgain&(1u<<slot))!=0);
             ringing=int(slot);ringUntil=now+a.seconds*1000u;
+#ifdef CYBERBOX_CALENDAR_STREAM
+            if(stream.active&&stream.alarm){
+                replays.scheduled&=~(1u<<slot);
+                if(waiting)cancelAlarms(waiting);
+            }
+#endif
             return !silent;
         }
         cancelAlarms(1u<<slot);

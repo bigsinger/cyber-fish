@@ -80,6 +80,9 @@ static bool silentAlarm(){return isRinging()&&!alarms.radios[ringing]&&alarms.ro
 static int32_t localMinute(){return mockMinute;}
 static void cancelAlarms(unsigned mask){waiting&=~mask;replays.cancel(mask);}
 static void stop(bool clear=true){
+#ifdef CYBERBOX_CALENDAR_STREAM
+    calendarAudio::cancel();
+#endif
     if(isRinging()){
         if(clear)cancelAlarms(replays.group[ringing]);
         else if(replays.played[ringing]>=alarmPlan::maxRings)cancelAlarms(1u<<ringing);

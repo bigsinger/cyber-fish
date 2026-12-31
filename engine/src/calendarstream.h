@@ -19,7 +19,7 @@ static __attribute__((noinline,noclone)) bool begin(uint32_t ref,bool alarm,unsi
     if(!ref||!services::radio()||(services::voice()&&boxVoice::active()))return false;
     unsigned ticket;
     if(!boxRadio::schedule(ref,alarm,ticket))return false;
-    stream={true,alarm,ticket,kind,0,now+8000u,now,seconds*1000u};
+    stream={true,alarm,ticket,kind,0,now+8000u,now,alarm?0u:seconds*1000u};
     return true;
 }
 static __attribute__((noinline,noclone)) Result poll(uint32_t now){
@@ -33,16 +33,12 @@ static __attribute__((noinline,noclone)) Result poll(uint32_t now){
     // 切台时要等前一条连接退完，不能误用它的解码计数。
     unsigned n=boxRadio::pending.load()?0:boxRadio::decoded.load();
     if(n&&n!=s.frames){
-        if(!s.frames)s.deadline=now+s.duration;
+        if(!s.frames&&!s.alarm)s.deadline=now+s.duration;
         s.frames=n;s.last=now;
     }
-    if(int32_t(now-s.deadline)>=0)return s.frames?Finished:Failed;
-    if(s.frames&&now-s.last>=2000)return Failed;
-    return Active;
-}
-static unsigned secondsLeft(uint32_t now){
-    if(!stream.frames)return stream.duration/1000;
-    const int32_t left=int32_t(stream.deadline-now);
-    return left>0?unsigned(left+999)/1000:0;
+    // 首帧最多等 8 秒。提醒从首帧开始计时，闹钟持续收听，只监测断流。
+    if(!s.frames)return int32_t(now-s.deadline)>=0?Failed:Active;
+    if(!s.alarm&&int32_t(now-s.deadline)>=0)return Finished;
+    return now-s.last>=2000?Failed:Active;
 }
 }

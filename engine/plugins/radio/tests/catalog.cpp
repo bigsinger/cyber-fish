@@ -209,7 +209,7 @@ static void fragmented(){
     }
     assert(n==4&&db->commit(true));reboot();checkAll(151,1);
     const unsigned rev=bookRevision.load(),start=writes;
-    Book b;assert(b.read()&&b.total==4*page&&b.cursor==16+80*151);
+    Book b;assert(b.read()&&b.total==4*page&&b.cursor==16+80*151+8&&b.recent()==19);
     assert(b.hit(19,"http://radio.invalid/stale")&&b.hit(999,url(19).c_str()));
     assert(!appends&&bookRevision.load()==rev);
     tornLog=true;assert(!b.hit(19,url(19).c_str()));tornLog=false;
@@ -232,6 +232,23 @@ static void fragmented(){
     Book retry;assert(retry.read()&&retry.hit(19,url(19).c_str()));
     reboot();checkAll(151,successes+2);
     Book compact;assert(compact.read()&&compact.cursor==b.cursor);
+}
+static void history(){
+    Book b;assert(b.read()&&b.recent()==19);
+    assert(b.hit(7,url(7).c_str()));
+    reboot();
+    Book c;assert(c.read()&&c.recent()==7);
+    assert(c.hit(11,url(11).c_str()));
+    reboot();
+    Book d;assert(d.read()&&d.recent()==11);
+    d.pin(11,true);assert(d.save());reboot();
+    Book e;assert(e.read()&&e.recent()==0&&e.list[0]->hits==1);
+    alignas(4) uint8_t copy[sizeof(Record)+rowMax+4];
+    e.list[0]=Book::fill(copy,11|pinBit,"换地址","https://example.invalid/new");
+    assert(e.save());reboot();
+    Book f;assert(f.read()&&f.recent()==f.find(7)&&f.list[f.recent()]->hits==1);
+    f.move(f.recent(),int(f.count-1));--f.count;assert(f.save());reboot();
+    Book g;assert(g.read()&&g.recent()==g.find(19));
 }
 static void corruptionAndDelete(){
     unsigned p=0;
@@ -280,7 +297,9 @@ static void reuseAfterDelete(){
 int main(){
     migrate();
     const unsigned reads=legacyReads;
-    grow();reorder();failures();fragmented();corruptionAndDelete();reuseAfterDelete();
+    grow();reorder();failures();fragmented();
+    const auto saved=flash;history();flash=saved;reboot();
+    corruptionAndDelete();reuseAfterDelete();
     assert(legacyReads==reads);
     puts("radio catalog OK: 20 -> 151 -> 0, migration, pins, fragmented flash, counters, power cuts");
 }

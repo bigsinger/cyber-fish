@@ -92,11 +92,23 @@ static float fishEventDelay(){
 #ifdef CYBERBOX_VOICE
 #include "services.h"
 namespace addons {static esp_err_t http(httpd_req_t*);}
+namespace stationLink {static int command(const char *,char *,unsigned);}
 #include "voicebox.h"
 #endif
 #include "remote.h"
 #ifdef CYBERBOX_VOICE
 #include "radio/radio.h"
+// 两个可热卸载的插件不直接跳转。预览和实际转写通过同一个宿主入口访问已启动的电台。
+namespace stationLink {
+static __attribute__((noinline,noclone)) int command(const char *text,char *preview,unsigned size){
+    if(!strstr(text,"电台")&&!strstr(text,"广播")&&!strstr(text,"電臺")&&
+       !strstr(text,"電台")&&!strstr(text,"廣播"))return -1;
+    if(services::radio())return boxRadio::voiceTune(text,preview,size);
+    if(!preview)return -1;
+    snprintf(preview,size,"请先安装并启动网络电台插件。");
+    return 0;
+}
+}
 #include "calendarstream.h"
 #include "calendar/calendar.h"
 #include "presence/presence.h"
@@ -818,7 +830,10 @@ void loop() {
     services::poll();
     addons::poll(paused);
     if(services::presence())boxPresence::tick(millis(),lan::current.ip!=0);
-    if(services::voice())boxVoice::tick(millis(),paused,lan::current.ip!=0);
+    if(services::voice()){
+        boxVoice::radioLive.store(services::radio()&&boxRadio::busy()&&!boxSound::audibleAlarm());
+        boxVoice::tick(millis(),paused,lan::current.ip!=0);
+    }
     if(services::radio())boxRadio::tick(millis(),quiet::state.mute||boxVoice::powerOff.load(),
         lan::current.ip!=0,services::voice()&&boxVoice::active());
     paused=panelPaused(); // 同一帧生效，关机不再提交旧画面。

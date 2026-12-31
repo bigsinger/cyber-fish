@@ -570,7 +570,7 @@ const pluginUI=((lockPage)=>{
    row.classList.toggle('pinned',s.pinned);
    row.dataset.category=category(s);
    title.firstChild.textContent=shortName(s.name);title.firstChild.title=s.name;
-   title.lastChild.textContent=(s.pinned?'已置顶':row.dataset.category)+' · 收听 '+s.plays+' 次';
+   title.lastChild.textContent=(s.pinned?'已置顶':row.dataset.category)+' · 收听 '+s.plays+' 次'+(data.recent===s.id?' · 最近收听':'');
    handle.title='拖动排序，也可按上下方向键';handle.setAttribute('aria-label','排序 '+s.name);
    pin.textContent=s.pinned?'取消':'置顶';pin.title=s.pinned?'取消置顶':'置顶';
    pin.setAttribute('aria-label',pin.title+' '+s.name);pin.setAttribute('aria-pressed',String(s.pinned));

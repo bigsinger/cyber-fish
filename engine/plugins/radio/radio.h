@@ -4,6 +4,7 @@
 #include <esp_transport_tcp.h>
 extern "C" esp_err_t esp_crt_bundle_attach(void *);
 #include "protocol.h"
+#include "stationmatch.h"
 #include <esp_tls.h>
 namespace boxRadio { static bool recordPlay(unsigned id,const char *url); }
 #include "player.h"
@@ -22,6 +23,7 @@ static std::atomic<int> station{-1};
 static std::atomic<const char*> blocked{"正在初始化电台"};
 static char nextUrl[urlMax+1];
 static std::atomic<unsigned> selection{0};
+static std::atomic<bool> afterVoice{false};
 // 仅当前请求持有标记，主循环可区分手动播放、闹钟与提醒。
 static std::atomic<unsigned> timerMode{0},dismissed{UINT32_MAX};
 
@@ -29,7 +31,7 @@ static BOX_RADIO_API bool idle(){return !pending.load()&&!running.load();}
 static BOX_RADIO_API bool busy(){return pending.load()||(running.load()&&!cancel.load());}
 static BOX_RADIO_API void stop(){
     portENTER_CRITICAL(&control);
-    selection.fetch_add(1);pending.store(false);cancel.store(true);timerMode.store(0);
+    selection.fetch_add(1);pending.store(false);cancel.store(true);timerMode.store(0);afterVoice.store(false);
     portEXIT_CRITICAL(&control);
     Player::release();
     if(!running.load())phase.store(Idle);
@@ -64,6 +66,8 @@ static BOX_RADIO_API void tick(uint32_t now,bool muted,bool online,bool voiceBus
     onlineLink.store(online);
     blocked.store(reason?reason:online?nullptr:"请先连接家庭网络");
     if(!busy())return;
+    // 转写仍在对话线程内。等该轮会话归还功放，再使用原来的网络任务。
+    if(afterVoice.load()&&voiceBusy&&!muted&&!boxSound::audibleAlarm()&&enabled.load())return;
     // 普通播放不能抢占响铃。闹钟只服从免打扰的「允许闹钟」，不受普通静音影响。
     const bool alarm=timerMode.load()==1&&boxSound::audibleAlarm();
     if((alarm?(voiceBusy||quiet::state.blockAlarm):reason!=nullptr)||!enabled.load()||(minutes.load()&&int32_t(until.load()-now)<=0)){stop();return;}
@@ -71,7 +75,7 @@ static BOX_RADIO_API void tick(uint32_t now,bool muted,bool online,bool voiceBus
     // 主循环仅启动后台任务。切台先撤销旧输出，等待其网络任务彻底回收后再开新台。
     portENTER_CRITICAL(&control);
     if(!pending.load()){portEXIT_CRITICAL(&control);return;}
-    running.store(true);pending.store(false);cancel.store(false);
+    running.store(true);pending.store(false);cancel.store(false);afterVoice.store(false);
     unsigned requestedId=unsigned(station.load());
     char url[sizeof(nextUrl)];memcpy(url,nextUrl,sizeof(url));
     portEXIT_CRITICAL(&control);
@@ -169,6 +173,46 @@ static BOX_RADIO_API bool schedule(unsigned ref,bool alarm,unsigned &ticket){
     pending.store(true);
     portEXIT_CRITICAL(&control);
     return true;
+}
+// -1 非电台命令，0 拒绝，1 点播，2 停止。预览和真实转写走相同的动态目录。
+static BOX_RADIO_API int voiceTune(const char *text,char *preview,unsigned size){
+    char query[96];
+    auto intent=stationMatch::parse(text,query,sizeof query);
+    if(intent==stationMatch::None)return -1;
+    if(intent==stationMatch::Stop){
+        if(preview)snprintf(preview,size,"停止收听电台");
+        else if(!timerMode.load())stop();
+        else return 0;
+        return 2;
+    }
+    packages::StoreGuard guard;
+    Book book;
+    if(!guard.acquired||!book.read()){
+        if(preview)snprintf(preview,size,"电台目录忙，请稍后再试。");
+        return 0;
+    }
+    stationMatch::Match match(query);
+    if(*query)for(unsigned i=0;i<book.count;i++)match.add(book.list[i]->name(),int(i));
+    int i=match.best();
+    const bool fallback=i<0;
+    if(fallback)i=book.recent();
+    if(i<0){
+        if(preview)snprintf(preview,size,book.count?"未找到明确匹配，暂无最近收听。请先说完整台名。":"请先在网络电台添加频道。");
+        return 0;
+    }
+    auto *v=book.list[i];
+    if(preview){
+        snprintf(preview,size,"%s · %s",fallback?"续播最近收听":"播放电台",v->name());
+        return 1;
+    }
+    if(!enabled.load()||!onlineLink.load()||timerMode.load()==1||boxSound::audibleAlarm()||quiet::state.mute)return 0;
+    stop();
+    portENTER_CRITICAL(&control);
+    strcpy(nextUrl,v->url());
+    station.store(int(v->id()));minutes.store(0);
+    afterVoice.store(true);pending.store(true);
+    portEXIT_CRITICAL(&control);
+    return 1;
 }
 static const char *command(char *body){
     if(!strcmp(body,"stop")){
@@ -292,7 +336,8 @@ static BOX_RADIO_API esp_err_t http(httpd_req_t *r){
     j.append(",\"radioRev\":%u,\"countError\":%s",rev,countError.load()?"true":"false");
     bool chunks=false;
     if(!brief){
-        j.append(",\"stations\":[");
+        int recent=b.recent();
+        j.append(",\"recent\":%d,\"stations\":[",recent<0?-1:int(b.list[recent]->id()));
         for(unsigned i=0;i<b.count;++i){
             if(j.n>=j.limit)return ESP_FAIL;
             if(j.limit-j.n<1024){

@@ -160,7 +160,7 @@ def enhance(html, modules=True):
 <small id="powerState"></small><button class="wSwitch" id="powerEnable" role="switch" aria-label="电量显示" aria-checked="false"></button></div></div></div>
 <div id="alarmBox" class="div" hidden>
 <div class="row"><small id="alarmState" role="status"></small><button id="alarmStop" hidden>停止</button>
-<button type="button" id="alarmAdd" aria-controls="alarmEditor">＋ 添加闹钟</button></div>
+<button type="button" id="alarmAdd" aria-controls="alarmEditor" aria-expanded="false">＋ 添加闹钟</button></div>
 <div id="alarmList" role="group" aria-label="闹钟列表"></div>
 <div id="alarmEditor" role="group" aria-labelledby="alarmTitle" hidden>
 <div class="row"><h3 id="alarmTitle">添加闹钟</h3><button id="alarmEnable" class="wSwitch" type="button" role="switch" aria-label="启用此闹钟" aria-checked="true"></button></div>
@@ -168,7 +168,7 @@ def enhance(html, modules=True):
 <div class="row"><label for="alarmHour">时间 · 24 小时</label><div class="alarmTime"><select id="alarmHour" aria-label="闹钟小时"></select>∶<select id="alarmMinute" aria-label="闹钟分钟"></select></div></div>
 <div class="row"><label for="alarmRepeat">重复</label><select id="alarmRepeat"><option value="0">只一次</option><option value="1" selected>法定工作日</option><option value="2">每天</option></select></div>
 <small id="alarmRule"></small>
-<div class="row"><label for="alarmSeconds">提醒时长</label><div class="alarmTime"><input id="alarmSeconds" type="number" inputmode="numeric" min="1" max="300" step="1" required value="30">秒</div></div>
+<div class="row"><label id="alarmDuration" for="alarmSeconds">提醒时长</label><div class="alarmTime"><input id="alarmSeconds" type="number" inputmode="numeric" min="1" max="300" step="1" required value="30">秒</div></div>
 <div id="alarmSound"><div class="row"><span>铃声</span></div></div>
 <small>移除引用会保留原件。未选电台和铃声时仅在屏幕上提示。</small>
 <small id="alarmWarn" role="alert" hidden></small>
@@ -224,34 +224,35 @@ def enhance(html, modules=True):
 #alarmSeconds{width:79px;text-align:center}
 #alarmStop{font-size:14px;padding:6px 14px;min-height:36px;color:#031d28;background:var(--glow)}
 #alarmHint{margin-top:9px}
-#alarmBox .alarmItem{min-width:0;align-items:center;flex-wrap:nowrap;gap:8px;min-height:44px;border-bottom:1px solid var(--rim)}
-#alarmList .alarmEdit{display:flex;align-items:center;gap:7px;min-height:44px;flex:1;min-width:0;border:none;background:none;text-align:left;padding:0;white-space:nowrap;line-height:1.25}
-#alarmList .alarmEdit b{font-size:19px;font-variant-numeric:tabular-nums;letter-spacing:.2px}
-#alarmList .alarmEdit em{font-size:12px;font-style:normal;font-weight:500;padding:3px 5px;border-radius:6px;background:#7bb3cb1a}
-#alarmList .alarmEdit i{font-size:14px;color:var(--glow);font-style:normal;margin-left:auto}
-#alarmList .alarmEdit :is(b,em,i){flex:none}
-#alarmList .alarmSummary{font-size:14px;font-weight:500;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
-#alarmList .alarmEdit .detail{color:var(--quiet);font-size:13px;font-weight:400}
-#alarmList .off .alarmEdit{color:var(--quiet)}
-#alarmList .active .alarmEdit{color:var(--glow)}
-#alarmList .alarmDismiss{flex:none;white-space:nowrap;font-size:13px;min-height:36px;padding:5px;color:var(--glow)}
+#calendarBox #alarmBox .alarmItem{display:flex;min-width:0;align-items:center;flex-wrap:nowrap;gap:6px;min-height:47px;border-bottom:1px solid var(--rim);white-space:nowrap;line-height:1.25}
+#alarmList .alarmItem>b{font-size:18px;font-variant-numeric:tabular-nums;letter-spacing:.2px;flex:none}
+#alarmList .alarmName,#alarmList .alarmSummary{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#alarmList .alarmName{flex:1;font-size:14px;font-weight:500}
+#alarmList .alarmSummary{color:var(--quiet);font-size:12px;flex:0 1 auto;max-width:34%}
+#alarmList .alarmItem:not(.named) .alarmSummary{flex:1;max-width:none}
+#alarmList .alarmEdit,#alarmList .alarmDismiss{flex:none;min-height:37px;line-height:1.2;padding:5px 7px;font-size:13px;color:var(--glow);border-radius:9px;background:#123942;border:1px solid #30615e}
+#alarmList .alarmDismiss{border:0;padding:4px;background:none;font-size:12px;color:#ffcc85}
+#alarmList .alarmItem:not(.named) .alarmDismiss{margin-right:auto}
+#alarmList .off>b,#alarmList .off .alarmName{color:var(--quiet)}
+#alarmList .active>b,#alarmList .active .alarmSummary,#alarmList .editing>b{color:var(--glow)}
+#alarmList .alarmItem.editing{background:#1552523b;border-bottom-color:#3a8177}
 #alarmBox #alarmState{margin:0 auto 0 0}
 #alarmBox #alarmAdd{color:var(--glow);white-space:nowrap;padding:6px 10px;min-height:38px;font-size:14px}
 #alarmName{flex:1;min-width:0;width:0;font-size:16px;margin:0;max-width:74%}
 @media(max-width:380px){
- #alarmBox .alarmItem,#alarmList .alarmEdit{gap:5px}
- #alarmList .alarmEdit b{font-size:17px}
- #alarmList .alarmEdit em{padding-inline:3px}
- #alarmList .alarmDismiss{padding-inline:3px}
+ #calendarBox #alarmBox .alarmItem{gap:4px}
+ #alarmList .alarmItem>b{font-size:17px}
+ #alarmList .alarmEdit{padding-inline:5px}
+ #alarmList .alarmDismiss{padding-inline:2px}
 }
-#alarmEditor{padding:4px 10px 9px;border:1px solid var(--rim);border-radius:13px;background:#102a3b55;margin-top:9px}
+#alarmEditor{min-width:0;padding:4px 9px 9px;border:1px solid #31645f;border-radius:12px;background:#102a3b88;margin:5px 0 10px}
 #alarmEditor .row{gap:6px}
 #alarmEditor label,#alarmEditor h3{margin-right:auto}
 #alarmEditor select{min-width:0;margin:0;font-size:16px}
 #alarmEditor .alarmTime{gap:3px}
 #alarmEditor .alarmTime select{width:60px}
 #alarmEditor .alarmActions{justify-content:flex-end;margin-top:6px}
-#alarmEditor .alarmActions button{padding:5px 13px;min-height:38px;font-size:14px}
+#alarmEditor .alarmActions button{padding:5px 10px;min-height:38px;font-size:14px}
 #alarmDelete{margin-right:auto;color:#ffb6a2;background:transparent;border-color:transparent}
 #alarmSave{background:var(--glow);color:#062432}
 #alarmEditor #alarmTitle{font-weight:650;color:var(--glow)}

@@ -74,7 +74,7 @@ assert.ok(html.includes('function boxFrame('));
    z.alarms=z.alarms.filter(e=>e.id!==op);
    if(v[2]!=='del'){
     const [id,rev,minute,repeat,seconds,clip,enabled]=v.map(Number);
-    assert(v.length===8&&v[7].startsWith("name=")&&minute<1440&&repeat<=2&&seconds>0&&seconds<=300&&z.names[clip]&&enabled<2);
+    assert(v.length===8&&v[7].startsWith("name=")&&minute<1440&&repeat<=2&&seconds>0&&seconds<=300&&(clip===34||z.names[clip])&&enabled<2);
     const name=v[7].slice(5);assert.ok([...name].length<=8);
     z.alarms.push({id,minute,repeat,seconds,clip,enabled,...(name?{name}:{})});
     z.alarms.sort((a,b)=>a.id-b.id)
@@ -103,8 +103,10 @@ assert.ok(html.includes('function boxFrame('));
     else z.playing=ids[(ids.indexOf(z.playing)+(a?1:-1)+ids.length)%ids.length]
    }
    else if(op===18)z.sceneMask=a;
+   else if(op===19)Object.assign(z,{preview:1,playing:a});
+   else if(op===20&&z.preview&&z.playing===a)Object.assign(z,{preview:0,playing:-1});
    else assert.fail('声效指令无效');
-   if(!z.enabled||(z.running&&!z.mask&&!z.sceneMask)){z.playing=-1;z.running=0}
+   if(!z.preview&&(!z.enabled||(z.running&&!z.mask&&!z.sceneMask))){z.playing=-1;z.running=0}
    if(!z.mask&&!z.sceneMask)z.timer=0;
    z.wait=z.timer?z.minutes*60:0
   }
@@ -436,10 +438,6 @@ assert.ok(html.includes('function boxFrame('));
   await click('#tab-interact');
   assert.equal(await $('#soundBox .foldBody #soundPlayer').count(),1);
   assert.ok(await $('#soundPlay').isDisabled());
-  // 木鱼与寺钟复用 9 号位，按分类排序时保留声效编号。
-
-  assert.deepEqual(await $('#alarmClip option').evaluateAll(a=>a.map(el=>+el.value)),[0,1,7,8,2,3,4,5,6,9,10]);
-  assert.deepEqual((await $('#alarmClip option').allTextContents()).slice(-2),['木鱼与寺钟','生日快乐']);
   const songs=$('#soundList .refEntry .refAction');
   assert.equal(await songs.count(),2);
   assert.equal(await $('#soundList input').count(),0);
@@ -486,8 +484,39 @@ assert.ok(html.includes('function boxFrame('));
   assert.equal(await $('#alarmBox .panelFold').count(),0);
   const alarmSwitch=$('#alarmList [role=switch]'),editAlarm=$('#alarmList .alarmEdit');
   const fits=async id=>assert.ok(await $(id).evaluate(el=>el.scrollWidth<=el.clientWidth+1),id+' 太宽');
+  const alarmAsset=id=>'#alarmLibraryList [data-asset="'+id+'"]';
+  const addSound=async id=>{
+   if(!await $('#alarmLibrary').isVisible())await click('#alarmSound .calPick');
+   await click(alarmAsset(id)+' .calUse');
+   assert.equal(await $('#alarmSound > .inventoryItem .audition').getAttribute('data-clip'),String(id))
+  };
   await click('#alarmAdd');
   await fits('#alarmEditor');
+  const preview='#alarmSound > .inventoryItem .audition';
+  assert.equal(await $(preview).getAttribute('data-clip'),'10');
+  await click(preview);assert.equal(posts.at(-1),'sound\n19\n10');
+  await click(preview);assert.equal(posts.at(-1),'sound\n20\n10');
+  await click('#alarmSound .calRemove');
+  assert.match(await $('#alarmSound').innerText(),/仅屏幕/);
+  assert.equal(s.sound.names[10],'生日快乐');
+  await click('#alarmSound .calPick');
+  const choices=$('#alarmLibraryList [data-asset]');
+  assert.deepEqual(await choices.evaluateAll(a=>a.map(el=>+el.dataset.asset)),[0,1,7,8,2,3,4,5,6,9,10,31,32,33]);
+  assert.equal(await $(alarmAsset(9)+' span').textContent(),'木鱼与寺钟');
+  await click(alarmAsset(31)+' .audition');assert.equal(posts.at(-1),'sound\n19\n31');
+  await click(alarmAsset(31)+' .audition');assert.equal(posts.at(-1),'sound\n20\n31');
+  await addSound(31);
+  // 编辑时别处停用音效，不可把失效的引用保存；无可用原件时仍可设屏幕闹钟。
+  s.sound.sceneHidden=7;s.sound.hidden=2047;await p.evaluate(()=>refresh());
+  assert.ok(await $('#alarmSave').isDisabled());
+  await click('#alarmSound .calRemove');assert.ok(await $('#alarmSave').isEnabled());
+  await click('#alarmCancel');await click('#alarmAdd');
+  assert.match(await $('#alarmSound').innerText(),/仅屏幕/);
+  await click('#alarmSound .calPick');assert.equal(await choices.count(),0);
+  assert.match(await $('#alarmLibrary').innerText(),/资源/);
+  await click('#alarmCancel');assert.equal(s.sound.alarms.length,0);
+  s.sound.hidden=s.sound.sceneHidden=0;await p.evaluate(()=>refresh());
+  await click('#alarmAdd');
   assert.equal(await $('#alarmRepeat').inputValue(),'1');
   assert.equal(await $('#alarmSeconds').inputValue(),'30');
   await $('#alarmHour').selectOption('23');await $('#alarmMinute').selectOption('59');
@@ -497,7 +526,16 @@ assert.ok(html.includes('function boxFrame('));
   assert.equal(await sec.inputValue(),'9');
   await click('#alarmSave');
   assert.deepEqual(s.sound.alarms,[{id:0,minute:1439,seconds:9,clip:10,repeat:1,enabled:1}]);
-  await click('#alarmAdd');await $('#alarmRepeat').selectOption('0');await $('#alarmClip').selectOption('4');
+  await click(editAlarm.first());await addSound(33);await click('#alarmSave');
+  assert.equal(s.sound.alarms[0].clip,33);
+  await click(editAlarm.first());await click('#alarmSound .calRemove');await click('#alarmSave');
+  assert.equal(s.sound.alarms[0].clip,34);assert.match(await editAlarm.first().innerText(),/仅屏幕/);
+  Object.assign(s.sound.alarm,{ringing:1,active:0});await p.evaluate(()=>refresh());
+  assert.equal(await $('#alarmState').textContent(),'屏幕提醒中');
+  assert.equal(await $('#soundState').textContent(),'屏幕提醒中');
+  await click('#alarmStop');s.sound.alarm.active=-1;
+  await click(editAlarm.first());await addSound(10);await click('#alarmSave');
+  await click('#alarmAdd');await $('#alarmRepeat').selectOption('0');await addSound(4);
   await $('#alarmName').fill('123456789');await click('#alarmSave');assert.equal(s.sound.alarms.length,1);
   const label='早上提醒🎂"杯水';
   await $('#alarmName').fill('  '+label+'  ');await click('#alarmSave');
@@ -508,6 +546,9 @@ assert.ok(html.includes('function boxFrame('));
   for(const width of [320,375,768,1200]){
    await p.setViewportSize({width,height:826});
    await fits('#alarmList');
+   await click(editAlarm.last());await click('#alarmSound .calPick');
+   for(const id of ['#alarmEditor','#alarmSound','#alarmLibraryList'])await fits(id);
+   await click('#alarmCancel');
    for(const pending of [false,true]){
     Object.assign(s.sound.alarms[1],{played:pending?1:0,retryMinutes:pending?10:0});
     await p.evaluate(()=>refresh());
@@ -565,9 +606,9 @@ assert.ok(html.includes('function boxFrame('));
   p.once('dialog',d=>d.dismiss());await click($('#clipInventory .remove[aria-label^="删除"]'));
   assert.equal(s.sound.free,s.sound.total-16384);assert.equal(s.sound.names[11],'我的铃声');
   await click('#tab-interact');await importRef('sound',11);assert.equal(s.sound.mask,2048);
-  await click('#tab-plugins');await click(editAlarm.first());await $('#alarmClip').selectOption('11');await click('#alarmSave');assert.equal(s.sound.alarms[0].clip,11);
+  await click('#tab-plugins');await click(editAlarm.first());await addSound(11);await click('#alarmSave');assert.equal(s.sound.alarms[0].clip,11);
   await click('#tab-components');await click($('#clipInventory .remove[aria-label^="删除"]'));assert.equal(s.sound.names[11],'我的铃声');
-  await click('#tab-plugins');await click(editAlarm.first());await $('#alarmClip').selectOption('10');await click('#alarmSave');assert.equal(s.sound.alarms[0].clip,10);
+  await click('#tab-plugins');await click(editAlarm.first());await addSound(10);await click('#alarmSave');assert.equal(s.sound.alarms[0].clip,10);
   await click('#tab-interact');await click('#soundEnable');await click(songs.last());assert.equal(s.sound.playing,11);
   await click('#soundTimer');assert.equal(s.sound.mask,2048);assert.equal(s.sound.timer,1);
   await click('#tab-components');p.once('dialog',d=>d.accept());await click($('#clipInventory .remove[aria-label^="删除"]'));assert.equal(s.sound.free,s.sound.total);assert.equal(s.sound.timer,0);
@@ -592,7 +633,9 @@ assert.ok(html.includes('function boxFrame('));
   refuseMp3=false;await mp3(tagged);await uploadMessage('已保存');
   assert.equal(s.sound.bytes[11],frames.length);assert.equal(await $('#soundList [data-asset="11"]').count(),0);
   assert.match(await $('#clipInventory').textContent(),/原生 MP3/);
-  assert.equal(await $('#alarmClip option').last().textContent(),'静音测试');
+  await click('#tab-plugins');await click(editAlarm.first());await click('#alarmSound .calPick');
+  assert.equal(await $(alarmAsset(11)+' span').textContent(),'静音测试');
+  await click('#alarmCancel');
   await click('#tab-interact');await importRef('sound',11);await click(songs.last());assert.equal(s.sound.playing,11);await click(songs.last());await click('#tab-components');
   p.once('dialog',d=>d.accept());await click($('#clipInventory .remove[aria-label^="删除"]'));
   assert.equal(s.sound.mp3,0);assert.equal(s.sound.free,s.sound.total);

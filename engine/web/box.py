@@ -102,7 +102,7 @@ def enhance(html, modules=True):
 <small>最低值为本次启动以来的可用空间低点</small></section>
 <p>点顶部玩法名称切换。在「全局 → 玩法主题」管理主题包。「布置」中可勾选元素，支持全选和全不选。「互动」中可引用提示语、声音和场景点缀。点画面互动，右下角可截图、放大或临时收起预览。设置自动保存，请等 3 秒再断电。</p>
 <p>在「全局」开启自动切换主题，依次体验各玩法。关闭后可分别设置换景和换画风。在「互动 → 场景点缀」里，选「节日」更换节日背景，选「烟花」挑选花型。点选一种或多种花型即可燃放。点「放一朵」立即试放，清空后停止。</p>
-<p>「资源」管理所有玩法共用的素材。点提示类型可查看、编辑或批量导入。在「互动」中导入全局资源或添加本玩法专用内容。移除全局引用会保留原件，删除专用内容会释放对应空间。轮播间隔从播完后计算，0 分钟连续播放。自动互动不会触发音效。闹钟和屏幕信息在「全局」。</p>""")
+<p>「资源」管理所有玩法共用的素材。点提示类型可查看、编辑或批量导入。在「互动」中导入全局资源或添加本玩法专用内容。移除全局引用会保留原件，删除专用内容会释放对应空间。轮播间隔从播完后计算，0 分钟连续播放。自动互动不会触发音效。屏幕信息在「全局」。</p>""")
     speaker = (here.parent / '.cyber-fish-work').read_text().strip().endswith('-speaker-xiaozhi-154')
     css = (proto / 'prototype.css').read_text('utf8')
     # 在各自面板内共用播放器结构和图标，复用基础版的文字播放逻辑。
@@ -151,7 +151,8 @@ def enhance(html, modules=True):
         plugin_tab = '<button id="tab-components"'
         change(plugin_tab, """<button id="tab-plugins" role="tab" aria-controls="plugins" data-tab="plugins"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v4"/></svg>插件</button>
 """ + plugin_tab)
-        for style in ('plugins','calendar','presence'):
+        change('屏幕信息在「全局」。', '屏幕信息在「全局」。在「插件 → 日期时间」设置闹钟、调休和纪念日。闹钟和日期提醒可以引用全局音效，也可以只在屏幕上提示。')
+        for style in ('plugins','calendar','soundpicker','presence'):
             css += '\n'+(here/(style+'.css')).read_text('utf8')
         css += '\n'+(here/'voice.css').read_text('utf8')
         change('</div></div><div id="decor">', """<div id="powerRow" class="row" hidden>
@@ -167,8 +168,9 @@ def enhance(html, modules=True):
 <div class="row"><label for="alarmHour">时间 · 24 小时</label><div class="alarmTime"><select id="alarmHour" aria-label="闹钟小时"></select>∶<select id="alarmMinute" aria-label="闹钟分钟"></select></div></div>
 <div class="row"><label for="alarmRepeat">重复</label><select id="alarmRepeat"><option value="0">只一次</option><option value="1" selected>法定工作日</option><option value="2">每天</option></select></div>
 <small id="alarmRule"></small>
-<div class="row"><label for="alarmSeconds">响铃时长</label><div class="alarmTime"><input id="alarmSeconds" type="number" inputmode="numeric" min="1" max="300" step="1" required value="30">秒</div></div>
-<div class="row"><label for="alarmClip">铃声</label><select id="alarmClip"></select></div>
+<div class="row"><label for="alarmSeconds">提醒时长</label><div class="alarmTime"><input id="alarmSeconds" type="number" inputmode="numeric" min="1" max="300" step="1" required value="30">秒</div></div>
+<div id="alarmSound"><div class="row"><span>铃声</span></div></div>
+<small>移除铃声后仅在屏幕上提示，保留全局音效。</small>
 <small id="alarmWarn" role="alert" hidden></small>
 <div class="row alarmActions"><button id="alarmDelete" type="button">删除</button><button id="alarmCancel" type="button">取消</button><button id="alarmSave" type="button">保存</button></div>
 </div>
@@ -219,7 +221,6 @@ def enhance(html, modules=True):
 #alarmBox .alarmTime{display:flex;align-items:center;gap:6px;font-size:16px}
 .alarmTime select{width:65px;font-variant-numeric:tabular-nums;padding:6px}
 #alarmBox label,#alarmEditor h3{font-size:15px;color:inherit;margin:0;white-space:nowrap;font-weight:500}
-#alarmClip{width:0;flex:1;max-width:74%}
 #alarmSeconds{width:79px;text-align:center}
 #alarmStop{font-size:14px;padding:6px 14px;min-height:36px;color:#031d28;background:var(--glow)}
 #alarmHint{margin-top:9px}
@@ -485,6 +486,7 @@ def enhance(html, modules=True):
     if speaker:
         change(' box.paint(s);', ' box.paint(s);speaker.paint(s.sound);')
         change(' noteLocks();\n if(!S||busy||!online)', ' noteLocks();speaker.locks();pluginUI.locks();voiceUI.locks();\n if(!S||busy||!online)')
+        script += '\n' + (here / 'soundpicker.js').read_text('utf8')
         script += '\n' + (here / 'speaker.js').read_text('utf8')
     version = hashlib.sha256((here/('worldbase.js' if modules else 'worldlive.js')).read_bytes()).hexdigest()[:16]
     script += '\n' + (here/'fishlayer.js').read_text('utf8')

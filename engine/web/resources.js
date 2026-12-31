@@ -458,7 +458,7 @@ const resourceUI=(()=>{
    }
    btn.classList.toggle('current',active);
    btn.disabled=off||!a||!!a.alarm?.ringing||(!active&&(!a.volume||!!S.quiet?.mute));
-   btn.title=active?'停止试播':!a?.volume?'全局音量为 0':S.quiet?.mute?'免打扰静音中':a.alarm?.ringing?'闹钟响铃中':'在盒子上试播一次'
+   btn.title=active?'停止试播':!a?.volume?'全局音量为 0':S.quiet?.mute?'免打扰静音中':a.alarm?.ringing?'闹钟提醒中':'在盒子上试播一次'
   }
  }
  function locks(off=busy||!online){

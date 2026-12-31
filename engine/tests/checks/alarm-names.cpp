@@ -4,6 +4,7 @@
 #endif
 #include "calendar-native/host.h"
 namespace boxCalendar {
+static bool available(int id){return boxSound::availableSound(id);}
 static bool advance(int32_t){return false;}
 static void notify(uint32_t){}
 #define CAL_API

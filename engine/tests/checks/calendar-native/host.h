@@ -72,6 +72,10 @@ static int32_t mockMinute=-1;
 static std::vector<unsigned> rings,tones;
 static bool isRinging(){return ringing>=0;}
 static bool exists(unsigned i){return i<20;}
+static bool availableSound(unsigned i){
+    return i<count?exists(i):i<SceneEnd&&(sceneAvailable()&(1u<<(i-count)));
+}
+static bool silentAlarm(){return isRinging()&&alarms.rows[ringing].clip==alarmPlan::silentClip;}
 static int32_t localMinute(){return mockMinute;}
 static void cancelAlarms(unsigned mask){waiting&=~mask;replays.cancel(mask);}
 static void stop(bool clear=true){
@@ -79,10 +83,11 @@ static void stop(bool clear=true){
         if(clear)cancelAlarms(replays.group[ringing]);
         else if(replays.played[ringing]>=alarmPlan::maxRings)cancelAlarms(1u<<ringing);
     }
+    if(silentAlarm()){ringing=-1;return;}
     running=false;ringing=-1;speakerDriver::output=false;
 }
 static bool start(unsigned clip,bool timed,unsigned seconds){
-    assert(!timed&&seconds>=1&&seconds<=300&&exists(clip)&&!quiet::state.blockAlarm);
+    assert(!timed&&seconds>=1&&seconds<=300&&availableSound(clip)&&!quiet::state.blockAlarm);
     rings.push_back(clip);
     speakerDriver::output=true;
     return true;

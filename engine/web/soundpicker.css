@@ -1,0 +1,18 @@
+.soundPicker{padding:4px 10px 7px;margin-top:8px;background:#0a2532;border:1px solid var(--rim);border-radius:11px;min-width:0}
+#pane .soundPicker .row{min-height:37px}
+#pane .soundPicker .row>span:first-child{font-size:14px;font-weight:500;margin-right:auto}
+#pane .soundPicker .inventoryItem{border:0;padding:0;gap:6px;min-height:37px}
+#pane .soundPicker .inventoryItem>span{font-size:13px;line-height:1.4;color:#c3dce7}
+#pane .soundPicker .inventoryItem>span.calSilent{color:var(--quiet)}
+#pane .soundPicker button:not(.wSwitch){font-size:13px;padding:4px 8px;min-height:35px;flex:none;white-space:nowrap;border-radius:9px}
+#pane .soundPicker button.calPick,#pane .soundPicker button.calUse{color:var(--glow);border:1px solid #34635f;background:#123b42}
+#pane .soundPicker button.calPick.compact{font-weight:500;min-height:34px;background:none;border:0}
+#pane .soundPicker button.calRemove{color:#d4dee4;background:none;border:1px solid #375061}
+#pane .soundPicker button.calRemove:hover{color:#ffb097}
+.soundPickerList{max-height:265px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#pane .soundPickerList summary small{margin-left:auto}
+.soundPickerEmpty{padding-block:8px}
+@media(max-width:380px){
+ .soundPicker{padding-inline:7px}
+ #pane .soundPicker button:not(.wSwitch){padding-inline:6px}
+}

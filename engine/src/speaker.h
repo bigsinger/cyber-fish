@@ -18,6 +18,7 @@ static_assert(soundArt::count==Woodbell+4,"check sound IDs");
 constexpr unsigned count=Custom+boxFiles::slots, presets=(1u<<Custom)-1;
 // 追加三种环境音，保留原有歌单和 20 份私有音频的编号。
 enum SceneClip {Birds=count,Grill,Express,SceneEnd};
+static_assert(SceneEnd==alarmPlan::silentClip,"alarm-only silent marker must follow the global sound library");
 using Program=Plan<count>;
 static Program plan;
 static int track=-1,lastKey=-1;
@@ -44,6 +45,8 @@ static int32_t localMinute(){
     return now<1577836800?-1:int32_t(now/60)+widgets::config.offset;
 }
 inline bool isRinging(){return ringing>=0;}
+inline bool silentAlarm(){return isRinging()&&alarms.rows[ringing].clip==alarmPlan::silentClip;}
+inline bool audibleAlarm(){return isRinging()&&!silentAlarm();}
 inline bool saveAlarms(Preferences &store){
     if(!clockDirty)return true;
     const size_t n=alarms.bytes();
@@ -72,19 +75,23 @@ inline void prepareScores(){
 }
 inline unsigned visible(){return (presets&~hidden)|(boxFiles::ready?boxFiles::present<<Custom:0u);}
 inline bool exists(unsigned i){return i<count&&(visible()&(1u<<i));}
+inline bool availableSound(unsigned i){
+    return i<count?exists(i):i<SceneEnd&&(sceneAvailable()&(1u<<(i-count)));
+}
 inline void clean(){
     plan.mask&=visible();
     plan.layers&=sceneAvailable()|8u;
     if(!plan.playlist())plan.timer=false;
-    for(auto &e:alarms.rows)if(e.used&&!exists(e.clip)){
+    for(auto &e:alarms.rows)if(e.used&&e.clip!=alarmPlan::silentClip&&!availableSound(e.clip)){
         e.enabled=0;e.day=-1;
-        e.clip=exists(Candle)?unsigned(Candle):(visible()?unsigned(__builtin_ctz(visible())):unsigned(Candle));
+        e.clip=alarmPlan::silentClip; // 丢失的文件不替换为其他铃声，也不在复用槽位后误响。
         clockDirty=true;
     }
 }
 inline uint64_t extra(){
     // 旧键继续保存电量开关和隐藏曲目，并保留首个槽位的兼容信息。
-    const auto &a=alarms.rows[0];
+    // 旧键仅有 5 位，不能表示环境音和无铃声。避免高位覆盖场景音隐藏掩码。
+    const auto &a=alarms.rows[0].clip<count?alarms.rows[0]:alarmPlan::Entry{};
     return (1ull<<38)|(uint64_t(sceneHidden)<<39)|hidden|(uint64_t(boxPower::enabled)<<11)|(uint64_t(a.used&&a.enabled)<<12)|
         (uint64_t(a.minute)<<13)|(uint64_t(a.seconds)<<24)|(uint64_t(a.clip)<<33);
 }
@@ -144,12 +151,13 @@ inline bool start(unsigned id,bool byTimer,unsigned ringSeconds=0,bool audition=
     if(ring?quiet::state.blockAlarm:quiet::state.mute)return false;
 #ifdef CYBER_NATIVE_PACKS
     if(id==SceneEnd&&!ring){
-        if((!plan.enabled&&!audition)||isRinging()||!packages::playLocal(byTimer))return false;
+        if((!plan.enabled&&!audition)||audibleAlarm()||!packages::playLocal(byTimer))return false;
         preview=false;return true;
     }
 #endif
-    const bool scene=id>=count&&id<SceneEnd&&!ring&&(sceneAvailable()&(1u<<(id-count)));
-    if((!scene&&!exists(id))||(!ring&&((!plan.enabled&&!audition)||isRinging())))return false;
+    // 34 在玩法播放时是包内声音，在闹钟协议中仅代表无铃声，绝不能进入音频驱动。
+    if(!availableSound(id)||(!ring&&((!plan.enabled&&!audition)||audibleAlarm())))return false;
+    const bool scene=id>=count;
     if(ring&&!speakerDriver::enable())return false;
     unsigned duration=ringSeconds*16000u,nativeRate=0;
     const uint8_t *samples;
@@ -185,15 +193,19 @@ inline void cancelAlarms(unsigned mask){
     waiting&=~mask;
     replays.cancel(mask);
 }
+inline void stopAudio(){
+    if(audibleAlarm()||running||speakerDriver::playing())plan.start=millis();
+    running=false;track=-1;timed=preview=false;
+    if(plan.enabled)speakerDriver::stop();else speakerDriver::disable();
+}
 inline void stop(bool cancelQueue=true){
     if(isRinging()){
         if(cancelQueue)cancelAlarms(replays.group[ringing]);
         else if(replays.played[ringing]>=alarmPlan::maxRings)cancelAlarms(1u<<ringing);
+        if(silentAlarm()){ringing=-1;return;}
     }
-    if(isRinging()||running||speakerDriver::playing())plan.start=millis();
-    running=false;
-    ringing=-1;track=-1;timed=preview=false;
-    if(plan.enabled)speakerDriver::stop();else speakerDriver::disable();
+    stopAudio();
+    ringing=-1;
 }
 inline bool press(unsigned pin){
     lastKey=pin;keys++;
@@ -203,7 +215,7 @@ inline bool press(unsigned pin){
         if(!mask)return false;
         cancelAlarms(mask);return true;
     }
-    if(timed&&plan.timer&&!plan.minutes){plan.timer=false;changed();}
+    if(!silentAlarm()&&timed&&plan.timer&&!plan.minutes){plan.timer=false;changed();}
     stop();return true;
 }
 inline void resetOrder(int anchor=-1){
@@ -211,7 +223,7 @@ inline void resetOrder(int anchor=-1){
     eventOrder.reset(plan,plan.shuffle?esp_random():0);
 }
 inline bool step(bool forward){
-    if(!plan.enabled||!plan.playlist()||isRinging())return false;
+    if(!plan.enabled||!plan.playlist()||audibleAlarm())return false;
     if(order.mask!=plan.playlist()||order.shuffle!=plan.shuffle)resetOrder(track);
     int id=order.step(forward);
     if(id<0||!start(id,false)){running=false;return false;}
@@ -221,9 +233,9 @@ inline bool step(bool forward){
 inline void changeList(){
     resetOrder(track);
     if(running){
-        if(!plan.playlist())stop();
+        if(!plan.playlist())stopAudio();
         else if(track>=0&&order.cursor<0)step(true);
-    }else if(timed&&order.cursor<0)stop();
+    }else if(timed&&order.cursor<0)stopAudio();
 }
 inline void setLayers(unsigned value){
     if(plan.layers==value)return;
@@ -285,19 +297,17 @@ inline bool command(unsigned op,unsigned value){
     if(op>=9){
         switch(op){
         case 9:
+            if(!availableSound(value)||alarms.uses(value))return false;
+            if(track==int(value))stopAudio();
             if(value>=count){
-                if(value>=SceneEnd||!(sceneAvailable()&(1u<<(value-count))))return false;
-                if(track==int(value))stop();
                 sceneHidden|=1u<<(value-count);
                 setLayers(plan.layers&(sceneAvailable()|8u));break;
             }
-            if(!exists(value)||alarms.uses(value))return false;
-            if(track==int(value))stop();
             if(value<Custom)hidden|=1u<<value;
             else if(!speakerDriver::releasedFile(reinterpret_cast<const uint8_t*>(&boxFiles::entry(value-Custom)))||
                     !boxFiles::removeFile(value-Custom))return false;
             clean();resetOrder(track);
-            if(!plan.playlist()&&running)stop();
+            if(!plan.playlist()&&running)stopAudio();
             break;
         case 10:
             if(value>=count&&value<SceneEnd){sceneHidden&=~(1u<<(value-count));break;}
@@ -324,7 +334,7 @@ inline bool command(unsigned op,unsigned value){
     if(op==Volume&&next.volume!=plan.volume)speakerDriver::setVolume(next.volume);
     if(op==Enable){
         if(value&&!speakerDriver::enable())return false;
-        if(!value&&!isRinging()){speakerDriver::disable();track=-1;timed=running=preview=false;}
+        if(!value&&!audibleAlarm()){speakerDriver::disable();track=-1;timed=running=preview=false;}
     }
     if(op==Timer&&next.timer&&!plan.timer){
         next.start=millis()-next.minutes*60000u; // 首次开启立即开始。
@@ -343,7 +353,7 @@ inline void tick(uint32_t now){
     prepareScores();
     if(services::dates()&&boxCalendar::tick(now))return;
     // 普通音效静音始终由宿主负责，日历插件停用时也生效。
-    if(quiet::state.mute&&(running||speakerDriver::playing()))stop(false);
+    if(quiet::state.mute&&(running||speakerDriver::playing()))stopAudio();
     if(quiet::state.mute){plan.start=now;return;}
 #ifdef CYBERBOX_VOICE
     // 对话暂时独占输出设备，不能把让出喇叭误认为零间隔歌单播放失败。

@@ -17,7 +17,34 @@ int main(int argc,char **argv){
     assert(!data.working(20250101,3)); // 其他年份仍然查内置表
     assert(load(R"("events":[],"years":[],"ink":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")"));
     assert(data.nGlyph==1&&!data.working(20260101,4));
+    static_assert(sizeof(Day)==56,"repeat must fit in existing alignment padding");
+    assert(load(u8R"("events":[[229,"公历生日","solar"],[601,"六月","lunar"],[630,"六月末","lunar"],[20250228,"仅本次"]],"years":[],"annual":1)"));
+    assert(data.annual&&data.hasAnnual()&&data.nEvents==4);
+    int solar=0,june=0,juneLast=0,once=0;
+    Date now{};
+    for(int i=0;i<47482;++i){
+        now.set(i*1440);
+        if(now.matches(data.events[0])){
+            assert(now.date%10000==((now.date/10000)%4?228:229));++solar;
+        }
+        if(now.matches(data.events[1])){
+            assert(!strcmp(now.lunar,u8"农历六月初一"));++june;
+        }
+        if(now.matches(data.events[2])){
+            Date next{};next.set((i+1)*1440);
+            assert(now.lunarMonth==6&&next.lunarDay==1);++juneLast;
+        }
+        if(now.matches(data.events[3])){assert(now.date==20250228);++once;}
+    }
+    assert(solar==130&&june==31&&juneLast==31&&once==1);
     for(const char *bad:{
+       R"("events":[[101,"bad"]],"years":[])",
+       R"("events":[[101,"bad","weekly"]],"years":[])",
+       R"("events":[[230,"bad","solar"]],"years":[])",
+       R"("events":[[231,"bad","lunar"]],"years":[])",
+       R"("events":[[1301,"bad","lunar"]],"years":[])",
+       R"("events":[[20250101,"bad","solar"]],"years":[])",
+       R"("events":[],"years":[],"annual":2)",
        R"("events":[],"years":[],"ink":"AAA")",R"("events":[],"years":[],"foo":true)",
        R"("events":[],"years":[],"events":[])",R"("events":[[20290229,"X"]],"years":[])",
        R"("events":[[20260229,"X"]],"years":[])",R"("events":[[20260201,""]],"years":[])",
@@ -26,6 +53,7 @@ int main(int argc,char **argv){
        R"("events":[],"years":[{"label":"CN","year":2027,"days":[[20270102,2,"X"]]}])"
     })assert(!load(bad));
     assert(load(R"("events":[[20280229,"leap"],[20991231,"last"]],"years":[])"));
+    assert(!data.annual&&!data.hasAnnual());
     auto clips=[](const std::string &sound){
         std::string body=std::string(R"({"rev":21,"cfg":{"enabled":true,"minute":45,")")+
             R"(events":true,"holiday":false,"terms":false,"lunar":true,)"+sound+R"(},"events":[],"years":[]})";

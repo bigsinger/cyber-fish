@@ -9,8 +9,8 @@ const src=f=>fs.readFileSync(path.resolve(__dirname,'../../web/'+f),'utf8');
   const p=await browser.newPage({offline:true,viewport:{width:320,height:840},hasTouch:true});
   p.setDefaultTimeout(3500);
   const errors=[];p.on('pageerror',e=>errors.push(String(e)));p.on('dialog',d=>d.accept());
-  const panel=src('calendar.html').replace('<!--ALARMS-->','<div id="alarmBox"><button id="alarmStop" hidden>停止</button><select id="alarmClip"><option value="2">本地声</option></select></div>');
-  await p.setContent('<meta charset="utf-8"><style>*{box-sizing:border-box}[hidden]{display:none!important}.row{display:flex;align-items:center}body{margin:0}#pane{padding:12px}'+src('box.css')+src('calendar.css')+'</style><div id="pane"><div id="plugins">'+panel+'</div></div>');
+  const panel=src('calendar.html').replace('<!--ALARMS-->','<div id="alarmBox"><h3>闹钟</h3><button id="alarmStop" hidden>停止</button></div>');
+  await p.setContent('<meta charset="utf-8"><style>*{box-sizing:border-box}[hidden]{display:none!important}.row{display:flex;align-items:center}body{margin:0}#pane{padding:12px}'+src('box.css')+src('calendar.css')+src('soundpicker.css')+'</style><div id="pane"><div id="plugins">'+panel+'</div></div>');
   await p.addScriptTag({content:[
    "const $=id=>document.getElementById(id);let online=true,busy=false;const authFail=()=>{throw Error('auth')};",
    "const record={rev:1,soundRev:10,today:20260101,lunar:'农历十一月',term:'',cfg:{enabled:false,minute:540,clip:-1,holiday:true,terms:true,lunar:true,events:true},years:[],events:[[20261225,'节日甲'],[20271231,'另一个年份']],builtIn:[2025,2026,2027]};",
@@ -19,7 +19,7 @@ const src=f=>fs.readFileSync(path.resolve(__dirname,'../../web/'+f),'utf8');
    "window.fetch=async(url,opt)=>{queries.push({url,opt});if(url.includes('raw.github')||url.includes('2027'))return new Response('missing',{status:404});return new Response(JSON.stringify({year:2026,papers:['gov.cn'],days:Array.from({length:7},(_,i)=>({name:'假期',date:'2026-01-0'+(i+1),isOffDay:i!==3}))}))};",
    "window.sceneAccents={};const S={bundles:{private:[0,1<<11]},sound:{names:Array(35).fill(''),volume:28,hidden:1<<3,sceneHidden:2,playing:-1,alarm:{synced:true,year:2026}}};Object.assign(S.sound.names,{2:'清风',3:'隐藏',11:'私有',12:'用户文件',31:'风铃',32:'隐藏环境',33:'海岸',34:'玩法音效'});",
    "window.actions=[];const command=async (...args)=>{actions.push(args);S.sound.preview=args[1]===19;S.sound.playing=S.sound.preview?args[2]:-1;calendarUI.locks();return true};",
-   src('resources.js'),
+   src('resources.js'),src('soundpicker.js'),
    src('calendar.js'),
    "$('calendarBox').hidden=false;calendarUI.visible(true)"
   ].join('\n')});
@@ -141,7 +141,43 @@ const src=f=>fs.readFileSync(path.resolve(__dirname,'../../web/'+f),'utf8');
   assert.match(await el('calNotice').innerText(),/刷新/);
   await click('calReload');await click('calClearEvents');
   assert.deepEqual((await read()).last.events,[[20271231,'另一个年份']]);
+  // 同名同月日按公历、农历和单次独立保存，导入和清空仅影响本年单次。
+  await p.setViewportSize({width:320,height:760});
+  const annual=async mode=>{
+   await click('calNew');
+   assert.equal(await el('calRepeat').inputValue(),'once');
+   await el('calRepeat').selectOption(mode);
+   assert.ok(await el('calWhen').isHidden());
+   await el('calMonth').selectOption('2');
+   assert.equal(await p.locator('#calDay option').count(),mode==='solar'?29:30);
+   await el('calDay').selectOption('29');
+   assert.match(await el('calRule').innerText(),mode==='solar'?/28 日/:/闰月/);
+   assert.ok(await el('calEditor').evaluate(e=>e.scrollWidth<=e.clientWidth+2));
+   await el('calName').fill('生日');await click('calAdd');await read()
+  };
+  await annual('solar');await annual('lunar');
+  const rows=[[229,'生日','solar'],[229,'生日','lunar'],[20271231,'另一个年份']];
+  assert.deepEqual((await read()).last.events,rows);
+  assert.equal((await read()).last.annual,1);
+  assert.ok(await el('calClearEvents').isHidden());
+  assert.match(await el('calEventList').innerText(),/农历 二月廿九/);
+  await upload([[20260102,'本年']]);await click('calReplace');
+  await click('calClearEvents');
+  assert.deepEqual((await read()).last.events,rows);
+  await p.evaluate(()=>{record.today=20270228;record.due=[0];S.sound.alarm.year=2027});
+  await click('calReload');await read();
+  assert.equal(await el('calSpecial').innerText(),'生日');
+  await p.locator('#calEventList .calEdit').nth(1).click();
+  assert.equal(await el('calRepeat').inputValue(),'lunar');
+  assert.equal(await el('calDay').inputValue(),'29');
+  await el('calDay').selectOption('30');await el('calName').fill('新生日');
+  await click('calAdd');rows[1]=[230,'新生日','lunar'];
+  assert.deepEqual((await read()).last.events,rows);
+  await p.locator('#calEventList .calDanger').first().click();await read();
+  await p.locator('#calEventList .calDanger').first().click();await read();
+  assert.deepEqual((await read()).last.events,rows.slice(2));
+  assert.equal((await read()).last.annual,1);
   assert.deepEqual(errors,[]);
-  console.log('日历控制台通过 · 四页切换、方向键、切页保留草稿、跨页停止闹钟、本年更新及失败保护、无时间保护、独立引用、试播、移除、旧档、双源、权限、预览、取消、替换合并、多年、设置、冲突、清除及窄屏')
+  console.log('日历控制台通过 · 四页切换、方向键、切页保留草稿、跨页停止闹钟、公历农历年重复、闰日策略、单次清空、改删及跨年、本年更新及失败保护、无时间保护、独立引用、试播、移除、旧档、双源、权限、预览、取消、替换合并、多年、设置、冲突、清除及窄屏')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

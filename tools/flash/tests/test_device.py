@@ -118,6 +118,19 @@ class DeviceTests(unittest.TestCase):
             self.flash()
         self.tool.cmds.write_flash.assert_not_called()
 
+    def test_stalled_backup_closes_device_without_writing(self):
+        def stalled(*args):
+            port = self.tool.detect_chip.call_args.kwargs["port"]
+            self.assertGreater(port.timeout, 0)
+            self.assertLessEqual(port.timeout, 10)
+            raise TimeoutError("USB stream idle")
+        self.esp.read_flash.side_effect = stalled
+        with self.assertRaisesRegex(RuntimeError, "USB stream idle"):
+            self.flash()
+        self.tool.cmds.write_flash.assert_not_called()
+        self.esp.hard_reset.assert_called_once()
+        self.assertFalse(self.tool.detect_chip.call_args.kwargs["port"].is_open)
+
     def test_backup_file_readback_failure_prevents_write(self):
         with patch.object(Path, "read_bytes", return_value=b"short"):
             with self.assertRaisesRegex(RuntimeError, "本地备份回读"):

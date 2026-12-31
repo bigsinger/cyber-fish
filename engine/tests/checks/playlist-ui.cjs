@@ -136,7 +136,8 @@ const WAV=()=>{
  await click('#soundBox .panelFold');assert.equal(await $('#soundList').isVisible(),true);
  await click('#noteLink');assert.equal(s.game.refs[0],s.notes.mask);
  await click('#soundLink');assert.equal(s.sound.linked,1);
- assert.equal(await $('#alarmClip option[value="12"],#alarmClip option[value="31"]').count(),0);
+ // 全局音效目录不列私有上传或玩法包，允许引用 31–33 号环境音。
+ assert.deepEqual(await page.evaluate(()=>[12,31,32,33,34].map(i=>globalAudio.available(S.sound,i))),[false,true,true,true,false]);
  await click('#notesContent .refAdd button:first-child');
  await add('#noteImportList [data-asset="2"]');
  await click('#noteGroups [data-asset="2"] .remove');

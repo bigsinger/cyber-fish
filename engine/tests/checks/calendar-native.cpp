@@ -290,6 +290,60 @@ static void categories(){
     assert(!cal::tick(8116000)&&snd::tones==std::vector<unsigned>{33});
     assert(cal::init(false));
 }
+static void annualEvents(){
+    assert(cal::init(true));
+    auto rules=payload(cal::live->rev,true);
+    rules.replace(rules.find("\"holiday\":true")+10,4,"false");
+    rules.erase(rules.find("\"events\":["));
+    rules+=R"("annual":1,"events":[[101,"新春","lunar"],[229,"生日","solar"],[20270206,"仅本次"]]})";
+    request(HTTP_POST,rules);
+    restart();
+    const auto saved=request(HTTP_GET);
+    includes(saved,R"("annual":1)");
+    includes(saved,R"("events":[[101,"新春","lunar"],[229,"生日","solar"],[20270206,"仅本次"]])");
+    const auto legacy=payload(cal::live->rev);
+    request(HTTP_POST,legacy,409);
+    assert(request(HTTP_GET)==saved);
+    snd::tones.clear();
+    cal::Date d{};
+    for(int i=20454;i<21600;++i){
+        d.set(i*1440);
+        if(d.date!=20260217&&d.date!=20260228&&d.date!=20270206&&d.date!=20270228&&d.date!=20280229)continue;
+        snd::mockMinute=i*1440+540;
+        assert(!cal::tick(i*100000u));
+        includes(request(HTTP_GET),d.date==20270206?R"("due":[0,2])":
+            d.date==20260217?R"("due":[0])":R"("due":[1])");
+        assert(cal::cards==(d.date==20270206?2u:1u));
+        assert(!cal::tick(i*100000u+16000u));
+    }
+    assert(snd::tones==std::vector<unsigned>({3,3,3,3,3}));
+    request(HTTP_POST,legacy.substr(0,legacy.size()-1)+R"(,"annual":1})");
+    restart();assert(!cal::live->hasAnnual());assert(cal::init(false));
+}
+static void alarmReferences(){
+    assert(cal::init(true));
+    alarmPlan::Entry e;
+    e.enabled=1;
+    e.clip=11;packages::hidden=1u<<11;
+    assert(!cal::alarm(0,e.pack(),snd::alarms.rev));
+    packages::hidden=0;
+    e.clip=30;assert(!cal::alarm(0,e.pack(),snd::alarms.rev)); // 未上传的空槽。
+    e.clip=33;snd::scenes=3;
+    assert(!cal::alarm(0,e.pack(),snd::alarms.rev));
+    snd::scenes=7;
+    arm(0,432,alarmPlan::silentClip,alarmPlan::Daily);
+    const auto played=snd::rings.size();
+    speakerDriver::output=true;
+    assert(!at(8,432,9001000)&&snd::silentAlarm());
+    screen(9001500,true);
+    assert(snd::rings.size()==played&&speakerDriver::output);
+    restart(); // 插件卸载只清掉屏幕闹钟及其重响，不中断其他音效。
+    assert(speakerDriver::output);
+    speakerDriver::output=false;
+    screen(9001600,false);
+    assert(cal::alarm(0,0,snd::alarms.rev));
+    assert(cal::init(false));
+}
 int main(){
     protocol();
     interruptedWrites();
@@ -298,5 +352,7 @@ int main(){
     reminders();
     references();
     categories();
+    annualEvents();
+    alarmReferences();
     puts("calendar-native: HTTP, revisions, flash cuts, alarm retries, reminders and overlay passed");
 }

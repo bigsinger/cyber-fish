@@ -2,6 +2,7 @@
 #include <esp_http_client.h>
 #include "addonformat.h"
 #include "addonlua.h"
+#include "addongate.h"
 
 // 扩展和控制请求共用低优先级执行器。主循环不碰脚本、ZIP、TLS 与计时器。
 namespace addons {
@@ -130,7 +131,7 @@ static void list(remote::Json &j){
         if(!m)j.append("{\"id\":\"%s\",\"name\":\"%s\",\"version\":\"?\",\"requires\":[],\"hosts\":[],\"description\":\"\",\"bytes\":%u",d.id,d.id,d.bytes[0]);
         else info(j,*m,d.bytes[0],true);
         j.append(",\"running\":%s,\"auto\":%s,\"backup\":%u,\"used\":%u,\"lastUs\":%u,\"error\":",
-            r?"true":"false",d.autostart?"true":"false",d.bytes[1],r?r->used:0u,r?r->lastUs:0u);
+            r?"true":"false",d.autostart?"true":"false",d.bytes[1],r?r->heap.used:0u,r?r->lastUs:0u);
         j.string(entry.error?entry.error:"");
         j.append(",\"status\":");j.string(r?r->status:"");
         j.append(",\"ui\":%s,\"values\":{",m?m->ui:"{\"controls\":[]}");
@@ -279,7 +280,8 @@ static void restore(){
     }
 }
 static bool loaded=false;
-static std::atomic<bool> awake{false};
+static AddonGate gate;
+static std::atomic<bool> queuesReady{false};
 static bool idle(){
     for(auto &a:items)if(a.rt)return false;
     return !netBusy.load();
@@ -301,15 +303,13 @@ static void worker(void *){
                 unsigned ms=diff<1?1:unsigned(diff);if(ms<wait)wait=ms;
             }
         }
+        if(wait==UINT32_MAX&&idle()&&gate.retire()){vTaskDelete(nullptr);return;}
         Letter letter;
         if(!xQueueReceive(inbox,&letter,wait==UINT32_MAX?portMAX_DELAY:pdMS_TO_TICKS(wait)))continue;
         if(auto j=letter.job){
+            gate.received();
             j->error=manage(*j);
-            // 无运行实例时释放任务栈。由唯一的 HTTP 控制线程在下次写入时唤起。
-            bool quit=idle();
-            if(quit)awake.store(false);
             xSemaphoreGive(done);
-            if(quit){vTaskDelete(nullptr);return;}
         }else if(auto f=letter.reply){
             netBusy.store(false);
             if(f->slot<slots&&f->epoch==epochs[f->slot].load())fire(f->slot,"network",f->code,f->response);
@@ -317,24 +317,28 @@ static void worker(void *){
         }
     }
 }
-static bool wakeWorker(){
-    if(awake.load())return true;
-    awake.store(true);
+static bool wakeWorker(bool http){
+    // 启动阶段早于 HTTP。未用脚本插件时不建队列，首次使用后复用，
+    // 避免主循环读队列时另一核将其释放。分配失败可在下一次请求重试。
+    if(!queuesReady.load()){
+        if(!actions)actions=xQueueCreate(16,sizeof(Action));
+        if(!inbox)inbox=xQueueCreate(3,sizeof(Letter));
+        if(!done)done=xSemaphoreCreateBinary();
+        if(!actions||!inbox||!done)return false;
+        queuesReady.store(true);
+    }
+    if(!gate.needTask(http))return true;
     if(xTaskCreatePinnedToCore(worker,"addon-lua",14336,nullptr,1,nullptr,0)==pdPASS)return true;
-    awake.store(false);return false;
+    gate.failed();return false;
 }
 static bool ready=false;
 static void begin(){
     if(!hasNvs||!packages::db||!packages::db->ready)return;
-    actions=xQueueCreate(16,sizeof(Action));
-    inbox=xQueueCreate(3,sizeof(Letter));
-    done=xSemaphoreCreateBinary();
-    if(!actions||!inbox||!done)return;
     ready=true;
     loaded=true;
     for(auto &p:packages::db->disk.plugin)if(p.bytes[0]){
         loaded=false;
-        if(p.autostart){wakeWorker();return;}
+        if(p.autostart){wakeWorker(false);return;}
     }
 }
 static esp_err_t http(httpd_req_t *r){
@@ -366,20 +370,29 @@ static esp_err_t http(httpd_req_t *r){
             j.cmd=cmd;
         }
     }else{
-        json.limit=slots*8600+512;
-        json.buffer=(char*)ps_malloc(json.limit);
-        if(!json.buffer)return fail(r,"503 Service Unavailable",memory);
+        // 增删只在本 HTTP 线程同步执行。小列表直接使用请求工作区。
+        unsigned required=512;
+        for(const auto &p:packages::db->disk.plugin)if(p.bytes[0])required+=8600;
+        if(required>json.limit){
+            json.limit=required;
+            json.buffer=(char*)ps_malloc(json.limit);
+            if(!json.buffer)return fail(r,"503 Service Unavailable",memory);
+        }
     }
     Letter job={&j,nullptr};
-    if(get&&!awake.load()&&loaded)list(json);
-    else if(!wakeWorker()||!xQueueSend(inbox,&job,pdMS_TO_TICKS(300)))j.error="服务繁忙";
-    else xSemaphoreTake(done,portMAX_DELAY);
+    if(get&&gate.sleeping()&&loaded)list(json);
+    else if(!wakeWorker(true))j.error="服务繁忙";
+    else {
+        // 队列容量为 3，最多一个在途网络回调和一个同步 HTTP 请求。
+        xQueueSend(inbox,&job,portMAX_DELAY);
+        xSemaphoreTake(done,portMAX_DELAY);
+    }
     free((void*)j.zip);
     httpd_resp_set_type(r,"application/json; charset=utf-8");
     httpd_resp_set_hdr(r,"Cache-Control","no-store");
     esp_err_t rc=j.error?fail(r,"409 Conflict",j.error):json.n>=json.limit?httpd_resp_send_500(r):
         json.n?httpd_resp_send(r,json.buffer,json.n):httpd_resp_sendstr(r,"{\"ok\":true}");
-    if(get)free(json.buffer);
+    if(json.buffer!=work->payload)free(json.buffer);
     return rc;
 }
 static void poll(bool paused){
@@ -387,6 +400,7 @@ static void poll(bool paused){
     bool quietNow=paused||quiet::state.mute||boxVoice::powerOff.load();
     suspended.store(quietNow);
     themeIndex.store(packages::selected);
+    if(!queuesReady.load())return;
     if(radioOwner>=0){
         if(!services::radio()||radioSelection!=boxRadio::selection.load()||!boxRadio::busy())radioOwner=-1;
         else if(quietNow||epochs[radioOwner].load()!=radioEpoch){boxRadio::stop();radioOwner=-1;}
@@ -403,7 +417,7 @@ static void poll(bool paused){
         if(radioOwner==int(a.slot)&&services::radio()){boxRadio::stop();radioOwner=-1;}
         return;
     }
-    if((services::voice()&&boxVoice::active())||boxSound::isRinging()||boxSound::running||
+    if((services::voice()&&boxVoice::active())||boxSound::audibleAlarm()||boxSound::running||
         speakerDriver::playing()||(services::radio()&&boxRadio::busy()))return;
     if(a.op==Play)boxSound::start(a.a,false,0,true);
     else if(a.op==Tune&&services::radio()){

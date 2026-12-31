@@ -22,7 +22,9 @@ struct Config {
         return false;
     }
 };
-struct Day {int date;bool work;char title[49];};
+// 单次日期为 YYYYMMDD，年度规则为 MMDD，不在闪存或内存中逐年展开。
+enum Repeat : uint8_t { OnceDate, EverySolar, EveryLunar };
+struct Day {int date;bool work;char title[49];Repeat repeat;};
 struct Year {int year;unsigned offset,count;char label[49];};
 inline bool validDate(int d){
     if(d<19700101||d>20991231)return false;
@@ -35,7 +37,7 @@ struct Table {
     Config cfg;
     // 上传文件槽位可以被复用。设备保存时绑定目录标识，不能由浏览器指定。
     uint32_t audio[Types];
-    bool identified;
+    bool identified,annual;
     int soundRev;
     unsigned nYears,nDays,nEvents,nGlyph;
     Year years[maxYears];
@@ -43,8 +45,12 @@ struct Table {
     Glyph ink[glyphLimit];
     void reset(){
         rev=1;cfg={false,true,true,true,true,540,{-1,-1,-1,-1}};
-        identified=false;soundRev=-1;memset(audio,0,sizeof audio);
+        identified=annual=false;soundRev=-1;memset(audio,0,sizeof audio);
         nYears=nDays=nEvents=nGlyph=0;
+    }
+    bool hasAnnual()const{
+        for(unsigned i=0;i<nEvents;i++)if(events[i].repeat!=OnceDate)return true;
+        return false;
     }
     const Day *find(int date,bool &covered)const{
         covered=false;
@@ -69,6 +75,19 @@ struct Table {
 
 struct Date {
     int date,wday,lunarDay;
+    int8_t lunarMonth;
+    bool shortMonth;
+    bool matches(const Day &e)const{
+        if(!date)return false;
+        if(e.repeat==OnceDate)return e.date==date;
+        if(e.repeat==EverySolar){
+            const int md=date%10000;
+            return md==e.date||(md==228&&e.date==229&&(date/10000)%4!=0);
+        }
+        // 表中闰月为负值，只在普通月提醒一次。遇小月，三十改在廿九提醒。
+        return lunarMonth==e.date/100&&(lunarDay==e.date%100||
+            (shortMonth&&lunarDay==29&&e.date%100==30));
+    }
     char lunar[40],term[12];
     void set(int32_t minute){
         *this={};
@@ -98,7 +117,9 @@ struct Date {
             unsigned k=(lo+hi)/2;
             if(starts[k].start<=days)lo=k;else hi=k;
         }
-        int month=starts[lo].number;
+        lunarMonth=starts[lo].number;
+        const int month=lunarMonth;
+        shortMonth=lo+1<sizeof(starts)/sizeof(starts[0])&&starts[lo+1].start-starts[lo].start==29;
         lunarDay=days-starts[lo].start+1;
         const char *tens=lunarDay<=10?"初":lunarDay<20?"十":lunarDay==20?"二":lunarDay<30?"廿":"三";
         snprintf(lunar,sizeof lunar,"农历%s%s月%s%s",month<0?"闰":"",months[(month<0?-month:month)-1],tens,nums[lunarDay%10]);
@@ -198,11 +219,22 @@ struct Reader {
         return true;
     }
     bool row(Day &d,bool rules){
-        if(!take('[')||!integer(d.date,19700101,20991231)||!validDate(d.date)||!take(','))return false;
+        if(!take('[')||!integer(d.date,101,20991231)||!take(','))return false;
         int work=0;
         if(rules&&(!integer(work,0,1)||!take(',')))return false;
         d.work=work!=0;
-        return string(d.title,48)&&take(']');
+        d.repeat=OnceDate;
+        if(!string(d.title,48))return false;
+        if(rules||!take(','))return validDate(d.date)&&take(']');
+        char mode[6];
+        if(d.date>1231||!string(mode,5)||!take(']'))return false;
+        if(!strcmp(mode,"solar")){
+            d.repeat=EverySolar;
+            return validDate(20000000+d.date);
+        }
+        if(strcmp(mode,"lunar"))return false;
+        d.repeat=EveryLunar;
+        return d.date%100>=1&&d.date%100<=30;
     }
     bool year(Table &t){
         if(t.nYears>=maxYears||!take('{'))return false;
@@ -258,7 +290,7 @@ struct Reader {
         unsigned seen=0;
         do{
             int rev;
-            switch(key("rev\0cfg\0years\0events\0ink\0audio\0soundRev\0",seen)){
+            switch(key("rev\0cfg\0years\0events\0ink\0audio\0soundRev\0annual\0",seen)){
                 case 0:
                     ws();
                     if(revAt)*revAt=unsigned(p-start);
@@ -285,6 +317,7 @@ struct Reader {
                 case 4:if(!readInk(out))return false;break;
                 case 5:if(!revAt||!identity(out))return false;break;
                 case 6:if(!integer(out.soundRev,0,2147483647))return false;break;
+                case 7:if(!integer(rev,1,1))return false;out.annual=true;break;
                 default:return false;
             }
         }while(take(','));

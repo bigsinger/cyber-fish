@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include "luaheap.h"
 
 // Xtensa 的 C++ 头文件可能隐藏 C99 的长整型常量，Lua 据此判断 ABI。
 #if defined(ESP_PLATFORM) && !defined(LLONG_MAX)
@@ -61,12 +62,12 @@ struct Script {
     ~Script() { close(); }
 
     ScriptStats stats() const {
-        return {unsigned(used), peak, lastUs, nextBudget, error};
+        return {heap.used, heap.peak, lastUs, nextBudget, error};
     }
 
     bool begin(const uint8_t *text, unsigned bytes) {
         close();
-        peak = lastUs = 0;
+        heap.peak = lastUs = 0;
         nextBudget = instructionLimit;
         error = "source";
         if (!text || !bytes || bytes > 8192 || !plainText(text, bytes)) return false;
@@ -92,7 +93,7 @@ struct Script {
     void close() {
         if (vm) lua_close(vm);
         vm = nullptr;
-        used = 0;
+        heap.used = 0;
     }
 
 private:
@@ -112,12 +113,12 @@ private:
     static constexpr unsigned step = 64;
     static constexpr unsigned instructionLimit = 16384;
     lua_State *vm = nullptr;
-    size_t used = 0;
+    LuaHeap heap{};
     int64_t deadline = 0;
     unsigned remaining = 0;
     uint64_t seed = 0;
     bool named = false;
-    unsigned peak = 0, lastUs = 0, nextBudget = instructionLimit;
+    unsigned lastUs = 0, nextBudget = instructionLimit;
     const char *error = "none";
 
     static int64_t microsNow() {
@@ -163,28 +164,8 @@ private:
 
     static void *allocate(void *opaque, void *ptr, size_t oldSize, size_t size) {
         Script &s = *static_cast<Script*>(opaque);
-        // 新分配时 Lua 传来的 oldSize 可能是类型编号。
-        const size_t base = s.used - (ptr ? oldSize : 0);
-        if (!size) {
-#ifdef ESP_PLATFORM
-            heap_caps_free(ptr);
-#else
-            free(ptr);
-#endif
-            s.used = base;
-            return nullptr;
-        }
-        if (size > heapLimit - base || microsNow() >= s.deadline) return nullptr;
-#ifdef ESP_PLATFORM
-        void *block = heap_caps_realloc(ptr, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-#else
-        void *block = realloc(ptr, size);
-#endif
-        if (block) {
-            s.used = base + size;
-            if (s.used > s.peak) s.peak = unsigned(s.used);
-        }
-        return block;
+        if (size && microsNow() >= s.deadline) return nullptr;
+        return s.heap.resize(ptr, oldSize, size, heapLimit);
     }
 
     static Request &request(lua_State *L) {

@@ -28,13 +28,20 @@
 <div class="calHeading"><h3>节日与纪念日</h3><small id="calTotal"></small></div>
 <div id="calBrowse">
 <div class="row calPair"><button type="button" class="primary" id="calNew">＋ 添加日期</button><button type="button" id="calEventImport">导入提醒日历</button></div>
-<small>可导入各国节日的全天 .ics 日历。在「提醒」页设置通知，不影响闹钟。</small>
+<small>生日可设为每年重复。导入 .ics 仅写入本年全天日期。在「提醒」页开启通知。</small>
 <small id="calEmpty" hidden>本年还没有纪念日。</small>
 <div class="calList" id="calEventList"></div>
-<button type="button" class="calDanger" id="calClearEvents" hidden>清空本年纪念日</button>
+<button type="button" class="calDanger" id="calClearEvents" hidden>清空本年单次提醒</button>
 </div>
 <div id="calEditor" hidden>
-<label for="calWhen">日期</label><input type="date" id="calWhen" required>
+<label for="calRepeat">重复方式</label>
+<select id="calRepeat"><option value="once">仅本次 · 公历</option><option value="solar">每年 · 公历</option><option value="lunar">每年 · 农历</option></select>
+<div id="calOnce"><label for="calWhen">日期</label><input type="date" id="calWhen" required></div>
+<div id="calAnnual" hidden>
+<label for="calMonth">每年日期</label>
+<div class="calMonthDay"><select id="calMonth" aria-label="月份"></select><select id="calDay" aria-label="日"></select></div>
+<small id="calRule"></small>
+</div>
 <label for="calName">名称</label><input type="text" id="calName" maxlength="48" autocomplete="off" placeholder="中文最多 16 字">
 <div class="row"><button type="button" id="calCancel">取消</button><button type="button" class="primary" id="calAdd">保存日期</button></div>
 </div>
@@ -56,10 +63,6 @@
 <div data-kind="events"><div class="row"><span>节日与纪念日</span><button type="button" class="wSwitch" id="calCustom" role="switch" aria-label="节日与纪念日" aria-checked="false"></button></div></div>
 <div data-kind="lunar"><div class="row"><span>农历初一和十五</span><button type="button" class="wSwitch" id="calMoon" role="switch" aria-label="农历初一和十五" aria-checked="false"></button></div></div>
 <div data-kind="terms"><div class="row"><span>二十四节气</span><button type="button" class="wSwitch" id="calTerms" role="switch" aria-label="二十四节气" aria-checked="false"></button></div></div>
-</div>
-<div id="calLibrary" role="region" aria-label="全局语音声效" hidden>
-<small id="calNone">请先在「资源 → 语音声效」添加可用音频。</small>
-<div id="calLibraryList"></div>
 </div>
 </div>
 <small>提醒与闹钟独立。农历和节气适用 2020 至 2050 年。</small>

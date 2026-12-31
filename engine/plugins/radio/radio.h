@@ -48,7 +48,7 @@ static void failedToStart(const char *why){
 static BOX_RADIO_API void tick(uint32_t now,bool muted,bool online,bool voiceBusy){
     const char *reason=muted?"当前处于免打扰静音或软关机":
                        voiceBusy?"请在语音对话结束后播放":
-                       boxSound::isRinging()?"请在闹钟结束后播放":nullptr;
+                       boxSound::audibleAlarm()?"请在闹钟结束后播放":nullptr;
     blocked.store(reason?reason:online?nullptr:"请先连接家庭网络");
     if(!busy())return;
     if(reason||!enabled.load()||(minutes.load()&&int32_t(until.load()-now)<=0)){stop();return;}
@@ -113,7 +113,7 @@ static bool queueStation(const char *url,unsigned index,unsigned duration,bool m
 static BOX_RADIO_API bool preset(unsigned index,unsigned duration){
     if(index>=slotCount||!duration||duration>1440||!enabled.load()||!storage||blocked.load())return false;
     unsigned revision=selection.load();
-    if(!idle()||speakerDriver::playing()||boxSound::running||boxSound::isRinging())return false;
+    if(!idle()||speakerDriver::playing()||boxSound::running||boxSound::audibleAlarm())return false;
     char row[rowMax];const char *url=load(index,row);
     return *url&&queueStation(url,index,duration,false,revision);
 }

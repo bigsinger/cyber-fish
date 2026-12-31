@@ -128,8 +128,9 @@ static unsigned library=(1u<<Custom)-1;
 static unsigned visible(){return library;}
 static int track=-1;
 static bool running,timed,alarm;
-static bool isRinging(){return alarm;}
-static void stop(){CHECK(!alarm);speakerDriver::active=running=timed=false;track=-1;}
+static bool audibleAlarm(){return alarm;}
+static void stopAudio(){CHECK(!alarm);speakerDriver::active=running=timed=false;track=-1;}
+static void stop(){stopAudio();}
 static unsigned sceneAvailable(){return 7;}
 static void resetOrder(int anchor=-1){order.reset(plan,esp_random(),anchor);}
 static int presetSample(const uint8_t*,uint32_t){return 0;}

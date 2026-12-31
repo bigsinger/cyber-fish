@@ -1,4 +1,5 @@
 #pragma once
+#include "luaheap.h"
 // 只开放白名单 API。不挂载 Lua 标准库、文件系统、字节码加载器和主循环对象。
 namespace addons {
 constexpr unsigned slots=packages::pluginSlots;
@@ -11,7 +12,8 @@ static bool requestNet(unsigned slot,unsigned epoch,const char *url);
 struct Runtime {
     Meta *meta;Zip archive;
     lua_State *vm;
-    unsigned slot,epoch,used,lastUs,fuel;
+    LuaHeap heap;
+    unsigned slot,epoch,lastUs,fuel;
     unsigned origin,budget,spent,checkAt;
     const char *event,*key,*payload,*problem;
     bool testing,closing;
@@ -34,13 +36,7 @@ struct Runtime {
         return (v<low||v>high)?fail(L):int(v);
     }
     static void *allocate(void *ctx,void *ptr,size_t old,size_t bytes){
-        auto &r=*(Runtime*)ctx;
-        size_t base=r.used-(ptr?old:0);
-        if(!bytes){free(ptr);r.used=base;return nullptr;}
-        if(base>65536||bytes>65536-base)return nullptr;
-        void *p=heap_caps_realloc(ptr,bytes,MALLOC_CAP_8BIT|MALLOC_CAP_SPIRAM);
-        if(p)r.used=base+bytes;
-        return p;
+        return static_cast<Runtime*>(ctx)->heap.resize(ptr,old,bytes,64*1024);
     }
     unsigned elapsed()const{
         int32_t us=int32_t(servicebank::io::executionClock()-origin);

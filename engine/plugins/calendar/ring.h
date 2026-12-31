@@ -15,7 +15,7 @@ static CAL_API bool alarm(unsigned slot,uint32_t word,uint32_t rev,const char *n
     alarmPlan::Entry e;
     if(word){
         e=alarmPlan::Entry::unpack(word);
-        if(!e.valid()||e.pack()!=word||!exists(e.clip))return false;
+        if(!e.valid()||e.pack()!=word||(e.clip!=alarmPlan::silentClip&&!available(e.clip)))return false;
         if(old.used&&old.pack()==word){
             // 只改备注不取消本轮响铃或延迟重响，不触碰一次性目标日期。
             if(!name||!strcmp(name,label))return true;
@@ -57,7 +57,10 @@ static CAL_API bool tick(uint32_t now){
         waiting|=dueAgain;
     }
     if(isRinging()){
-        if(speakerDriver::playing()&&int32_t(now-ringUntil)<0)return true;
+        if(int32_t(now-ringUntil)<0){
+            if(silentAlarm())return false; // 不占用扬声器，已有歌单继续运行。
+            if(speakerDriver::playing())return true;
+        }
         stop(false);
     }
     // 首响优先于重响。同一分钟的闹钟按槽号依次播放，按停止会取消同一轮。
@@ -67,14 +70,38 @@ static CAL_API bool tick(uint32_t now){
             if((waiting&(1u<<i))&&replays.played[i]<replays.played[slot])slot=i;
         waiting&=~(1u<<slot);
         const auto &a=alarms.rows[slot];
-        running=false;plan.start=now;
-        if(start(a.clip,false,a.seconds)){
+        const bool silent=a.clip==alarmPlan::silentClip;
+        if(!silent){running=false;plan.start=now;}
+        if(silent||start(a.clip,false,a.seconds)){
             replays.started(slot,now,(dueAgain&(1u<<slot))!=0);
             ringing=int(slot);ringUntil=now+a.seconds*1000u;
-            return true;
+            return !silent;
         }
         cancelAlarms(1u<<slot);
     }
     notify(now);
     return false;
+}
+
+// 屏幕闹钟显示设定的时间，重响时仍能认出是哪一条。沿用渲染线程与黑屏策略。
+static bool drawSilentAlarm(uint16_t *pixels){
+    using namespace boxSound;
+    if(!silentAlarm())return false;
+    const unsigned t=alarms.rows[ringing].minute;
+    static constexpr uint16_t digits[]={0x7b6f,0x2c97,0x73e7,0x73cf,0x5bc9,0x79cf,0x79ef,0x7249,0x7bef,0x7bcf};
+    const unsigned text[]={t/600,t/60%10,t%60/10,t%10};
+    const uint16_t gold=0xfdc0;
+    for(int y=0;y<29;++y)for(int x=0;x<92;++x){
+        const int dx=x-15,dy=y-14,r=dx*dx+dy*dy;
+        const bool hand=(!dx&&dy>=-5&&dy<=0)||(!dy&&dx>=0&&dx<=4);
+        const bool dial=(r>=50&&r<81)||hand||(y<=7&&r>=100&&r<=144&&dx*dx>=25);
+        const bool colon=x>=56&&x<59&&((y>=10&&y<=12)||(y>=16&&y<=18));
+        pixels[(12+y)*240+74+x]=dial||colon||y==0?gold:0x08c6;
+    }
+    for(int i=0;i<4;++i){
+        const int x0=31+i*12+(i>=2?8:0);
+        for(int y=0;y<15;++y)for(int x=0;x<9;++x)
+            if(digits[text[i]]&(1u<<(14-y/3*3-x/3)))pixels[(19+y)*240+74+x0+x]=0xffff;
+    }
+    return true;
 }

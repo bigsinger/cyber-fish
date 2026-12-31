@@ -9,6 +9,7 @@
 // 闹钟使用固定槽号。删除中间的记录，不会让其他页面的编辑指向另一条。
 namespace alarmPlan {
 constexpr unsigned limit=8;
+constexpr uint8_t silentClip=34; // 只在闹钟协议中代表无铃声，不是可播放的资源编号。
 enum Repeat : uint8_t { Once=0, Workday=1, Daily=2 };
 struct Entry {
     uint16_t minute=420,seconds=30;
@@ -16,17 +17,18 @@ struct Entry {
     // 一次性闹钟存目标本地日，重复闹钟存最近一次已处理的本地日。
     int32_t day=-1;
     bool valid()const{
-        return minute<1440 && seconds>0 && seconds<=300 && clip<31 && repeat<=Daily &&
+        return minute<1440 && seconds>0 && seconds<=300 && clip<=silentClip && repeat<=Daily &&
                enabled<=1 && used<=1 && (!enabled||used) && day>=-1;
     }
     uint32_t pack()const{
-        return minute|(uint32_t(seconds)<<11)|(uint32_t(clip)<<20)|
+        // 第 28 位扩展铃声编号，0～30 的旧命令逐位不变。NVS 仍直接保存字节。
+        return minute|(uint32_t(seconds)<<11)|(uint32_t(clip&31)<<20)|(uint32_t(clip>>5)<<28)|
             (uint32_t(repeat)<<25)|(uint32_t(enabled)<<27);
     }
     static Entry unpack(uint32_t word){
         Entry e;
         e.used=1;e.minute=word&2047;e.seconds=(word>>11)&511;
-        e.clip=(word>>20)&31;e.repeat=(word>>25)&3;e.enabled=(word>>27)&1;
+        e.clip=((word>>20)&31)|((word>>23)&32);e.repeat=(word>>25)&3;e.enabled=(word>>27)&1;
         return e;
     }
     void arm(int32_t local){
@@ -181,7 +183,7 @@ template<class Request> inline bool parse(const char *s,Request &q){
     if(!strcmp(s,"del"))return true;
     if(!strcmp(s,"dismiss")){q.b=dismiss;return true;}
     if(!number(s,1439,minute,'\n')||!number(s,Daily,repeat,'\n')||
-       !number(s,300,seconds,'\n')||!seconds||!number(s,30,clip,'\n'))return false;
+       !number(s,300,seconds,'\n')||!seconds||!number(s,silentClip,clip,'\n'))return false;
     const bool named=strchr(s,'\n')!=nullptr;
     if(!number(s,1,enabled,named?'\n':0))return false;
     // 老客户端没有最后一行，编辑或切换开关时保留备注。name= 可显式清空。

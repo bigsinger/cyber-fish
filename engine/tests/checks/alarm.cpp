@@ -64,6 +64,7 @@ static void changed(){}
 #undef time
 namespace services {static bool dates(){return true;}}
 namespace boxCalendar {
+static bool available(int id){return boxSound::availableSound(id);}
 static bool advance(int32_t){return false;}
 static void notify(uint32_t){}
 #define CAL_API
@@ -114,7 +115,7 @@ static void commands(){
     const char *bad[]={
         "", "-1\n1\ndel","8\n1\ndel","0\n0\ndel","0\n2147483648\ndel","0\n1\ndel\n",
         "0\n1\n1440\n1\n30\n0\n1","0\n1\n1\n3\n30\n0\n1","0\n1\n1\n1\n0\n0\n1",
-        "0\n1\n1\n1\n301\n0\n1","0\n1\n1\n1\n30\n31\n1","0\n1\n1\n1\n30\n0\n2",
+        "0\n1\n1\n1\n301\n0\n1","0\n1\n1\n1\n30\n35\n1","0\n1\n1\n1\n30\n0\n2",
         "0\n1\n1\n1\n30\n0","0\n1\n1\n1\n30\n0\n1x","0\n1\n1\n1\n30\n0\n1\n"
     };
     for(const char *text:bad)assert(!ap::parse(text,q));
@@ -166,6 +167,57 @@ static void commands(){
 static void at(int day,int minute){
     utc=1767225600-8*3600+(day-1)*86400+minute*60;
     snd::tick(now+=17);
+}
+static void soundReferences(){
+    Preferences prefs;
+    reboot(prefs);utc=0;
+    struct Request {uint32_t a,b,c;char name[33];bool alarmNamed;} q={};
+    // 第 28 位扩展，不与旧版的重复模式、开关混用。
+    for(unsigned clip=0;clip<=ap::silentClip;++clip){
+        char text[80];
+        sprintf(text,"0\n%u\n421\n2\n3\n%u\n1",snd::alarms.rev,clip);
+        assert(ap::parse(text,q));
+        const auto entry=ap::Entry::unpack(q.b);
+        assert(entry.clip==clip&&entry.enabled&&entry.repeat==ap::Daily&&entry.pack()==q.b);
+        if(clip<31)assert(q.b==(421u|(3u<<11)|(clip<<20)|(2u<<25)|(1u<<27)));
+        if(clip>=snd::Birds){
+            assert(boxCalendar::alarm(q.a,q.b,q.c));
+            if(clip!=ap::silentClip)assert(!snd::command(9,clip)); // 引用保护也覆盖环境音。
+            assert(snd::persist(prefs));reboot(prefs);
+            assert(snd::alarms.rows[0].clip==clip&&!snd::sceneHidden&&!snd::clockDirty);
+        }
+    }
+    assert(!snd::start(ap::silentClip,false,3));
+    assert(snd::command(9,snd::Birds));
+    ap::Entry hidden;hidden.clip=snd::Birds;
+    assert(!boxCalendar::alarm(1,hidden.pack(),snd::alarms.rev));
+    assert(snd::command(10,snd::Birds));
+    setAlarm(1,430,ap::Daily,2,snd::Express);
+    static uint16_t panel[240*240]={};
+    assert(!boxCalendar::drawSilentAlarm(panel));
+    assert(snd::command(snd::Enable,1)&&snd::command(snd::Mask,1u<<snd::Bubbles));
+    assert(snd::command(snd::Minutes,0)&&snd::command(snd::Timer,1));
+    at(1,420);
+    assert(snd::timed&&snd::track==snd::Bubbles);
+    at(1,421);
+    assert(snd::silentAlarm()&&!snd::audibleAlarm()&&speakerDriver::playing()&&snd::track==snd::Bubbles);
+    assert(boxCalendar::drawSilentAlarm(panel)&&panel[12*240+74]!=0);
+    drain();snd::tick(++now); // 静音提醒不会暂停歌单，也不会关掉零间隔定时。
+    assert(snd::silentAlarm()&&snd::plan.timer&&snd::timed&&snd::track==snd::Bubbles);
+    assert(snd::press(0)&&!snd::isRinging()&&!snd::replays.scheduled&&snd::plan.timer);
+    assert(speakerDriver::playing()&&snd::track==snd::Bubbles&&snd::command(snd::Stop,0));
+    at(1,430);
+    assert(snd::audibleAlarm()&&snd::track==snd::Express&&speakerDriver::playing());
+    assert(speakerDriver::detail::snapshot().duration==32000&&snd::press(0));
+    at(2,421);
+    for(unsigned n=0;n<ap::maxRings;++n){
+        assert(snd::silentAlarm()&&!speakerDriver::playing()&&snd::replays.played[0]==n+1);
+        snd::tick(now+=3000);
+        assert(!snd::isRinging()&&!boxCalendar::drawSilentAlarm(panel));
+        snd::tick(now+=ap::intervalMs-3000);
+    }
+    assert(!snd::isRinging()&&!snd::replays.scheduled);
+    puts("PASS legacy words, scene and silent alarms, protected deletion, overlay, playlist continuity and retries");
 }
 static void calendar(){
     Preferences prefs;
@@ -378,7 +430,7 @@ static void nativeAudio(const char *file){
 }
 int main(int argc,char **argv){
     flashMock::reset();
-    commands();calendar();simultaneous();reminders();muted();
+    commands();calendar();simultaneous();reminders();muted();soundReferences();
     now=0;utc=0;
     Preferences prefs;
     reboot(prefs);

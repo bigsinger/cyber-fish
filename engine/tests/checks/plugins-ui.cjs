@@ -224,10 +224,15 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   assert.equal(await $('#global #alarmBox').count(),0);
   assert.equal(await $('#calendarBox #alarmBox').count(),1);
   await click(cal);await expectText('#calSpecial','元旦');await expectText('#calLunar','农历');
-  await click('#alarmAdd');await click('#calTabWork');await $('#calUpdate').waitFor();
+  await click('#alarmAdd');await click('#alarmSound .calRemove');
+  await expectText('#alarmSound','仅屏幕');
+  await click('#calTabWork');await $('#calUpdate').waitFor();
   assert.ok(await $('#alarmBox').isHidden());
   await click('#calTabEvents');await $('#calNew').waitFor();
-  await click('#calTabAlarms');await click('#alarmCancel');
+  await click('#calTabAlarms');await expectText('#alarmSound','仅屏幕');
+  await click('#alarmSound .calPick');await click('#alarmLibrary .calUse');
+  assert.equal(await $('#alarmSound .audition').getAttribute('data-clip'),'0');
+  await click('#alarmCancel');
   assert.equal(await $('#alarmBox .panelFold,#calYear,#calCurrent,#calPeriod,#calClip').count(),0);
   await click('#calTabAlerts');await click('#calEnabled');
   await click('#calSounds [data-kind=holiday] .calPick');

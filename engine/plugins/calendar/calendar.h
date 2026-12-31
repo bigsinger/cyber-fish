@@ -27,9 +27,8 @@ static unsigned offered;
 static bool announce;
 static_assert(boxSound::Custom==11&&boxSound::count==31&&boxSound::SceneEnd==34,"calendar clip IDs");
 static bool available(int id){
-    if(id<0||id>=int(boxSound::SceneEnd))return false;
-    if(id>=int(boxSound::count))return (boxSound::sceneAvailable()&(1u<<(id-boxSound::count)))!=0;
-    return boxSound::exists(id)&&!(packages::privateMask(true)&(1u<<id));
+    return id>=0&&id<int(boxSound::SceneEnd)&&boxSound::availableSound(id)&&
+        (id>=int(boxSound::count)||!(packages::privateMask(true)&(1u<<id)));
 }
 static uint32_t tag(int id){
     return id>=boxSound::Custom&&id<int(boxSound::count)?boxFiles::entry(id-boxSound::Custom).check:0;
@@ -135,7 +134,7 @@ static bool advance(int32_t local){
         const unsigned capacity=8-(*holiday!=0)-(cfg.terms&&*today.term)-lunar;
         if(cfg.events)for(unsigned i=0;i<live->nEvents&&cards<capacity;i++){
             auto &e=live->events[i];
-            if(e.date==today.date)add(e.title,Events);
+            if(today.matches(e))add(e.title,Events);
         }
         add(holiday,Holiday);
         if(cfg.terms)add(today.term,Terms);
@@ -168,6 +167,7 @@ static const Glyph *lookup(unsigned code){
     return nullptr;
 }
 static CAL_API void overlay(uint16_t *pixels){
+    if(drawSilentAlarm(pixels))return;
     if(!cards||announce)return;
     const unsigned index=(millis()-began)/8000u;
     if(index>=cards||quiet::state.mute){cards=0;return;}
@@ -207,7 +207,7 @@ static void encode(remote::Json &j,const Table &t){
     j.append("{\"rev\":%u,\"today\":%d,\"lunar\":\"%s\",\"term\":\"%s\",\"builtIn\":[",t.rev,d.date,d.lunar,d.term);
     for(int y=workdays::firstYear;y<=workdays::lastYear;y++)j.append("%s%d",y==workdays::firstYear?"":",",y);
     j.append("],\"holiday\":");j.string(holidayName(t,d.date));
-    j.append(",\"soundRev\":%d",soundRevision());
+    j.append(",\"annual\":1,\"soundRev\":%d",soundRevision());
     const int h=resolved(t,Holiday),event=resolved(t,Events),l=resolved(t,Lunar),s=resolved(t,Terms);
     j.append(",\"cfg\":{\"enabled\":%s,\"minute\":%d,\"clip\":%d,\"holiday\":%s,\"terms\":%s,\"lunar\":%s,\"events\":%s,"
              "\"clips\":{\"holiday\":%d,\"events\":%d,\"lunar\":%d,\"terms\":%d}},\"years\":[",
@@ -224,7 +224,15 @@ static void encode(remote::Json &j,const Table &t){
     j.append("],\"events\":[");
     for(unsigned i=0;i<t.nEvents;i++){
         const auto &e=t.events[i];
-        j.append("%s[%d,",i?",":"",e.date);j.string(e.title);j.byte(']');
+        j.append("%s[%d,",i?",":"",e.date);j.string(e.title);
+        if(e.repeat!=OnceDate)j.append(",\"%s\"",e.repeat==EverySolar?"solar":"lunar");
+        j.byte(']');
+    }
+    // 今日摘要也用设备的判定结果，网页无需再存一份农历表。
+    j.append("],\"due\":[");
+    bool comma=false;
+    for(unsigned i=0;i<t.nEvents;++i)if(d.matches(t.events[i])){
+        j.append("%s%u",comma?",":"",i);comma=true;
     }
     j.append("]}");
 }
@@ -236,7 +244,7 @@ static CAL_API esp_err_t http(httpd_req_t *r){
     if(writing&&r->content_len>maxInput)return fail(r,"413 Payload Too Large","日历内容过大");
     auto *t=published.load();
     if(!t||pending.load())return fail(r,"503 Service Unavailable","日历正在切换，请稍后刷新");
-    const unsigned limit=maxInput+1024;
+    const unsigned limit=maxInput+1024+4*maxEvents;
     char *buffer=(char*)ps_malloc(limit);
     if(!buffer)return fail(r,"503 Service Unavailable","内存不足");
     if(writing){
@@ -246,6 +254,8 @@ static CAL_API esp_err_t http(httpd_req_t *r){
         if(!scratch||!next)msg="没有足够内存，原日历未更改";
         else if(!readBody(r,buffer,limit)||!Reader{buffer}.read(*next))msg="日期或日历格式不正确，原日历未更改";
         else if(next->rev!=t->rev)msg="另一台设备已更改日历，请刷新后重试";
+        // 旧页面只认识两字段事件，整表写回时可能丢掉全部年度规则。
+        else if(t->hasAnnual()&&!next->annual)msg="日历包含年度纪念日，请刷新控制台后再保存";
         else if(next->cfg.uploads()&&next->soundRev>=0&&next->soundRev!=soundRevision())
             msg="全局音频已更新，请刷新后重新选择";
         else if(!attach(*next,false))msg="提醒音已移除或不是全局资源，请刷新后重新选择";

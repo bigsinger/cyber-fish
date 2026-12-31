@@ -123,6 +123,9 @@ def _connection(device, log):
         esp = esp.run_stub()
         esp.WRITE_FLASH_ATTEMPTS = 1
         esp.change_baud(921600)
+        # esptool 的数据流读取沿用端口默认值。USB 停止送数时须能退出，
+        # 避免备份和回读永久等待。此处限制一次读取等待，不限制整片操作时长。
+        port.timeout = 8
         _require(tool.cmds.detect_flash_size(esp) == "16MB", "需要 16 MiB 闪存。")
         esp.flash_set_parameters(_SIZE)
         log("已确认 ESP32-S3、16 MiB 闪存、8 MiB PSRAM。")

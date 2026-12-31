@@ -533,10 +533,10 @@ static __attribute__((noinline,noclone)) void tick(uint32_t now,bool sleep,bool 
     if(gain)lastVolume=gain;
     online.store(wifi);
     muted.store(sleep||quiet::state.mute);
-    alarm.store(boxSound::isRinging());
+    alarm.store(boxSound::audibleAlarm());
     if(gated()&&active())interrupt();
     bool speaking=active()&&state.load()!=Test;
-    if(!boxSound::dialogue&&speaking&&!alarm.load())boxSound::stop(false);
+    if(!boxSound::dialogue&&speaking&&!alarm.load())boxSound::stopAudio();
     boxSound::dialogue=speaking;
     char phrase[sizeof heard],theme[32];phrase[0]=0;
     uint32_t idle=0;

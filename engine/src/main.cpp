@@ -256,6 +256,7 @@ bool boxVoice::applyVoice(const voiceintent::Action &a){
     case voiceintent::Off:
         powerOff.store(true);
         interrupt();
+        if(boxSound::silentAlarm())boxSound::stopAudio(); // 关机还要停止并行的歌单。
         boxSound::stop();
         return true;
     default:return false;
@@ -416,7 +417,8 @@ static void input(){
 #ifdef CYBERBOX_SPEAKER
 #ifdef CYBERBOX_VOICE
         if(!pressed&&talking){boxVoice::stop.store(true);talking=false;swallowed=true;}
-        if(pressed){
+        if(pressed&&boxSound::silentAlarm())swallowed=boxSound::press(bootButton);
+        else if(pressed){
             swallowed=(services::voice()&&boxVoice::keyDown())||boxSound::press(bootButton);
             if(services::radio()&&boxRadio::busy()){boxRadio::stop();swallowed=true;}
         }

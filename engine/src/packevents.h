@@ -39,7 +39,7 @@ static void rememberAudio(Interaction &p,Progress *q){
 static void useAudio(const Interaction &p,const Progress *q){
     using namespace boxSound;
     // 不能把换玩法当作按键停铃，闹钟和未到时的重响都独立于玩法。
-    if(!isRinging()&&(running||speakerDriver::playing()||track>=0))stop();
+    if(!audibleAlarm()&&(running||speakerDriver::playing()||track>=0))stopAudio();
     Program next;
     next.volume=plan.volume;
     next.mask=p.sounds&visible();
@@ -51,7 +51,7 @@ static void useAudio(const Interaction &p,const Progress *q){
     next.shuffle=p.mixSound;
     next.start=millis()-(q?q->soundElapsed:0u);
     if(q&&q->lastSound>=0&&q->lastSound<int(boxSound::count+4))next.last=q->lastSound;
-    if(!next.enabled&&plan.enabled&&!isRinging())speakerDriver::disable();
+    if(!next.enabled&&plan.enabled&&!audibleAlarm())speakerDriver::disable();
     plan=next;resetOrder(plan.last);
 }
 static unsigned availableSounds(){

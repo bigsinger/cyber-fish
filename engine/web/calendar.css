@@ -3,7 +3,7 @@
 #calendarBox :is(#calToday,#calTools) .row,#calendarBox #calToday{min-height:41px;flex-wrap:wrap}
 #calendarBox :is(#calTools,#calToday,#calAlarms) small,#calendarBox #calNotice{display:block;color:var(--quiet);font-size:13px;line-height:1.55;overflow-wrap:anywhere;margin:0}
 #calendarBox :is(#calTools,#calToday,#calAlarms) small:empty,#calendarBox #calNotice:empty{display:none}
-#calendarBox :is(#calTools,#calToday) button:not(.wSwitch){font-size:14px;padding:6px 10px;min-height:38px;white-space:nowrap;border-radius:9px}
+#calendarBox :is(#calTools,#calToday) button:not(.wSwitch):not(:where(.soundPicker *)){font-size:14px;padding:6px 10px;min-height:38px;white-space:nowrap;border-radius:9px}
 #calendarBox :is(#calToday,#calPreview,#calEditor){border-radius:11px;padding:10px;border:1px solid var(--rim);background:#0a2532;margin:0}
 #calToday>div{min-width:0;flex:1;overflow-wrap:anywhere}
 #calDate{font-size:16px;font-variant-numeric:tabular-nums}
@@ -19,22 +19,11 @@
 #calendarBox #alarmHint{margin-top:8px}
 #calendarBox #calTools .row>label,#calendarBox #calTools .row>span:first-child{font-weight:500;font-size:14px;margin:0 auto 0 0;color:inherit}
 #calendarBox #calTools :is(select,input){min-width:0;max-width:100%;min-height:38px;font-size:16px;padding:6px 8px;margin:0}
-#calSounds>div{padding:4px 10px 7px;margin-top:8px;background:#0a2532;border:1px solid var(--rim);border-radius:11px;min-width:0}
-#calendarBox #calSounds .row{min-height:37px}
-#calendarBox #calSounds .inventoryItem{border:0;padding:0;gap:6px;min-height:37px}
-#calendarBox #calSounds .inventoryItem>span{font-size:13px;line-height:1.4;color:#c3dce7}
-#calendarBox #calSounds .inventoryItem>span.calSilent{color:var(--quiet)}
-#calendarBox #calSounds button:not(.wSwitch){font-size:13px;padding:4px 8px;min-height:35px;flex:none}
-#calendarBox #calSounds button.calPick,#calendarBox #calSounds button.calUse{color:var(--glow);border:1px solid #34635f;background:#123b42}
-#calendarBox #calSounds button.calPick.compact{font-weight:500;min-height:34px;background:none;border:0}
-#calendarBox #calSounds button.calRemove{color:#d4dee4;background:none;border:1px solid #375061}
-#calendarBox #calSounds button.calRemove:hover{color:#ffb097}
-#calLibraryList{max-height:265px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
-#calendarBox #calLibraryList summary small{margin-left:auto}
-#calNone{padding-block:8px}
-#calEditor input{display:block;width:100%;box-sizing:border-box}
+#calEditor :is(input,select){display:block;width:100%;box-sizing:border-box}
+#calEditor .calMonthDay{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#calendarBox #calEditor #calRule{margin-top:5px}
 #calendarBox #calEditor label{display:block;margin:0 0 5px;font-size:14px;color:inherit}
-#calendarBox #calEditor input+label{margin-top:10px}
+#calendarBox #calEditor :is(#calAnnual,#calOnce,label[for=calName]){margin-top:10px}
 #calPreview>.row,#calEditor>.row{justify-content:flex-end;margin-top:7px}
 #calPreview #calBack,#calEditor #calCancel{margin-right:auto}
 #calTools .calPair{margin:6px 0}
@@ -57,8 +46,6 @@
 #calTools #calPreviewHint{margin:6px 0}
 #calPreviewTitle{display:block;outline:none}
 @media(max-width:380px){
- #calendarBox :is(#calTools,#calToday) button:not(.wSwitch){padding-inline:7px;font-size:13px}
+ #calendarBox :is(#calTools,#calToday) button:not(.wSwitch):not(:where(.soundPicker *)){padding-inline:7px;font-size:13px}
  #pane #calTabs button{font-size:13px}
- #calSounds>div{padding-inline:7px}
- #calendarBox #calSounds button:not(.wSwitch){padding-inline:6px}
 }

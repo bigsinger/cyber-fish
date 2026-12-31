@@ -151,12 +151,33 @@ class MigrationTests(unittest.TestCase):
     def test_radio_saved_stations_are_migrated_without_old_entries(self):
         origin = image(page([name(APP, 7), variable(7, b'radio0', b'one\nhttp://example.org/live\0', 33),
                              variable(7, b'radio5', b'two\nhttps://example.org/live\0', 33)]))
-        target = image(page([name(APP, 1), variable(1, b'radio1', b'old\nhttps://example.org/a\0', 33)]))
+        target = image(page([name(APP, 1), variable(1, b'radio1', b'old\nhttps://example.org/a\0', 33),
+                             variable(1, b'radio19', b'old\nhttps://example.org/b\0', 33)]))
         result = inspect(self, sync.build(origin, target))
         original = inspect(self, origin)
         for name_ in (b'radio0', b'radio5'):
             self.assertEqual(result[APP, name_][0][8:], original[APP, name_][0][8:])
         self.assertNotIn((APP, b'radio1'), result)
+        self.assertNotIn((APP, b'radio19'), result)
+
+    def test_all_twenty_radio_stations_across_pages(self):
+        # 48 字节名称和 320 字节地址加换行和结尾零，每条占 13 个 NVS 项。
+        stations = {}
+        for i in range(20):
+            title = ('广播' * 7 + f'{i:06d}').encode('utf-8')
+            url = f'https://example.invalid/{i}/'.encode('ascii').ljust(320, b'x')
+            stations[f'radio{i}'.encode('ascii')] = title + b'\n' + url + b'\0'
+        rows = [variable(7, key, data, 33) for key, data in stations.items()]
+        origin = image(page([name(APP, 7), *rows[:9]], seq=1, full=True),
+                       page(rows[9:18], seq=2, full=True), page(rows[18:], seq=3))
+        # 上限之外的键不属于电台配置，保留目标设备的值。
+        target = image(page([name(APP, 1), scalar(1, b'radio20', 8)]))
+        result = sync.build(origin, target)
+        after = inspect(self, result)
+        for key, data in stations.items():
+            self.assertEqual(payload(after[APP, key]), data)
+        self.assertEqual(after[APP, b'radio20'], inspect(self, target)[APP, b'radio20'])
+        self.assertEqual(sync.build(origin, result), result)
 
     def test_hotspot_suffix_is_always_device_local(self):
         key = (NET, b'apSuffix')

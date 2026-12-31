@@ -73,7 +73,7 @@ static bool esp_transport_tcp_init(){usingTls=false;++openSockets;return true;}
 static void esp_transport_destroy(bool){
     assert(openSockets);
     if(usingTls&&hangHandshake){
-        assert(polls>=1000&&elapsed-dialStart>=10000&&elapsed-dialStart<=10010);
+        assert(polls>=1800&&elapsed-dialStart>=18000&&elapsed-dialStart<=18010);
     }
     --openSockets;
 }
@@ -257,12 +257,12 @@ static void verifyAsyncTls(){
     assert(connected==1&&boxRadio::phase==boxRadio::Idle&&boxRadio::secure);
     assert(!boxRadio::retries&&!boxRadio::gaps&&boxRadio::decoded==600);
     assert(boxRadio::wireBytes==wire.size()&&boxRadio::attemptBytes==wire.size());
-    // 每轮握手始终返回 0，必须在自己的十秒期限内结束，不发请求、不降级。
+    // 每轮握手始终返回 0，必须在自己的十八秒期限内结束，不发请求、不降级。
     pendingPolls=0;hangHandshake=true;
     play(wire);
     assert(!connected&&requests.empty()&&httpsConnections==boxRadio::retries+1);
     assert(certChecks==httpsConnections&&!boxRadio::wireBytes);
-    verifyNoStart();
+    verifyNoStart(120000);
     hangHandshake=false;
     // 即使握手毫无进展，停止也应在下一轮检查时释放连接。
     pendingPolls=2000;stopAt=85;

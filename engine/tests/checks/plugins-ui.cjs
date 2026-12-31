@@ -70,7 +70,7 @@ const addonRequest=(route,u,req)=>{
  return route.fulfill({json:{ok:true}})
 };
 const empty=()=>({name:'',url:''});
-const stream={phase:'idle',station:-1,rate:44100,kbps:128,error:'',retries:0,minutes:0,remaining:0,stations:Array.from({length:6},empty)};
+const stream={phase:'idle',station:-1,rate:44100,kbps:128,error:'',retries:0,minutes:0,remaining:0,stations:Array.from({length:20},empty)};
 const services={abi:1,free:4096,items:['voice','radio'].map((id,i)=>({id,name:['智能语音','网络电台'][i],installed:!i,running:false,auto:false,bytes:1024,capacity:4096,version:'4.0.0',error:''}))};
 for(const [id,name] of [['calendar','日期时间'],['presence','Wi-Fi 探人']])
  services.items.push({id,name,installed:true,running:false,auto:false,bytes:1024,capacity:65536,version:'4.2.0',error:''});
@@ -318,6 +318,19 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   await click('#tab-layout');assert.equal(stream.phase,'playing');
   await click('#tab-plugins');await expectText('#radioState','收听中');
   await click('#station0 button:last-child');await expectText('#radioState','空闲');
+  // 编号进入两位数后必须仍按数字排列。填满、删除和复用最后一个槽位。
+  for(let i=1;i<20;i++)stream.stations[i]={name:'频道'+i,url:'https://radio.invalid/'+i};
+  await click('#pluginReload');await $('#station19').waitFor();
+  assert.deepEqual(await p.locator('#radioList .row').evaluateAll(rows=>rows.map(r=>r.id)),
+   Array.from({length:20},(_,i)=>'station'+i));
+  assert.ok(await $('#radioAdd').isDisabled());
+  await click('#station19 button:last-child');await expectText('#radioState','收听中');
+  assert.equal(stream.station,19);await click('#radioStop');await expectText('#radioState','空闲');
+  await click('#station19 button:first-of-type');await click('#radioRemove');
+  await $('#station19').waitFor({state:'detached'});await expectText('#radioAdd','19 / 20');
+  await click('#radioAdd');await $('#radioName').fill('新频道');
+  await $('#radioUrl').fill('https://radio.invalid/new.mp3');await click('#radioSave');
+  await $('#station19').waitFor();assert.equal(stream.stations[19].name,'新频道');
   await click('#station0 button:first-of-type');
   for(const width of [320,375,768,1280]){
    await p.setViewportSize({width,height:825});

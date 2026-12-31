@@ -236,16 +236,16 @@ struct Player {
         return true;
     }
     // IDF 同步 TLS 的套接字超时可能在握手的多个阶段分别生效。首轮 TCP
-    // 允许等待 5.5 秒，随后每次握手未就绪都让出 CPU，累计 10 秒放弃本次连接。
+    // 允许等待 5.5 秒，随后每次握手未就绪都让出 CPU，累计 18 秒放弃本次连接。
     bool connectSource(esp_transport_handle_t net,uint32_t dial){
         if(!url.tls)return esp_transport_connect(net,url.host,int(url.port),5500)==0;
 #ifdef ESP_PLATFORM
         HandshakeScope scope;
 #endif
         esp_transport_ssl_crt_bundle_attach(net,esp_crt_bundle_attach);
-        while(!halted()&&onlineLink.load()&&millis()-dial<10000u){
+        while(!halted()&&onlineLink.load()&&millis()-dial<18000u){
             const int progress=esp_transport_connect_async(net,url.host,int(url.port),5500);
-            if(progress<0||millis()-dial>=10000u)return false;
+            if(progress<0||millis()-dial>=18000u)return false;
             if(progress==1)return true;
             vTaskDelay(pdMS_TO_TICKS(10));
         }

@@ -435,7 +435,7 @@ const pluginUI=((lockPage)=>{
      if(!minutes.checkValidity()){minutes.focus();return notices('radio','定时停止应为 0 到 1440 之间的整数分钟。',true)}
      send('play',i,minutes.valueAsNumber)
     };
-    const after=Array.from(list.children).find(el=>el.id>id);
+    const after=Array.from(list.children).find(el=>Number(el.id.slice(7))>i);
     list.insertBefore(row,after||null)
    }
    const [title,modify,play]=row.children,on=working()&&data.station===i;

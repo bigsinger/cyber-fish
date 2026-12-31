@@ -55,7 +55,7 @@ def read(host, headers):
         r = conn.getresponse()
         if r.status != 200:
             raise SystemExit(f"无法读取电台状态，HTTP {r.status}，请检查插件及访问码。")
-        data = json.loads(r.read(16384))
+        data = json.loads(r.read(20480))
         data.pop("stations", None)
         return data
     finally:

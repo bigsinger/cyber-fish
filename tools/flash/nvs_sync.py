@@ -24,7 +24,7 @@ UUID = b'voice-uuid'
 TYPES = {k: U8 for k in b'view reflect prism screenMode wifi-dot'.split()}
 TYPES.update({k: 4 for k in b'layout2 layout3 periods'.split()})
 # 与 plugins/radio/protocol.h 的 slotCount 保持一致，电台名称与地址同属一个字符串。
-TYPES.update({f'radio{i}'.encode('ascii'): STR for i in range(6)})
+TYPES.update({f'radio{i}'.encode('ascii'): STR for i in range(20)})
 TYPES.update({k: 8 for k in b'speaker-v1 alarm-v1'.split()})
 TYPES.update({k: INDEX for k in (
     b'box1 box2 box3 box4 box5 cbp2 pets pets2 pets3 quiet-v1 widgets1 alarm-v2 '

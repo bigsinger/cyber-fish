@@ -100,7 +100,8 @@ static bool validName(const char *s){
 // 每站一个短 NVS 值。名称和地址一起提交，断电不会令新名称配上旧地址。
 constexpr unsigned rowMax=nameMax+urlMax+2;
 static char *load(unsigned i,char (&row)[rowMax]){
-    char key[]="radio0";key[5]+=i;
+    StationKey key;
+    if(!stationKey(i,key)){*row=0;return row;}
     if(storage->isKey(key)&&storage->getString(key,row,sizeof(row))){
         char *sep=strchr(row,'\n');
         if(sep&&strlen(sep+1)<=urlMax){*sep=0;if(validName(row))return sep+1;}
@@ -133,8 +134,8 @@ static const char *command(char *body){
     *id++=0;char *arg=strchr(id,'\n');
     if(arg)*arg++=0;
     unsigned index;
-    if(!number(id,slotCount-1,index))return "电台编号无效";
-    char key[]="radio0";key[5]+=index;
+    StationKey key;
+    if(!number(id,slotCount-1,index)||!stationKey(index,key))return "电台编号无效";
     if(!strcmp(body,"play")&&arg){
         unsigned duration;
         if(!number(arg,1440,duration))return "自动停止请填写 0 到 1440 分钟";
@@ -171,6 +172,8 @@ static BOX_RADIO_API esp_err_t http(httpd_req_t *r){
         const char *why=command(body);
         if(why)return remote::fail(r,"400 Bad Request",why);
     }
+    // JSON 中每个输入字节至多转义为两字节，另留字段名和状态计数的空间。
+    static_assert(2048+slotCount*(2*(nameMax+urlMax)+24)<sizeof(remote::work->payload),"radio status capacity");
     remote::Json j;
     const char *states[]={"idle","connecting","buffering","playing","retrying","error","offline"};
     bool starting=pending.load(),stopping=!starting&&running.load()&&cancel.load();

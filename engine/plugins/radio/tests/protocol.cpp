@@ -24,6 +24,13 @@ int main(){
     Endpoint url;
     assert(url.parse("https://localhost:8443?test=1"));
     assert(url.tls&&url.port==8443&&!strcmp(url.path,"/?test=1"));
+    StationKey key;
+    assert(slotCount==20);
+    for(unsigned i=0;i<slotCount;++i){
+        assert(stationKey(i,key));
+        assert(string(key)=="radio"+std::to_string(i));
+    }
+    assert(!stationKey(slotCount,key)&&!stationKey(UINT32_MAX,key));
     char request[800];
     assert(url.request(request,sizeof(request)));
     assert(strstr(request,"GET /?test=1 HTTP/1.1\r\nHost: localhost:8443\r\n"));

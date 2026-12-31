@@ -15,7 +15,9 @@ const src=f=>fs.readFileSync(path.resolve(__dirname,'../../web/'+f),'utf8');
    "const $=id=>document.getElementById(id);let online=true,busy=false;const authFail=()=>{throw Error('auth')};",
    "const record={rev:1,soundRev:10,today:20260101,lunar:'农历十一月',term:'',cfg:{enabled:false,minute:540,clip:-1,holiday:true,terms:true,lunar:true,events:true},years:[],events:[[20261225,'节日甲'],[20271231,'另一个年份']],builtIn:[2025,2026,2027]};",
    "window.posted=[];window.queries=[];window.calendarInk=d=>({...d,ink:'test'});",
-   "async function get(path,body){if(path!=='/calendar')throw Error('bad path');if(body){const payload=JSON.parse(body);if(payload.rev!==record.rev)throw 409;posted.push(payload);Object.assign(record,payload);record.rev++}return JSON.parse(JSON.stringify(record))}",
+   "window.service={running:true,auto:false,installed:true};window.boxRadioService=()=>service;window.boxRadioCategory=row=>row.name.split('·')[0];window.boxRadioStart=async()=>{service.running=true;calendarUI.locks()};window.boxRadioAuto=async()=>{service.auto=true;calendarUI.locks()};",
+   "window.lookups=0;window.stations=[{name:'音乐·<img onerror=1>',ref:4294967295,id:102,pinned:true},{name:'英语·小故事',ref:34,id:10}];",
+   "async function get(path,body){if(path==='/radio'){if(body)throw Error('unexpected playback');lookups++;if(!service.running)throw 409;return {stations:stations.map(s=>({...s}))}}if(path!=='/calendar')throw Error('bad path');if(body){const payload=JSON.parse(body);if(payload.rev!==record.rev)throw 409;posted.push(payload);Object.assign(record,payload);record.rev++}return JSON.parse(JSON.stringify(record))}",
    "window.fetch=async(url,opt)=>{queries.push({url,opt});if(url.includes('raw.github')||url.includes('2027'))return new Response('missing',{status:404});return new Response(JSON.stringify({year:2026,papers:['gov.cn'],days:Array.from({length:7},(_,i)=>({name:'假期',date:'2026-01-0'+(i+1),isOffDay:i!==3}))}))};",
    "window.sceneAccents={};const S={bundles:{private:[0,1<<11]},sound:{names:Array(35).fill(''),volume:28,hidden:1<<3,sceneHidden:2,playing:-1,alarm:{synced:true,year:2026}}};Object.assign(S.sound.names,{2:'清风',3:'隐藏',11:'私有',12:'用户文件',31:'风铃',32:'隐藏环境',33:'海岸',34:'玩法音效'});",
    "window.actions=[];const command=async (...args)=>{actions.push(args);S.sound.preview=args[1]===19;S.sound.playing=S.sound.preview?args[2]:-1;calendarUI.locks();return true};",
@@ -108,7 +110,7 @@ const src=f=>fs.readFileSync(path.resolve(__dirname,'../../web/'+f),'utf8');
   await click('calTabAlarms');await page('Alarms');await el('calTabAlarms').press('End');await page('Alerts');
   assert.equal(await el('calTime').inputValue(),'12:30');
   await click('calSave');
-  assert.deepEqual((await read()).last.cfg,{enabled:true,minute:750,clips:{holiday:2,events:-1,terms:33,lunar:31},holiday:true,terms:false,lunar:true,events:true});
+  assert.deepEqual((await read()).last.cfg,{enabled:true,minute:750,clips:{holiday:2,events:-1,terms:33,lunar:31},radios:{holiday:0,terms:0,lunar:0,events:0},holiday:true,terms:false,lunar:true,events:true});
   await p.evaluate(()=>{S.sound.volume=0;calendarUI.locks()});
   assert.ok(await card('holiday').locator('button.audition').isDisabled());
   await p.evaluate(()=>{S.sound.volume=30;S.sound.alarm.ringing=true;calendarUI.locks()});
@@ -124,6 +126,47 @@ const src=f=>fs.readFileSync(path.resolve(__dirname,'../../web/'+f),'utf8');
   await p.evaluate(()=>{delete record.cfg.clips;record.cfg.clip=2});
   await click('calReload');await read();
   assert.equal(await p.locator('#calSounds .inventoryItem > span').allTextContents().then(rows=>rows.filter(v=>v==='清风').length),4);
+  // 打开选台器才读取目录，试播音效、选择电台均不应额外启动网络播放。
+  assert.equal(await p.evaluate(()=>lookups),0);
+  const stationsFor=k=>card(k).locator('.calStationPick').click();
+  await p.evaluate(()=>{for(let i=0;i<30;i++)stations.push({name:'新闻·'+i+'A'.repeat(32),ref:i+300,id:200+i})});
+  await stationsFor('holiday');
+  await p.locator('#calLibraryRadio input').waitFor();
+  assert.equal(await p.locator('#calLibraryRadio [data-ref]').count(),32);
+  assert.equal(await p.locator('#calLibraryRadio img').count(),0);
+  await p.locator('#calLibraryRadio input').fill('新闻');
+  assert.equal(await p.locator('#calLibraryRadio [data-ref]').count(),30);
+  assert.ok(await p.evaluate(()=>[...document.querySelectorAll('#calLibraryRadio,#calLibraryRadio .inventoryItem,.calStationRow')].every(x=>x.clientWidth+2>=x.scrollWidth)));
+  await p.evaluate(()=>stations.length=2);
+  await p.locator('#calLibraryRadio input').fill('英语');
+  await p.locator('#calLibraryRadio [data-ref="34"] button').click();
+  assert.match(await card('holiday').innerText(),/备用 · 清风/);
+  assert.match(await card('holiday').innerText(),/8 秒内未开播/);
+  assert.match(await card('holiday').innerText(),/60 秒/);
+  assert.equal(await p.evaluate(()=>service.auto),false);
+  await card('holiday').locator('.calRadioService').click();
+  assert.equal(await p.evaluate(()=>service.auto),true);
+  await stationsFor('events');
+  await p.locator('#calLibraryRadio [data-ref="4294967295"] button').click();
+  await card('events').locator('.calRemove').click();
+  assert.match(await card('events').innerText(),/备用 · 仅屏幕/);
+  await click('calSave');
+  const saved=(await read()).last.cfg;
+  assert.deepEqual(saved.radios,{holiday:34,events:4294967295,lunar:0,terms:0});
+  assert.equal(saved.clips.holiday,2);assert.equal(saved.clips.events,-1);
+  await p.evaluate(()=>{stations.reverse();stations[0].name='英语·新名字';stations[1].ref=99});
+  await click('calReload');await read();
+  await card('holiday').getByText('电台 · 英语·新名字').waitFor();
+  assert.match(await card('events').innerText(),/移除或更换地址/);
+  await card('events').locator('.calStationRemove').click();
+  await click('calSave');assert.equal((await read()).last.cfg.radios.events,0);
+  assert.equal(await p.evaluate(()=>stations.length),2);
+  await p.evaluate(()=>{service.running=false;calendarUI.locks()});
+  await card('holiday').getByRole('button',{name:'启动网络电台'}).click();
+  await card('holiday').getByText('电台 · 英语·新名字').waitFor();
+  assert.ok(await p.evaluate(()=>service.running));
+  await stationsFor('holiday');await p.locator('#calLibraryRadio input').press('Escape');
+  assert.equal(await p.locator('#calLibraryRadio').count(),0);
   await click('calTabWork');await click('calClearDays');
   assert.equal((await read()).last.years.length,0);assert.equal(await el('calSource').innerText(),'内置');
   for(const width of [320,375,768,1280]){
@@ -177,7 +220,35 @@ const src=f=>fs.readFileSync(path.resolve(__dirname,'../../web/'+f),'utf8');
   await p.locator('#calEventList .calDanger').first().click();await read();
   assert.deepEqual((await read()).last.events,rows.slice(2));
   assert.equal((await read()).last.annual,1);
+  // 加载正式闹钟编辑器和同一个选择器，其他声音控件只需占位，不访问任何设备。
+  await click('calTabAlarms');
+  const alarm=src('box.py').match(/<div id="alarmBox"[^]*?<\/div>(?=<div id="decor">)/)[0];
+  await p.evaluate(markup=>{
+   $('alarmBox').outerHTML=markup;$('alarmBox').hidden=false;
+   for(const id of ['soundBox','soundRestore','uploadState','soundVolume','soundPercent','soundFile','mp3Mode','soundEnable','soundTimer','soundLink','soundMode','soundPrev','soundNext','soundPlay','powerEnable','soundUpload']){
+    const stub=document.createElement('button');stub.id=id;stub.hidden=true;document.body.append(stub)
+   }
+   S.sound.alarms=[];Object.assign(S.sound.alarm,{limit:8,rev:9,firstYear:2025,lastYear:2027,active:-1});
+  },alarm);
+  await p.addScriptTag({content:src('speaker.js')});
+  await click('alarmAdd');
+  await p.locator('#alarmSound .calStationPick').click();
+  await p.locator('#alarmLibraryRadio [data-ref="34"] button').click();
+  assert.ok(await p.evaluate(()=>[...document.querySelectorAll('#alarmSound,#alarmSound .inventoryItem,#alarmSound .calStationRow')].every(x=>x.clientWidth+2>=x.scrollWidth)));
+  assert.match(await el('alarmSound').innerText(),/备用 · 内置提示音/);
+  await p.locator('#alarmSound .calPick').click();
+  await p.locator('#alarmLibraryList [data-asset="2"] .calUse').click();
+  await click('alarmSave');
+  assert.deepEqual(await p.evaluate(()=>actions.at(-1)),['alarm',0,9,420,1,30,2,1,'name=','radio=34']);
+  await p.evaluate(()=>S.sound.alarms=[{id:0,minute:420,repeat:1,clip:2,seconds:30,enabled:1,radio:34}]);
+  await click('alarmAdd');await click('alarmCancel');
+  await p.locator('#alarmList .wSwitch').click();
+  assert.equal(await p.evaluate(()=>actions.at(-1).at(-1)),'radio=34');
+  await p.locator('#alarmList .alarmEdit').click();
+  await p.locator('#alarmSound .calStationRemove').click();
+  await click('alarmSave');
+  assert.equal(await p.evaluate(()=>actions.at(-1).at(-1)),'radio=0');
   assert.deepEqual(errors,[]);
-  console.log('日历控制台通过 · 四页切换、方向键、切页保留草稿、跨页停止闹钟、公历农历年重复、闰日策略、单次清空、改删及跨年、本年更新及失败保护、无时间保护、独立引用、试播、移除、旧档、双源、权限、预览、取消、替换合并、多年、设置、冲突、清除及窄屏')
+  console.log('日历控制台通过 · 电台选择、分类搜索、重排、失效引用、启用和自启、备用铃声、闹钟与提醒保存、四页切换、方向键、切页保留草稿、跨页停止闹钟、公历农历年重复、闰日策略、单次清空、改删及跨年、本年更新及失败保护、无时间保护、独立引用、试播、移除、旧档、双源、权限、预览、取消、替换合并、多年、设置、冲突、清除及窄屏')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

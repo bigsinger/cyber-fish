@@ -320,6 +320,43 @@ static void annualEvents(){
     request(HTTP_POST,legacy.substr(0,legacy.size()-1)+R"(,"annual":1})");
     restart();assert(!cal::live->hasAnnual());assert(cal::init(false));
 }
+static void radioReferences(){
+    assert(cal::init(true));
+    const string none=R"("radios":{"holiday":0,"events":0,"lunar":0,"terms":0})";
+    const string keys=R"("radios":{"holiday":4294967295,"events":2147483648,"lunar":0,"terms":83})";
+    includes(request(HTTP_GET),none);
+    auto body=[](const string &radios){
+        auto req=payload(cal::live->rev,true);
+        req.replace(req.find("\"clip\":3"),8,"\"clip\":11"+(radios.empty()?string():","+radios));
+        return req;
+    };
+    for(const char *bad:{"-1","4294967296","123.4","00","\"1\"","null","1,\"holiday\":2"}){
+        string wrong=keys;
+        wrong.replace(wrong.find("4294967295"),10,bad);
+        request(HTTP_POST,body(wrong),409);
+    }
+    request(HTTP_POST,body(R"("radios":{"holiday":1})"),409);
+    const auto first=body(keys);
+    includes(request(HTTP_POST,first),keys);
+    restart();request(HTTP_POST,first,409);
+    auto saved=request(HTTP_GET);
+    includes(saved,keys);
+    includes(saved,R"("clips":{"holiday":11,"events":11,"lunar":11,"terms":11})");
+    assert(cal::live->identified&&cal::live->cfg.radios[cal::Holiday]==UINT32_MAX);
+    // 同名、同后备音但电台不同的卡片不能合并。
+    cal::cards=0;
+    cal::add("生日",cal::Events);cal::add("生日",cal::Holiday);cal::add("生日",cal::Events);
+    assert(cal::cards==2);
+    // 旧页面没有 radios 也可改日历，重启后保留四种引用及原上传文件标识。
+    request(HTTP_POST,body(""));restart();
+    includes(request(HTTP_GET),keys);
+    assert(cal::live->audio[cal::Events]==boxFiles::library[0].check);
+    flash::failAt=0;request(HTTP_POST,body(none),409);flash::failAt=-1;
+    restart();includes(request(HTTP_GET),keys);
+    request(HTTP_POST,body(none));restart();
+    includes(request(HTTP_GET),none);
+    assert(cal::init(false));
+}
 static void alarmReferences(){
     assert(cal::init(true));
     alarmPlan::Entry e;
@@ -354,5 +391,6 @@ int main(){
     categories();
     annualEvents();
     alarmReferences();
+    radioReferences();
     puts("calendar-native: HTTP, revisions, flash cuts, alarm retries, reminders and overlay passed");
 }

@@ -680,7 +680,12 @@ static esp_err_t post(httpd_req_t *r){
         return json(r,work->http.state,ACCEPT);
     }
 #endif
-    char body[96];Request item={};
+#ifdef CYBERBOX_SPEAKER
+    char body[112]; // 包含作用域、备注和电台键的完整闹钟命令。
+#else
+    char body[96];
+#endif
+    Request item={};
 #ifdef CYBERBOX_S3
     // 二进制上传的头部与旧版完全相同，归属单独跟随 HTTP 请求。
     uint8_t owner=0;uint32_t ownerRev=0;

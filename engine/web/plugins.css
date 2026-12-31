@@ -58,8 +58,17 @@
 #radioBox .row label{margin-right:auto}
 #radioBox input{width:100%;min-width:0;font-size:16px;padding:6px 9px}
 #radioBox #radioMinutes{width:86px;margin:5px 0;text-align:center}
-#radioList>.row{font-size:14px;padding:7px 0;border-bottom:1px solid var(--rim)}
-#radioBox #radioAdd{width:100%;margin:10px 0 0}
+#radioBox [hidden]{display:none!important}
+#radioTools,#radioFilters{display:grid;gap:4px;margin:9px 0;grid-template-columns:repeat(3,minmax(0,1fr))}
+#radioFilters{grid-template-columns:repeat(4,minmax(0,1fr))}
+#radioBox #radioTools button,#radioBox #radioFilters button{font-size:13px;min-width:0;padding:4px 1px;min-height:35px}
+#radioBox #radioFilters button{font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere}
+#radioBox #radioAdd{color:var(--glow)}
+#radioChoices>div>strong{display:block;color:var(--glow);font-size:13px;margin:9px 0 3px}
+#radioList>.row,#radioChoices .row{font-size:14px;padding:3px 0;border-bottom:1px solid var(--rim)}
+#radioChoices .row span{min-width:0;overflow-wrap:anywhere}
+#radioBox #radioChoices button{min-width:65px;font-size:13px;min-height:35px;padding:4px;color:var(--glow)}
+#radioBox #radioChoices button[data-added="1"]{background:transparent;color:var(--quiet);border-color:transparent;opacity:1}
 #radioBox #radioEditor{margin:10px 0}
 #radioBox #radioRemove{margin-right:auto}
 #radioBox #radioEditor small{margin:7px 0}
@@ -70,13 +79,13 @@
  #pluginBox .foldBody button:not(.wSwitch),#radioBox .foldBody button:not(.wSwitch){font-size:13px;padding-inline:7px}
 }
 
-#radioBox #radioList>.row{gap:5px;position:relative;min-height:54px}
+#radioBox #radioList>.row{gap:4px;position:relative;min-height:43px}
 #radioList .row>div{flex:1;min-width:0}
-#radioList strong{display:block;line-height:1.35;overflow-wrap:anywhere}
-#radioList .row small{display:block;font-size:12px;line-height:1.35;color:var(--quiet);margin-top:2px}
+#radioList strong,#radioBox #radioList small{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;line-height:1.3}
+#radioBox #radioList small{font-size:12px;margin:1px 0 0}
 #radioList .row.pinned small,#radioList .pinned .radioPin{color:var(--glow)}
-#radioBox #radioList button{padding-inline:8px}
-#radioBox #radioList button.radioDrag{touch-action:none;cursor:grab;font-size:21px;padding:0;width:29px;min-width:29px;line-height:38px;border:0;background:transparent;color:var(--quiet);user-select:none;-webkit-user-select:none}
+#radioBox #radioList button{font-size:13px;padding:3px 7px;min-height:36px}
+#radioBox #radioList button.radioDrag{touch-action:none;cursor:grab;font-size:21px;padding:0;width:29px;min-width:29px;line-height:36px;border:0;background:transparent;color:var(--quiet);user-select:none;-webkit-user-select:none}
 #radioBox #radioList .moving{background:var(--rim);border-radius:9px}
 #radioBox #radioList .moving button.radioDrag{color:var(--glow);cursor:grabbing}
 #radioList .insertBefore{box-shadow:inset 0 2px var(--glow)}

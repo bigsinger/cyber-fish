@@ -1,3 +1,49 @@
+// 预设只在点添加时提交给盒子。网页与闹钟共用分类，旧电台无需迁移。
+window.boxRadioPresets = [
+ ["英语·慢速英语","https://slowenglish.fm/live.mp3"],
+ ["英语·Fun Kids Junior","http://listen-funkids.sharp-stream.com/funkidsjunior.mp3"],
+ ["英语·英式喜剧一台","http://streaming04.liveboxstream.uk:8077/stream"],
+ ["英语·美式喜剧","http://streaming04.liveboxstream.uk:8162/stream"],
+ ["英语·加拿大 CJME 访谈","http://rawlco.leanstream.co/CJMEAM-MP3"],
+ ["国际·新西兰太平洋台","http://radionz-ice.streamguys.com/international.mp3"],
+ ["国际·夏威夷 HPR-1","http://khpr-ice.streamguys1.com/khpr2"],
+ ["国际·旧金山 KEST 多语","http://radiokest.serverroom.us:6670/stream.mp3"],
+ ["新闻·星岛中文粤语","http://nap.casthost.net:8765/;?icy=http"],
+ ["新闻·星岛中文国语","http://nap.casthost.net:8759/;?icy=http"],
+ ["新闻·Replay 中文快讯","https://replaynewszh.ice.infomaniak.ch/replaynewszh-128.mp3"],
+ ["新闻·得州 KERA 公共广播","http://kera-ice.streamguys.us/keralive"],
+ ["音乐·WUMB 当代民谣","http://wumb.streamguys1.com/wumb919cf"],
+ ["音乐·狮城粤语金曲","https://22253.live.streamtheworld.com/HARRYS_S02.mp3"],
+ ["音乐·凯尔特民谣","http://wumb.streamguys1.com/wumb919cj"],
+ ["音乐·新西兰音乐厅","http://radionz-ice.streamguys.com/concert.mp3"],
+ ["音乐·夏威夷古典乐","http://khpr-ice.streamguys1.com/kipo2"],
+ ["音乐·丹佛 KUVO 爵士","http://kuvo-ice.streamguys.org/kuvo-mp3-64"],
+ ["故事·英国经典广播剧","http://streaming06.liveboxstream.uk:8174/stream"],
+ ["故事·科幻广播剧","http://streaming05.liveboxstream.uk:8110/stream"],
+ ["故事·英式喜剧二台","http://streaming05.liveboxstream.uk:8009/stream"],
+ ["知识·新西兰深度访谈","http://radionz-ice.streamguys.com/national.mp3"],
+ ["知识·费城 WHYY 人文","http://whyy.streamguys1.com/whyy-mp3"],
+ ["知识·WUMB 原声音乐营","http://wumb.streamguys1.com/wumb919samw"]
+];
+window.boxRadioCategories=['英语','国际','新闻','音乐','故事','知识','其他'];
+window.boxRadioCategory=(()=>{
+ const presets=new Map(window.boxRadioPresets.map(([n,u])=>[u,n.split('·')[0]]));
+ const rules=[
+  ['知识',/KEC65|气象|天气|科普|科技|教育|知识|百家|1766|talkonly|weatherusa/i],
+  ['故事',/故事|剧场|广播剧|有声书|story|drama|fiction/i],
+  ['音乐',/音乐|乐曲|古典|民谣|爵士|金曲|动感101|宝岛联播|music|jazz|concert|WUMB/i],
+  ['新闻',/新闻|快讯|时事|星岛|news|BBC|KERA/i],
+  ['英语',/英语|英文|听力|english|fun kids/i],
+  ['国际',/国际|海外|RNZ|KEST/i]
+ ];
+ return row=>{
+  const name=(typeof row==='string'?row:row?.name||'').trim(),prefix=name.split('·',1)[0].trim();
+  if(name.includes('·')&&window.boxRadioCategories.includes(prefix))return prefix;
+  if(prefix==='广播剧'||prefix==='故事/广播剧')return '故事';
+  return presets.get(row?.url)||rules.find(([,re])=>re.test(name))?.[0]||'其他'
+ }
+})();
+
 // 离开插件页或折叠面板时暂停对应状态轮询。通用 ZIP 和原生服务共用访问码和写入锁。
 const pluginUI=((lockPage)=>{
  const pane=$('plugins'),file=$('pluginFile'),rows=new Map(),radio=$('radioBox');
@@ -36,7 +82,7 @@ const pluginUI=((lockPage)=>{
   for(const el of pane.querySelectorAll('#pluginList button'))el.disabled=wait;
   if(tuning()){
    const off=wait||!program;
-   for(const el of radio.querySelectorAll('.foldBody button,input'))el.disabled=off;
+   for(const el of radio.querySelectorAll('.foldBody button,input'))el.disabled=off||el.dataset.added==='1';
    $('radioStop').disabled=off||!working()||program.phase==='stopping';
    $('radioAdd').disabled=off;
    const muted=S?.sound?.volume===0||S?.quiet?.mute;
@@ -318,7 +364,7 @@ const pluginUI=((lockPage)=>{
   $('voiceBox').hidden=!rows.get('voice')?.data.running;
   radio.hidden=!rows.get('radio')?.data.running;
   serviceView();
-  if(radio.hidden){clearDrag();program=null;closeEditor();$('radioList').replaceChildren()}
+  if(radio.hidden&&program)resetRadio();
   if(restarting){restarting=false;notices('plugin','盒子已重新连接，请核对插件状态。')}
  }
  async function change(p,op,value=0){
@@ -370,6 +416,86 @@ const pluginUI=((lockPage)=>{
  const findStation=i=>program?.stations.find(s=>s.id===i);
  const identity=i=>{const s=findStation(i);return JSON.stringify([s?.name,s?.url])};
  const stationList=$('radioList');
+ const genres=window.boxRadioCategories,category=window.boxRadioCategory;
+ const filters=$('radioFilters'),catalogue=$('radioPresets'),choices=$('radioChoices');
+ const selected=['全部','全部'];
+ let browsing=0;
+ const shortName=s=>genres.includes(s.split('·',1)[0])&&s.includes('·')?s.slice(s.indexOf('·')+1).trim()||s:s;
+ const knownUrl=u=>u.replace(/^https?:\/\//i,'');
+ const sets=genres.map(type=>[type,window.boxRadioPresets.filter(([n])=>category(n)===type)]);
+ function resetRadio(){
+  clearDrag();program=null;closeEditor();browsing=0;selected.fill('全部');
+  stationList.replaceChildren();filters.replaceChildren();choices.replaceChildren();
+  $('radioNotice').textContent=''
+ }
+ function picker(){
+  const known=new Set(program.stations.map(s=>knownUrl(s.url)));
+  if(!choices.childElementCount){
+   for(const [type,items] of sets){
+    if(!items.length)continue;
+    const group=document.createElement('div'),title=document.createElement('strong');
+    group.dataset.category=type;
+    title.textContent=type==='故事'?'故事与广播剧':type;
+    group.append(title);
+    for(const [n,u] of items){
+     const row=document.createElement('div'),label=document.createElement('span'),add=document.createElement('button');
+     row.className='row';label.textContent=shortName(n);label.title=u;
+     add.type='button';add.dataset.url=u;
+     add.onclick=()=>{
+      if(edit===-1&&!program.stations.some(s=>knownUrl(s.url)===knownUrl(u)))send('save','new',n,u)
+     };
+     row.append(label,add);group.append(row)
+    }
+    choices.append(group)
+   }
+  }
+  for(const group of choices.children)group.hidden=selected[1]!=='全部'&&selected[1]!==group.dataset.category;
+  for(const add of choices.querySelectorAll('button')){
+   const saved=known.has(knownUrl(add.dataset.url));
+   add.dataset.added=saved?'1':'0';
+   add.textContent=saved?'已添加':'添加';
+   add.setAttribute('aria-label',add.textContent+' '+add.previousElementSibling.textContent);
+   add.disabled=saved||busy||pending
+  }
+ }
+ function filterRows(){
+  const counts=new Map([['全部',browsing?window.boxRadioPresets.length:program.stations.length]]);
+  if(browsing){for(const [type,list] of sets)counts.set(type,list.length)}
+  else for(const row of stationList.children){
+   const type=row.dataset.category;
+   counts.set(type,(counts.get(type)||0)+1)
+  }
+  if(!counts.get(selected[browsing]))selected[browsing]='全部';
+  const current=selected[browsing];
+  choose($('radioSaved'),!browsing);choose($('radioBrowse'),!!browsing);
+  if(!filters.childElementCount){
+   for(const type of ['全部',...genres]){
+    const btn=document.createElement('button');
+    btn.type='button';btn.dataset.category=type;
+    btn.onclick=()=>{clearDrag();selected[browsing]=type;filterRows()};
+    filters.append(btn)
+   }
+  }
+  for(const btn of filters.children){
+   const type=btn.dataset.category,n=counts.get(type)||0;
+   btn.hidden=!n;btn.textContent=type+' '+n;choose(btn,current===type)
+  }
+  stationList.hidden=!!browsing;catalogue.hidden=!browsing;
+  $('radioEmpty').hidden=!!browsing||!!program.stations.length;
+  $('radioSortHint').hidden=!!browsing||current!=='全部'||program.stations.length<2;
+  if(browsing)return picker();
+  for(const row of stationList.children){
+   row.hidden=current!=='全部'&&row.dataset.category!==current;
+   row.firstChild.hidden=current!=='全部'
+  }
+ }
+ function switchView(next){
+  if(!program||browsing===next)return;
+  if(edit!==-1&&!confirm('放弃正在编辑的电台？'))return;
+  clearDrag();closeEditor();notices('radio','');browsing=next;filterRows()
+ }
+ $('radioSaved').onclick=()=>switchView(0);
+ $('radioBrowse').onclick=()=>switchView(1);
  let drag=null,scrollFrame=0;
  function clearDrag(){
   cancelAnimationFrame(scrollFrame);
@@ -442,20 +568,21 @@ const pluginUI=((lockPage)=>{
    if(stationList.children[pos]!==row)stationList.insertBefore(row,stationList.children[pos]||null);
    const [handle,title,pin,modify]=row.children;
    row.classList.toggle('pinned',s.pinned);
-   title.firstChild.textContent=s.name;
-   title.lastChild.textContent=(s.pinned?'已置顶 · ':'')+'收听 '+s.plays+' 次';
+   row.dataset.category=category(s);
+   title.firstChild.textContent=shortName(s.name);title.firstChild.title=s.name;
+   title.lastChild.textContent=(s.pinned?'已置顶':row.dataset.category)+' · 收听 '+s.plays+' 次';
    handle.title='拖动排序，也可按上下方向键';handle.setAttribute('aria-label','排序 '+s.name);
    pin.textContent=s.pinned?'取消':'置顶';pin.title=s.pinned?'取消置顶':'置顶';
    pin.setAttribute('aria-label',pin.title+' '+s.name);pin.setAttribute('aria-pressed',String(s.pinned));
-   modify.setAttribute('aria-label','编辑 '+s.name)
+   modify.setAttribute('aria-label','编辑 '+s.name);
+   showPlaying(i,s)
   });
   for(const row of Array.from(stationList.children))if(!used.has(row.id))row.remove();
-  $('radioAdd').textContent='＋ 添加电台 · 已保存 '+used.size+' 个';
-  $('radioSortHint').hidden=used.size<2
+  filterRows()
  }
- function showPlaying(i){
+ function showPlaying(i,s=findStation(i)){
   if(i<0)return;
-  const row=$('station'+i),s=findStation(i);if(!row||!s)return;
+  const row=$('station'+i);if(!row||!s)return;
   const play=row.lastElementChild,on=working()&&program.station===i;
   play.classList.toggle('primary',!on);play.textContent=on?'停止':'播放';
   play.setAttribute('aria-label',play.textContent+' '+s.name)
@@ -474,6 +601,7 @@ const pluginUI=((lockPage)=>{
   $('radioRemove').hidden=!s.name;
   $('radioNumber').hidden=!s.name;
   $('radioNumber').textContent=s.name?'电台编号 '+s.id+' · 拖动和置顶不会更改编号':'';
+  browsing=0;filterRows();
   $('radioEditor').hidden=false;$('radioAdd').hidden=true;
   notices('radio','');name.focus()
  }
@@ -526,17 +654,18 @@ const pluginUI=((lockPage)=>{
  }
  async function send(action,...args){
   if(pending||busy||!tuning())return;
-  if(['save','remove'].includes(action)&&original!==identity(edit))
+  if(edit!==-1&&['save','remove'].includes(action)&&original!==identity(edit))
    return notices('radio','此电台已变更，请取消后重新编辑。',true);
   pending=true;++revision;clearTimeout(clock);clock=0;locks();
   notices('radio','正在处理…');
   try{
    const data=await get('/radio',[action,...args].join('\n'),undefined,10000);
    if(awaiting)return;
+   if(action==='save'&&!browsing&&selected[0]!=='全部')selected[0]=category({name:args[1],url:args[2]});
    paint(data);
    if(action==='save'||action==='remove')closeEditor();
    if(action==='play')timing=false;
-   notices('radio',action==='save'?'电台已保存。':action==='remove'?'电台已删除。':'');
+   notices('radio',action==='save'?(browsing?'已添加到「我的电台」。':'电台已保存。'):action==='remove'?'电台已删除。':'');
   }catch(e){
    if(e===401)authFail();else notices('radio',apiError(e),true)
   }finally{
@@ -616,8 +745,8 @@ const pluginUI=((lockPage)=>{
   if(!tuning())clearDrag();
   clearTimeout(clock);clock=0;nextCheck=0;addons.refresh();
   if(awaiting){
-   addons.clear();++revision;restarting=false;program=null;upload=null;timing=false;closeEditor();
-   $('radioList').replaceChildren();$('pluginList').replaceChildren();rows.clear();
+   addons.clear();++revision;restarting=false;upload=null;timing=false;resetRadio();
+   $('pluginList').replaceChildren();rows.clear();
    $('voiceBox').hidden=radio.hidden=true;
    for(const id of ['radioTitle','radioInfo','radioError','pluginCount','pluginSpace','radioNotice','pluginNotice'])$(id).textContent=''
   }
@@ -627,5 +756,8 @@ const pluginUI=((lockPage)=>{
  for(const el of [pane,$('home'),$('calendarBoxContent'),$('presenceBoxContent'),$('radioBoxContent'),$('pluginBoxContent'),$('addonBoxContent')])observer.observe(el,{attributes:true,attributeFilter:['hidden']});
  document.addEventListener('visibilitychange',visibility);
  $('pluginReload').onclick=()=>{nextCheck=0;notices('plugin','');schedule(0)};
+ window.boxRadioService=()=>rows.get('radio')?.data;
+ window.boxRadioAuto=()=>{const p=window.boxRadioService();if(p?.installed&&!p.auto)return change(p,'auto',1)};
+ window.boxRadioStart=()=>{const p=window.boxRadioService();if(p?.installed&&!p.running)return change(p,'start')};
  return {locks}
 })(locks);

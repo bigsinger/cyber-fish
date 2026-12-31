@@ -376,7 +376,7 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   assert.equal(stream.phase,'idle');
   await p.waitForTimeout(420);
   await click('#station23 [aria-label^="编辑"]');await click('#radioRemove');
-  await $('#station23').waitFor({state:'detached'});await expectText('#radioAdd','已保存 23 个');
+  await $('#station23').waitFor({state:'detached'});await expectText('#radioFilters','全部 23');
   await click('#radioAdd');await $('#radioName').fill('新频道');
   await $('#radioUrl').fill('https://radio.invalid/new.mp3');await click('#radioSave');
   await $('#station23').waitFor();assert.equal(stream.stations[23].name,'新频道');
@@ -388,6 +388,44 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   }
   await click(other+'.addonErase');await idle();assert.equal(history.at(-1),'office.timer\nremove\n1');
   await click('#radioRemove');await $('#station0').waitFor({state:'detached'});
+  // 预设通过原有保存接口写入。切分类、浏览和重复点击不会启动收听。
+  await p.setViewportSize({width:320,height:830});
+  const oldWrites=writes.length;
+  await click('#radioBrowse');
+  const presetInfo=await p.evaluate(()=>({
+   presets:window.boxRadioPresets,groups:window.boxRadioCategories,
+   kinds:['KEC65','英语·晨读','广播剧·经典','BBC','古典音乐','其他·英语','自定义'].map(window.boxRadioCategory)
+  }));
+  assert.deepEqual(presetInfo.kinds,['知识','英语','故事','新闻','音乐','其他','其他']);
+  assert.equal(new Set(presetInfo.presets.map(v=>v[1])).size,presetInfo.presets.length);
+  for(const [n,url] of presetInfo.presets){
+   assert.ok(Buffer.byteLength(n)<=48&&url.length<=320&&/^https?:\/\//.test(url));
+   assert.ok(presetInfo.groups.includes(n.split('·')[0]));
+  }
+  for(const type of presetInfo.groups.slice(0,-1)){
+   const count=presetInfo.presets.filter(([n])=>n.startsWith(type+'·')).length;
+   assert.ok(count>=3);
+   await click('#radioFilters [data-category="'+type+'"]');
+   assert.equal(await $('#radioChoices button:visible').count(),count);
+   assert.equal(await $('#radioFilters .sel').textContent(),type+' '+count)
+  }
+  assert.equal(writes.length,oldWrites);
+  const first=$('#radioChoices button:visible').first();
+  await first.tap();await expectText('#radioChoices','已添加');
+  assert.equal(writes.length,oldWrites+1);assert.equal(stream.phase,'idle');
+  assert.ok(await first.isDisabled());
+  await click('#radioSaved');await click('#radioFilters [data-category="知识"]');
+  assert.equal(await $('#radioList .row:visible').count(),1);
+  assert.ok(await $('#station0 .radioDrag').isHidden());
+  assert.ok(await $('#station0').evaluate(e=>e.offsetHeight<=48&&e.scrollWidth<=e.clientWidth+1));
+  await click('#station0 [aria-label^="编辑"]');await click('#radioRemove');
+  await $('#station0').waitFor({state:'detached'});
+  await expectText('#radioFilters .sel','全部 23');
+  await click('#radioBrowse');assert.ok(await first.isEnabled());
+  for(const width of [320,375,768,1280]){
+   await p.setViewportSize({width,height:825});
+   assert.ok(await $('#radioBox').evaluate(e=>[e,...e.querySelectorAll('#radioTools,#radioChoices .row,#radioFilters')].every(r=>r.scrollWidth<=r.clientWidth+2)))
+  }
   accept=false;await click(r+'.pluginRemove');assert.ok(services.items[1].installed);
   accept=true;await click(r+'.pluginRemove');await expectText(r+'.pluginState','未安装');
   assert.ok(await $('#radioBox').isHidden());

@@ -12,7 +12,7 @@ namespace boxRadio {
 static portMUX_TYPE control=portMUX_INITIALIZER_UNLOCKED;
 }
 
-// 电台只接受用户填写的 MP3 直链，不附带站点、账号、音频或开机自动播放。
+// 电台只播放已保存的 MP3 直链。闹钟和提醒按引用读取，不复制地址。
 namespace boxRadio {
 #define BOX_RADIO_API __attribute__((noinline,noclone,used))
 static Preferences *storage;
@@ -22,12 +22,14 @@ static std::atomic<int> station{-1};
 static std::atomic<const char*> blocked{"正在初始化电台"};
 static char nextUrl[urlMax+1];
 static std::atomic<unsigned> selection{0};
+// 仅当前请求持有标记，主循环可区分手动播放、闹钟与提醒。
+static std::atomic<unsigned> timerMode{0},dismissed{UINT32_MAX};
 
 static BOX_RADIO_API bool idle(){return !pending.load()&&!running.load();}
 static BOX_RADIO_API bool busy(){return pending.load()||(running.load()&&!cancel.load());}
 static BOX_RADIO_API void stop(){
     portENTER_CRITICAL(&control);
-    selection.fetch_add(1);pending.store(false);cancel.store(true);
+    selection.fetch_add(1);pending.store(false);cancel.store(true);timerMode.store(0);
     portEXIT_CRITICAL(&control);
     Player::release();
     if(!running.load())phase.store(Idle);
@@ -62,7 +64,9 @@ static BOX_RADIO_API void tick(uint32_t now,bool muted,bool online,bool voiceBus
     onlineLink.store(online);
     blocked.store(reason?reason:online?nullptr:"请先连接家庭网络");
     if(!busy())return;
-    if(reason||!enabled.load()||(minutes.load()&&int32_t(until.load()-now)<=0)){stop();return;}
+    // 普通播放不能抢占响铃。闹钟只服从免打扰的「允许闹钟」，不受普通静音影响。
+    const bool alarm=timerMode.load()==1&&boxSound::audibleAlarm();
+    if((alarm?(voiceBusy||quiet::state.blockAlarm):reason!=nullptr)||!enabled.load()||(minutes.load()&&int32_t(until.load()-now)<=0)){stop();return;}
     if(!pending.load()||running.load())return;
     // 主循环仅启动后台任务。切台先撤销旧输出，等待其网络任务彻底回收后再开新台。
     portENTER_CRITICAL(&control);
@@ -147,8 +151,30 @@ static BOX_RADIO_API bool preset(unsigned index,unsigned duration){
     int i=b.find(index);
     return i>=0&&queueStation(b.list[i]->url(),index,duration,false,revision);
 }
+// 日历只有引用已存台的权限。网络连接、计次、解码仍只在原电台任务进行。
+static BOX_RADIO_API bool schedule(unsigned ref,bool alarm,unsigned &ticket){
+    if(!ref||!enabled.load()||!onlineLink.load()||!storage)return false;
+    packages::StoreGuard guard;
+    Book b;
+    if(!guard.acquired||!b.read())return false;
+    int i=b.resolve(ref);
+    if(i<0||(!alarm&&!idle()))return false;
+    stop();
+    portENTER_CRITICAL(&control);
+    ticket=selection.load();
+    dismissed.store(ticket-1);
+    timerMode.store(alarm?1:2);
+    strcpy(nextUrl,b.list[i]->url());
+    station.store(int(b.list[i]->id()));minutes.store(0);
+    pending.store(true);
+    portEXIT_CRITICAL(&control);
+    return true;
+}
 static const char *command(char *body){
-    if(!strcmp(body,"stop")){stop();return nullptr;}
+    if(!strcmp(body,"stop")){
+        if(timerMode.load())dismissed.store(selection.load());
+        stop();return nullptr;
+    }
     char *id=strchr(body,'\n');
     if(!id)return "缺少电台编号";
     *id++=0;char *arg=strchr(id,'\n');
@@ -165,6 +191,7 @@ static const char *command(char *body){
     if(!strcmp(body,"play")&&arg){
         unsigned duration;
         if(!number(arg,1440,duration))return "自动停止请填写 0 到 1440 分钟";
+        if(timerMode.load()==1)return "请先停止闹钟";
         const char *reason=blocked.load();
         if(reason)return reason;
         stop();
@@ -261,6 +288,7 @@ static BOX_RADIO_API esp_err_t http(httpd_req_t *r){
         if(!guard.acquired||!b.read())return remote::fail(r,"503 Service Unavailable","电台目录忙，请稍后刷新");
         rev=bookRevision.load();
     }
+    j.append(",\"source\":\"%s\"",timerMode.load()==1?"alarm":timerMode.load()==2?"reminder":"manual");
     j.append(",\"radioRev\":%u,\"countError\":%s",rev,countError.load()?"true":"false");
     bool chunks=false;
     if(!brief){
@@ -272,7 +300,7 @@ static BOX_RADIO_API esp_err_t http(httpd_req_t *r){
                 chunks=true;j.n=0;
             }
             const auto *v=b.list[i];
-            j.append("%s{\"id\":%u,\"pinned\":%s,\"plays\":%u,\"name\":",i?",":"",v->id(),v->pinned()?"true":"false",v->hits);
+            j.append("%s{\"id\":%u,\"ref\":%u,\"pinned\":%s,\"plays\":%u,\"name\":",i?",":"",v->id(),unsigned(v->reference()),v->pinned()?"true":"false",v->hits);
             j.string(v->name());j.append(",\"url\":");j.string(v->url());j.append("}");
         }
         j.append("]");

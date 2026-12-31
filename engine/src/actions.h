@@ -176,7 +176,8 @@ static remote::Reply applyControl(const remote::Request &q) {
 #ifdef CYBERBOX_SPEAKER
         case remote::SOUND_UPLOAD:return remote::INVALID; // 上传由主循环分块处理
         case remote::ALARM_CMD:
-            ok=services::dates()&&boxCalendar::alarm(q.a,q.b,q.c,q.alarmNamed?q.name:nullptr);break;
+            ok=services::dates()&&boxCalendar::alarm(q.a,q.b,q.c,q.alarmNamed?q.name:nullptr,
+                q.alarmRadioSet?&q.alarmRadio:nullptr);break;
         case remote::SOUND_CMD:
             if(q.a==boxSound::Mask&&(q.b&packages::privateMask(true,packages::selected)))return remote::INVALID;
             if((q.a==boxSound::Play||q.a==19||q.a==20)&&q.b<31&&((1u<<q.b)&packages::privateMask(true,packages::selected)))return remote::INVALID;

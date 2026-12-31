@@ -4,13 +4,16 @@
 #include "quiet.h"
 #include "alarmplan.h"
 namespace services {static bool dates();}
-namespace boxCalendar {static bool alarm(unsigned,uint32_t,uint32_t,const char *);static bool tick(uint32_t);}
+namespace boxCalendar {static bool alarm(unsigned,uint32_t,uint32_t,const char *,const uint32_t *);static bool tick(uint32_t);}
 #include "speakerdriver.h"
 #include "soundstore.h"
 #include "mp3stream.h"
 #include "soundsynth.h"
 #include "powerstatus.h"
 
+#ifdef CYBERBOX_VOICE
+namespace calendarAudio {static void cancel();}
+#endif
 namespace boxSound {
 // 9 号槽重新用于木鱼与寺钟。旧档先移除退役曲目，上传与合成音编号不动。
 enum Clip {Firework,Party,Bubbles,Hen,Cat,Dog,Meteor,Christmas,Birthday,Woodbell,Candle,Custom};
@@ -45,7 +48,7 @@ static int32_t localMinute(){
     return now<1577836800?-1:int32_t(now/60)+widgets::config.offset;
 }
 inline bool isRinging(){return ringing>=0;}
-inline bool silentAlarm(){return isRinging()&&alarms.rows[ringing].clip==alarmPlan::silentClip;}
+inline bool silentAlarm(){return isRinging()&&!alarms.radios[ringing]&&alarms.rows[ringing].clip==alarmPlan::silentClip;}
 inline bool audibleAlarm(){return isRinging()&&!silentAlarm();}
 inline bool saveAlarms(Preferences &store){
     if(!clockDirty)return true;
@@ -82,8 +85,10 @@ inline void clean(){
     plan.mask&=visible();
     plan.layers&=sceneAvailable()|8u;
     if(!plan.playlist())plan.timer=false;
-    for(auto &e:alarms.rows)if(e.used&&e.clip!=alarmPlan::silentClip&&!availableSound(e.clip)){
-        e.enabled=0;e.day=-1;
+    for(unsigned i=0;i<alarmPlan::limit;++i){
+        auto &e=alarms.rows[i];
+        if(!e.used||e.clip==alarmPlan::silentClip||availableSound(e.clip))continue;
+        if(!alarms.radios[i]){e.enabled=0;e.day=-1;}
         e.clip=alarmPlan::silentClip; // 丢失的文件不替换为其他铃声，也不在复用槽位后误响。
         clockDirty=true;
     }
@@ -120,7 +125,7 @@ inline void restore(Preferences &store,bool valid){
         }
         alarmPlan::Book saved{};
         const size_t n=store.getBytesLength(alarmKey);
-        if((n==sizeof(saved)||n==alarmPlan::originalBytes)&&
+        if((n==sizeof(saved)||n==alarmPlan::namedBytes||n==alarmPlan::originalBytes)&&
            store.getBytes(alarmKey,&saved,n)==n&&saved.valid())alarms=saved;
         else clockDirty=alarms.rows[0].used;
     }
@@ -199,6 +204,9 @@ inline void stopAudio(){
     if(plan.enabled)speakerDriver::stop();else speakerDriver::disable();
 }
 inline void stop(bool cancelQueue=true){
+#ifdef CYBERBOX_VOICE
+    calendarAudio::cancel();
+#endif
     if(isRinging()){
         if(cancelQueue)cancelAlarms(replays.group[ringing]);
         else if(replays.played[ringing]>=alarmPlan::maxRings)cancelAlarms(1u<<ringing);
@@ -321,7 +329,7 @@ inline bool command(unsigned op,unsigned value){
             if(op==13){if(value>=1440)return false;e.minute=value;}
             if(op==14){if(!value||value>300)return false;e.seconds=value;}
             if(op==15){if(!exists(value))return false;e.clip=value;}
-            return services::dates()&&boxCalendar::alarm(0,e.pack(),alarms.rev,nullptr);
+            return services::dates()&&boxCalendar::alarm(0,e.pack(),alarms.rev,nullptr,nullptr);
         }
         default:return false;
         }
@@ -450,6 +458,7 @@ template<class Json> void json(Json &j,const Status &s){
         if(!e.used)continue;
         j.append("%s{\"id\":%u,\"minute\":%u,\"repeat\":%u,\"seconds\":%u,\"clip\":%u,\"enabled\":%u",
                  comma?",":"",i,unsigned(e.minute),unsigned(e.repeat),unsigned(e.seconds),unsigned(e.clip),unsigned(e.enabled));
+        j.append(",\"radio\":%u",unsigned(s.clocks.radios[i]));
         if(s.clocks.names[i][0]){j.append(",\"name\":");j.string(s.clocks.names[i]);}
         if(s.played[i])j.append(",\"played\":%u,\"retryMinutes\":%u",unsigned(s.played[i]),unsigned(s.retryMinutes[i]));
         j.append("}");

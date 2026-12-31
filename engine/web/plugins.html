@@ -83,18 +83,29 @@
 <small id="radioHint">盒子直接收听，关闭网页后继续播放。音量可在「全局」调节。</small>
 <div class="row"><label for="radioMinutes">定时停止</label><input id="radioMinutes" type="number" min="0" max="1440" step="1" required inputmode="numeric" value="0"><span>分钟</span></div>
 <small>0 分钟不限时，下次点播放生效。语音对话或有声闹钟会停止收听。</small>
-<small id="radioSortHint" hidden>拖动左侧手柄排序，置顶的电台单独排在前面。</small>
-<div id="radioList" role="group" aria-label="已保存的电台"></div>
-<button type="button" id="radioAdd" class="full" disabled>＋ 添加电台</button>
+<div id="radioTools">
+<button type="button" id="radioSaved" aria-controls="radioList" aria-pressed="true">我的电台</button>
+<button type="button" id="radioBrowse" aria-controls="radioPresets" aria-pressed="false">预设电台</button>
+<button type="button" id="radioAdd" disabled>＋ 自定义</button>
+</div>
 <div id="radioEditor" hidden>
 <small id="radioNumber" hidden></small>
 <label for="radioName">电台名称</label>
-<input id="radioName" type="text" maxlength="48" autocomplete="off" placeholder="晨间播客">
+<input id="radioName" type="text" maxlength="48" autocomplete="off" placeholder="英语·晨间播客">
+<small>在台名前加「英语·」「新闻·」等分类名可指定分类，也可自动识别。</small>
 <label for="radioUrl">MP3 直播直链</label>
 <input id="radioUrl" type="url" inputmode="url" maxlength="320" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="https://…">
 <small>使用有权收听的 HTTP 或 HTTPS 音频流，最多 320 字节。请勿填写网页、播放列表或含凭据的地址。</small>
 <div class="row"><button type="button" id="radioRemove">删除</button><button type="button" id="radioCancel">取消</button><button type="button" id="radioSave" class="primary">保存电台</button></div>
 </div>
 <small id="radioNotice" role="status"></small>
+<div id="radioFilters" role="group" aria-label="按电台分类筛选"></div>
+<small id="radioSortHint" hidden>在「全部」中拖动左侧手柄排序，置顶电台排在前面。</small>
+<small id="radioEmpty" hidden>还没有电台。可从预设添加，也可自定义 MP3 直播地址。</small>
+<div id="radioList" role="group" aria-label="已保存的电台"></div>
+<div id="radioPresets" role="group" aria-label="预设电台" hidden>
+<small>添加后从「我的电台」播放。直播内容和可用性可能变化，儿童收听前建议家长先试听。</small>
+<div id="radioChoices"></div>
+</div>
 </div>
 </section>

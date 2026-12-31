@@ -97,6 +97,7 @@ namespace addons {static esp_err_t http(httpd_req_t*);}
 #include "remote.h"
 #ifdef CYBERBOX_VOICE
 #include "radio/radio.h"
+#include "calendarstream.h"
 #include "calendar/calendar.h"
 #include "presence/presence.h"
 #include "servicehost.h"

@@ -26,7 +26,7 @@ ENTRY = {
     },
     'calendar': {
         '_ZN11boxCalendarL4initEb', '_ZN11boxCalendarL4tickEj',
-        '_ZN11boxCalendarL4httpEP9httpd_req', '_ZN11boxCalendarL5alarmEjjjPKc',
+        '_ZN11boxCalendarL4httpEP9httpd_req', '_ZN11boxCalendarL5alarmEjjjPKcPKj',
         '_ZN11boxCalendarL7overlayEPt',
     },
     'presence': {
@@ -36,7 +36,7 @@ ENTRY = {
     'radio': {
         '_ZN8boxRadioL4httpEP9httpd_req', '_ZN8boxRadioL4initER11Preferencesb',
         '_ZN8boxRadioL4idleEv', '_ZN8boxRadioL4busyEv', '_ZN8boxRadioL4stopEv',
-        '_ZN8boxRadioL4tickEjbbb', '_ZN8boxRadioL6presetEjj',
+        '_ZN8boxRadioL4tickEjbbb', '_ZN8boxRadioL6presetEjj', '_ZN8boxRadioL8scheduleEjbRj',
     },
 }
 

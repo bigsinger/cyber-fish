@@ -45,7 +45,7 @@ struct Preferences {
         memcpy(to,data,n);return n;
     }
     size_t putBytes(const char *name,const void *from,size_t n){
-        assert(!strcmp(name,"alarm-v2")&&(n==sizeof(data)||n==alarmPlan::originalBytes));
+        assert(!strcmp(name,"alarm-v2")&&(n==sizeof(data)||n==alarmPlan::namedBytes||n==alarmPlan::originalBytes));
         if(fail)return 0;
         memcpy(data,from,n);++writes;return length=n;
     }
@@ -111,7 +111,7 @@ static void commands(){
     Preferences prefs;
     reboot(prefs);
     assert(!snd::alarms.enabled()&&!snd::clockDirty&&snd::alarms.rows[0].repeat==ap::Workday);
-    struct Request {uint32_t a,b,c;char name[33];bool alarmNamed;} q={};
+    struct Request {uint32_t a,b,c;char name[33];bool alarmNamed,alarmRadioSet;uint32_t alarmRadio;} q={};
     const char *bad[]={
         "", "-1\n1\ndel","8\n1\ndel","0\n0\ndel","0\n2147483648\ndel","0\n1\ndel\n",
         "0\n1\n1440\n1\n30\n0\n1","0\n1\n1\n3\n30\n0\n1","0\n1\n1\n1\n0\n0\n1",
@@ -148,6 +148,16 @@ static void commands(){
     assert(snd::persist(prefs)&&prefs.writes==1);
     reboot(prefs);
     assert(!memcmp(&book,&snd::alarms,sizeof(book)));
+    assert(prefs.length==104);
+    assert(boxCalendar::alarm(7,book.rows[7].pack(),snd::alarms.rev,"晨间新闻"));
+    assert(snd::persist(prefs)&&prefs.length==368);reboot(prefs);
+    assert(!strcmp(snd::alarms.names[7],"晨间新闻")&&!snd::alarms.radios[7]);
+    const uint32_t radio=0xfedcba98u;
+    assert(boxCalendar::alarm(7,book.rows[7].pack(),snd::alarms.rev,nullptr,&radio));
+    prefs.fail=true;assert(!snd::persist(prefs)&&prefs.length==368&&snd::clockDirty);
+    prefs.fail=false;assert(snd::persist(prefs)&&prefs.length==400);reboot(prefs);
+    assert(snd::alarms.radios[7]==radio&&!strcmp(snd::alarms.names[7],"晨间新闻"));
+    assert(snd::alarms.rows[7].clip==book.rows[7].clip&&snd::alarms.rows[7].used);
     prefs.data[0]=0; // 无效版本只恢复旧键的兼容闹钟。
     reboot(prefs);
     assert(snd::alarms.rows[0].repeat==ap::Daily&&!snd::alarms.rows[7].used&&snd::clockDirty);
@@ -171,7 +181,7 @@ static void at(int day,int minute){
 static void soundReferences(){
     Preferences prefs;
     reboot(prefs);utc=0;
-    struct Request {uint32_t a,b,c;char name[33];bool alarmNamed;} q={};
+    struct Request {uint32_t a,b,c;char name[33];bool alarmNamed,alarmRadioSet;uint32_t alarmRadio;} q={};
     // 第 28 位扩展，不与旧版的重复模式、开关混用。
     for(unsigned clip=0;clip<=ap::silentClip;++clip){
         char text[80];
@@ -333,7 +343,7 @@ static void reminders(){
     at(12,420);assert(snd::ringing==0&&snd::waiting==(1u<<5));
     snd::tick(now+=1000);assert(snd::ringing==5);
     snd::tick(now+=1000);assert(!snd::isRinging()&&snd::replays.scheduled==33);
-    struct Request {uint32_t a,b,c;char name[33];bool alarmNamed;} q={};
+    struct Request {uint32_t a,b,c;char name[33];bool alarmNamed,alarmRadioSet;uint32_t alarmRadio;} q={};
     assert(ap::parse("0\n1\ndismiss",q)&&!q.a&&q.b==ap::dismiss&&q.c==1);
     assert(!ap::parse("0\n1\ndismiss\n",q));
     assert(!boxCalendar::alarm(0,ap::dismiss,snd::alarms.rev-1));

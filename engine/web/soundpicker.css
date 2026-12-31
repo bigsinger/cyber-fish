@@ -16,3 +16,15 @@
  .soundPicker{padding-inline:7px}
  #pane .soundPicker button:not(.wSwitch){padding-inline:6px}
 }
+#pane .calStation{border-top:1px solid var(--rim);margin-top:4px;padding-top:4px;min-width:0}
+#pane .calStationRow{display:flex;align-items:center;gap:5px;min-width:0}
+#pane .calStationRow>span{font-size:13px;color:#c3dce7;overflow-wrap:anywhere;flex:1;min-width:0}
+#pane .soundPicker :is(.calStationPick,.calRadioService){background:none;border:none;color:var(--glow);padding-inline:4px}
+#pane .soundPicker .calStationUse{color:var(--glow);border-color:#34635f;background:#123b42}
+#pane .soundPicker .calStationRemove{background:none;color:#d4dee4;border-color:#375061}
+#pane .calStation>small,#pane .calStationPicker>small{display:block;line-height:1.55;padding:4px 0;overflow-wrap:anywhere}
+#pane .calStation>small.warn{color:#ffbf9c}
+#pane .soundPicker .calStationPicker{min-width:0;padding-top:6px;font-size:13px;color:var(--quiet)}
+#pane .soundPicker .calStationPicker input{display:block;width:100%;min-width:0;min-height:38px;font-size:16px;margin:4px 0 6px}
+#pane .calStationPicker .inventoryItem>span{min-width:0;overflow-wrap:anywhere}
+#pane .calStationPicker .inventoryItem>small{white-space:nowrap;color:var(--glow)}

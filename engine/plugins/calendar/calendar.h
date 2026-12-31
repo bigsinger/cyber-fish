@@ -19,7 +19,7 @@ static Table *live;
 static Journal journal;
 static Date today;
 static int32_t lastMinute=-1,lastReminder=-1;
-static uint32_t began;
+static uint32_t began,lastCardTick;
 static unsigned cards;
 static const char *titles[8];
 static Kind categories[8];
@@ -57,6 +57,9 @@ static bool attach(Table &t,bool migrating){
 }
 static CAL_API bool init(bool enable){
     if(!enable){
+#ifdef CYBERBOX_CALENDAR_STREAM
+        calendarAudio::cancel();
+#endif
         if(boxSound::isRinging())boxSound::stop();
         boxSound::cancelAlarms((1u<<alarmPlan::limit)-1);
         auto *p=published.exchange(nullptr);
@@ -107,7 +110,8 @@ static void add(const char *title,Kind kind){
     if(!title||!*title||cards>=8)return;
     // 同一标题只合并声音也相同的条目，避免一个分类吞掉另一个分类的提示音。
     for(unsigned i=0;i<cards;i++)if(!strcmp(titles[i],title)&&
-        (categories[i]==kind||resolved(*live,categories[i])==resolved(*live,kind)))return;
+        (categories[i]==kind||(resolved(*live,categories[i])==resolved(*live,kind)&&
+                               live->cfg.radios[categories[i]]==live->cfg.radios[kind])))return;
     categories[cards]=kind;titles[cards++]=title;
 }
 static bool advance(int32_t local){
@@ -144,6 +148,25 @@ static bool advance(int32_t local){
     return changed;
 }
 static void notify(uint32_t now){
+#ifdef CYBERBOX_CALENDAR_STREAM
+    auto &s=calendarAudio::stream;
+    if(s.active&&!s.alarm){
+        if(!cards||announce||panelPaused()||quiet::state.mute||boxVoice::powerOff.load()){
+            calendarAudio::cancel();
+        }else{
+            const auto result=calendarAudio::poll(now);
+            // 一类只播放一次。在播放期间保持当前提醒卡，不漏报后面的类别。
+            began+=now-lastCardTick;lastCardTick=now;
+            if(result==calendarAudio::Active)return;
+            calendarAudio::cancel();
+            if(result==calendarAudio::Failed&&!boxSound::isRinging()&&!boxSound::running&&
+               !speakerDriver::playing()&&!calendarAudio::occupied()){
+                int fallback=resolved(*live,s.kind);
+                if(fallback>=0)boxSound::command(19,unsigned(fallback));
+            }
+        }
+    }
+#endif
     if(!cards)return;
     if(announce){announce=false;began=now;offered=0;}
     if(panelPaused()||quiet::state.mute||boxVoice::powerOff.load()){
@@ -155,9 +178,13 @@ static void notify(uint32_t now){
     if(offered&bit)return;
     offered|=bit;
     const int clip=resolved(*live,kind);
-    if(clip>=0&&!boxSound::isRinging()&&!boxSound::running&&!speakerDriver::playing()&&
-       !calendarAudio::occupied())
-        boxSound::command(19,unsigned(clip));
+    if(boxSound::isRinging()||boxSound::running||speakerDriver::playing()||calendarAudio::occupied())return;
+#ifdef CYBERBOX_CALENDAR_STREAM
+    if(calendarAudio::begin(live->cfg.radios[kind],false,kind,60,now)){
+        lastCardTick=now;return;
+    }
+#endif
+    if(clip>=0)boxSound::command(19,unsigned(clip));
 }
 #include "ring.h"
 
@@ -210,8 +237,11 @@ static void encode(remote::Json &j,const Table &t){
     j.append(",\"annual\":1,\"soundRev\":%d",soundRevision());
     const int h=resolved(t,Holiday),event=resolved(t,Events),l=resolved(t,Lunar),s=resolved(t,Terms);
     j.append(",\"cfg\":{\"enabled\":%s,\"minute\":%d,\"clip\":%d,\"holiday\":%s,\"terms\":%s,\"lunar\":%s,\"events\":%s,"
-             "\"clips\":{\"holiday\":%d,\"events\":%d,\"lunar\":%d,\"terms\":%d}},\"years\":[",
+             "\"clips\":{\"holiday\":%d,\"events\":%d,\"lunar\":%d,\"terms\":%d}",
         boolean(c.enabled),c.minute,(h==event&&h==l&&h==s)?h:-1,boolean(c.holiday),boolean(c.terms),boolean(c.lunar),boolean(c.events),h,event,l,s);
+    j.append(radioFields,unsigned(c.radios[Holiday]),unsigned(c.radios[Events]),
+             unsigned(c.radios[Lunar]),unsigned(c.radios[Terms]));
+    j.append("},\"years\":[");
     for(unsigned i=0;i<t.nYears;i++){
         const auto &y=t.years[i];
         j.append("%s{\"year\":%d,\"label\":",i?",":"",y.year);j.string(y.label);j.append(",\"days\":[");
@@ -251,15 +281,19 @@ static CAL_API esp_err_t http(httpd_req_t *r){
         Table *next=(Table*)ps_malloc(sizeof(Table));
         auto *scratch=servicebank::io::allocate();
         const char *msg=nullptr;
+        unsigned radioAt=0;
         if(!scratch||!next)msg="没有足够内存，原日历未更改";
-        else if(!readBody(r,buffer,limit)||!Reader{buffer}.read(*next))msg="日期或日历格式不正确，原日历未更改";
+        else if(!readBody(r,buffer,limit)||!Reader{buffer}.read(*next,nullptr,&radioAt))msg="日期或日历格式不正确，原日历未更改";
         else if(next->rev!=t->rev)msg="另一台设备已更改日历，请刷新后重试";
         // 旧页面只认识两字段事件，整表写回时可能丢掉全部年度规则。
         else if(t->hasAnnual()&&!next->annual)msg="日历包含年度纪念日，请刷新控制台后再保存";
         else if(next->cfg.uploads()&&next->soundRev>=0&&next->soundRev!=soundRevision())
             msg="全局音频已更新，请刷新后重新选择";
         else if(!attach(*next,false))msg="提醒音已移除或不是全局资源，请刷新后重新选择";
-        else if(!journal.commit(buffer,r->content_len,*next,scratch))msg="日历写入失败，请重新读取";
+        else{
+            if(radioAt)memcpy(next->cfg.radios,t->cfg.radios,sizeof(next->cfg.radios));
+            if(!journal.commit(buffer,r->content_len,*next,scratch,radioAt))msg="日历写入失败，请重新读取";
+        }
         if(scratch)servicebank::io::release(scratch);
         if(msg){free(next);free(buffer);return fail(r,"409 Conflict",msg);}
         next->rev=successor(t->rev);

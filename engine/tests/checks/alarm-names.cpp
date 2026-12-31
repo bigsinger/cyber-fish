@@ -16,7 +16,7 @@ int main(){
     using namespace alarmPlan;
     auto &book=boxSound::alarms;
     const char *legacy="0\n1\n485\n1\n30\n4\n1";
-    struct Request {uint32_t a,b,c;char name[33];bool alarmNamed;} q={};
+    struct Request {uint32_t a,b,c;char name[33];bool alarmNamed,alarmRadioSet;uint32_t alarmRadio;} q={};
     assert(parse(legacy,q)&&!q.alarmNamed);
     assert(alarm(q.a,q.b,q.c));
     assert(book.bytes()==104&&book.valid());
@@ -29,7 +29,10 @@ int main(){
     boxSound::replays.played[0]=1;
     book.rows[0].day=321;
     assert(alarm(q.a,q.b,q.c,q.name));
-    assert(book.rev==3&&book.bytes()==sizeof(Book)&&book.valid());
+    assert(book.rev==3&&book.bytes()==namedBytes&&book.valid());
+    Book named{};
+    memcpy(&named,&book,namedBytes);
+    assert(named.valid()&&!named.radios[0]&&!strcmp(named.names[0],q.name));
     assert(boxSound::ringing==0&&boxSound::replays.played[0]==1&&book.rows[0].day==321);
     assert(!alarm(q.a,q.b,q.c,"过期")&&!strcmp(book.names[0],q.name));
     assert(alarm(0,q.b,3,q.name)&&book.rev==3);
@@ -53,5 +56,26 @@ int main(){
     assert(alarm(0,0,book.rev)&&!book.names[0][0]&&book.valid());
     assert(alarm(0,q.b,book.rev)&&!book.names[0][0]&&book.rows[0].used);
     assert(!strcmp(book.names[7],maxName));
-    puts("alarm notes: legacy, revisions, UTF-8, archive, replay, delete and reuse passed");
+    // 电台键不是台号，必须完整保留无符号 32 位及本地备用铃声。
+    for(const auto *bad:{"","-1","+1","4294967296","1x","0\nradio=3","1\nname=x"}){
+        assert(!parse((full+"\nradio="+bad).c_str(),q));
+    }
+    const auto wire=full+"\nradio=4294967295";
+    assert(parse(wire.c_str(),q)&&q.alarmRadioSet&&q.alarmRadio==UINT32_MAX&&q.alarmNamed);
+    assert(alarm(7,q.b,book.rev,q.name,&q.alarmRadio));
+    assert(book.bytes()==sizeof(Book)&&book.valid()&&book.rows[7].clip==4);
+    memcpy(&restored,&book,book.bytes());
+    assert(restored.valid()&&restored.radios[7]==UINT32_MAX&&!strcmp(restored.names[7],maxName));
+    // 原协议开关与备注编辑不会清掉引用。传零才解绑，删除后重用槽号也不能复活。
+    assert(parse("7\n1\n485\n1\n30\n4\n0\nname=起床",q)&&!q.alarmRadioSet);
+    assert(alarm(7,q.b,book.rev,q.name)&&book.radios[7]==UINT32_MAX);
+    assert(parse("7\n1\n485\n1\n30\n4\n0\nradio=0",q)&&!q.alarmNamed&&q.alarmRadioSet);
+    assert(alarm(7,q.b,book.rev,nullptr,&q.alarmRadio)&&book.bytes()==namedBytes);
+    assert(!book.radios[7]&&!strcmp(book.names[7],"起床"));
+    const uint32_t radio=3;
+    assert(alarm(7,q.b,book.rev,nullptr,&radio)&&alarm(7,0,book.rev));
+    assert(!book.radios[7]&&!book.names[7][0]&&book.valid());
+    restored=book;restored.radios[7]=3;assert(!restored.valid());
+    assert(alarm(7,q.b,book.rev)&&!book.radios[7]);
+    puts("alarm notes: legacy, revisions, UTF-8, radio keys, archive, replay, delete and reuse passed");
 }

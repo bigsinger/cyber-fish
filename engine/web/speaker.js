@@ -40,7 +40,7 @@ const speaker=(()=>{
  let draft=null,alarmKey='';
  // 闹钟命令以 34 表示仅屏幕提示。资源选择器内部统一用 -1 表示没有引用。
  const silent=34;
- const alarmStatus=a=>a.alarms?.some(e=>e.id===a.alarm.active&&e.clip===silent)?'屏幕提醒中':
+ const alarmStatus=a=>a.alarms?.some(e=>e.id===a.alarm.active&&e.clip===silent&&!e.radio)?'屏幕提醒中':
   a.volume===0?'闹钟静音中':'闹钟响铃中';
  const refreshAlarm=()=>alarmLocks(S.sound);
  const picker=soundPicker({items:{alarm:$('alarmSound')},libraryId:'alarmLibrary',changed:refreshAlarm,locks:refreshAlarm});
@@ -77,7 +77,7 @@ const speaker=(()=>{
   $('alarmDelete').hidden=!entry;
   hours.value=Math.floor(e.minute/60);mins.value=e.minute%60;repeat.value=e.repeat;
   enable.setAttribute('aria-checked',String(!!e.enabled));
-  seconds.value=e.seconds;picker.reset({alarm:e.clip===silent?-1:e.clip});
+  seconds.value=e.seconds;picker.reset({alarm:e.clip===silent?-1:e.clip},-1,{alarm:e.radio||0});
   alarmList.hidden=$('alarmAdd').hidden=true;editor.hidden=false;rule();alarmLocks(a);
   hours.focus()
  }
@@ -88,7 +88,11 @@ const speaker=(()=>{
  async function writeAlarm(id,rev,entry){
   if(!online||busy)return;
   const args=entry?[entry.minute,entry.repeat,entry.seconds,entry.clip,+entry.enabled]:['del'];
-  if(entry)args.push('name='+(entry.name||''));
+  if(entry){
+   args.push('name='+(entry.name||''));
+   // 只传稳定引用，新增普通闹钟仍兼容原协议。清空旧电台必须显式提交零。
+   if(entry.radio||S.sound.alarms.some(e=>e.id===id&&e.radio!=null))args.push('radio='+(entry.radio||0))
+  }
   if(await command('alarm',id,rev,...args))closeAlarm();
   else if(S?.sound){alarmKey='';paintAlarms(S.sound)}
  }
@@ -106,7 +110,7 @@ const speaker=(()=>{
     edit.type=sw.type='button';edit.className='alarmEdit';sw.className='wSwitch';
     const stamp=alarmTime(e.minute);
     time.textContent=stamp;tag.textContent=labels[e.repeat];more.textContent='编辑';
-    const detail=e.seconds+' 秒 · '+(e.clip===silent?'仅屏幕提示':a.names[e.clip]||'请选择铃声');
+    const detail=e.seconds+' 秒 · '+(e.radio?'网络电台':e.clip===silent?'仅屏幕提示':a.names[e.clip]||'请选择铃声');
     const status=active?'第 '+(e.played||1)+' 次提醒':pending?(e.retryMinutes?'约 '+e.retryMinutes+' 分钟后再提醒':'排队中'):'';
     text.className='alarmSummary';
     text.textContent=e.name||status||detail;
@@ -124,7 +128,7 @@ const speaker=(()=>{
     if(pending){
      const cancel=document.createElement('button');
      cancel.type='button';cancel.className='alarmDismiss';
-     cancel.textContent=e.clip===silent?'取消再提醒':'取消重响';
+     cancel.textContent=e.clip===silent&&!e.radio?'取消再提醒':'取消重响';
      cancel.title=status+' · 第 '+(e.played+1)+' 次';
      cancel.setAttribute('aria-label','取消 '+stamp+' 闹钟后续提醒，'+cancel.title);
      cancel.onclick=()=>command('alarm',e.id,r.rev,'dismiss');
@@ -139,7 +143,7 @@ const speaker=(()=>{
   $('alarmAdd').textContent=entries.length>=r.limit?'已满 '+r.limit+' 条':'＋ 添加闹钟';
   const info=[];
   if(a.volume===0)info.push('全局音量为 0%，闹钟静音。');
-  if(!tracks.length)info.push('暂无铃声，可先设屏幕提醒，或在「资源 → 语音声效」添加音频。');
+  if(!tracks.length)info.push('暂无本地铃声，可选电台、设屏幕提醒或在「资源 → 语音声效」添加音频。');
   if(!r.synced)info.push('等待校时，请保持控制台打开或连接家庭网络。');
   if(r.synced&&(r.year<r.firstYear||r.year>r.lastYear)&&!(typeof calendarUI!=='undefined'&&calendarUI.covered(r.year)))info.push('当前年份未使用内置日历。未导入调休表时按周一至周五执行。');
   if(S?.quiet?.blockAlarm)info.push('本段免打扰已暂停闹钟，结束后不补提醒。');
@@ -160,7 +164,7 @@ const speaker=(()=>{
    message('备注名请使用 8 个字以内的可显示文字。');alarmName.focus();return
   }
   writeAlarm(draft.id,draft.rev,{name,minute:60*+hours.value+ +mins.value,repeat:+repeat.value,
-   seconds:+seconds.value,clip:picker.refs.alarm<0?silent:picker.refs.alarm,enabled:enable.getAttribute('aria-checked')==='true'})
+   seconds:+seconds.value,clip:picker.refs.alarm<0?silent:picker.refs.alarm,radio:picker.radios.alarm,enabled:enable.getAttribute('aria-checked')==='true'})
  };
  $('alarmDelete').onclick=()=>{
   if(draft&&confirm('删除这条闹钟？铃声文件会保留。'))writeAlarm(draft.id,draft.rev,null)

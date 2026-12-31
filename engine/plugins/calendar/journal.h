@@ -7,6 +7,7 @@ struct Header {uint32_t magic,rev,length,crc;};
 static_assert(sizeof(Header)==16&&maxStored+sizeof(Header)<=stride&&firstBank+stride*2==0xb00000,"calendar range");
 constexpr uint32_t magic=0x314c4143;
 inline uint32_t successor(uint32_t v){return v==0x7fffffffu?1:v+1;}
+constexpr char radioFields[]=",\"radios\":{\"holiday\":%u,\"events\":%u,\"lunar\":%u,\"terms\":%u}";
 struct Journal {
     int bank;
     unsigned revAt;
@@ -49,9 +50,20 @@ struct Journal {
         if(!commit(data,n-(end-revAt)+length,t,scratch))return false;
         t.rev=successor(t.rev);return true;
     }
-    bool commit(char *data,unsigned n,const Table &t,uint8_t *scratch){
+    bool commit(char *data,unsigned n,const Table &t,uint8_t *scratch,unsigned radioAt=0){
         namespace io=servicebank::io;
         if(!data||!n||n>maxStored||!scratch)return false;
+        // 旧版网页保存时没有 radios 字段，沿用旧引用并写回同一份事务。
+        const auto &r=t.cfg.radios;
+        if(radioAt&&(r[Holiday]||r[Events]||r[Lunar]||r[Terms])){
+            char field[112];
+            const int added=snprintf(field,sizeof field,radioFields,unsigned(r[Holiday]),unsigned(r[Events]),
+                                     unsigned(r[Lunar]),unsigned(r[Terms]));
+            if(added<=0||unsigned(added)>=sizeof field||unsigned(added)>maxStored-n||
+               radioAt>=n||data[radioAt]!='}')return false;
+            memmove(data+radioAt+added,data+radioAt,n-radioAt);
+            memcpy(data+radioAt,field,added);n+=added;
+        }
         if(t.cfg.uploads()){
             while(n&&data[n-1]!='}')--n;
             if(!n||!t.identified)return false;

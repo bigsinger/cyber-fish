@@ -170,7 +170,7 @@ def enhance(html, modules=True):
 <small id="alarmRule"></small>
 <div class="row"><label for="alarmSeconds">提醒时长</label><div class="alarmTime"><input id="alarmSeconds" type="number" inputmode="numeric" min="1" max="300" step="1" required value="30">秒</div></div>
 <div id="alarmSound"><div class="row"><span>铃声</span></div></div>
-<small>移除铃声后仅在屏幕上提示，保留全局音效。</small>
+<small>移除引用会保留原件。未选电台和铃声时仅在屏幕上提示。</small>
 <small id="alarmWarn" role="alert" hidden></small>
 <div class="row alarmActions"><button id="alarmDelete" type="button">删除</button><button id="alarmCancel" type="button">取消</button><button id="alarmSave" type="button">保存</button></div>
 </div>

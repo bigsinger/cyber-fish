@@ -17,6 +17,8 @@ enum Kind : uint8_t { Holiday, Events, Lunar, Terms, Types };
 struct Config {
     bool enabled,holiday,terms,lunar,events;
     int minute,clips[Types];
+    // 电台独立于本地备用提示音。键为零时仅播放本地音效。
+    uint32_t radios[Types];
     bool uploads()const{
         for(int id:clips)if(id>=11&&id<31)return true;
         return false;
@@ -44,7 +46,7 @@ struct Table {
     Day days[maxRows],events[maxEvents];
     Glyph ink[glyphLimit];
     void reset(){
-        rev=1;cfg={false,true,true,true,true,540,{-1,-1,-1,-1}};
+        rev=1;cfg={false,true,true,true,true,540,{-1,-1,-1,-1},{}};
         identified=annual=false;soundRev=-1;memset(audio,0,sizeof audio);
         nYears=nDays=nEvents=nGlyph=0;
     }
@@ -131,16 +133,21 @@ struct Reader {
     const char *p;
     void ws(){while(*p==' '||*p=='\t'||*p=='\r'||*p=='\n')++p;}
     bool take(char c){ws();if(*p!=c)return false;++p;return true;}
-    bool integer(int &n,int a,int b){
-        ws();bool neg=*p=='-';if(neg)++p;
+    bool digits(uint32_t &v,uint32_t limit){
         if(*p<'0'||*p>'9'||(*p=='0'&&p[1]>='0'&&p[1]<='9'))return false;
-        int v=0;
+        v=0;
         do{
             unsigned d=*p++-'0';
-            if(unsigned(v)>(2147483647u-d)/10u)return false;
+            if(v>(limit-d)/10u)return false;
             v=v*10+d;
         }while(*p>='0'&&*p<='9');
-        n=neg?-v:v;return n>=a&&n<=b;
+        return true;
+    }
+    bool integer(int &n,int a,int b){
+        ws();bool neg=*p=='-';if(neg)++p;
+        uint32_t v;
+        if(!digits(v,2147483647u))return false;
+        n=neg?-int(v):int(v);return n>=a&&n<=b;
     }
     bool flag(bool &b){
         ws();if(!strncmp(p,"true",4)){p+=4;b=true;return true;}
@@ -176,12 +183,14 @@ struct Reader {
         }
         return -1;
     }
-    bool sounds(Config &c){
+    bool sounds(Config &c,bool radio){
         unsigned seen=0;
         if(!take('{'))return false;
         do{
             int k=key("holiday\0events\0lunar\0terms\0",seen);
-            if(k<0||!integer(c.clips[k],-1,33))return false;
+            if(k<0)return false;
+            ws();
+            if(radio?!digits(c.radios[k],UINT32_MAX):!integer(c.clips[k],-1,33))return false;
         }while(take(','));
         return seen==(1u<<Types)-1&&take('}');
     }
@@ -196,12 +205,12 @@ struct Reader {
         if(*p++!='"')return false;
         out.identified=true;return true;
     }
-    bool settings(Config &c){
+    bool settings(Config &c,bool &hasRadios){
         int legacy=-1;
         unsigned seen=0;if(!take('{'))return false;
         do{
             bool ok;
-            switch(key("enabled\0holiday\0terms\0lunar\0events\0minute\0clip\0clips\0",seen)){
+            switch(key("enabled\0holiday\0terms\0lunar\0events\0minute\0clip\0clips\0radios\0",seen)){
                 case 0:ok=flag(c.enabled);break;
                 case 1:ok=flag(c.holiday);break;
                 case 2:ok=flag(c.terms);break;
@@ -209,13 +218,15 @@ struct Reader {
                 case 4:ok=flag(c.events);break;
                 case 5:ok=integer(c.minute,0,1439);break;
                 case 6:ok=integer(legacy,-1,33);break;
-                case 7:ok=sounds(c);break;
+                case 7:ok=sounds(c,false);break;
+                case 8:ok=sounds(c,true);break;
                 default:return false;
             }
             if(!ok)return false;
         }while(take(','));
         if((seen&63)!=63||!(seen&192)||!take('}'))return false;
         if(!(seen&128))for(int &id:c.clips)id=legacy;
+        hasRadios=(seen&256)!=0;
         return true;
     }
     bool row(Day &d,bool rules){
@@ -283,7 +294,7 @@ struct Reader {
         ++p;if(bits||n%sizeof(Glyph))return false;
         out.nGlyph=n/sizeof(Glyph);return true;
     }
-    bool read(Table &out,unsigned *revAt=nullptr){
+    bool read(Table &out,unsigned *revAt=nullptr,unsigned *radioAt=nullptr){
         const char *start=p;
         out.reset();
         if(!take('{'))return false;
@@ -296,7 +307,12 @@ struct Reader {
                     if(revAt)*revAt=unsigned(p-start);
                     if(!integer(rev,1,2147483647))return false;
                     out.rev=rev;break;
-                case 1:if(!settings(out.cfg))return false;break;
+                case 1:{
+                    bool hasRadios;
+                    if(!settings(out.cfg,hasRadios))return false;
+                    if(radioAt)*radioAt=hasRadios?0:unsigned(p-start-1);
+                    break;
+                }
                 case 2:
                     if(!take('['))return false;
                     if(!take(']')){

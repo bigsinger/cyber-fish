@@ -266,6 +266,11 @@ static void reuseAfterDelete(){
     assert(b.save());reboot();
     Book c;assert(c.read()&&c.count==1);
     assert(c.list[0]->name()==name&&c.list[0]->url()==address);
+    unsigned key=c.list[0]->reference();
+    assert(key&&c.resolve(key)==0);
+    alignas(4) uint8_t copy[sizeof(Record)+rowMax+4];
+    assert(Book::fill(copy,pinBit,"新名字",address.c_str())->reference()==key);
+    assert(Book::fill(copy,0,"新台","http://other.test/r")->reference()!=key);
     assert(c.hit(0,address.c_str()));reboot();
     Book d;assert(d.read()&&d.list[0]->hits==UINT32_MAX);
     const unsigned before=appends;

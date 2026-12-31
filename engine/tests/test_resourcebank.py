@@ -277,6 +277,9 @@ class ResourceBank(unittest.TestCase):
         # 换为强制保留农场的机型，即使镜像数据和校验都正确也不能挂载单独的鱼缸。
         _, aquarium = bank.read(self.folder, ["aquarium"])
         forced = make(self.work, ["farm"], required=("farm",))
+        # Windows 可能仍短暂锁着刚运行的映像。第二轮链接到独立文件。
+        binary = self.work / ("forced.exe" if os.name == "nt" else "forced")
+        flags[-1] = ("/Fe" if msvc else "") + str(binary)
         subprocess.run([compiler, *flags, str(source)], cwd=self.work, check=True)
         samples.clear()
         add(bank.link(self.folder), FULL)

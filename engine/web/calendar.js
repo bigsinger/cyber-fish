@@ -262,7 +262,7 @@ const calendarUI=(()=>{
   for(const [k,id] of Object.entries(toggles))$(id).setAttribute('aria-checked',String(!!c[k]));
   $('calOptions').hidden=!c.enabled;
   $('calTime').value=hm(c.minute);
-  picker.reset(c.clips,c.clip);
+  picker.reset(c.clips,c.clip,c.radios);
   $('calAlertState').textContent=c.enabled?hm(c.minute):'未开启';
   dirty=false;msg('',false,'calAlertNotice')
  }
@@ -525,7 +525,7 @@ const calendarUI=(()=>{
   const gone=Object.keys(items).find(missing);
   if(gone)return msg('「'+$(toggles[gone]).getAttribute('aria-label')+'」的音效已变化，请更换或移除。',true,'calAlertNotice');
   cfg.minute=time.valueAsNumber/60000;
-  cfg.clips={...refs};
+  cfg.clips={...refs};cfg.radios={...picker.radios};
   save({cfg},'提醒设置已保存。')
  };
  return {visible,locks,refresh:()=>read(true),covered:y=>data?.years.some(r=>r.year===y)}

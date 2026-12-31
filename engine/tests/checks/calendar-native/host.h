@@ -35,7 +35,8 @@ static unsigned hidden;
 static unsigned privateMask(bool){return hidden;}
 }
 namespace services {
-static bool radio(){return true;}
+static bool radioOn=true;
+static bool radio(){return radioOn;}
 static bool voice(){return true;}
 }
 namespace boxRadio {
@@ -57,7 +58,7 @@ static Entry library[20];
 static Entry &entry(unsigned i){assert(i<20);return library[i];}
 }
 namespace boxSound {
-enum Clip {Custom=11};
+enum Clip {Woodbell=9,Custom=11};
 constexpr unsigned count=31, SceneEnd=34;
 static unsigned scenes=7;
 static unsigned sceneAvailable(){return scenes;}
@@ -75,7 +76,7 @@ static bool exists(unsigned i){return i<20;}
 static bool availableSound(unsigned i){
     return i<count?exists(i):i<SceneEnd&&(sceneAvailable()&(1u<<(i-count)));
 }
-static bool silentAlarm(){return isRinging()&&alarms.rows[ringing].clip==alarmPlan::silentClip;}
+static bool silentAlarm(){return isRinging()&&!alarms.radios[ringing]&&alarms.rows[ringing].clip==alarmPlan::silentClip;}
 static int32_t localMinute(){return mockMinute;}
 static void cancelAlarms(unsigned mask){waiting&=~mask;replays.cancel(mask);}
 static void stop(bool clear=true){

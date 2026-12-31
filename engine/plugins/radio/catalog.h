@@ -11,6 +11,11 @@ struct Record {
     bool pinned()const{return flags&pinBit;}
     const char *name()const{return reinterpret_cast<const char*>(this+1);}
     const char *url()const{return name()+names;}
+    // 电台编号可复用。另带地址指纹，避免删台后闹钟误播复用该编号的新台。
+    uint32_t reference()const{
+        uint32_t key=packages::crc32(id(),url(),urls-1);
+        return key?key:1;
+    }
     unsigned length()const{return (sizeof(Record)+names+urls+3u)&~3u;}
 };
 static_assert(sizeof(BookHeader)==16&&sizeof(Record)==12,"radio catalog");
@@ -29,6 +34,14 @@ struct Book {
         // 多一项用于新增和编辑，数据缓冲按实际长度建立。
         list=static_cast<Record**>(ps_calloc(n+1,sizeof(Record*)));
         return list!=nullptr;
+    }
+    int resolve(uint32_t ref)const{
+        int match=-1;
+        for(unsigned i=0;i<count;++i)if(list[i]->reference()==ref){
+            if(match!=-1)return -1; // 指纹有歧义时走本地铃声。
+            match=int(i);
+        }
+        return match;
     }
     int find(unsigned id)const{
         for(unsigned i=0;i<count;i++)if(list[i]->id()==id)return int(i);

@@ -1,6 +1,7 @@
 #pragma once
 // 主循环调用。用户的 alarm-v2 存档和音频互斥仍由声音宿主管理。
-static CAL_API bool alarm(unsigned slot,uint32_t word,uint32_t rev,const char *name=nullptr){
+static CAL_API bool alarm(unsigned slot,uint32_t word,uint32_t rev,const char *name=nullptr,
+                          const uint32_t *radio=nullptr){
     using namespace boxSound;
     if(slot>=alarmPlan::limit||rev!=alarms.rev)return false;
     auto &old=alarms.rows[slot];
@@ -12,11 +13,12 @@ static CAL_API bool alarm(unsigned slot,uint32_t word,uint32_t rev,const char *n
         cancelAlarms(1u<<slot);
         return true;
     }
+    const uint32_t key=word?(radio?*radio:alarms.radios[slot]):0;
     alarmPlan::Entry e;
     if(word){
         e=alarmPlan::Entry::unpack(word);
         if(!e.valid()||e.pack()!=word||(e.clip!=alarmPlan::silentClip&&!available(e.clip)))return false;
-        if(old.used&&old.pack()==word){
+        if(old.used&&old.pack()==word&&key==alarms.radios[slot]){
             // 只改备注不取消本轮响铃或延迟重响，不触碰一次性目标日期。
             if(!name||!strcmp(name,label))return true;
             memset(label,0,sizeof(label));strcpy(label,name);
@@ -31,9 +33,22 @@ static CAL_API bool alarm(unsigned slot,uint32_t word,uint32_t rev,const char *n
         memset(label,0,sizeof(label));
         if(word)strcpy(label,name);
     }
-    old=e;alarms.bump();clockDirty=true;
+    old=e;alarms.radios[slot]=key;alarms.bump();clockDirty=true;
     changed();return true;
 }
+#ifdef CYBERBOX_CALENDAR_STREAM
+// 已选择电台的闹钟即使未另选铃声，也要能在离线时响起。绝不选用其他私人录音。
+static bool backupTone(const alarmPlan::Entry &a,unsigned seconds){
+    using namespace boxSound;
+    if(!seconds)return false;
+    if(a.clip!=alarmPlan::silentClip&&available(a.clip)&&start(a.clip,false,seconds))return true;
+    for(unsigned i=0;i<Custom;++i){
+        const unsigned id=(Woodbell+i)%Custom;
+        if(available(id)&&start(id,false,seconds))return true;
+    }
+    return false;
+}
+#endif
 static CAL_API bool tick(uint32_t now){
     using namespace boxSound;
     const auto local=localMinute();
@@ -56,6 +71,21 @@ static CAL_API bool tick(uint32_t now){
         dueAgain=replays.due(now);
         waiting|=dueAgain;
     }
+#ifdef CYBERBOX_CALENDAR_STREAM
+    auto &stream=calendarAudio::stream;
+    if(stream.active&&stream.alarm){
+        const auto result=calendarAudio::poll(now);
+        if(result==calendarAudio::Active&&isRinging())return true;
+        calendarAudio::cancel();
+        if(isRinging()){
+            if(result==calendarAudio::Failed){
+                const unsigned left=calendarAudio::secondsLeft(now);
+                if(backupTone(alarms.rows[ringing],left)){ringUntil=now+left*1000u;return true;}
+            }
+            stop(result==calendarAudio::Dismissed);
+        }
+    }
+#endif
     if(isRinging()){
         if(int32_t(now-ringUntil)<0){
             if(silentAlarm())return false; // 不占用扬声器，已有歌单继续运行。
@@ -70,9 +100,19 @@ static CAL_API bool tick(uint32_t now){
             if((waiting&(1u<<i))&&replays.played[i]<replays.played[slot])slot=i;
         waiting&=~(1u<<slot);
         const auto &a=alarms.rows[slot];
-        const bool silent=a.clip==alarmPlan::silentClip;
+        const auto ref=alarms.radios[slot];
+        const bool silent=!ref&&a.clip==alarmPlan::silentClip;
         if(!silent){running=false;plan.start=now;}
-        if(silent||start(a.clip,false,a.seconds)){
+        bool ready=false;
+#ifdef CYBERBOX_CALENDAR_STREAM
+        calendarAudio::cancel();
+        if(ref){
+            stopAudio();
+            ready=calendarAudio::begin(ref,true,slot,a.seconds,now)||backupTone(a,a.seconds);
+        }else
+#endif
+        ready=silent||start(a.clip,false,a.seconds);
+        if(ready){
             replays.started(slot,now,(dueAgain&(1u<<slot))!=0);
             ringing=int(slot);ringUntil=now+a.seconds*1000u;
             return !silent;
@@ -80,6 +120,9 @@ static CAL_API bool tick(uint32_t now){
         cancelAlarms(1u<<slot);
     }
     notify(now);
+#ifdef CYBERBOX_CALENDAR_STREAM
+    if(stream.active)return true;
+#endif
     return false;
 }
 

@@ -35,6 +35,9 @@ class NativeServices(unittest.TestCase):
     def test_calendar_service(self):
         self.check('calendar-native')
 
+    def test_calendar_stream(self):
+        self.check('calendar-stream')
+
     def test_alarm_names(self):
         self.check('alarm-names')
 

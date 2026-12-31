@@ -201,11 +201,13 @@ def _can_upgrade(before, plan):
     _require(b"CBP2" in headers or b"CBP3" in headers, "未识别赛博盒子玩法库，无法保留升级。")
     if b"CBP3" in headers:
         try:
-            plugcatalog.checked(before)
+            _, catalog = plugcatalog.checked(before)
         except ValueError as exc:
             raise RuntimeError("无法保留升级，" + str(exc)) from exc
         _require(plugcatalog.MARKER in plan.segments[_APP],
                  "目标固件无法识别共享插件目录。请使用支持 CBP3 的引擎，不可保留降级。")
+        _require(not plugcatalog.has_radio(catalog) or plugcatalog.RADIO_MARKER in plan.segments[_APP],
+                 "目标固件无法识别独立电台目录，不可保留降级。")
     old = _image(before[_APP:_RESOURCES], "原应用", exact=False)
     folder = getattr(plan, "plugins", None) or Path(__file__).resolve().parents[2] / "packages/plugins"
     return servicebank.upgrade_segments(before, old, plan.segments[_APP], folder)

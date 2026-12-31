@@ -38,7 +38,7 @@ const pluginUI=((lockPage)=>{
    const off=wait||!program;
    for(const el of radio.querySelectorAll('.foldBody button,input'))el.disabled=off;
    $('radioStop').disabled=off||!working()||program.phase==='stopping';
-   $('radioAdd').disabled=off||!program.stations.some(s=>!s.name);
+   $('radioAdd').disabled=off;
    const muted=S?.sound?.volume===0||S?.quiet?.mute;
    $('radioHint').textContent=muted?'当前静音，请检查「全局」的音量和免打扰设置。':'盒子直接收听，关闭网页后继续播放。音量可在「全局」调节。';
    $('radioHint').classList.toggle('warn',!!muted)
@@ -318,7 +318,7 @@ const pluginUI=((lockPage)=>{
   $('voiceBox').hidden=!rows.get('voice')?.data.running;
   radio.hidden=!rows.get('radio')?.data.running;
   serviceView();
-  if(radio.hidden){program=null;closeEditor();$('radioList').replaceChildren()}
+  if(radio.hidden){clearDrag();program=null;closeEditor();$('radioList').replaceChildren()}
   if(restarting){restarting=false;notices('plugin','盒子已重新连接，请核对插件状态。')}
  }
  async function change(p,op,value=0){
@@ -367,22 +367,122 @@ const pluginUI=((lockPage)=>{
   if(confirm('用「'+f.name+'」'+(p.installed?'更新':'安装')+'「'+p.name+'」？通常无需重启，服务正在使用时请先停止。'))change(p,bytes)
  };
 
+ const findStation=i=>program?.stations.find(s=>s.id===i);
+ const identity=i=>{const s=findStation(i);return JSON.stringify([s?.name,s?.url])};
+ const stationList=$('radioList');
+ let drag=null,scrollFrame=0;
+ function clearDrag(){
+  cancelAnimationFrame(scrollFrame);
+  if(!drag)return;
+  const {row,handle,pointer,mark}=drag;drag=null;
+  row.classList.remove('moving');mark?.classList.remove('insertBefore','insertAfter');
+  if(handle.hasPointerCapture(pointer))handle.releasePointerCapture(pointer)
+ }
+ function targetRow(y){
+  const d=drag;if(!d)return;
+  d.mark?.classList.remove('insertBefore','insertAfter');
+  const rows=Array.from(stationList.children).filter(el=>el.classList.contains('pinned')===d.row.classList.contains('pinned'));
+  const row=rows.find(el=>el.getBoundingClientRect().bottom>y)||rows[rows.length-1];
+  d.mark=row;
+  if(row&&row!==d.row)row.classList.add(rows.indexOf(row)<rows.indexOf(d.row)?'insertBefore':'insertAfter')
+ }
+ function autoScroll(){
+  if(!drag)return;
+  const {y,scroller}=drag,rect=scroller.getBoundingClientRect();
+  const top=Math.max(0,rect.top),bottom=Math.min(innerHeight,rect.bottom);
+  const step=y<top+36?-7:y>bottom-36?7:0;
+  if(step){scroller.scrollTop+=step;targetRow(y)}
+  scrollFrame=requestAnimationFrame(autoScroll)
+ }
+ function sortable(row,handle,id){
+  handle.onpointerdown=e=>{
+   if(pending||busy||drag||e.button!==0||!e.isPrimary)return;
+   let scroller=stationList;
+   while(scroller!==document.body&&!(scroller.scrollHeight>scroller.clientHeight&&/auto|scroll/.test(getComputedStyle(scroller).overflowY)))scroller=scroller.parentElement;
+   if(scroller===document.body)scroller=document.scrollingElement;
+   handle.setPointerCapture(e.pointerId);
+   drag={row,handle,pointer:e.pointerId,scroller,y:e.clientY};
+   row.classList.add('moving');scrollFrame=requestAnimationFrame(autoScroll)
+  };
+  handle.onpointermove=e=>{if(drag?.pointer===e.pointerId){drag.y=e.clientY;targetRow(e.clientY)}};
+  handle.onpointerup=e=>{
+   if(drag?.pointer!==e.pointerId)return;
+   targetRow(e.clientY);
+   const dest=drag.mark;clearDrag();
+   if(dest&&dest!==row)send('move',id,dest.dataset.id)
+  };
+  handle.onlostpointercapture=handle.onpointercancel=()=>{if(drag?.handle===handle)clearDrag()};
+  handle.onkeydown=e=>{
+   if(e.key==='Escape')return clearDrag();
+   if(!['ArrowUp','ArrowDown'].includes(e.key))return;
+   e.preventDefault();
+   const dest=e.key==='ArrowUp'?row.previousElementSibling:row.nextElementSibling;
+   if(dest&&dest.classList.contains('pinned')===row.classList.contains('pinned'))
+    send('move',id,dest.dataset.id).then(()=>handle.focus())
+  }
+ }
+ function renderRows(data){
+  const used=new Set();
+  data.stations.forEach((s,pos)=>{
+   const i=s.id,id='station'+i;used.add(id);
+   let row=$(id);
+   if(!row){
+    row=document.createElement('div');row.className='row';row.id=id;row.dataset.id=i;
+    row.innerHTML='<button class="radioDrag" type="button">⠿</button><div><strong></strong><small></small></div><button class="radioPin" type="button"></button><button type="button">编辑</button><button type="button"></button>';
+    const [handle,,pin,modify,play]=row.children;
+    sortable(row,handle,i);
+    pin.onclick=()=>send('pin',i,findStation(i)?.pinned?0:1);
+    modify.onclick=()=>openEditor(i);
+    play.onclick=()=>{
+     if(working()&&program.station===i)return send('stop');
+     if(!minutes.checkValidity()){minutes.focus();return notices('radio','定时停止应为 0 到 1440 之间的整数分钟。',true)}
+     send('play',i,minutes.valueAsNumber)
+    }
+   }
+   if(stationList.children[pos]!==row)stationList.insertBefore(row,stationList.children[pos]||null);
+   const [handle,title,pin,modify]=row.children;
+   row.classList.toggle('pinned',s.pinned);
+   title.firstChild.textContent=s.name;
+   title.lastChild.textContent=(s.pinned?'已置顶 · ':'')+'收听 '+s.plays+' 次';
+   handle.title='拖动排序，也可按上下方向键';handle.setAttribute('aria-label','排序 '+s.name);
+   pin.textContent=s.pinned?'取消':'置顶';pin.title=s.pinned?'取消置顶':'置顶';
+   pin.setAttribute('aria-label',pin.title+' '+s.name);pin.setAttribute('aria-pressed',String(s.pinned));
+   modify.setAttribute('aria-label','编辑 '+s.name)
+  });
+  for(const row of Array.from(stationList.children))if(!used.has(row.id))row.remove();
+  $('radioAdd').textContent='＋ 添加电台 · 已保存 '+used.size+' 个';
+  $('radioSortHint').hidden=used.size<2
+ }
+ function showPlaying(i){
+  if(i<0)return;
+  const row=$('station'+i),s=findStation(i);if(!row||!s)return;
+  const play=row.lastElementChild,on=working()&&program.station===i;
+  play.classList.toggle('primary',!on);play.textContent=on?'停止':'播放';
+  play.setAttribute('aria-label',play.textContent+' '+s.name)
+ }
  function closeEditor(){
   edit=-1;original='';name.value=url.value='';
   $('radioEditor').hidden=true;$('radioAdd').hidden=false
  }
  function openEditor(i){
-  if(i<0||!program||edit===i)return;
-  if(edit>=0&&!confirm('放弃正在编辑的电台？'))return;
-  const s=program.stations[i];
-  edit=i;original=JSON.stringify(s);
+  if(!program||edit===i)return;
+  if(edit!==-1&&!confirm('放弃正在编辑的电台？'))return;
+  const s=i==='new'?{name:'',url:''}:findStation(i);
+  if(!s)return;
+  edit=i;original=identity(i);
   name.value=s.name;url.value=s.url;
   $('radioRemove').hidden=!s.name;
+  $('radioNumber').hidden=!s.name;
+  $('radioNumber').textContent=s.name?'电台编号 '+s.id+' · 拖动和置顶不会更改编号':'';
   $('radioEditor').hidden=false;$('radioAdd').hidden=true;
   notices('radio','');name.focus()
  }
  function paint(data){
-  if(!Array.isArray(data.stations))throw Error();
+  const full=Array.isArray(data.stations),prior=program?.station??-1;
+  if(!full){
+   if(!program||program.radioRev!==data.radioRev)throw Error();
+   data.stations=program.stations
+  }
   if(!program&&!timing)minutes.value=data.minutes||0;
   program=data;
   const phase=data.phase,info=[],playing=phase==='playing',retry=phase==='retrying',failed=phase==='error';
@@ -390,7 +490,7 @@ const pluginUI=((lockPage)=>{
   const badge=$('radioState'),line=$('radioInfo'),error=$('radioError');
   if(badge.textContent!==state)badge.textContent=state;
   badge.classList.toggle('warn',failed||phase==='offline');
-  $('radioTitle').textContent=data.stations[data.station]?.name||'选择电台';
+  $('radioTitle').textContent=findStation(data.station)?.name||'选择电台';
   const sec=n=>(n/1000).toFixed(1),target=data.targetMs||0,buffer=data.bufferMs||0;
   const loading=phase==='buffering'&&target>0;
   if(loading)line.style.setProperty('--fill',Math.min(100,100*buffer/target)+'%');
@@ -418,37 +518,15 @@ const pluginUI=((lockPage)=>{
   }
   if(working()&&data.remaining>0)info.push('剩余 '+Math.floor(data.remaining/60)+' 分 '+data.remaining%60+' 秒');
   line.textContent=info.join(' · ');
-  const message=failed?data.error||'请检查网络和电台的 MP3 直链，再点播放。':'';
+  const message=failed?data.error||'请检查网络和电台的 MP3 直链，再点播放。':data.countError?'收听次数暂未保存，请检查资源区空间。':'';
   if(error.textContent!==message)error.textContent=message;
-  const list=$('radioList'),used=new Set();
-  data.stations.forEach((s,i)=>{
-   if(!s.name)return;
-   const id='station'+i;used.add(id);
-   let row=$(id);
-   if(!row){
-    row=document.createElement('div');row.className='row';row.id=id;
-    for(const tag of ['strong','button','button'])row.append(document.createElement(tag));
-    row.children[1].onclick=()=>openEditor(i);
-    row.children[1].textContent='编辑';
-    row.children[2].onclick=()=>{
-     if(working()&&program.station===i)return send('stop');
-     if(!minutes.checkValidity()){minutes.focus();return notices('radio','定时停止应为 0 到 1440 之间的整数分钟。',true)}
-     send('play',i,minutes.valueAsNumber)
-    };
-    const after=Array.from(list.children).find(el=>Number(el.id.slice(7))>i);
-    list.insertBefore(row,after||null)
-   }
-   const [title,modify,play]=row.children,on=working()&&data.station===i;
-   title.textContent=s.name;modify.setAttribute('aria-label','编辑 '+s.name);
-   play.classList.toggle('primary',!on);play.textContent=on?'停止':'播放';
-   play.setAttribute('aria-label',play.textContent+' '+s.name)
-  });
-  for(const row of Array.from(list.children))if(!used.has(row.id))row.remove();
-  $('radioAdd').textContent=used.size<data.stations.length?'＋ 添加电台 · '+used.size+' / '+data.stations.length:'电台已满，可编辑或删除'
+  if(full)renderRows(data);
+  if(prior!==data.station)showPlaying(prior);
+  showPlaying(data.station)
  }
  async function send(action,...args){
   if(pending||busy||!tuning())return;
-  if(['save','remove'].includes(action)&&original!==JSON.stringify(program.stations[edit]))
+  if(['save','remove'].includes(action)&&original!==identity(edit))
    return notices('radio','此电台已变更，请取消后重新编辑。',true);
   pending=true;++revision;clearTimeout(clock);clock=0;locks();
   notices('radio','正在处理…');
@@ -466,7 +544,7 @@ const pluginUI=((lockPage)=>{
   }
  }
  $('radioStop').onclick=()=>send('stop');
- $('radioAdd').onclick=()=>openEditor(program.stations.findIndex(s=>!s.name));
+ $('radioAdd').onclick=()=>openEditor('new');
  $('radioCancel').onclick=()=>{closeEditor();notices('radio','')};
  $('radioRemove').onclick=()=>{if(confirm('删除这个电台？'))send('remove',edit)};
  minutes.oninput=()=>{timing=true};
@@ -518,10 +596,10 @@ const pluginUI=((lockPage)=>{
      if(key===revision&&addons.visible())notices('addon',apiError(e),true)
     }
    }
-   if(tuning()){
+   if(tuning()&&!drag){
     target='radio';
-    const data=await get('/radio');
-    if(key===revision&&tuning())paint(data)
+    const data=await get(program?.radioRev?'/radio?rev='+program.radioRev:'/radio');
+    if(key===revision&&tuning()&&!drag)paint(data)
    }
   }catch(e){
    if(e===401)authFail();
@@ -535,6 +613,7 @@ const pluginUI=((lockPage)=>{
   }
  }
  function visibility(){
+  if(!tuning())clearDrag();
   clearTimeout(clock);clock=0;nextCheck=0;addons.refresh();
   if(awaiting){
    addons.clear();++revision;restarting=false;program=null;upload=null;timing=false;closeEditor();

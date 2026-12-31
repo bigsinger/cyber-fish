@@ -43,6 +43,13 @@ struct HandshakeScope {
 #endif
 
 struct Player {
+#ifdef ESP_PLATFORM
+    unsigned stationId;
+    bool counted=false;
+    void track(){
+        if(!counted&&decoded.load())counted=recordPlay(stationId,source);
+    }
+#endif
     uint8_t fifo[fifoBytes];
     HTTP http;
     Endpoint url;
@@ -280,6 +287,9 @@ struct Player {
         }
         uint32_t last=millis(),start=last,first=0;
         while(http.stage!=HTTP::End&&!halted()&&!badFrame.load()){
+#ifdef ESP_PLATFORM
+            track();
+#endif
             if(live&&speakerDriver::detail::snapshot().data!=token()){
                 hardError="扬声器输出失败，请稍后重试";return false;
             }

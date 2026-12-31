@@ -11,12 +11,12 @@
 
 // HTTP 与 ICY 的解析不依赖网络栈。服务器可以在任意字节处分包。
 namespace boxRadio {
-constexpr unsigned slotCount=20, nameMax=48, urlMax=320;
-// 沿用 radio0 到 radio5。十位数也按十进制存储，换机工具使用同样的键名。
+constexpr unsigned legacySlots=20, nameMax=48, urlMax=320;
+// 只用于读取 4.3.3 及更早版本的旧键。新目录不按固定槽位分配。
 using StationKey=char[sizeof("radio99")];
 inline bool stationKey(unsigned index,StationKey &key){
-    static_assert(slotCount<=100,"station key capacity");
-    if(index>=slotCount)return false;
+    static_assert(legacySlots<=100,"station key capacity");
+    if(index>=legacySlots)return false;
     snprintf(key,sizeof(key),"radio%u",index);
     return true;
 }

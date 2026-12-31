@@ -51,7 +51,7 @@ def read(host, headers):
     # 固定连接局域网设备，不跟随跳转、不使用系统代理。
     conn = http.client.HTTPConnection(host, timeout=3)
     try:
-        conn.request("GET", "/radio", headers=headers)
+        conn.request("GET", "/radio?status=1", headers=headers)
         r = conn.getresponse()
         if r.status != 200:
             raise SystemExit(f"无法读取电台状态，HTTP {r.status}，请检查插件及访问码。")

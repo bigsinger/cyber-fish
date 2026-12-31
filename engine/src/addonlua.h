@@ -105,7 +105,7 @@ struct Runtime {
     }
     static int play(lua_State *L){allow(L,Sound);return effect(L,Play,num(L,1,0,boxSound::count-1),0);}
     static int tune(lua_State *L){
-        allow(L,Radio);return effect(L,Tune,num(L,1,0,boxRadio::slotCount-1),num(L,2,1,1440));
+        allow(L,Radio);return effect(L,Tune,num(L,1,0,INT32_MAX),num(L,2,1,1440));
     }
     static int silence(lua_State *L){allow(L,Radio);return effect(L,Silence,0,0);}
     static int fetch(lua_State *L){

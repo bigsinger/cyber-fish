@@ -49,6 +49,70 @@ def snapshot(slots, reverse=False):
     return bytes(raw)
 
 
+class RadioDirectory(unittest.TestCase):
+    def setUp(self):
+        # 旧 CBP2 目录留在另一页。新目录校验通过但内容损坏时不能退回旧数据。
+        self.raw = bytearray(snapshot({}))
+        self.head = bytearray(up.plugcatalog.LENGTH)
+        self.head[:8] = up.plugcatalog.SHARED
+        struct.pack_into("<I", self.head, 8, 42)
+        struct.pack_into("<I", self.head, 1024, 43)
+
+    def store(self, count, pages, owner=36):
+        # 每条 40 B，页号按物理顺序读取，首尾两页跨越两段分区。
+        body = b"".join(struct.pack("<IIHH", i+1, i, 4, 24) + b"FM1\0http://station.test/abc\0"
+                        for i in range(count))
+        data = struct.pack("<4I", 0x314C4252, 16 + len(body), count, zlib.crc32(body)) + body
+        for i, page in enumerate(pages):
+            self.head[up.START+page] = owner
+            offset = up.offset(page)
+            self.raw[offset:offset+up.PAGE] = data[i*up.PAGE:(i+1)*up.PAGE].ljust(up.PAGE, b"\xff")
+        struct.pack_into("<I", self.head, 1020, zlib.crc32(self.head[:1020]))
+        struct.pack_into("<I", self.head, len(self.head)-4, zlib.crc32(self.head[:-4]))
+        self.raw[up.DIR:up.DIR+len(self.head)] = self.head
+
+    def test_fragmented_body_crc_excludes_append_log(self):
+        self.store(103, [0, up.PAGES-1])
+        tail = up.offset(up.PAGES-1)
+        self.raw[tail+40:tail+48] = b"play log"
+        self.assertEqual(up.directory(self.raw), (42, up.DIR, self.head))
+        self.raw[tail+39] ^= 1
+        with self.assertRaisesRegex(ValueError, "电台目录内容校验"):
+            up.directory(self.raw)
+
+    def test_invalid_header(self):
+        self.store(1, [0])
+        pos = up.offset(0)
+        for field, value in ((0, 0), (4, 8), (4, 55), (4, 0xfffffff8), (8, 3), (12, 0)):
+            with self.subTest(field=field, value=value):
+                at = pos + field
+                old = self.raw[at:at+4]
+                struct.pack_into("<I", self.raw, at, value)
+                with self.assertRaisesRegex(ValueError, "电台目录"):
+                    up.directory(self.raw)
+                self.raw[at:at+4] = old
+
+    def test_requires_log_space_and_exact_page_count(self):
+        self.store(102, [0])  # 正文和头恰好一页，没有日志空间。
+        with self.assertRaisesRegex(ValueError, "电台目录页数"):
+            up.directory(self.raw)
+        self.store(102, [0, 2])
+        self.assertEqual(up.directory(self.raw)[2], self.head)
+        self.store(1, [0, 2])
+        with self.assertRaisesRegex(ValueError, "电台目录页数"):
+            up.directory(self.raw)
+
+    def test_reserved_owner_only_in_shared_directory(self):
+        self.store(0, [0], owner=37)
+        with self.assertRaisesRegex(ValueError, "页归属"):
+            up.directory(self.raw)
+        self.head[:8] = up.plugcatalog.LEGACY
+        struct.pack_into("<I", self.head, 8, 43)
+        self.store(0, [0])
+        with self.assertRaisesRegex(ValueError, "页归属"):
+            up.directory(self.raw)
+
+
 class Refresh(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -114,6 +178,11 @@ class Refresh(unittest.TestCase):
         page = h[up.START:up.START+up.PAGES].index(0)
         raw[up.offset(page):up.offset(page)+len(data)] = data
         h[up.START+page] = 20
+        # 空电台目录也占一页，刷新玩法时不能分配给其他模块。
+        station = up.offset(page + 1)
+        h[up.START+page+1] = 36
+        struct.pack_into("<4I", raw, station, 0x314C4252, 16, 0, 0)
+        original = raw[station:station+up.PAGE]
         struct.pack_into("<I", h, 1020, zlib.crc32(h[:1020]))
         struct.pack_into("<I", h, 1024, 97)
         fmt.PLUGIN.pack_into(h, 1028, b"test.one", len(data), 0, zlib.crc32(data), 0, 1, 0, 0, 0)
@@ -126,6 +195,8 @@ class Refresh(unittest.TestCase):
         self.assertNotEqual(pos, newpos)
         self.assertEqual(h[1028:-4], updated[1028:-4])
         self.assertEqual(raw[up.offset(page):up.offset(page)+len(data)], data)
+        self.assertTrue(fmt.has_radio(updated))
+        self.assertEqual(raw[station:station+up.PAGE], original)
 
     def test_all_slots_and_old_directory(self):
         raw = snapshot(self.slots)

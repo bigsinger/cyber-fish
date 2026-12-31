@@ -37,8 +37,40 @@ const presenceUI=(()=>{
   set('Reason',labels[1]+(key==='driver'&&v.csiError?' 错误码 '+v.csiError:''))
  }
  diag.ontoggle=()=>{if(diag.open)diagnostics(info)};
+ // 0 秒在上方，向左依次是过去 6、12、18 秒。每个点只对应一个已确认的秒格。
+ const dots=[];
+ function radar(v){
+  const trail=v?.activity;
+  const ready=Array.isArray(trail)&&trail.length===24&&trail.every(x=>Number.isInteger(x)&&x>=0&&x<=100)
+   &&['activity','steady'].includes(v.phase);
+  el('Radar').hidden=el('Legend').hidden=!ready;
+  if(!ready){
+   if(dots.length){el('Points').textContent='';dots.length=0}
+   el('Active').textContent=el('Peak').textContent='—';
+   return
+  }
+  let count=0,peak=0;
+  for(let age=0;age<24;age++){
+   const value=trail[age];
+   if(!value)continue;
+   const a=age*Math.PI/12,r=32+value*.38;
+   let dot=dots[count++];
+   if(!dot){
+    dot=document.createElementNS('http://www.w3.org/2000/svg','circle');
+    dots.push(dot);el('Points').append(dot)
+   }
+   dot.setAttribute('cx',(100-Math.sin(a)*r).toFixed(1));
+   dot.setAttribute('cy',(100-Math.cos(a)*r).toFixed(1));
+   dot.setAttribute('r',age===0?'4.5':'3.5');
+   dot.setAttribute('opacity',(1-age*.028).toFixed(2));
+   if(value>peak)peak=value
+  }
+  while(dots.length>count)dots.pop().remove();
+  el('Active').textContent=count+' 秒';
+  el('Peak').textContent=String(peak)
+ }
  function render(v){
-  info=v;diagnostics(v);
+  info=v;diagnostics(v);radar(v);
   const state=v?.phase||'offline',off=state==='offline',cal=state==='calibrating',csi=v?.mode==='csi';
   panel.dataset.phase=state;
   el('Source').textContent=off?'无数据':csi?'CSI · 信道变化':'RSSI · 强度参考';

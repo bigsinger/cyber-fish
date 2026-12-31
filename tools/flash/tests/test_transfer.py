@@ -158,7 +158,7 @@ class MigrationTests(unittest.TestCase):
         clean = tx.build_image(self.source, self.prior)
         self.assertEqual(tx.build_image(self.raw_a, self.prior), clean)
 
-    def shared_directory(self):
+    def shared_directory(self, radio=None):
         # 两个目录的玩法版本相同，只有物理代次能分辨自启标记和插件槽位的更新。
         fmt = hw.plugcatalog
         p, old = fmt.checked(self.raw_a)
@@ -167,7 +167,10 @@ class MigrationTests(unittest.TestCase):
         h[:8] = fmt.SHARED
         data, previous = b"new" * 1800, b"old" * 600
         pages = [i for i, tag in enumerate(h[148:914]) if not tag]
-        for i, (tag, block) in enumerate(((20, data[:4096]), (21, previous), (20, data[4096:]))):
+        blocks = [(20, data[:4096]), (21, previous), (20, data[4096:])]
+        if radio is not None:
+            blocks.append((36, radio))
+        for i, (tag, block) in enumerate(blocks):
             page = pages[i]
             h[148+page] = tag
             offset = 0x862000+page*4096 if page < 414 else 0xba0000+(page-414)*4096
@@ -181,6 +184,49 @@ class MigrationTests(unittest.TestCase):
             self.raw_a[pos:pos+len(h)] = h
         self.assertEqual(fmt.checked(self.raw_a), (fmt.DIRECTORIES[1], h))
         return offset, h
+
+    def test_radio_catalog_upgrade_and_transfer(self):
+        fmt = hw.plugcatalog
+        self.assertEqual(fmt.RADIO_MARKER, b"CB-RADIO-1")
+        body = struct.pack("<IIHH", 0x80000001, 42, 4, 24) + b"FM1\0http://station.test/abc\0"
+        data = struct.pack("<4I", 0x314C4252, 16+len(body), 1, zlib.crc32(body)) + body + b"play log"
+        offset, head = self.shared_directory(data)
+        package = ROOT / "packages" / "firmware" / "esp32-s3-bank-speaker.zip"
+        plan = firmware.make_plan(firmware.inspect_package(package), "upgrade")
+        # 用已发行的应用模拟支持新目录的引擎，备份与转移应保留完整日志。
+        with patch.object(fmt, "RADIO_MARKER", b"CBP2-S3"):
+            self.assertEqual(hw._can_upgrade(self.raw_a, plan), {})
+            dest = tx.build_image(self.raw_a, self.prior)
+            self.assertEqual(fmt.checked(dest)[1], head)
+            self.assertEqual(dest[offset:offset+len(data)], data)
+        self.raw_a[offset+17] ^= 1
+        with self.assertRaisesRegex(RuntimeError, "电台目录内容校验"):
+            hw._can_upgrade(self.raw_a, plan)
+        with self.assertRaisesRegex(RuntimeError, "电台目录内容校验"):
+            tx.build_image(self.raw_a, self.prior)
+        self.tool.cmds.write_flash.assert_not_called()
+
+    def test_cleared_radio_list_still_requires_new_engine(self):
+        fmt = hw.plugcatalog
+        _, h = self.shared_directory(struct.pack("<4I", 0x314C4252, 16, 0, 0))
+        package = ROOT / "packages" / "firmware" / "esp32-s3-bank-speaker.zip"
+        plan = firmware.make_plan(firmware.inspect_package(package), "upgrade")
+        with patch.object(fmt, "RADIO_MARKER", b"missing-radio-test"):
+            # 应用尾部残留的新标记不能算作有效能力。
+            self.raw_a[0x400000-len(fmt.RADIO_MARKER):0x400000] = fmt.RADIO_MARKER
+            with self.assertRaisesRegex(RuntimeError, "电台目录.*不可保留降级"):
+                hw._can_upgrade(self.raw_a, plan)
+            with self.assertRaisesRegex(RuntimeError, "电台目录不兼容"):
+                tx.build_image(self.raw_a, self.prior)
+            # 活动目录没有 36 号页时，旧版仍可使用，即使另一份旧目录含电台。
+            h[h.index(36, 148, 914)] = 0
+            struct.pack_into("<I", h, 1020, zlib.crc32(h[:1020]))
+            struct.pack_into("<I", h, 1024, 12)
+            struct.pack_into("<I", h, len(h)-4, zlib.crc32(h[:-4]))
+            self.raw_a[fmt.DIRECTORIES[1]:fmt.DIRECTORIES[1]+len(h)] = h
+            self.assertEqual(hw._can_upgrade(self.raw_a, plan), {})
+            self.assertEqual(tx.inspect_source(self.raw_a), "s3-speaker")
+        self.tool.cmds.write_flash.assert_not_called()
 
     def test_plugin_pages_backup_and_private_config(self):
         _, h = self.shared_directory()

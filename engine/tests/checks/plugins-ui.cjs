@@ -69,8 +69,8 @@ const addonRequest=(route,u,req)=>{
  }
  return route.fulfill({json:{ok:true}})
 };
-const empty=()=>({name:'',url:''});
-const stream={phase:'idle',station:-1,rate:44100,kbps:128,error:'',retries:0,minutes:0,remaining:0,stations:Array.from({length:20},empty)};
+const empty=id=>({id,name:'',url:'',plays:0,pinned:false});
+const stream={phase:'idle',station:-1,rate:44100,kbps:128,error:'',retries:0,minutes:0,remaining:0,radioRev:1,stations:[]};
 const services={abi:1,free:4096,items:['voice','radio'].map((id,i)=>({id,name:['智能语音','网络电台'][i],installed:!i,running:false,auto:false,bytes:1024,capacity:4096,version:'4.0.0',error:''}))};
 for(const [id,name] of [['calendar','日期时间'],['presence','Wi-Fi 探人']])
  services.items.push({id,name,installed:true,running:false,auto:false,bytes:1024,capacity:65536,version:'4.2.0',error:''});
@@ -107,6 +107,9 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
    if(!post){
     reads.push(path);
     const data={'/addons':apps,'/plugins':services,'/radio':stream,'/voice':voice,'/calendar':calendar,'/presence':presence};
+    if(path==='/radio'&&Number(u.searchParams.get('rev'))===stream.radioRev){
+     const {stations,...brief}=stream;return route.fulfill({json:brief})
+    }
     return route.fulfill({json:data[path]})
    }
    assert.equal(req.headers()['x-lagoon'],'1');writes.push(path);
@@ -134,9 +137,26 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
     assert.ok(services.items[1].running);
     assert.equal(u.search,'');
     const [action,n,a,b]=body.split('\n');
-    if(action==='save')stream.stations[n]={name:a,url:b};
-    else if(action==='remove')stream.stations[n]=empty();
-    else if(action==='play')Object.assign(stream,{phase:'playing',station:+n,minutes:+a,remaining:+a*60});
+    const items=stream.stations,index=items.findIndex(s=>s.id===+n),item=items[index];
+    ++stream.radioRev;
+    if(action==='save'){
+     if(n==='new'){
+      let id=0;while(items.some(s=>s.id===id))++id;
+      items.push({...empty(id),name:a,url:b})
+     }else Object.assign(item,{name:a,url:b})
+    }
+    else if(action==='remove')items.splice(index,1);
+    else if(action==='pin'){
+     items.splice(index,1);item.pinned=!!+a;
+     items.splice(item.pinned?0:items.filter(s=>s.pinned).length,0,item)
+    }
+    else if(action==='move'){
+     const to=items.findIndex(s=>s.id===+a);
+     assert.equal(items[to].pinned,item.pinned);items.splice(index,1);items.splice(to,0,item)
+    }
+    else if(action==='play'){
+     ++item.plays;Object.assign(stream,{phase:'playing',station:+n,minutes:+a,remaining:+a*60})
+    }
     else if(action==='stop')Object.assign(stream,{phase:'idle',station:-1,remaining:0});
     else assert.fail(body);
     return route.fulfill({json:stream})
@@ -318,20 +338,49 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   await click('#tab-layout');assert.equal(stream.phase,'playing');
   await click('#tab-plugins');await expectText('#radioState','收听中');
   await click('#station0 button:last-child');await expectText('#radioState','空闲');
-  // 编号进入两位数后必须仍按数字排列。填满、删除和复用最后一个槽位。
-  for(let i=1;i<20;i++)stream.stations[i]={name:'频道'+i,url:'https://radio.invalid/'+i};
-  await click('#pluginReload');await $('#station19').waitFor();
-  assert.deepEqual(await p.locator('#radioList .row').evaluateAll(rows=>rows.map(r=>r.id)),
-   Array.from({length:20},(_,i)=>'station'+i));
-  assert.ok(await $('#radioAdd').isDisabled());
-  await click('#station19 button:last-child');await expectText('#radioState','收听中');
-  assert.equal(stream.station,19);await click('#radioStop');await expectText('#radioState','空闲');
-  await click('#station19 button:first-of-type');await click('#radioRemove');
-  await $('#station19').waitFor({state:'detached'});await expectText('#radioAdd','19 / 20');
+  // 目录跨过二十项。排序、置顶和收听中途取消置顶不改变正在播放的编号。
+  for(let i=1;i<24;i++)stream.stations.push({...empty(i),name:'频道'+i,url:'https://radio.invalid/'+i});
+  ++stream.radioRev;await click('#pluginReload');await $('#station23').waitFor();
+  const ids=()=>p.locator('#radioList .row').evaluateAll(rows=>rows.map(r=>r.id));
+  assert.deepEqual(await ids(),Array.from({length:24},(_,i)=>'station'+i));
+  assert.ok(await $('#radioAdd').isEnabled());
+  await click('#station23 button:last-child');await expectText('#radioState','收听中');
+  await expectText('#station23 small','收听 1 次');
+  await click('#station23 .radioPin');await expectText('#station23 small','已置顶');
+  assert.equal((await ids())[0],'station23');
+  assert.equal(stream.station,23);await expectText('#station23 button:last-child','停止');
+  await click('#station23 .radioPin');await expectText('#station23 .radioPin','置顶');
+  await click('#radioStop');await expectText('#radioState','空闲');
+  await $('#station23').scrollIntoViewIfNeeded();
+  const grab=await $('#station23 .radioDrag').boundingBox(),drop=await $('#station0').boundingBox();
+  await p.mouse.move(grab.x+9,grab.y+14);await p.mouse.down();
+  await p.mouse.move(grab.x+9,drop.y+22,{steps:6});await p.mouse.up();
+  await p.waitForFunction(()=>document.querySelector('#radioList').firstElementChild.id==='station0');
+  assert.deepEqual((await ids()).slice(0,2),['station0','station23']);
+  await $('#station23 .radioDrag').press('ArrowUp');
+  await p.waitForFunction(()=>document.querySelector('#radioList').firstElementChild.id==='station23');
+  // 浏览器真实触控事件，防止触摸滚动抢走拖动或误触播放。
+  await $('#station23').scrollIntoViewIfNeeded();
+  const touch=await p.context().newCDPSession(p);
+  const tapStart=await $('#station23 .radioDrag').boundingBox(),tapEnd=await $('#station0').boundingBox();
+  const gesture=(type,y)=>touch.send('Input.dispatchTouchEvent',{type,touchPoints:y?[{x:tapStart.x+10,y}]:[]});
+  await gesture('touchStart',tapStart.y+16);
+  // 按手指拖动的节奏发出触控事件，区分手势与随后独立的编辑点击。
+  await p.waitForTimeout(85);
+  await gesture('touchMove',tapEnd.y+20);
+  await p.waitForTimeout(85);
+  await gesture('touchEnd');
+  await p.waitForFunction(()=>document.querySelector('#radioList').firstElementChild.id==='station0');
+  await p.waitForFunction(()=>!document.querySelector("#station23 .radioPin").disabled);
+  assert.deepEqual((await ids()).slice(0,2),['station0','station23']);
+  assert.equal(stream.phase,'idle');
+  await p.waitForTimeout(420);
+  await click('#station23 [aria-label^="编辑"]');await click('#radioRemove');
+  await $('#station23').waitFor({state:'detached'});await expectText('#radioAdd','已保存 23 个');
   await click('#radioAdd');await $('#radioName').fill('新频道');
   await $('#radioUrl').fill('https://radio.invalid/new.mp3');await click('#radioSave');
-  await $('#station19').waitFor();assert.equal(stream.stations[19].name,'新频道');
-  await click('#station0 button:first-of-type');
+  await $('#station23').waitFor();assert.equal(stream.stations[23].name,'新频道');
+  await click('#station0 [aria-label^="编辑"]');
   for(const width of [320,375,768,1280]){
    await p.setViewportSize({width,height:825});
    const over=await p.evaluate(()=>[...document.querySelectorAll('#nav,#plugins,#plugins .foldBody,#plugins .row')].filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>[e.id,e.className,e.clientWidth,e.scrollWidth]));
@@ -356,6 +405,7 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   await expectText('#calSpecial','调休上班');await expectText('#calDate','2026-01-04');
   await expectText('#presenceSource','CSI');await expectText('#presenceState','近期有波动');
   assert.equal(await $('#pluginList .pluginItem').count(),4);
+  await touch.detach();
   assert.deepEqual(errors,[]);
   console.log('插件控制台通过 · 双扩展热插拔、权限确认、表单和回滚备份、访问码、安装更新、重启重连、启停自启、语音按需加载、电台管理和播放、日期闹钟和字模、探人诊断、卸载、页签轮询及窄屏');
  }finally{await browser.close()}

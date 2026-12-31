@@ -83,9 +83,11 @@
 <small id="radioHint">盒子直接收听，关闭网页后继续播放。音量可在「全局」调节。</small>
 <div class="row"><label for="radioMinutes">定时停止</label><input id="radioMinutes" type="number" min="0" max="1440" step="1" required inputmode="numeric" value="0"><span>分钟</span></div>
 <small>0 分钟不限时，下次点播放生效。语音对话或有声闹钟会停止收听。</small>
+<small id="radioSortHint" hidden>拖动左侧手柄排序，置顶的电台单独排在前面。</small>
 <div id="radioList" role="group" aria-label="已保存的电台"></div>
 <button type="button" id="radioAdd" class="full" disabled>＋ 添加电台</button>
 <div id="radioEditor" hidden>
+<small id="radioNumber" hidden></small>
 <label for="radioName">电台名称</label>
 <input id="radioName" type="text" maxlength="48" autocomplete="off" placeholder="晨间播客">
 <label for="radioUrl">MP3 直播直链</label>

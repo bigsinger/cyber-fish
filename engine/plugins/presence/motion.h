@@ -52,10 +52,10 @@ struct Lane {
         unsigned trend=0;
         for(unsigned i=0;i<12;i++){
             int v=int(b.amplitude[i])*8;
-            if(!pair){mean[i]=v;continue;}
+            if(!pair){mean[i]=int16_t(v);continue;}
             int d=v-mean[i];
             trend+=unsigned(d<0?-d:d);
-            mean[i]+=d>64?16:d< -64?-16:d/4;
+            mean[i]=int16_t(mean[i]+(d>64?16:d< -64?-16:d/4));
         }
         if(pair){
             unsigned fast=delta(b,previous);
@@ -72,10 +72,10 @@ struct Detector {
     uint16_t count=0,calibration=0;
     uint16_t bins[32]={};
     unsigned used=0;
-    uint8_t history=0,level=0,gain=255;
+    uint8_t history=0,soft=0,noise90=0,level=0,gain=255;
     bool ready=false,moving=false;
     void clear(){*this=Detector{};}
-    void pause(){level=history=0;moving=false;}
+    void pause(){level=history=soft=0;moving=false;}
     unsigned progress(uint32_t now,unsigned minSamples)const{
         if(ready)return 100;
         if(!count)return 0;
@@ -95,6 +95,7 @@ struct Detector {
         // 中位数与上四分位估计噪声幅度，单个尖峰不会抬高整段阈值。
         if(!ready||used>=120){
             const unsigned mid=quantile((used+1)/2),upper=quantile((used*3+3)/4);
+            noise90=uint8_t(quantile((used*9+9)/10));
             const unsigned floor=csi?4:3;
             const unsigned target=upper+(upper-mid)+mid/2+2;
             const unsigned next=target>floor?target:floor;
@@ -130,14 +131,49 @@ struct Detector {
         history=uint8_t(((history<<1)|(diff>=gate))&0x3f);
         unsigned votes=0;
         for(unsigned vote=history;vote;vote&=vote-1)++votes;
-        if(diff>=gate&&votes>=3){moving=true;hit=now;}
+        // 仅 CSI 高灵敏度接受稍弱但持续的变化。要求连续八个样本
+        // 都高于静稳背景的第 90 百分位，且每个至多比普通门槛低一级。
+        const bool weak=csi&&sensitivity==2&&diff>noise90&&diff+1>=gate;
+        soft=uint8_t((soft<<1)|(weak?1:0));
+        if((diff>=gate&&votes>=3)||soft==0xff){moving=true;hit=now;}
         if(moving&&now-hit>=2300u)moving=false;
         if(!moving&&diff<gate)learn(diff,csi);
     }
 };
 
+// 下标是样本的时间顺序，0 是当前秒。只记录实际越线确认，
+// 不将亮点保持期重复计入后续秒。原始频谱和波动记录均不写入闪存。
+struct Activity {
+    static constexpr unsigned length=24;
+    uint8_t peak[length]={};
+    uint32_t start=0;
+    uint8_t gain=255;
+    bool csi=false;
+    void update(uint32_t now,const Detector &m,bool fromCsi,unsigned sensitivity){
+        if(!m.ready||m.gain!=sensitivity){
+            if(gain!=255)*this=Activity{};
+            return;
+        }
+        if(csi!=fromCsi||gain!=sensitivity){
+            memset(peak,0,length);start=now;
+            csi=fromCsi;gain=uint8_t(sensitivity);
+        }
+        const uint32_t seconds=(now-start)/1000;
+        if(seconds){
+            if(seconds>=length)memset(peak,0,length);
+            else{
+                memmove(peak+seconds,peak,length-seconds);
+                memset(peak,0,seconds);
+            }
+            start+=seconds*1000;
+        }
+        if(m.moving&&m.hit==now&&m.level>peak[0])peak[0]=m.level;
+    }
+};
+
 struct Analysis {
     Detector csi,rssi;
+    Activity activity;
     Lane lane[3];
     int strength=0;
     uint32_t prevAt=0,lastAp=0,total=0,stamps[32]={};

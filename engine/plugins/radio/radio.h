@@ -5,6 +5,7 @@
 extern "C" esp_err_t esp_crt_bundle_attach(void *);
 #include "protocol.h"
 #include <esp_tls.h>
+namespace boxRadio { static bool recordPlay(unsigned id,const char *url); }
 #include "player.h"
 
 namespace boxRadio {
@@ -31,8 +32,9 @@ static BOX_RADIO_API void stop(){
     Player::release();
     if(!running.load())phase.store(Idle);
 }
+static void resetBook();
 static BOX_RADIO_API void init(Preferences &store,bool on){
-    storage=&store;
+    storage=&store;resetBook();
     enabled.store(on);
     if(!on)stop();
 }
@@ -41,6 +43,7 @@ static void consume(void *context){
     services::tasks[1].fetch_add(1);
     auto *p=static_cast<Player*>(context);
     p->run();
+    p->track();
     p->~Player();
     free(p);
     running.store(false);
@@ -65,6 +68,7 @@ static BOX_RADIO_API void tick(uint32_t now,bool muted,bool online,bool voiceBus
     portENTER_CRITICAL(&control);
     if(!pending.load()){portEXIT_CRITICAL(&control);return;}
     running.store(true);pending.store(false);cancel.store(false);
+    unsigned requestedId=unsigned(station.load());
     char url[sizeof(nextUrl)];memcpy(url,nextUrl,sizeof(url));
     portEXIT_CRITICAL(&control);
     decoded.store(0);gaps.store(0);retries.store(0);bitrate.store(0);rate.store(0);
@@ -77,6 +81,7 @@ static BOX_RADIO_API void tick(uint32_t now,bool muted,bool online,bool voiceBus
     if(!mem){failedToStart("电台缓冲空间不足");return;}
     auto *p=new(mem) Player;
     memcpy(p->source,url,sizeof(url));
+    p->stationId=requestedId;
     p->version=speakerDriver::detail::snapshot().version;
     if(xTaskCreatePinnedToCore(consume,"radio",9216,p,tskIDLE_PRIORITY+3,nullptr,0)!=pdPASS){
         p->~Player();free(p);failedToStart("电台任务内存不足");
@@ -108,6 +113,18 @@ static char *load(unsigned i,char (&row)[rowMax]){
     }
     *row=0;return row;
 }
+} // namespace boxRadio
+#include "catalog.h"
+namespace boxRadio {
+static void resetBook(){bookRevision.store(esp_random()|1u);}
+static bool recordPlay(unsigned id,const char *source){
+    packages::StoreGuard guard;
+    if(!guard.acquired||!packages::db||packages::db->upload)return false;
+    Book b;
+    bool ok=b.read()&&b.hit(id,source);
+    countError.store(!ok);
+    return true;
+}
 // 用户操作可打断电台。脚本只能在空闲时请求已有槽位，无法写入或替换地址。
 static bool queueStation(const char *url,unsigned index,unsigned duration,bool manual,unsigned revision){
     portENTER_CRITICAL(&control);
@@ -121,11 +138,14 @@ static bool queueStation(const char *url,unsigned index,unsigned duration,bool m
     return ok;
 }
 static BOX_RADIO_API bool preset(unsigned index,unsigned duration){
-    if(index>=slotCount||!duration||duration>1440||!enabled.load()||!storage||blocked.load())return false;
+    if(!duration||duration>1440||!enabled.load()||!storage||blocked.load())return false;
     unsigned revision=selection.load();
     if(!idle()||speakerDriver::playing()||boxSound::running||boxSound::audibleAlarm())return false;
-    char row[rowMax];const char *url=load(index,row);
-    return *url&&queueStation(url,index,duration,false,revision);
+    packages::StoreGuard guard;
+    Book b;
+    if(!guard.acquired||!b.read())return false;
+    int i=b.find(index);
+    return i>=0&&queueStation(b.list[i]->url(),index,duration,false,revision);
 }
 static const char *command(char *body){
     if(!strcmp(body,"stop")){stop();return nullptr;}
@@ -133,21 +153,40 @@ static const char *command(char *body){
     if(!id)return "缺少电台编号";
     *id++=0;char *arg=strchr(id,'\n');
     if(arg)*arg++=0;
-    unsigned index;
-    StationKey key;
-    if(!number(id,slotCount-1,index)||!stationKey(index,key))return "电台编号无效";
+    bool adding=!strcmp(body,"save")&&!strcmp(id,"new");
+    unsigned index=0;
+    if(!adding&&!number(id,INT32_MAX,index))return "电台编号无效";
+    packages::StoreGuard guard;
+    if(!guard.acquired)return "资源正在写入，请稍后重试";
+    Book b;
+    if(!b.read())return "无法读取电台目录，请检查资源区";
+    int i=adding?-1:b.find(index);
+    if(!adding&&i<0)return "电台已移除，请刷新列表";
     if(!strcmp(body,"play")&&arg){
         unsigned duration;
         if(!number(arg,1440,duration))return "自动停止请填写 0 到 1440 分钟";
         const char *reason=blocked.load();
         if(reason)return reason;
-        char row[rowMax];const char *url=load(index,row);
-        if(!*url)return "请先保存电台";
         stop();
-        return queueStation(url,index,duration,true,0)?nullptr:"当前电台不可用";
+        return queueStation(b.list[i]->url(),index,duration,true,0)?nullptr:"当前电台不可用";
     }
+    const char *failure="目录保存失败，请检查资源区剩余空间，或等待上传结束后重试";
+    if(!strcmp(body,"pin")&&arg){
+        unsigned on;
+        if(!number(arg,1,on))return "置顶状态无效";
+        b.pin(i,on);return b.save()?nullptr:failure;
+    }
+    if(!strcmp(body,"move")&&arg){
+        unsigned dest;
+        if(!number(arg,INT32_MAX,dest))return "排序目标无效";
+        int to=b.find(dest);
+        if(to<0||b.list[to]->pinned()!=b.list[i]->pinned())return "请在同一组内排序，跨组请先切换置顶";
+        b.move(i,to);return b.save()?nullptr:failure;
+    }
+    bool invalidate=true;
+    alignas(4) uint8_t entry[sizeof(Record)+rowMax+4];
     if(!strcmp(body,"remove")&&!arg){
-        if(storage->isKey(key)&&!storage->remove(key))return "删除失败";
+        b.move(i,int(b.count-1));--b.count;
     }else if(!strcmp(body,"save")&&arg){
         char *url=strchr(arg,'\n');
         if(!url)return "请填写电台名称和地址";
@@ -155,11 +194,23 @@ static const char *command(char *body){
         if(!validName(arg))return "电台名称需要 1 到 48 个 UTF-8 字节";
         Endpoint ep;
         if(!ep.parse(url))return "请输入不超过 320 字节的 HTTP 或 HTTPS 直链，不含空格、账号和片段";
-        url[-1]='\n';
-        if(storage->putString(key,arg)!=strlen(arg))return "保存失败，请检查配置区空间";
+        if(adding){
+            // 找到首个空闲编号，展示位置与编号相互独立。
+            auto *used=static_cast<uint8_t*>(ps_calloc(b.count+1,1));
+            if(!used)return "内存不足，请稍后重试";
+            for(unsigned j=0;j<b.count;j++)if(b.list[j]->id()<b.count)used[b.list[j]->id()]=1;
+            while(used[index])++index;
+            free(used);i=int(b.count++);
+            b.list[i]=Book::fill(entry,index,arg,url);
+        }else{
+            auto *old=b.list[i];
+            invalidate=strcmp(old->url(),url)!=0;
+            b.list[i]=Book::fill(entry,old->flags,arg,url);
+            b.list[i]->hits=old->hits;
+        }
     }else return "无法识别的电台操作";
-    selection.fetch_add(1);
-    if(station.load()==int(index)){stop();station.store(-1);}
+    if(!b.save())return failure;
+    if(invalidate&&station.load()==int(index)){stop();station.store(-1);}
     return nullptr;
 }
 static BOX_RADIO_API esp_err_t http(httpd_req_t *r){
@@ -172,8 +223,6 @@ static BOX_RADIO_API esp_err_t http(httpd_req_t *r){
         const char *why=command(body);
         if(why)return remote::fail(r,"400 Bad Request",why);
     }
-    // JSON 中每个输入字节至多转义为两字节，另留字段名和状态计数的空间。
-    static_assert(2048+slotCount*(2*(nameMax+urlMax)+24)<sizeof(remote::work->payload),"radio status capacity");
     remote::Json j;
     const char *states[]={"idle","connecting","buffering","playing","retrying","error","offline"};
     bool starting=pending.load(),stopping=!starting&&running.load()&&cancel.load();
@@ -199,17 +248,40 @@ static BOX_RADIO_API esp_err_t http(httpd_req_t *r){
              secure.load()?"true":"false",tlsTries.load(),duplicates.load(),stalls.load(),transitMs.load(),played);
     j.append(",\"firstByteMs\":%u,\"inputMs\":%u,\"inputSpanMs\":%u,\"reads\":%u",
              firstByteMs.load(),inputMs.load(),inputSpanMs.load(),readCount.load());
-    j.append(",\"stations\":[");
-    for(unsigned i=0;i<slotCount;++i){
-        char row[rowMax];const char *url=load(i,row);
-        j.append("%s{\"name\":",i?",":"");j.string(row);
-        j.append(",\"url\":");j.string(url);j.append("}");
-    }
-    j.append("]}");
-    if(j.n>=j.limit)return httpd_resp_send_500(r);
     httpd_resp_set_type(r,"application/json; charset=utf-8");
     httpd_resp_set_hdr(r,"Cache-Control","no-store");
-    return httpd_resp_send(r,j.buffer,j.n);
+    char query[36]={};
+    if(r->method==HTTP_GET&&httpd_req_get_url_query_len(r))
+        httpd_req_get_url_query_str(r,query,sizeof(query));
+    unsigned rev=bookRevision.load(),seen=0;
+    bool brief=!strcmp(query,"status=1")||(!strncmp(query,"rev=",4)&&number(query+4,UINT32_MAX,seen)&&seen==rev);
+    Book b;
+    if(!brief){
+        packages::StoreGuard guard;
+        if(!guard.acquired||!b.read())return remote::fail(r,"503 Service Unavailable","电台目录忙，请稍后刷新");
+        rev=bookRevision.load();
+    }
+    j.append(",\"radioRev\":%u,\"countError\":%s",rev,countError.load()?"true":"false");
+    bool chunks=false;
+    if(!brief){
+        j.append(",\"stations\":[");
+        for(unsigned i=0;i<b.count;++i){
+            if(j.n>=j.limit)return ESP_FAIL;
+            if(j.limit-j.n<1024){
+                if(httpd_resp_send_chunk(r,j.buffer,j.n)!=ESP_OK)return ESP_FAIL;
+                chunks=true;j.n=0;
+            }
+            const auto *v=b.list[i];
+            j.append("%s{\"id\":%u,\"pinned\":%s,\"plays\":%u,\"name\":",i?",":"",v->id(),v->pinned()?"true":"false",v->hits);
+            j.string(v->name());j.append(",\"url\":");j.string(v->url());j.append("}");
+        }
+        j.append("]");
+    }
+    j.append("}");
+    if(j.n>=j.limit)return ESP_FAIL;
+    if(!chunks)return httpd_resp_send(r,j.buffer,j.n);
+    if(httpd_resp_send_chunk(r,j.buffer,j.n)!=ESP_OK)return ESP_FAIL;
+    return httpd_resp_send_chunk(r,nullptr,0);
 }
 #undef BOX_RADIO_API
 } // namespace boxRadio

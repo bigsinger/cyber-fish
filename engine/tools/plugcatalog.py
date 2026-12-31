@@ -7,6 +7,10 @@ DIRECTORIES = (0x860000, 0x861000)
 LEGACY = b"CBP2\x02\0\0\0"
 SHARED = b"CBP3\x03\0\0\0"
 MARKER = b"CBP3-S3"
+RADIO_MARKER = b"CB-RADIO-1"
+RADIO_OWNER = 36
+RADIO_HEADER = struct.Struct("<4I")
+RADIO_MAGIC, RADIO_LOG_MIN = 0x314C4252, 256
 PAGE, COUNT = 4096, 766
 PLUGIN = struct.Struct("<48s4I4B")
 SLOTS, PLUGIN_LIMIT = 8, 96 * 1024
@@ -19,6 +23,29 @@ def _u32(data, pos):
 
 def sequence(index):
     return _u32(index, 1024 if index[:8] == SHARED else 8)
+
+
+def has_radio(index):
+    """仅以活动目录的页归属为准，忽略旧页和旧版 NVS 中的电台。"""
+    return index[:8] == SHARED and RADIO_OWNER in index[148:914]
+
+
+def _page_data(pages, owners, owner):
+    return b"".join(pages[i*PAGE:(i+1)*PAGE] for i, n in enumerate(owners) if n == owner)
+
+
+def _check_radio(data):
+    # 目录后面的播放次数日志可就地追加，校验只覆盖固定头之后的目录正文。
+    magic, used, count, crc = RADIO_HEADER.unpack_from(data)
+    if magic != RADIO_MAGIC or used < RADIO_HEADER.size or used % 8:
+        raise ValueError("电台目录头或长度无效")
+    # 单条记录至少占 16 字节。清空列表也保留目录，避免重新导入旧版 NVS。
+    if count > (used - RADIO_HEADER.size) // 16:
+        raise ValueError("电台目录记录数超出正文容量")
+    if (used + RADIO_LOG_MIN + PAGE - 1) // PAGE != len(data) // PAGE:
+        raise ValueError("电台目录页数或日志预留空间不符")
+    if zlib.crc32(memoryview(data)[RADIO_HEADER.size:used]) != crc:
+        raise ValueError("电台目录内容校验失败")
 
 
 def active(raw):
@@ -70,13 +97,15 @@ def checked(raw):
                 seen.add(value)
             entries.extend(((size, crc), (previous, prev_crc)))
     owners = index[148:914]
-    if max(owners) > len(entries):
+    if max(owners) > (RADIO_OWNER if index[:8] == SHARED else len(entries)):
         raise ValueError("玩法或插件页归属超出范围")
+    if has_radio(index):
+        _check_radio(_page_data(pages, owners, RADIO_OWNER))
     for owner, (size, checksum) in enumerate(entries, 1):
         if size > 1024*1024 or owners.count(owner) != (size+PAGE-1)//PAGE:
             raise ValueError("玩法、点缀图或插件页数不符")
         if size:
-            payload = b"".join(pages[i*PAGE:(i+1)*PAGE] for i, n in enumerate(owners) if n == owner)
+            payload = _page_data(pages, owners, owner)
             if zlib.crc32(payload[:size]) != checksum:
                 raise ValueError("玩法、点缀图或插件内容校验失败")
     return pos, index

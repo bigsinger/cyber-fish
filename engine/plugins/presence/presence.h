@@ -59,7 +59,7 @@ struct View {
     Phase phase;
     bool csi;
     int8_t strength;
-    uint8_t progress,score;
+    uint8_t progress,score,gain,activity[Activity::length];
     uint16_t count;
     uint8_t hz10,csiProgress;
     uint32_t total,at;
@@ -202,7 +202,9 @@ static BOX_PRESENCE_API void tick(uint32_t now,bool online){
     const Detector &m=csi?track.csi:track.rssi;
     v.phase=!m.ready?Learning:m.moving?Change:Steady;
     v.csi=csi;v.strength=int8_t(track.strength);v.progress=uint8_t(m.progress(now,csi?30:16));
-    v.score=m.level;v.count=m.count;
+    v.score=m.level;v.count=m.count;v.gain=uint8_t(sensitivity);
+    track.activity.update(now,m,csi,sensitivity);
+    memcpy(v.activity,track.activity.peak,sizeof(v.activity));
 #if CONFIG_ESP32_WIFI_CSI_ENABLED
     v.hz10=uint8_t(track.rate10(now));v.csiProgress=uint8_t(track.csi.progress(now,30));
     v.total=track.total;v.at=track.prevAt;v.error=driverError;
@@ -215,7 +217,7 @@ static BOX_PRESENCE_API void overlay(uint16_t *pixels){
     if(!(config.load()&1u)||!pixels)return;
     const View s=snapshot();
     if(s.phase==NoData)return;
-    // 只显示单一状态点。固定在右侧中部，避免盖住上/下边缘的日期或提示。
+    // 主点给出当前状态。下面五个小点从上到下表示过去五个秒格。
     const bool motion=s.phase==Change;
     const int radius=motion?4:3;
     const int halo=motion?6+int(millis()%900u)/225:0;
@@ -228,6 +230,19 @@ static BOX_PRESENCE_API void overlay(uint16_t *pixels){
             if(d<=radius*radius)p[x]=color;
             else if(d<=(radius+1)*(radius+1))p[x]=0x0906;
             else if(halo&&d<=halo*halo&&d>(halo-1)*(halo-1))p[x]=0x25b5;
+        }
+    }
+    for(int i=1;i<=5;i++){
+        if(!s.activity[i])continue;
+        const int r=s.activity[i]>=65?2:1;
+        const uint16_t tint=i<3?0x3ff8:i<5?0x25b5:0x2450;
+        for(int y=-r-1;y<=r+1;y++){
+            auto *p=pixels+240*(126+7*i+y)+226;
+            for(int x=-r-1;x<=r+1;x++){
+                const int d=x*x+y*y;
+                if(d<=r*r)p[x]=tint;
+                else if(d<=(r+1)*(r+1))p[x]=0x0906;
+            }
         }
     }
 }
@@ -254,6 +269,7 @@ static BOX_PRESENCE_API esp_err_t http(httpd_req_t *r){
     View s=snapshot();
     if(relearn.load()&&s.phase!=NoData){s.phase=Learning;s.count=0;s.progress=s.score=0;}
     unsigned value=config.load();
+    if(s.phase==Learning||s.gain!=(value>>1))memset(s.activity,0,sizeof(s.activity));
     const char *stage=s.phase==Learning?"calibrating":s.phase==Steady?"steady":s.phase==Change?"activity":"offline";
     int age=s.total?int((millis()-s.at)&0x7fffffffu):-1;
     const char *health="offline";
@@ -273,7 +289,7 @@ static BOX_PRESENCE_API esp_err_t http(httpd_req_t *r){
 #if CONFIG_ESP32_WIFI_CSI_ENABLED
        ",\"rxTotal\":%u,\"rxInvalid\":%u,\"rxOther\":%u,\"rxChannel\":%u,\"rxAccepted\":%u"
 #endif
-       "}",
+       ",\"activity\":[",
        stage,s.phase==NoData?"none":s.csi?"csi":"rssi",int(s.strength),unsigned(s.score),
        unsigned(s.progress),unsigned(s.count),value&1u?"true":"false",value>>1,
        unsigned(s.hz10),unsigned(s.csiProgress),age,health,unsigned(s.total),s.error,
@@ -284,6 +300,12 @@ static BOX_PRESENCE_API esp_err_t http(httpd_req_t *r){
 #endif
        );
     if(len<=0||unsigned(len)>=sizeof(out))return httpd_resp_send_500(r);
+    for(unsigned i=0;i<Activity::length;i++){
+        const int n=snprintf(out+len,sizeof(out)-len,"%u%s",unsigned(s.activity[i]),
+                            i+1==Activity::length?"]}":",");
+        if(n<=0||unsigned(n)>=sizeof(out)-len)return httpd_resp_send_500(r);
+        len+=n;
+    }
     httpd_resp_set_type(r,"application/json; charset=utf-8");
     httpd_resp_set_hdr(r,"Cache-Control","no-store");
     return httpd_resp_send(r,out,len);

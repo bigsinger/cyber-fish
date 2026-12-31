@@ -69,3 +69,17 @@
  #pluginBox .pluginControls label{gap:4px;font-size:13px}
  #pluginBox .foldBody button:not(.wSwitch),#radioBox .foldBody button:not(.wSwitch){font-size:13px;padding-inline:7px}
 }
+
+#radioBox #radioList>.row{gap:5px;position:relative;min-height:54px}
+#radioList .row>div{flex:1;min-width:0}
+#radioList strong{display:block;line-height:1.35;overflow-wrap:anywhere}
+#radioList .row small{display:block;font-size:12px;line-height:1.35;color:var(--quiet);margin-top:2px}
+#radioList .row.pinned small,#radioList .pinned .radioPin{color:var(--glow)}
+#radioBox #radioList button{padding-inline:8px}
+#radioBox #radioList button.radioDrag{touch-action:none;cursor:grab;font-size:21px;padding:0;width:29px;min-width:29px;line-height:38px;border:0;background:transparent;color:var(--quiet);user-select:none;-webkit-user-select:none}
+#radioBox #radioList .moving{background:var(--rim);border-radius:9px}
+#radioBox #radioList .moving button.radioDrag{color:var(--glow);cursor:grabbing}
+#radioList .insertBefore{box-shadow:inset 0 2px var(--glow)}
+#radioList .insertAfter{box-shadow:inset 0 -2px var(--glow)}
+#radioSortHint{margin:10px 0 4px}
+@media(max-width:380px){#radioBox #radioList button{padding-inline:5px}#radioBox #radioList>.row{gap:3px}}

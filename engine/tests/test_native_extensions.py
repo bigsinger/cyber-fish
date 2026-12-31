@@ -38,6 +38,9 @@ class NativeServices(unittest.TestCase):
     def test_alarm_names(self):
         self.check('alarm-names')
 
+    def test_radio_catalog(self):
+        self.check('../../plugins/radio/tests/catalog')
+
     def test_wifi_csi(self):
         self.check('presence', 1)
 

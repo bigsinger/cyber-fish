@@ -57,7 +57,65 @@ static void samples(unsigned n,bool send,bool changes=false){
         tick(ms,true);
     }
 }
+static bool emptyTrail(const uint8_t *peaks){
+    for(unsigned i=0;i<Activity::length;i++)if(peaks[i])return false;
+    return true;
+}
+static void testTrail(){
+    Activity a;
+    Detector d;
+    d.ready=d.moving=true;d.gain=1;
+    const uint32_t base=0xfffffe00u;
+    auto push=[&](unsigned offset,uint8_t level,bool csi=true){
+        d.hit=base+offset;
+        d.level=level;
+        a.update(d.hit,d,csi,d.gain);
+    };
+    push(0,25);push(250,88);push(625,37);
+    assert(a.peak[0]==88&&a.peak[1]==0);
+    // 状态保持中但无新触发，跨过毫秒回绕后只应留一个历史点。
+    a.update(base+1500,d,true,d.gain);
+    assert(!a.peak[0]&&a.peak[1]==88);
+    push(2350,48);
+    assert(a.peak[0]==48&&a.peak[1]==0&&a.peak[2]==88);
+    a.update(base+23999,d,true,d.gain);assert(a.peak[23]==88);
+    a.update(base+24000,d,true,d.gain);assert(!a.peak[23]&&a.peak[22]==48);
+    a.update(base+49999,d,true,d.gain);assert(emptyTrail(a.peak));
+    push(50000,67);push(51000,91,false);
+    assert(a.peak[0]==91&&!a.peak[1]);
+    a.update(base+51500,d,false,2);assert(emptyTrail(a.peak));
+    push(52000,30);d.ready=false;
+    a.update(base+52500,d,true,d.gain);assert(emptyTrail(a.peak));
+}
+static void testWeak(){
+    for(unsigned gain=0;gain<3;gain++){
+        Detector d;
+        for(unsigned i=1;i<=110;i++)d.observe(i*100,1,true,gain);
+        assert(d.ready&&d.noise90==1&&d.calibration==4);
+        for(unsigned i=111;i<=117;i++)d.observe(i*100,2,true,gain);
+        assert(!d.moving);
+        // 一次弱波动中断即从头累计。只有高档连续八帧才会触发。
+        d.observe(11800,0,true,gain);
+        for(unsigned i=119;i<=125;i++)d.observe(i*100,2,true,gain);
+        assert(!d.moving);
+        d.observe(12600,2,true,gain);assert(d.moving==(gain==2));
+        d.pause();
+        for(unsigned i=127;i<=133;i++)d.observe(i*100,2,true,gain);
+        assert(!d.moving);
+    }
+    // 背景本身就在门槛下一级时，不能误用弱波动路径。
+    Detector noise;
+    for(unsigned i=1;i<=110;i++)noise.observe(i*100,i%6?1:2,true,2);
+    assert(noise.noise90==2&&noise.threshold(2)==3);
+    for(unsigned i=111;i<=140;i++)noise.observe(i*100,2,true,2);
+    assert(!noise.moving);
+    Detector r;
+    for(unsigned i=1;i<=110;i++)r.observe(i*400,0,false,2);
+    for(unsigned i=111;i<=120;i++)r.observe(i*400,1,false,2);
+    assert(!r.moving);
+}
 int main(){
+    testWeak();testTrail();
     frame.buf=buffer;
     Band a,b;
     assert(!spectrum(nullptr,0,0,a)&&!spectrum(buffer,128,0,a));
@@ -149,7 +207,13 @@ int main(){
     assert(post("dot\n1")==200&&settings.value==5);
     overlay(panel+1);
     assert(!panel[0]&&!panel[240*240+1]&&panel[1+120*240+226]==0x3ff8);
+    assert(!emptyTrail(snapshot().activity));
+    samples(10,false);
+    overlay(panel+1);
+    assert(panel[1+133*240+226]==0x3ff8);
+    assert(getStatus()==200&&req.sent.find("\"activity\":[")!=std::string::npos);
     assert(post("calibrate")==200&&req.sent.find("calibrating")!=std::string::npos);
+    assert(req.sent.find("\"activity\":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]")!=std::string::npos);
     samples(1,false);
     assert(snapshot().phase==Learning);
 #if CONFIG_ESP32_WIFI_CSI_ENABLED
@@ -169,8 +233,10 @@ int main(){
     assert(snapshot().counts.foreign&&snapshot().counts.wrongChannel&&snapshot().counts.bad);
     assert(snapshot().hz10==100&&snapshot().csiProgress==100);
     samples(8,true,true);assert(snapshot().csi&&snapshot().phase==Change);
-    samples(30,true);assert(snapshot().phase==Steady);
+    assert(!emptyTrail(snapshot().activity));
+    samples(30,true);assert(snapshot().phase==Steady&&!emptyTrail(snapshot().activity));
     samples(8,false);assert(!snapshot().csi&&snapshot().phase==Steady);
+    assert(emptyTrail(snapshot().activity));
     const auto oldRx=callback;void *oldCookie=mockCookie;
     fake.bssid[5]++;
     samples(5,false);assert(snapshot().phase==Learning);

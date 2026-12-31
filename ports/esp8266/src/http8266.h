@@ -131,7 +131,7 @@ struct Request {
         c.printf_P(PSTR("HTTP/1.1 200 OK\r\nContent-Type: %s\r\nConnection: %s\r\nCache-Control: %s\r\nX-Content-Type-Options: nosniff\r\n"),
             type,close?"close":"keep-alive",cache?"private, max-age=604800, immutable":"no-store");
         if(zip)c.print(F("Content-Encoding: gzip\r\n"));
-        if(page)c.print(F("X-Frame-Options: DENY\r\nContent-Security-Policy: default-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'\r\n"));
+        if(page)c.print(F("X-Frame-Options: DENY\r\nContent-Security-Policy: style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'\r\n"));
         if(bytes)c.printf_P(PSTR("Content-Length: %u\r\n\r\n"),unsigned(bytes));
         else c.print(F("Transfer-Encoding: chunked\r\n\r\n"));
     }

@@ -106,7 +106,7 @@ def assets(c, root, key):
     page = c.send("/")
     assert c.headers["content-encoding"] == "gzip"
     policy = c.headers["content-security-policy"]
-    assert "connect-src 'self';" in policy and "open-meteo.com" not in policy
+    assert "connect-src" not in policy and "default-src" not in policy and "frame-ancestors 'none'" in policy
     assert gzip.decompress(page) == (root / "web/index.html").read_bytes()
     for image in ("pond-atlas.webp", "pets2.webp"):
         assert c.send("/"+image+"?v=1") == (root / "web" / image).read_bytes()

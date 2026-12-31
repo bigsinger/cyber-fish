@@ -810,11 +810,7 @@ static esp_err_t serve(httpd_req_t *r){
         httpd_resp_set_hdr(r,"Cache-Control","no-store");
         httpd_resp_set_hdr(r,"Content-Encoding","gzip");
         httpd_resp_set_hdr(r,"X-Frame-Options","DENY");
-        httpd_resp_set_hdr(r,"Content-Security-Policy","default-src 'self'; connect-src 'self'"
-#ifdef CYBERBOX_VOICE
-            " https://raw.githubusercontent.com https://cdn.jsdelivr.net"
-#endif
-            "; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+        httpd_resp_set_hdr(r,"Content-Security-Policy","style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
     }else httpd_resp_set_hdr(r,"Cache-Control","private, max-age=3600");
     return httpd_resp_send(r,(const char*)file->data,file->size);
 }

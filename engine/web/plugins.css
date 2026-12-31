@@ -47,12 +47,13 @@
 #pluginBox .pluginState.running,#radioNow strong{color:var(--glow)}
 #pluginBox .pluginControls{flex-wrap:wrap;margin-top:7px}
 #pluginBox .pluginControls label{display:flex;align-items:center;gap:6px;color:inherit;font-weight:500;margin:0 auto 0 0;font-size:14px}
-#pluginBox .foldBody button:not(.wSwitch),#radioBox .foldBody button{
+#pluginBox .foldBody button:not(.wSwitch),#radioBox .foldBody button:not(.wSwitch){
  font-size:14px;min-height:37px;white-space:nowrap;flex:none;padding:5px 10px;border-radius:9px
 }
 #pluginBox .pluginUpload.primary{width:100%}
 #pluginBox #pluginReload{margin-left:auto}
 #radioNow>div,#radioList strong{flex:1;min-width:0;overflow-wrap:anywhere}
+#radioInfo.filling::after{content:"";display:block;height:4px;border-radius:2px;background:linear-gradient(to right,var(--glow) var(--fill),var(--rim) var(--fill));margin:5px 0 2px}
 #radioBox label{display:block;font-size:15px;color:inherit;font-weight:500;margin:8px 0}
 #radioBox .row label{margin-right:auto}
 #radioBox input{width:100%;min-width:0;font-size:16px;padding:6px 9px}
@@ -66,5 +67,5 @@
 @media(max-width:380px){
  #pluginBox .pluginControls{gap:5px}
  #pluginBox .pluginControls label{gap:4px;font-size:13px}
- #pluginBox .foldBody button:not(.wSwitch),#radioBox .foldBody button{font-size:13px;padding-inline:7px}
+ #pluginBox .foldBody button:not(.wSwitch),#radioBox .foldBody button:not(.wSwitch){font-size:13px;padding-inline:7px}
 }

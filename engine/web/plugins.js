@@ -318,7 +318,7 @@ const pluginUI=((lockPage)=>{
   $('voiceBox').hidden=!rows.get('voice')?.data.running;
   radio.hidden=!rows.get('radio')?.data.running;
   serviceView();
-  if(radio.hidden){program=null;closeEditor();$('radioList').replaceChildren()}
+  if(radio.hidden){detach();program=null;closeEditor();$('radioList').replaceChildren()}
   if(restarting){restarting=false;notices('plugin','盒子已重新连接，请核对插件状态。')}
  }
  async function change(p,op,value=0){
@@ -381,24 +381,148 @@ const pluginUI=((lockPage)=>{
   $('radioEditor').hidden=false;$('radioAdd').hidden=true;
   notices('radio','');name.focus()
  }
+ // 仅点击播放才会从浏览器请求用户选中的地址。控制台访问码只用于发往盒子的同源请求。
+ const route=$('radioRelay'),viaBrowser=()=>route.getAttribute('aria-checked')==='true';
+ let relay=null,leaving=false;
+ route.onclick=()=>{
+  route.setAttribute('aria-checked',String(!viaBrowser()));
+  $('radioRelayNote').hidden=!viaBrowser()
+ };
+ function lost(id){
+  const headers={'X-Lagoon':'1','Content-Type':'application/octet-stream'};
+  if(secret)headers['X-Pin']=secret;
+  fetch('/radio?lost='+id,{method:'POST',mode:'same-origin',redirect:'error',keepalive:true,headers,body:new Uint8Array()}).catch(()=>{})
+ }
+ function detach(report=false){
+  const session=relay;if(!session)return;
+  relay=null;session.source?.abort();session.upload?.abort();
+  if(report)lost(session.id)
+ }
+ window.addEventListener('pagehide',()=>{leaving=true;detach(true)});
+ window.addEventListener('pageshow',()=>{leaving=false});
+ async function forward(session,addr){
+  const active=()=>relay===session;
+  const delay=ms=>new Promise(done=>setTimeout(done,ms));
+  const block=new Uint8Array(8192);
+  let used=0,seq=0,last=Date.now(),reset=false;
+  async function feed(chunk){
+   const url='/radio?feed='+session.id+'&seq='+seq+(reset?'&reset=1':''),deadline=Date.now()+16000;
+   for(let retry=0;active();retry++){
+    session.upload=new AbortController();
+    try{
+     // 顺序提交，确认丢失时重送同一序号，盒子只入队一次。
+     const bytes=await get(url,chunk,session.upload,3500);
+     if(JSON.parse(new TextDecoder().decode(bytes)).ok!==true)throw Error();
+     seq++;reset=false;last=Date.now();return
+    }catch(e){
+     if(!active())return;
+     if(e===401||e===409)throw e;
+     if(Date.now()>=deadline||(e!==429&&(retry>=2||e>=400&&e<500)))throw '盒子未能接收转送，请检查局域网后再播放。';
+     await delay(e===429?300:500)
+    }
+   }
+  }
+  let retries=0;
+  try{
+   const u=new URL(addr);
+   if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.hash)throw '请检查电台地址。';
+   while(active()){
+    const source=session.source=new AbortController();
+    let timer,fixed=false,received=0;
+    const guard=ms=>{timer=setTimeout(()=>source.abort(),ms)};
+    try{
+     guard(7000);
+     const r=await fetch(u.href,{mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal:source.signal});
+     clearTimeout(timer);
+     if(!active())return;
+     if(r.status!==200)throw '电台返回 HTTP '+r.status+'，请检查播放地址。';
+     const mime=(r.headers.get('content-type')||'').split(';')[0].trim();
+     if(!/^audio\/(?:x-)?(?:mp3|mpeg3?)$/i.test(mime)||r.headers.get('icy-metaint'))throw '转送需要不带 ICY 元数据的 MP3 音频直链。';
+     if(!r.body?.getReader)throw '浏览器不支持流式转送，请改用设备直连。';
+     fixed=r.headers.has('content-length');
+     const reader=r.body.getReader();
+     for(;;){
+      guard(received<16384?8000:5500);
+      const {done,value}=await reader.read();
+      clearTimeout(timer);
+      if(!active())return;
+      if(done){
+       if(!received)throw '电台没有返回音频，请检查播放地址。';
+       if(used)await feed(block.subarray(0,used));
+       await feed(block.subarray(0,0));
+       if(active())relay=null;
+       return
+      }
+      received+=value.length;
+      for(let i=0;active()&&i<value.length;){
+       const n=Math.min(block.length-used,value.length-i);
+       block.set(value.subarray(i,i+n),used);used+=n;i+=n;
+       if(used>=5120||Date.now()-last>=1100){
+        await feed(block.subarray(0,used));used=0
+       }
+      }
+      if(!active())return;
+      if(received>=65536)retries=0
+     }
+    }catch(e){
+     if(!active())return;
+     if(typeof e==='string'||typeof e==='number')throw e;
+     if(fixed)throw '音频文件传输中断，请重新播放。';
+     if(++retries>2)throw '浏览器无法持续获取音频。请确认电台允许跨域访问、网络可用，或关闭转送后再播放。';
+     // 丢弃尚未提交的残片。首包重发仍用相同 seq 和 reset，交由盒子去掉断点重叠。
+     source.abort();used=0;reset=seq>0;
+     await delay(350*retries)
+    }finally{clearTimeout(timer);source.abort()}
+   }
+  }catch(e){
+   if(!active())return;
+   detach(e!==409&&e!==401);
+   if(e===401)authFail();
+   else if(e!==409)notices('radio',typeof e==='string'?e:'浏览器转送失败，请确认电台允许跨域访问。',true);
+   schedule(0)
+  }
+ }
  function paint(data){
   if(!Array.isArray(data.stations))throw Error();
   if(!program&&!timing)minutes.value=data.minutes||0;
   program=data;
-  const state=({idle:'空闲',connecting:'正在连接',buffering:'正在缓冲',playing:'收听中',retrying:'重新连接',stopping:'正在停止',error:'播放失败'})[data.phase]||'待机';
-  $('radioState').textContent=state;
+  if(relay&&(data.relay!==relay.id||!working()||data.phase==='stopping'))detach();
+  const phase=data.phase,info=[],playing=phase==='playing',retry=phase==='retrying',failed=phase==='error';
+  const state=({idle:'空闲',connecting:'正在连接',buffering:data.frames?'补充缓冲':'正在缓冲',playing:'收听中',retrying:'正在重连',offline:'等待联网',stopping:'正在停止',error:'播放失败'})[phase]||'待机';
+  const badge=$('radioState'),line=$('radioInfo'),error=$('radioError');
+  if(badge.textContent!==state)badge.textContent=state;
+  badge.classList.toggle('warn',failed||phase==='offline');
   $('radioTitle').textContent=data.stations[data.station]?.name||'选择电台';
-  const info=[];
-  if(working()){
-   if(data.rate>0)info.push(data.rate/1000+' kHz');
+  const sec=n=>(n/1000).toFixed(1),target=data.targetMs||0,buffer=data.bufferMs||0;
+  const loading=phase==='buffering'&&target>0;
+  if(loading)line.style.setProperty('--fill',Math.min(100,100*buffer/target)+'%');
+  else line.style.removeProperty('--fill');
+  line.classList.toggle('filling',loading);
+  // 码率和采样率可能属于上次响应。只展示已在播放的流，重连次数不代表仍在重试。
+  if(playing){
    if(data.kbps>0)info.push(data.kbps+' kbps');
-   if(data.bufferMs>0)info.push('缓存 '+(data.bufferMs/1000).toFixed(1)+' 秒');
-   if(data.underruns)info.push('缺数据 '+data.underruns+' 次');
-   if(data.retries)info.push('重试 '+data.retries+' 次');
-   if(data.remaining>0)info.push('剩余 '+Math.floor(data.remaining/60)+' 分 '+data.remaining%60+' 秒')
+   if(buffer)info.push('缓存 '+sec(buffer)+' 秒');
+   if(data.recoveries)info.push('已恢复 '+data.recoveries+' 次')
+  }else if(phase==='offline')info.push('家庭 Wi-Fi 断开，联网后自动重连');
+  else if(failed){
+   if(data.attempt)info.push('已尝试 '+data.attempt+' 次');
+   if(data.stalls)info.push('断流 '+data.stalls+' 次');
+   if(data.attemptStatus>=400)info.push('HTTP '+data.attemptStatus);
+   else if(data.tlsError)info.push('加密连接异常');
+   else if(data.netErr)info.push('网络错误 '+data.netErr);
+   else if(data.lastDrop==='connect')info.push('连接未建立');
+   else if(data.lastDrop==='timeout')info.push('等候数据超时')
+  }else if(phase==='connecting'||retry||phase==='buffering'){
+   if(loading)info.push('缓存 '+sec(buffer)+' / '+sec(target)+' 秒');
+   else if(retry||data.attempt>1)info.push('第 '+Math.max(1,data.retries||data.attempt-1||1)+' 次重连');
+   if(data.waitMs>=2000)info.push('已等待 '+Math.floor(data.waitMs/1000)+' 秒');
+   else if(!loading&&!retry&&data.attemptStatus===200&&data.attemptBytes>0)info.push('正在识别音频')
   }
-  $('radioInfo').textContent=info.join(' · ');
-  $('radioError').textContent=data.error||'';
+  if(working()&&data.relay)info.unshift('浏览器转送');
+  if(working()&&data.remaining>0)info.push('剩余 '+Math.floor(data.remaining/60)+' 分 '+data.remaining%60+' 秒');
+  line.textContent=info.join(' · ');
+  const message=failed?data.error||'请检查网络和电台的 MP3 直链，再点播放。':'';
+  if(error.textContent!==message)error.textContent=message;
   const list=$('radioList'),used=new Set();
   data.stations.forEach((s,i)=>{
    if(!s.name)return;
@@ -412,7 +536,7 @@ const pluginUI=((lockPage)=>{
     row.children[2].onclick=()=>{
      if(working()&&program.station===i)return send('stop');
      if(!minutes.checkValidity()){minutes.focus();return notices('radio','定时停止应为 0 到 1440 之间的整数分钟。',true)}
-     send('play',i,minutes.valueAsNumber)
+     send(viaBrowser()?'browser':'play',i,minutes.valueAsNumber)
     };
     const after=Array.from(list.children).find(el=>el.id>id);
     list.insertBefore(row,after||null)
@@ -430,14 +554,33 @@ const pluginUI=((lockPage)=>{
   if(['save','remove'].includes(action)&&original!==JSON.stringify(program.stations[edit]))
    return notices('radio','此电台已变更，请取消后重新编辑。',true);
   pending=true;++revision;clearTimeout(clock);clock=0;locks();
+  const browser=action==='browser',start=browser||action==='play';
+  const addr=browser?program.stations[args[0]].url:'';
+  const stopId=action==='stop'&&program.relay;
+  if(start||action==='stop')detach(start);
   notices('radio','正在处理…');
   try{
-   const data=await get('/radio',[action,...args].join('\n'),undefined,10000);
-   if(awaiting)return;
+   // 浏览器只停止画面中这一次转送。另一台控制台已换台时不再发送通用 stop。
+   if(stopId){
+    try{await get('/radio?lost='+stopId,new Uint8Array(),undefined,3500)}
+    catch(e){if(e!==409)throw e}
+   }
+   const data=stopId?await get('/radio'):await get('/radio',[action,...args].join('\n'),undefined,10000);
+   const issued=browser&&Number.isSafeInteger(data.relay)&&data.relay>0;
+   if(awaiting||leaving){if(issued)lost(data.relay);return}
    paint(data);
    if(action==='save'||action==='remove')closeEditor();
-   if(action==='play')timing=false;
-   notices('radio',action==='save'?'电台已保存。':action==='remove'?'电台已删除。':'')
+   if(start)timing=false;
+   notices('radio',action==='save'?'电台已保存。':action==='remove'?'电台已删除。':'');
+   if(browser){
+    if(!issued)return notices('radio','转送未启动，请刷新控制台后再试。',true);
+    if(data.station!==args[0]||data.stations[args[0]]?.url!==addr){
+     lost(data.relay);
+     return notices('radio','电台地址已变更，请确认后重新播放。',true)
+    }
+    relay={id:data.relay};
+    forward(relay,addr)
+   }
   }catch(e){
    if(e===401)authFail();else notices('radio',apiError(e),true)
   }finally{
@@ -516,6 +659,7 @@ const pluginUI=((lockPage)=>{
  function visibility(){
   clearTimeout(clock);clock=0;nextCheck=0;addons.refresh();
   if(awaiting){
+   detach(true);route.setAttribute('aria-checked','false');$('radioRelayNote').hidden=true;
    addons.clear();++revision;restarting=false;program=null;upload=null;timing=false;closeEditor();
    $('radioList').replaceChildren();$('pluginList').replaceChildren();rows.clear();
    $('voiceBox').hidden=radio.hidden=true;

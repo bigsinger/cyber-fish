@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:,">
-<title>赛博盒子 4.3.0 使用说明 · ESP32-S3</title>
+<title>赛博盒子 4.3.1 使用说明 · ESP32-S3</title>
 <style>
 :root {
   --bg:#f3f8f7;--ink:#102e32;--quiet:#416166;--green:#00675f;--night:#031519;
@@ -272,7 +272,7 @@ footer{padding:14px 0 max(20px,env(safe-area-inset-bottom));color:var(--quiet);f
 <div class="mast"><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 2 37 11 20 20 3 11Z" fill="#87ffe3"/><path d="M3 14 18.5 22V38L3 29Z" fill="#36caaf"/><path d="M21.5 22 37 14V29L21.5 38Z" fill="#5be7d6"/><path d="M20 6l1.7 3.5 5.4 1.4-5.4 1.5L20 16l-1.7-3.6-5.4-1.5 5.4-1.4Z" fill="#0b4c50"/><path d="M7 21l7.3 3.9v4L7 25Z" fill="#0d474e"/></svg>赛博盒子</div>
 <nav aria-label="说明目录"><a href="#connect">连接</a><a href="#directory">目录</a><a href="#tips">留言</a><a href="#help">排查</a></nav></div>
 <div class="intro">
-<div><h1>赛博盒子 4.3.0 使用说明</h1>
+<div><h1>赛博盒子 4.3.1 使用说明</h1>
 <p>适用于 ESP32-S3 玩法包版。插上 USB 电源即可运行，手机和电脑都能用浏览器遥控。盒子自己提供控制网页，关掉电脑也能继续播放。</p>
 <p>点顶部的玩法名称，切换已安装的玩法。除了<a href="#games">原来的九种玩法</a>，还可以<a href="#lua-themes">探索太阳系、壁炉、时钟和立方体</a>，或<a href="#garden">安装赛博养花</a>，亲手浇水、授粉、采花。也可以<a href="#global-fire">在鱼群上方放烟花</a>、在星空下<a href="#tips">给爱人写留言</a>，或让盒子<a href="#global">自动切换主题</a>。</p>
 <p>小智一体机可以<a href="#plugins">按需安装插件</a>，<a href="#voice">用语音控制盒子</a>，也可以<a href="#radio">收听网络电台</a>、<a href="#calendar">更新放假调休表</a>或<a href="#presence">观察 Wi-Fi 信号变化</a>。已有家庭网络？直接看<a href="#home-network">怎样找到网址</a>。想留在当前画面？查看<a href="#fixed">固定场景</a>。</p></div>
@@ -621,7 +621,7 @@ ___V__________·________V__</em></span></pre>
 <p>使用 Chrome 模拟手机视口，每个玩法独立运行约 8.5 秒，预览预热 3 秒后采样约 9.2 秒。实际表现受场景动作、浏览器和无线网络影响。<a href="https://github.com/bigsinger/cyber-fish/blob/main/docs/history/CBR1实机对比.md">查看完整数据和测试方法</a></p>
 </details>
 <details id="upgrade" class="case"><summary>旧版盒子怎样升级到 4.3？</summary>
-<p>在电脑上使用项目 <a href="https://github.com/bigsinger/cyber-fish/tree/main/tools">tools 目录中的一键刷机工具</a>，选择 4.3.0 配套固件和正确的设备，按向导完成备份与升级。已有小智 3.x 或 4.x 的用户请选择“保留数据升级”，保持配套插件目录与固件目录的相对位置。首次升级需要重启。等设备重新联网后，刷新网页，从<a href="#plugins">插件管理</a>检查语音服务和已安装的插件。插件 ZIP 不能代替引擎升级。</p>
+<p>在电脑上使用项目 <a href="https://github.com/bigsinger/cyber-fish/tree/main/tools">tools 目录中的一键刷机工具</a>，选择 4.3.1 配套固件和正确的设备，按向导完成备份与升级。已有小智 3.x 或 4.x 的用户请选择“保留数据升级”，保持配套插件目录与固件目录的相对位置。首次升级需要重启。等设备重新联网后，刷新网页，从<a href="#plugins">插件管理</a>检查语音服务和已安装的插件。插件 ZIP 不能代替引擎升级。</p>
 <p>4.0、4.1 有声版首次保留升级到 4.3 时，向导会自动安装并启动“日期时间”，保留原来的闹钟，默认不安装“Wi-Fi 探人”。新机可以在向导里选择预装哪些原生插件。在线试玩保留早期布局，体验插件请打开盒子本机提供的控制台。</p>
 <p><strong>旧玩法包兼容说明</strong></p>
 <p>先刷新实机控制台，展开“全局 → 玩法主题”。若已支持 3.0 玩法 ZIP 或 3.0 场景包，可直接<a href="#garden">安装养花</a>。看到“支持 3.2 模块包”即可安装对应的完整底图模块包。精简版萌宠和信仰之光需要先升级到 3.4.1。包名旁的版本号只表示单个玩法的版本。升级到 3.4 后请刷新网页，确认出现“3.4 独立鱼缸”，并<a href="#lua-themes">更新鱼缸包</a>。</p>
@@ -669,7 +669,7 @@ ___V__________·________V__</em></span></pre>
 </article>
 <article id="calendar" class="catch">
 <h3>日期时间 · 日历更新与提醒</h3>
-<p>4.3.0 的日期时间分为<strong>闹钟、调休、纪念日、提醒</strong>四页。默认进入“闹钟”，可点页签或用左右方向键切换。编辑中的内容留在对应页面，切页不会自动保存。导入预览未确认时，离开前会再次提示。响铃时，其他三个页面也能直接停止闹钟。</p>
+<p>4.3.1 的日期时间分为<strong>闹钟、调休、纪念日、提醒</strong>四页。默认进入“闹钟”，可点页签或用左右方向键切换。编辑中的内容留在对应页面，切页不会自动保存。导入预览未确认时，离开前会再次提示。响铃时，其他三个页面也能直接停止闹钟。</p>
 <p>启动 <strong>插件 → 原生插件 → 日期时间</strong> 后，在同一页展开“日期时间”，检查设备日期、星期、农历和当天节气。<strong>闹钟从“全局”移到了这里。</strong>停止或卸载此服务后，闹钟和日历提醒都会暂停。要在重启后继续响铃，记得开启“开机自启”。</p>
 <ol>
 <li><strong>一键更新调休。</strong>切换到“调休”，点“更新本年调休”。浏览器从 <a href="https://github.com/NateScarlet/holiday-cn">holiday-cn</a> 获取中国大陆年度安排，保存后可展开“查看已导入日期”核对。年份跟随盒子日期。跨年后刷新页面，再点一次“更新本年调休”即可。未校时时请先等设备取得时间。</li>
@@ -717,7 +717,10 @@ ___V__________·________V__</em></span></pre>
 <ol>
 <li>点<strong>添加电台</strong>，输入名称和有权收听的 <strong>HTTP 或 HTTPS 格式的 MP3 直播直链</strong>，点“保存电台”。最多保存 6 个电台，名称最多 48 字节，约 16 个汉字。地址限 320 个 ASCII 字符，不要填写账号、密码、令牌、网页地址或播放列表。</li>
 <li>填好<strong>定时停止</strong>的分钟数，再点电台右侧的<strong>播放</strong>。填 <strong>0</strong> 可一直收听，填 <strong>30</strong> 就在半小时后停止。最多可设 1440 分钟。修改时长会在下次点播放时生效。</li>
-<li>电台名称旁显示连接、缓冲或播放状态。通常先缓存约 5 秒音频，等待时无需重复点播放。短时断网会尝试边播缓存边重连。若“缓存”持续降到零或“缺数据”次数增加，请检查网络或换一条有效的直链。直播源持续停送时，缓冲无法补回缺失的节目。可以直接点另一个电台的“播放”切台。点“停止”结束收听，插件仍在运行。点“编辑”可改名、换地址或删除电台。</li>
+<li><strong>优先用盒子直连。</strong>通常先缓存约 5 秒音频。页面会显示已收到的音频和开播目标，恢复收听后单独显示恢复次数。直接收听时可以关闭控制台。Wi-Fi 短时断开后，盒子会等待联网并重试。</li>
+<li><strong>如果电脑浏览器能听，盒子却反复重连</strong>，先点“停止”，在能收听的电脑或手机上打开“浏览器转送”，再点电台的“播放”。这次由浏览器读取你选中的 MP3 音频并通过局域网传给盒子，仍由盒子解码和播放，不用安装额外服务。可以切换控制台内的页签。转送时请保持网页打开，电脑不要休眠。手机锁屏或后台冻结也可能导致转送中断。</li>
+<li>转送需要直播源允许浏览器跨域读取，能在单独标签页播放的地址也可能不允许转送。浏览器不会把控制台访问码或登录信息发给电台。声音仍断续时，请检查网络是否能持续接收足够的数据，或更换可用的 MP3 地址。</li>
+<li>点另一个电台的“播放”切台。点“停止”结束收听，插件仍在运行。点“编辑”可改名、换地址或删除电台。切换“浏览器转送”只影响下一次开始播放。</li>
 </ol>
 <p class="hint">语音对话、闹钟或免打扰静音会中止收听。等对话、闹钟或静音时段结束后，再点“播放”。若无法连接，检查盒子的网络、全局音量和直播地址是否仍有效。暂不支持 HLS、AAC 或网页登录后才能收听的音源。</p>
 </article>
@@ -999,6 +1002,6 @@ glimmer　微光</pre>
 <a class="back-index" href="#directory">返回操作目录 ↑</a>
 </section>
 </main>
-<footer class="wrap"><span>赛博盒子 4.3.0 · ESP32-S3 离线说明</span><a href="#top">回到顶部 ↑</a></footer>
+<footer class="wrap"><span>赛博盒子 4.3.1 · ESP32-S3 离线说明</span><a href="#top">回到顶部 ↑</a></footer>
 </body>
 </html>

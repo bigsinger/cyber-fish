@@ -81,6 +81,8 @@
 <div class="row" id="radioNow"><div><strong id="radioTitle">选择电台</strong><small id="radioInfo"></small></div><button type="button" id="radioStop" disabled>停止</button></div>
 <small id="radioError" role="alert"></small>
 <small id="radioHint">声音从盒子播放，音量跟随「全局 → 扬声器音量」。</small>
+<div class="row"><label for="radioRelay">浏览器转送</label><button class="wSwitch" id="radioRelay" type="button" role="switch" aria-checked="false" aria-label="浏览器转送" aria-describedby="radioRelayNote"></button></div>
+<small id="radioRelayNote" hidden>下次点播放时，本浏览器将通过局域网把音频转给盒子。仅支持允许跨域的 MP3 直链。请保持本页打开，锁屏或切到后台可能中断。</small>
 <div class="row"><label for="radioMinutes">定时停止</label><input id="radioMinutes" type="number" min="0" max="1440" step="1" required inputmode="numeric" value="0"><span>分钟</span></div>
 <small>0 分钟不限时，下次点播放生效。语音对话或有声闹钟会停止收听。</small>
 <div id="radioList" role="group" aria-label="已保存的电台"></div>

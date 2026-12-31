@@ -66,14 +66,21 @@ struct Player {
     bool live,starved;
     const char *hardError;
     bool recovered;
-    bool scheduled=false;
-    // 同一条 CDN 线路的瞬间吞吐不能代表后续一分钟的供给。只在用户直接
-    // 收听、已确认是分块直播时按等待峰值和帧时长选目标，日历有独立的 8 秒兜底。
-    void tuneLive(unsigned span){
-        if(!cdn||scheduled||!http.chunked||!span)return;
-        const unsigned wait=worstWait.load(),media=inputMs.load();
-        if(wait>=850||(span>=3000&&media<span+span/3))reserveMs(26000);
-        else if(span>=750||wait>=350)reserveMs(12000);
+    // 首播只数连续、已校验的帧。网络任务在领取声道前锁定策略，重连不会改写。
+    static constexpr unsigned quickStartMs=2400;
+    bool quick=false;
+    // 只有解码任务使用这两个计数。按真实解码时长判断是否连续平稳。
+    unsigned steadySamples=0,refillStep=0;
+    void underrun(){
+        if(!quick){
+            unsigned goal=targetMs.load()+1400;
+            reserveMs(goal<18000?goal:18000);
+            return;
+        }
+        if(steadySamples>=30*hz)refillStep=0;
+        steadySamples=0;
+        targetMs.store(refillStep==0?3600u:refillStep==1?5200u:7600u);
+        if(refillStep<2)++refillStep;
     }
 
     const uint8_t *token()const{return reinterpret_cast<const uint8_t*>(this);}
@@ -104,7 +111,7 @@ struct Player {
         // 有余量时保留原连接，避免重连丢掉直播片段。剩余不足时给重连留时间。
         const unsigned left=bufferedMs();
         if(left>6500)return 22000;
-        if(wait+left>=12000||targetMs.load()>=12000)return 15500;
+        if(wait+left>=(quick?8000u:12000u)||targetMs.load()>=12000)return 15500;
         return wait+left<1600?4500:7000;
     }
     int next(uint32_t at){
@@ -117,8 +124,7 @@ struct Player {
                 if(end)dry.store(true);
                 else if(!starved){
                     starved=true;gaps.fetch_add(1);phase.store(Buffering);
-                    unsigned goal=targetMs.load()+1400;
-                    reserveMs(goal<18000?goal:18000);
+                    underrun();
                 }
                 return 0;
             }
@@ -140,6 +146,7 @@ struct Player {
                 return 0;
             }
             invalid=0;d.channels=unsigned(info.channels);d.offset=0;d.available=unsigned(count);
+            if(quick&&steadySamples<30*hz)steadySamples+=f.samples;
             decoded.fetch_add(1);
             if(starved||phase.load()!=Playing){starved=false;phase.store(Playing);}
         }
@@ -206,6 +213,8 @@ struct Player {
         if(!live&&primed(ready)&&!begin())return false;
         if(live&&!recovered&&retries.load()){
             recovered=true;recoveries.fetch_add(1);
+            unsigned retry=Retrying;
+            phase.compare_exchange_strong(retry,Buffering);
         }
         return true;
     }
@@ -318,7 +327,7 @@ struct Player {
             if(cdn&&!live&&received&&n==0&&wait>=2100&&now-first>9500&&inputMs.load()<(now-first)/2){
                 stalled=true;stalls.fetch_add(1);lastDrop.store("slow");return false;
             }
-            if(broadcast()&&received&&wait>=8000&&n>=0&&(!live||n>0))reserveMs(18000);
+            if(!quick&&broadcast()&&received&&wait>=8000&&n>=0&&(!live||n>0))reserveMs(18000);
             if(n<=0){
                 waitMs.store(wait);
                 if(!n&&wait<waitLimit(wait))continue;
@@ -332,10 +341,12 @@ struct Player {
             waitMs.store(0);attemptBytes.fetch_add(unsigned(n));
             wireBytes.fetch_add(unsigned(n));
             bool ok=http.feed(packet,unsigned(n),[this,first](const uint8_t *p,unsigned k){
-                if(broadcast()&&!live){
-                    // 纯建连失败没有收到旧前缀，不应把刚恢复的健康连接提高到 12 秒。
-                    if(shortPrefix)reserveMs(cdn?7800:12000);
-                    tuneLive(millis()-first);
+                if(!live&&!received){
+                    quick=cdn&&broadcast();
+                    if(quick)targetMs.store(quickStartMs);
+                }
+                if(!live&&!quick&&broadcast()){
+                    if(shortPrefix)reserveMs(12000);
                     if(millis()-first>10000&&inputMs.load()<5000)reserveMs(18000);
                 }
                 return push(p,k);
@@ -368,7 +379,9 @@ struct Player {
     void dropPrefix(bool slow){
         if(live)return;
         if(received)shortPrefix=true;
-        if(slow)targetMs.store(6900);
+        if(quick)targetMs.store(initialMs);
+        else if(slow)targetMs.store(6900);
+        quick=false;
         hz=cursor=count=0;
         readAt.store(0);writeAt.store(0);readySamples.store(0);
     }

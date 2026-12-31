@@ -92,8 +92,29 @@ const style=read('index.html').split('<style>')[1].split('</style>')[0]+read('bo
   assert.equal(await p.innerText('#presenceProgress'),'100%');
   assert.equal(await p.innerText('#presenceAge'),'123 毫秒');
   assert.equal(await p.innerText('#presenceCount'),'729');
-  await set({mode:'rssi',phase:'steady',csiStatus:'sparse',csiAgeMs:3200,csiHz10:3,csiSamples:4294967295,trend:Array(120).fill(0),density:Array(120).fill(0)});
+  assert.ok(await p.isHidden('#presenceCompare'),'旧接口不展示判定细节');
+  for(const [motion,phase,title] of [['unknown','steady','等待采样'],['quiet','steady','信号平稳'],['brief','steady','短时波动'],['active','activity','明显扰动'],['sustained','activity','持续扰动'],['decay','activity','扰动回落']]){
+   await set({motion,phase,csiStatus:'ready',delta:9,floor90:2,gate:6,hitAgeMs:phase==='activity'?1200:-1});
+   assert.equal(await p.innerText('#presenceState'),title);
+   assert.equal(await p.isVisible('#presenceCompare'),motion!=='unknown');
+   assert.equal(await p.innerText('#presencePeak'),'92','不从峰值推断状态');
+   if(motion==='brief'){
+    assert.match(await p.innerText('#presenceTip'),/短促干扰/);
+    assert.equal(await p.innerText('#presenceHit'),'近期无确认')
+   }
+  }
+  assert.equal(await p.innerText('#presenceHit'),'1.2 秒');
+  assert.equal(await p.innerText('#presenceGate'),'6');
+  assert.equal(await p.innerText('#presenceDelta'),'9');
+  assert.equal(await p.innerText('#presenceFloor'),'2');
+  await set({phase:'calibrating',csiStatus:'calibrating',motion:'unknown'});
+  assert.ok(await p.isHidden('#presenceCompare'));
+  assert.equal(await p.innerText('#presenceState'),'正在校准');
+  await set({mode:'rssi',phase:'steady',motion:'quiet',csiStatus:'sparse',csiAgeMs:3200,csiHz10:3,csiSamples:4294967295,trend:Array(120).fill(0),density:Array(120).fill(0)});
   assert.equal(await p.innerText('#presenceActive'),'0%');
+  assert.equal(await p.innerText('#presenceGate'),'6 dB');
+  assert.match(await p.innerText('#presenceTip'),/CSI 采样不足.*RSSI/);
+  assert.match(await p.innerText('#presenceSource'),/CSI 样本不足/);
   assert.ok(await graph.isVisible());assert.equal(await p.innerText('#presencePeak'),'0');
   assert.equal(await p.innerText('#presenceMode'),'RSSI 信号强度');
   assert.equal(await p.innerText('#presenceAge'),'3.2 秒');
@@ -130,6 +151,6 @@ const style=read('index.html').split('<style>')[1].split('</style>')[0]+read('bo
   await p.evaluate(()=>{window.failure=401;presenceUI.visible(true)});
   await p.waitForFunction(()=>window.denied);
   assert.deepEqual(errors,[]);
-  console.log('Wi-Fi 探人面板通过 · 60 秒扰动与密度曲线、键盘和触屏查值、空缺不连线、过期清除、校准、CSI/RSSI 切换、采样速率与回退原因、旧版兼容、开关、灵敏度、断网、访问码、折叠暂停和窄屏');
+  console.log('Wi-Fi 探人面板通过 · 活动判定、基线与门槛、60 秒扰动与密度曲线、键盘和触屏查值、空缺不连线、过期清除、校准、CSI/RSSI 切换、采样速率与回退原因、旧版兼容、开关、灵敏度、断网、访问码、折叠暂停和窄屏');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e.stack);process.exitCode=1});

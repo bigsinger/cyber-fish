@@ -57,9 +57,12 @@ static portMUX_TYPE guard=portMUX_INITIALIZER_UNLOCKED;
 enum Phase : uint8_t { NoData, Learning, Steady, Change };
 struct View {
     Phase phase;
+    Evidence evidence;
     bool csi;
     int8_t strength;
     uint8_t progress,score,gain;
+    uint8_t floor90,gate,delta;
+    uint32_t hitAt;
     uint16_t count;
     uint8_t hz10,csiProgress;
     uint32_t total,at;
@@ -204,7 +207,12 @@ static BOX_PRESENCE_API void tick(uint32_t now,bool online){
     // 稀疏的突发包不能把已正常工作的 RSSI 反复切回“校准中”。
     const bool csi=track.useCsi&&(track.csi.ready||!track.rssi.ready);
     const Detector &m=csi?track.csi:track.rssi;
-    v.phase=!m.ready?Learning:m.gain==sensitivity&&m.moving?Change:Steady;
+    v.evidence=m.gain==sensitivity?m.evidence(now):Unknown;
+    v.phase=!m.ready?Learning:v.evidence>=Confirmed?Change:Steady;
+    if(v.evidence!=Unknown){
+        v.floor90=m.floorUsed;v.gate=m.gateUsed;v.delta=m.difference;
+        v.hitAt=m.hit;
+    }
     v.csi=csi;v.strength=int8_t(track.strength);v.progress=uint8_t(m.progress(now,csi?30:16));
     v.score=m.gain==sensitivity?m.level:0;v.count=m.count;v.gain=uint8_t(sensitivity);
 #if CONFIG_ESP32_WIFI_CSI_ENABLED
@@ -270,8 +278,11 @@ static BOX_PRESENCE_API esp_err_t http(httpd_req_t *r){
     if(relearn.load()&&s.phase!=NoData){s.phase=Learning;s.count=0;s.progress=0;}
     if(s.phase==NoData||s.phase==Learning||s.gain!=(value>>1)){
         if(s.phase==Change)s.phase=Steady;
-        s.score=0;t.clear();
+        s.score=s.floor90=s.gate=s.delta=0;s.evidence=Unknown;t.clear();
     }
+    const char *motion=s.evidence==Quiet?"quiet":s.evidence==Brief?"brief":
+        s.evidence==Confirmed?"active":s.evidence==Sustained?"sustained":s.evidence==Decay?"decay":"unknown";
+    const int elapsed=s.phase==Change?int((millis()-s.hitAt)&0x7fffffffu):-1;
     const char *stage=s.phase==Learning?"calibrating":s.phase==Steady?"steady":s.phase==Change?"activity":"offline";
     int age=s.total?int((millis()-s.at)&0x7fffffffu):-1;
     const char *health="offline";
@@ -284,10 +295,11 @@ static BOX_PRESENCE_API esp_err_t http(httpd_req_t *r){
 #endif
     }
     // 两组定长整数，每个最多 3 位及分隔符。只为当前请求占用栈空间。
-    constexpr unsigned header=640;
+    constexpr unsigned header=704;
     char out[header+Trend::length*8];
     int len=snprintf(out,sizeof(out),
        "{\"phase\":\"%s\",\"mode\":\"%s\",\"rssi\":%d,\"score\":%u,\"progress\":%u,\"samples\":%u,\"dot\":%s,\"gain\":%u,"
+       "\"motion\":\"%s\",\"floor90\":%u,\"gate\":%u,\"delta\":%u,\"hitAgeMs\":%d,"
        "\"csiHz10\":%u,\"csiProgress\":%u,\"csiAgeMs\":%d,\"csiStatus\":\"%s\",\"csiSamples\":%u,\"csiError\":%d,"
        "\"probing\":%s,\"probeSent\":%u,\"probeReply\":%u,\"probeError\":%d"
 #if CONFIG_ESP32_WIFI_CSI_ENABLED
@@ -296,6 +308,7 @@ static BOX_PRESENCE_API esp_err_t http(httpd_req_t *r){
        ",\"stepMs\":%u,\"offsetMs\":%u,\"trend\":[",
        stage,s.phase==NoData?"none":s.csi?"csi":"rssi",int(s.strength),unsigned(s.score),
        unsigned(s.progress),unsigned(s.count),value&1u?"true":"false",value>>1,
+       motion,unsigned(s.floor90),unsigned(s.gate),unsigned(s.delta),elapsed,
        unsigned(s.hz10),unsigned(s.csiProgress),age,health,unsigned(s.total),s.error,
        s.probing?"true":"false",unsigned(s.requests),unsigned(s.replies),s.probeError
 #if CONFIG_ESP32_WIFI_CSI_ENABLED

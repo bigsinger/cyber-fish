@@ -142,8 +142,69 @@ static void testWeak(){
     for(unsigned i=111;i<=120;i++)r.observe(i*400,1,false,2);
     assert(!r.moving);
 }
+static void testEvidence(){
+    Detector d;
+    const uint32_t base=0xffffd400u;
+    // 高速采样时第 120 个样本并非校准结束。最后 14 个大扰动不能独占底噪。
+    for(unsigned i=0;i<=134;i++)d.observe(base+i*75,i>=121?23:1,true,1);
+    assert(d.ready&&d.calibration==4&&d.noise90==1&&d.evidence(d.last)==Unknown);
+    auto step=[&](unsigned diff,unsigned delay=100u){
+        d.observe(d.last+delay,diff,true,1);return d.evidence(d.last);
+    };
+    assert(step(0)==Quiet&&step(17)==Brief&&!d.moving);
+    assert(d.difference==17&&d.gateUsed==4&&d.floorUsed==1);
+    assert(step(0)==Brief&&step(0,400)==Brief&&step(0,200)==Quiet);
+    // 帧间隔不超 500 毫秒，三个尖峰分布在 1200 毫秒内，仍不应被拼在一起。
+    d.pause();
+    for(int i=0;i<8;i++)assert(step(i%2?0:9,300)!=Confirmed);
+    d.pause();
+    assert(step(8)==Brief&&step(8)==Brief&&step(8,550)==Brief);
+    assert(step(8)==Brief&&step(8)==Confirmed);
+    for(int i=1;i<10;i++)assert(step(8)==Confirmed);
+    assert(step(8)==Sustained);
+    for(int i=1;i<=22;i++)assert(step(0)==Decay);
+    assert(step(0)==Quiet&&!d.moving&&d.level==0);
+    // 低速采样时定期适配渐变环境，不必等到取满 120 个样本。
+    Detector r;
+    for(unsigned i=0;i<=25;i++)r.observe(i*400,0,false,1);
+    assert(r.ready&&r.calibration==3);
+    for(unsigned i=26;i<=55;i++)r.observe(i*400,2,false,1);
+    assert(!r.moving&&r.calibration==4&&r.noise90==2);
+    for(unsigned i=56;i<=85;i++)r.observe(i*400,0,false,1);
+    assert(!r.moving&&r.calibration==3&&r.noise90==0);
+    // 高灵敏度也必须高于同一平稳环境的 P90。
+    Detector noisy;
+    for(unsigned i=0;i<=100;i++)noisy.observe(i*100,i%5?2:4,true,2);
+    assert(noisy.noise90==4&&noisy.threshold(2)==5);
+    for(unsigned i=101;i<=130;i++)noisy.observe(i*100,4,true,2);
+    assert(!noisy.moving);
+}
+static void testInterference(){
+    // 单个频点反复受扰、信道一次整体跳变、持续交替扰动。
+    for(unsigned period:{75u,110u,190u,300u})for(unsigned gain=0;gain<3;gain++)
+    for(int kind=0;kind<3;kind++){
+        Analysis a;
+        bool seen=false,sustained=false;
+        for(unsigned t=0;t<18000;t+=period){
+            Band input{};
+            memset(input.amplitude,64,12);
+            if(t>=11000){
+                if(kind==0){
+                    if(t/period%2){memset(input.amplitude,56,12);input.amplitude[7]=152;}
+                }else{
+                    int shift=kind==1||t/period%2?22:-22;
+                    for(int k=0;k<12;k++)input.amplitude[k]=uint8_t(64+(k%2?shift:-shift));
+                }
+            }
+            a.receive(t,input,gain);a.expire(t);
+            if(a.useCsi&&a.csi.moving)seen=true;
+            if(a.csi.evidence(t)==Sustained)sustained=true;
+        }
+        assert(a.useCsi&&a.csi.ready&&seen==(kind==2)&&sustained==(kind==2));
+    }
+}
 int main(){
-    testWeak();testTrend();
+    testWeak();testTrend();testEvidence();testInterference();
     frame.buf=buffer;
     Band a,b;
     assert(!spectrum(nullptr,0,0,a)&&!spectrum(buffer,128,0,a));
@@ -221,9 +282,12 @@ int main(){
 #endif
 
     assert(init(settings,true)&&getStatus()==200&&req.sent.find("offline")!=std::string::npos);
+    assert(req.sent.find("\"motion\":\"unknown\"")!=std::string::npos);
     tick(ms,true);
     samples(120,false);
     assert(snapshot().phase==Steady&&!snapshot().csi);
+    assert(getStatus()==200&&req.sent.find("\"motion\":\"quiet\"")!=std::string::npos);
+    assert(req.sent.find("\"floor90\":0,\"gate\":3,\"delta\":0,\"hitAgeMs\":-1")!=std::string::npos);
     req.pin=false;assert(post("dot\n1")==401);
     req.pin=true;req.local=false;assert(post("dot\n1")==403);req.local=true;
     assert(post("dot\n2")==400&&post("gain\n1q")==400);
@@ -231,6 +295,7 @@ int main(){
     assert(post("gain\n2")==200&&settings.value==4);
     for(unsigned i=0;i<6;i++){fake.rssi=i%2?-61:-44;samples(4,false);}
     assert(snapshot().phase==Change);
+    assert(getStatus()==200&&req.sent.find("\"motion\":\"sustained\"")!=std::string::npos);
     overlay(panel+1);assert(panel[1+120*240+226]==0&&confirmed(trend));
     assert(post("dot\n1")==200&&settings.value==5);
     overlay(panel+1);
@@ -242,7 +307,8 @@ int main(){
     assert(!panel[0]&&!panel[240*240+1]&&visible);
     samples(10,false);
     overlay(panel+1);
-    assert(getStatus()==200);checkPayload(trend);
+    assert(getStatus()==200&&req.sent.find("\"motion\":\"decay\"")!=std::string::npos);
+    checkPayload(trend);
     // 取满值检查最坏响应长度，并覆盖 1、2、3 位数和缺测状态。
     Trend old=trend;
     memset(trend.peak,100,sizeof(trend.peak));memset(trend.density,100,sizeof(trend.density));

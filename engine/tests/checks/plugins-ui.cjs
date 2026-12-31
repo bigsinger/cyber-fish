@@ -317,14 +317,18 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   assert.doesNotMatch(reconnect,/kbps|kHz|200/);
   assert.match(reconnect,/第 2 次重连/);
   const buffering=await updateRadio({phase:'buffering',attemptStatus:200,attemptBytes:16414,bufferMs:2000,targetMs:4800,waitMs:2400},'正在缓冲');
-  assert.match(buffering,/2\.0 \/ 4\.8 秒/);assert.match(buffering,/等待 2 秒/);
+  assert.match(buffering,/起播缓存 2\.0 \/ 4\.8 秒/);assert.match(buffering,/等待 2 秒/);
   assert.ok(await $('#radioInfo').evaluate(e=>e.classList.contains('filling')&&Math.round(parseFloat(e.style.getPropertyValue('--fill')))===42));
   await updateRadio({phase:'buffering',inputSpanMs:15000,inputMs:2500},'正在缓冲');
   // 同一缓冲状态不会改变徽标。等待下一次返回的计数进入详情。
   await expectText('#radioInfo','收包偏慢');
   const slow=await $('#radioInfo').innerText();
   assert.match(slow,/收包偏慢，15\.0 秒收到 2\.5 秒音频/);
-  Object.assign(stream,{inputSpanMs:0,inputMs:0});
+  await updateRadio({phase:'buffering',targetMs:2400,inputSpanMs:0,inputMs:0,underruns:0},'正在缓冲');
+  await expectText('#radioInfo','起播缓存 2.0 / 2.4 秒');
+  await updateRadio({phase:'buffering',targetMs:3600,underruns:1},'正在缓冲');
+  await expectText('#radioInfo','恢复缓存 2.0 / 3.6 秒');
+  Object.assign(stream,{inputSpanMs:0,inputMs:0,underruns:0});
   const offline=await updateRadio({phase:'offline'},'等待联网');
   assert.match(offline,/Wi-Fi/);assert.ok(await $('#radioStop').isEnabled());
   assert.match(await updateRadio({phase:'retrying',retries:3},'正在重连'),/第 3 次重连/);

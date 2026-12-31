@@ -48,6 +48,17 @@
     <div class="assetItems">
       <dl>
         <div><dt>当前依据</dt><dd id="presenceMode"></dd></div>
+      </dl>
+      <div id="presenceCompare" hidden>
+        <dl>
+          <div><dt>最新变化量</dt><dd id="presenceDelta"></dd></div>
+          <div><dt>平稳期参考值（P90）</dt><dd id="presenceFloor"></dd></div>
+          <div><dt>当前触发门槛</dt><dd id="presenceGate"></dd></div>
+          <div><dt>距上次确认</dt><dd id="presenceHit"></dd></div>
+        </dl>
+        <small>以上差值与图中 0–100 分的量程不同。单次超过门槛不足以确认活动。</small>
+      </div>
+      <dl>
         <div><dt>有效 CSI 速率</dt><dd id="presenceRate"></dd></div>
         <div><dt>CSI 校准进度</dt><dd id="presenceProgress"></dd></div>
         <div><dt>距上次有效采样</dt><dd id="presenceAge"></dd></div>

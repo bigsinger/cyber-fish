@@ -65,7 +65,7 @@ using esp_transport_handle_t=bool;
 static std::string response,continuation,partialTls;
 static std::vector<std::string> requests;
 static unsigned pendingPolls,polls,dialStart,lastPoll;
-static bool hangHandshake,wantWrite,wantRead,scheduled;
+static bool hangHandshake,wantWrite,wantRead;
 static const char *retryBuffer;
 static std::string retryBytes;
 static bool esp_transport_ssl_init(){usingTls=true;polls=0;++openSockets;return true;}
@@ -212,7 +212,6 @@ static void play(const std::string &wire,unsigned failuresBeforeSuccess=0,
     // 同设备一样使用未清零的缓冲区，每个连接由播放器显式重置状态。
     std::unique_ptr<boxRadio::Player> player(new boxRadio::Player);
     strcpy(player->source,address);
-    player->scheduled=scheduled;
     httpsConnections=certChecks=partialWrites=0;
     player->version=speakerDriver::detail::snapshot().version;
     samples=elapsed=connected=firstOutput=firstOutputOffset=sampleRemainder=holdCount=0;
@@ -296,6 +295,64 @@ static void verifyFirstBurst(){
     }
     prefixBytes=resumeMs=0;
 }
+static void verifyLiveStartupAndRefill(){
+    // 只走上面的虚拟 transport。48 kHz 静音每帧 24 ms、192 字节，按帧界限计时。
+    const char *saved=address;
+    address="https://lhttp.qtfm.cn/live/0/64k.mp3";
+    const std::string wire=broadcast(frames(2200,64));
+    const unsigned start=audioStart(wire);
+
+    // 恰好 3 秒后暂停 1.2 秒，须在收到下一批之前开始消费。
+    prefixBytes=start+125*192;resumeMs=1200;
+    play(wire);
+    assert(firstOutputOffset==prefixBytes&&firstOutput<resumeMs);
+    assert(boxRadio::decoded==2200&&!boxRadio::gaps&&!boxRadio::retries);
+
+    // 先按四倍速接收 22.8 秒的直播，在第 19 秒恢复供给。
+    // 单次虚拟读取最多 1536 字节，首声时不应已经收完整个前缀。
+    prefixBytes=start+950*192;resumeMs=19000;
+    play(wire,0,"",32000);
+    assert(firstOutputOffset<=start+125*192+1536&&firstOutput<850);
+    assert(boxRadio::worstWait>=13000&&connected==1&&certChecks==1);
+    assert(boxRadio::decoded==2200&&boxRadio::phase==boxRadio::Idle);
+    assert(!boxRadio::gaps&&!boxRadio::retries&&!boxRadio::stalls&&!outputDropped);
+
+    // 4.8 秒音频送完后等到第 6.1 秒，每次补 64 KiB（约 8.19 秒）。
+    // 应在第一批补给后恢复，不能等到第二批或 EOF 才一次性排空。
+    prefixBytes=start+200*192;resumeMs=6100;burstPeriod=6800;
+    play(wire);
+    assert(connected==1&&holdCount>1&&!boxRadio::retries&&!outputDropped);
+    assert(boxRadio::gaps==1&&boxRadio::targetMs>=3000&&boxRadio::targetMs<=8000);
+    assert(boxRadio::decoded==2200&&elapsed>=54000&&elapsed<55000);
+    assert(boxRadio::phase==boxRadio::Idle&&!boxRadio::resyncs);
+    prefixBytes=resumeMs=burstPeriod=0;
+
+    // 每次都只给 1.5 秒就断线，不能跨连接拼接起播，也不能降级到明文。
+    const auto fragment=wire.substr(0,start+12000);
+    play(fragment,0,fragment);
+    assert(httpsConnections==connected&&certChecks==connected);
+    verifyNoStart();
+    // 同一域名下的定长文件仍走通用策略。
+    play(file(frames(700,64)));
+    assert(boxRadio::targetMs==4800&&!boxRadio::gaps&&boxRadio::decoded==700);
+    address=saved;
+}
+static void verifyRefillLevels(){
+    std::unique_ptr<boxRadio::Player> p(new boxRadio::Player);
+    p->quick=true;p->hz=44100;
+    boxRadio::targetMs.store(2400);
+    // 反复发生时提升恢复门槛，达到上限后不再延长。稳定时长按解码样本计算。
+    for(unsigned ms:{3600u,5200u,7600u,7600u}){
+        p->steadySamples=30*p->hz-1;
+        p->underrun();
+        assert(boxRadio::targetMs==ms&&p->steadySamples==0);
+        assert(!p->primed(ms*p->hz/1000-1)&&p->primed(ms*p->hz/1000));
+    }
+    p->steadySamples=30*p->hz;
+    p->underrun();
+    assert(boxRadio::targetMs==3600&&p->steadySamples==0);
+    boxRadio::targetMs.store(boxRadio::initialMs);
+}
 static void verifySlowBroadcast(){
     // 6,400 字节之后停送 14.3 秒，后续约每 8.2 秒送 64 KiB。
     // 44.1 kHz 的 12,800 帧相当于 334 秒，消费时间须从实际起播开始计算。
@@ -354,6 +411,8 @@ int main(){
     verifyNoStart();
     verifyAsyncTls();
     verifyFirstBurst();
+    verifyLiveStartupAndRefill();
+    verifyRefillLevels();
     verifySlowBroadcast();
 
     // 约 1.4 MiB，强制 FIFO 多次回绕并等待消费者释放空间。
@@ -419,29 +478,30 @@ int main(){
     address="http://lhttp.qtfm.cn/live/15318317/64k.mp3";
     play(broadcast(data),1);
     assert(connected==1&&boxRadio::attempt==2&&boxRadio::decoded==700&&!boxRadio::gaps);
-    assert(boxRadio::targetMs==4800&&requests[0].find("Icy-MetaData:")==std::string::npos);
+    assert(boxRadio::targetMs==2400&&requests[0].find("Icy-MetaData:")==std::string::npos);
     address="https://lhttp.qtfm.cn/live/20500172/64k.mp3";
     const std::string missing="HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
     play(missing,0,broadcast(data));
     assert(httpsConnections==2&&certChecks==2&&boxRadio::decoded==700&&boxRadio::secure);
-    assert(boxRadio::targetMs==4800&&requests[0].find("Accept-Encoding: identity\r\n")!=std::string::npos);
+    assert(boxRadio::targetMs==2400&&requests[0].find("Accept-Encoding: identity\r\n")!=std::string::npos);
     play(missing,0,missing);
     assert(httpsConnections==2&&boxRadio::phase==boxRadio::Failed&&!samples);
     pausedLinks=1;
     play(header+data.substr(0,12000),0,broadcast(data));
-    assert(httpsConnections==2&&boxRadio::targetMs==7800&&boxRadio::decoded==700&&!boxRadio::gaps);
+    assert(httpsConnections==2&&boxRadio::targetMs==2400&&boxRadio::decoded==700&&!boxRadio::gaps);
     assert(boxRadio::worstWait>=8500&&boxRadio::worstWait<9000);
     pausedLinks=0;
     // 真实慢链路的延迟量级。热身中有抖动，正常播放后还会延迟一批。
     auto uneven=broadcast(frames44100(4680));
     prefixBytes=audioStart(uneven)+6400;resumeMs=2100;burstPeriod=8200;
     play(uneven);
-    assert(connected==1&&boxRadio::targetMs==26000&&boxRadio::decoded==4680&&!boxRadio::gaps);
+    // 第九批比手头音频多停约 5 秒，先播，不再为了这一次停送把所有人的起播推迟到 26 秒。
+    assert(firstOutput<2500&&connected==1&&boxRadio::targetMs==3600&&boxRadio::decoded==4680&&boxRadio::gaps==1);
     assert(longLivePause==14300);
-    // 相同的慢首包，闹钟仍按旧目标开播，不会因普通收听的策略而被迫切到本地音。
-    burstPeriod=0;scheduled=true;play(uneven);
-    assert(firstOutput<8000&&boxRadio::targetMs==4800&&boxRadio::decoded==4680&&!boxRadio::gaps);
-    scheduled=false;prefixBytes=resumeMs=0;
+    // 普通和定时播放共用相同的首播逻辑，定时播放仍有独立的 8 秒兜底。
+    burstPeriod=0;play(uneven);
+    assert(firstOutput<2500&&boxRadio::targetMs==2400&&boxRadio::decoded==4680&&!boxRadio::gaps);
+    prefixBytes=resumeMs=0;
     // 约 13 KiB 的首批数据后无限停送。只申请同主机的加密连接，不把半段旧音频拼到新流。
     std::string stalled=header+data.substr(0,13000);
     address="http://stream.example.org/live.mp3";pausedLinks=1;

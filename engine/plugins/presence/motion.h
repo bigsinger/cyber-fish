@@ -33,11 +33,16 @@ inline bool spectrum(const int8_t *iq,unsigned n,unsigned layout,Band &out){
     return true;
 }
 inline unsigned delta(const Band &a,const Band &b){
-    unsigned total=0;
+    unsigned total=0,peak=0;
     for(unsigned i=0;i<12;i++){
         int d=int(a.amplitude[i])-int(b.amplitude[i]);
-        total+=unsigned(d<0?-d:d);
+        unsigned value=unsigned(d<0?-d:d);
+        total+=value;
+        if(value>peak)peak=value;
     }
+    // 单个频点突变时，归一化会令其余频点一起反向偏移。按最强频点占比
+    // 在 1/4 到 1/2 之间连续降权，避免把一条窄带异常当作整段信道变化。
+    if(peak*4>total)total=total>2*peak?2*(total-2*peak):0;
     return (total+6)/12;
 }
 // 不同人的移动速度差异很大。同时比较相邻谱和约半秒的平滑谱。
@@ -60,22 +65,37 @@ struct Lane {
         if(pair){
             unsigned fast=delta(b,previous);
             unsigned slow=(trend+48)/96;
+            // 一帧尖峰后的回落与原基线非常接近，两沿只让首沿进入投票。
+            if(slow<=2&&fast>=6)fast=slow;
+            // 已停稳时旧均值可能仍在追赶新位置，不能让拖尾独立制造持续活动。
+            if(slow>fast*3)slow=fast*3;
             change=fast>slow?fast:slow;
         }
         previous=b;valid=true;at=stamp;return pair;
     }
 };
 
+enum Evidence : uint8_t { Unknown, Quiet, Brief, Confirmed, Sustained, Decay };
 struct Detector {
     static constexpr uint32_t training=10000;
     uint32_t first=0,last=0,hit=0;
+    uint32_t older=0,newest=0,seriesStart=0,learned=0;
     uint16_t count=0,calibration=0;
     uint16_t bins[32]={};
     unsigned used=0;
     uint8_t history=0,soft=0,noise90=0,level=0,gain=255;
-    bool ready=false,moving=false,measured=false;
+    uint8_t difference=0,gateUsed=0,floorUsed=0;
+    bool ready=false,moving=false,measured=false,pulse=false;
     void clear(){*this=Detector{};}
-    void pause(){level=history=soft=0;moving=measured=false;}
+    void pause(){level=history=soft=0;moving=measured=pulse=false;}
+    Evidence evidence(uint32_t now)const{
+        if(!ready||!measured)return Unknown;
+        if(moving&&now-hit<2300){
+            if(hit!=last)return Decay;
+            return hit-seriesStart>=1000?Sustained:Confirmed;
+        }
+        return pulse&&now-newest<700?Brief:Quiet;
+    }
     unsigned progress(uint32_t now,unsigned minSamples)const{
         if(ready)return 100;
         if(!count)return 0;
@@ -90,12 +110,18 @@ struct Detector {
         }
         return 31;
     }
-    void learn(unsigned diff,bool csi){
+    void learn(uint32_t now,unsigned diff,bool csi){
         ++bins[diff<32?diff:31];++used;
         // 中位数与上四分位估计噪声幅度，单个尖峰不会抬高整段阈值。
-        if(!ready||used>=120){
+        // 校准必须覆盖完整时间窗。采样较快时不可在第 120 个样本清空前面的基线。
+        if(!ready||used>=120||(used>=24&&now-learned>=12000)){
             const unsigned mid=quantile((used+1)/2),upper=quantile((used*3+3)/4);
-            noise90=uint8_t(quantile((used*9+9)/10));
+            // 丢掉明显远离四分位带的上尾，再取平稳样本的 P90。
+            // 避免校准时的短促扰动让后续正常活动完全失去响应。
+            const unsigned cutoff=upper+2*(upper-mid)+2;
+            unsigned normal=used;
+            for(unsigned i=cutoff+1;i<32;i++)normal-=bins[i];
+            noise90=uint8_t(quantile((normal*9+9)/10));
             const unsigned floor=csi?4:3;
             const unsigned target=upper+(upper-mid)+mid/2+2;
             const unsigned next=target>floor?target:floor;
@@ -104,31 +130,34 @@ struct Detector {
                 if(calibration<next)++calibration;
                 else if(calibration>next)--calibration;
             }
-            if(used>=120){used=0;memset(bins,0,sizeof(bins));}
+            if(ready){used=0;learned=now;memset(bins,0,sizeof(bins));}
         }
     }
     unsigned threshold(unsigned sensitivity) const{
         unsigned v=(calibration*(sensitivity==0?14u:sensitivity==2?7u:10u)+5u)/10u;
+        if(v<=noise90)v=noise90+1;
         return v<2?2:v;
     }
     void observe(uint32_t now,unsigned diff,bool csi,unsigned sensitivity){
         if(count&&now-last>(csi?900u:1500u))pause();
+        if(count&&now-last>(csi?500u:700u)){history=soft=0;pulse=false;}
         if(gain!=sensitivity){gain=uint8_t(sensitivity);pause();}
         last=now;
         if(!count)first=now;
         if(count<65535)++count;
         if(!ready){
-            learn(diff,csi);
+            learn(now,diff,csi);
             if(now-first>=training&&count>=(csi?30u:16u)){
-                ready=true;used=0;memset(bins,0,sizeof(bins));
+                ready=true;used=0;learned=now;memset(bins,0,sizeof(bins));
             }
             return;
         }
         measured=true;
         const unsigned gate=threshold(sensitivity);
+        gateUsed=uint8_t(gate);floorUsed=noise90;difference=uint8_t(diff>255?255:diff);
         unsigned strength=diff*55u/gate;
         if(strength>100)strength=100;
-        level=uint8_t((2*level+strength+1)/3);
+        level=uint8_t((2*level+strength+(strength?1u:0u))/3);
         history=uint8_t(((history<<1)|(diff>=gate))&0x3f);
         unsigned votes=0;
         for(unsigned vote=history;vote;vote&=vote-1)++votes;
@@ -136,9 +165,16 @@ struct Detector {
         // 都高于静稳背景的第 90 百分位，且每个至多比普通门槛低一级。
         const bool weak=csi&&sensitivity==2&&diff>noise90&&diff+1>=gate;
         soft=uint8_t((soft<<1)|(weak?1:0));
-        if((diff>=gate&&votes>=3)||soft==0xff){moving=true;hit=now;}
+        // 样本稀疏时，几秒内零散的孤立峰不能拼成一段活动。
+        const bool recent=diff>=gate&&votes>=3&&now-older<=(csi?900u:1500u);
+        if(diff>=gate){older=newest;newest=now;pulse=true;}
+        else if(now-newest>=700)pulse=false;
+        if(recent||soft==0xff){
+            if(!moving||now-hit>(csi?650u:950u))seriesStart=now;
+            moving=true;hit=now;pulse=false;
+        }
         if(moving&&now-hit>=2300u)moving=false;
-        if(!moving&&diff<gate)learn(diff,csi);
+        if(!moving)learn(now,diff,csi);
     }
 };
 

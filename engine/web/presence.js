@@ -20,6 +20,16 @@ const presenceUI=(()=>{
   calibrating:['CSI 校准中','正在建立信道基线，请让盒子和路由器保持静止。'],
   ready:['CSI 就绪','已完成信道校准。采样速率反映数据更新频率，与人体活动强度无关。']
  };
+ // 只呈现设备端多帧判定。控制台轮询间隔不参与投票，也不从图表峰值推断活动。
+ const motions={
+  unknown:['等待采样','等待连续的有效样本，再判断是否有扰动。'],
+  quiet:['信号平稳','近期未确认明显扰动。移动盒子或路由器后请重新校准。'],
+  brief:['短时波动','可能是短促干扰，尚未确认活动。留意橙条是否连续亮起。'],
+  active:['明显扰动','多个样本已达到确认条件。对照橙条观察变化是否持续。'],
+  sustained:['持续扰动','近期反复确认到扰动。可对照走动时间，排查风扇等干扰。'],
+  decay:['扰动回落','刚才检测到扰动，暂未再次确认。']
+ };
+ const elapsed=ms=>ms<1000?ms+' 毫秒':ms<60000?(ms/1000).toFixed(1)+' 秒':Math.floor(ms/60000)+' 分钟';
  function diagnostics(v){
   const key=v?.csiStatus,labels=states[key];
   diag.hidden=!Array.isArray(labels);
@@ -29,10 +39,20 @@ const presenceUI=(()=>{
   set('Health',labels[0]);
   if(!diag.open)return;
   const age=v.csiAgeMs;
+  const show=Array.isArray(motions[v.motion])&&v.motion!=='unknown'&&['steady','activity'].includes(v.phase)
+   &&[v.delta,v.floor90,v.gate].every(n=>Number.isInteger(n)&&n>=0);
+  el('Compare').hidden=!show;
+  if(show){
+   const unit=v.mode==='rssi'?' dB':'';
+   set('Delta',v.delta+unit);
+   set('Floor',v.floor90+unit);
+   set('Gate',v.gate+unit);
+   set('Hit',v.hitAgeMs>=0?elapsed(v.hitAgeMs):'近期无确认')
+  }
   set('Mode',v.mode==='csi'?'CSI 信道变化':v.mode==='rssi'?'RSSI 信号强度':'暂无信号');
   set('Rate',v.csiHz10>=0?(v.csiHz10/10).toFixed(1)+' Hz':'—');
   set('Progress',v.csiProgress>=0?v.csiProgress+'%':'—');
-  set('Age',!(age>=0)?'暂无样本':age<1000?age+' 毫秒':age<60000?(age/1000).toFixed(1)+' 秒':Math.floor(age/60000)+' 分钟');
+  set('Age',age>=0?elapsed(age):'暂无样本');
   set('Count',v.csiSamples>=0?String(v.csiSamples):'—');
   set('Reason',labels[1]+(key==='driver'&&v.csiError?' 错误码 '+v.csiError:''))
  }
@@ -108,8 +128,11 @@ const presenceUI=(()=>{
   info=v;diagnostics(v);trend(v);
   const state=v?.phase||'offline',off=state==='offline',cal=state==='calibrating',csi=v?.mode==='csi';
   panel.dataset.phase=state;
-  el('Source').textContent=off?'无数据':csi?'CSI · 信道变化':'RSSI · 强度参考';
-  const word=off?'等待家庭网络':cal?'正在校准':state==='activity'?'近期有波动':'信号平稳';
+  const motion=!off&&!cal&&Array.isArray(motions[v.motion])?v.motion:'',label=motions[motion];
+  panel.dataset.motion=motion;
+  const sparse=v?.csiStatus==='sparse';
+  el('Source').textContent=off?'无数据':sparse?'CSI 样本不足':csi?'CSI · 信道变化':'RSSI · 强度参考';
+  const word=off?'等待家庭网络':cal?'正在校准':label?label[0]:state==='activity'?'近期有波动':'信号平稳';
   if(el('State').textContent!==word)el('State').textContent=word;
   el('Signal').textContent=off?'尚未采到有效信号':(cal?'':'信号 ')+v.rssi+' dBm'+(cal?' · 进度 '+v.progress+'%':'');
   el('Track').hidden=!cal;
@@ -117,6 +140,8 @@ const presenceUI=(()=>{
   el('Tip').textContent=off?'请连接家庭 Wi-Fi，仅开启盒子热点时无数据。':
    cal?'将盒子和路由器固定在观察区域两侧，尽量保持安静，校准约需 10 秒。':
    v.rssi<-82?'信号较弱，结果易受干扰。建议靠近路由器后重新校准。':
+   sparse?csi?'CSI 采样不足，请等待样本恢复后再判断。':'CSI 采样不足，暂时只看 RSSI 信号强度。样本稳定后自动恢复。':
+   csi&&label?label[1]:
    csi?'在盒子和路由器之间走动试试。位置改变后请重新校准，分值仅表示波动强弱。':
    v.csiStatus?'当前仅参考信号强度。展开「信号诊断」查看 CSI 采样情况。':
    'CSI 暂不可用或样本不足，强度变化仅供参考。收到稳定样本后自动切换。';

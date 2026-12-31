@@ -639,7 +639,7 @@ const pluginUI=((lockPage)=>{
    else if(data.lastDrop==='connect')info.push('连接未建立');
    else if(data.lastDrop==='timeout')info.push('等候数据超时')
   }else if(phase==='connecting'||retry||phase==='buffering'){
-   if(loading)info.push('缓存 '+sec(buffer)+' / '+sec(target)+' 秒');
+   if(loading)info.push((data.underruns?'恢复缓存 ':'起播缓存 ')+sec(buffer)+' / '+sec(target)+' 秒');
    else if(retry||data.attempt>1)info.push('第 '+Math.max(1,data.retries||data.attempt-1||1)+' 次重连');
    if(data.waitMs>=2000)info.push('已等待 '+Math.floor(data.waitMs/1000)+' 秒');
    else if(!loading&&!retry&&data.attemptStatus===200&&data.attemptBytes>0)info.push('正在识别音频')

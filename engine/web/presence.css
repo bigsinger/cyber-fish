@@ -1,7 +1,8 @@
 #presencePanel{display:grid;gap:10px;--sense:#93afbf;min-width:0}
 #presencePanel[data-phase=calibrating]{--sense:#ffcc75}
 #presencePanel[data-phase=activity]{--sense:var(--glow)}
-#presencePanel[data-phase=steady]{--sense:#90c5e9}
+#presencePanel[data-phase=steady],#presencePanel[data-motion=decay]{--sense:#90c5e9}
+#presencePanel:is([data-motion=brief],[data-motion=unknown]){--sense:#ffcc75}
 #presencePanel .presenceCard{display:grid;gap:9px;min-width:0;padding:10px;background:#0a2331;border:1px solid var(--rim);border-radius:13px;font-variant-numeric:tabular-nums}
 #presencePanel small{display:block;font-size:13px;color:var(--quiet);line-height:1.55;margin:0;overflow-wrap:anywhere}
 #presencePanel [hidden]{display:none}
@@ -40,6 +41,7 @@
 #presenceDiag dl{margin:0;display:grid;gap:6px;font-size:13px}
 #presenceDiag dl>div{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 #presenceDiag dt{color:var(--quiet)}
+#presencePanel #presenceCompare small{font-size:12px;margin-top:6px}
 #presenceDiag dd{margin:0 0 0 auto;font-weight:600;font-variant-numeric:tabular-nums}
 #pane #presenceDiag[data-status="ready"] #presenceHealth{color:var(--glow)}
 #pane #presenceDiag:is([data-status="driver"],[data-status="sparse"]) #presenceHealth{color:#ffcc75}

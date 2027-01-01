@@ -87,17 +87,15 @@ const pluginUI=((lockPage)=>{
  const minutes=$('radioMinutes'),name=$('radioName'),url=$('radioUrl');
  const working=()=>program&&!['idle','error'].includes(program.phase);
  function serviceView(){
-  for(const [id,ui] of [['calendar',calendarUI],['presence',presenceUI]]){
-   const box=$(id+'Box'),run=!!rows.get(id)?.data.running&&!awaiting&&!restarting;
-   if(box.hidden===run)box.hidden=!run;
-   ui.visible(run&&active()&&!$(id+'BoxContent').hidden)
-  }
+  const box=$('calendarBox'),run=!!rows.get('calendar')?.data.running&&!awaiting&&!restarting;
+  if(box.hidden===run)box.hidden=!run;
+  calendarUI.visible(run&&active()&&!$('calendarBoxContent').hidden);
  }
  function locks(){
   serviceView();
   if(pane.hidden)return;
   const wait=pending||busy||!active();
-  addons.loading(wait);calendarUI.locks(wait);presenceUI.locks(wait);
+  addons.loading(wait);calendarUI.locks(wait);
   $('pluginReload').disabled=wait;
   for(const el of pane.querySelectorAll('#pluginList button'))el.disabled=wait;
   if(tuning()){
@@ -117,7 +115,8 @@ const pluginUI=((lockPage)=>{
   const visible=()=>active()&&!$('addonBoxContent').hidden;
   const endpoint='/addons',caps=new Map(Object.entries({
    timer:'定时器',settings:'保存设置','theme.read':'查看当前玩法','message.show':'显示温馨提示',
-   'sound.play':'播放音效','radio.control':'控制网络电台','http.get':'请求 HTTPS 数据'
+   'sound.play':'播放音效','radio.control':'控制网络电台','http.get':'请求 HTTPS 数据',
+   'system.read':'读取设备运行指标'
   }));
   let directory=null,check=null,requested='',next=0,serial=0;
   function result(row,msg,warn=false){
@@ -798,7 +797,7 @@ const pluginUI=((lockPage)=>{
   if(active())locks();else serviceView()
  }
  const observer=new MutationObserver(visibility);
- for(const el of [pane,$('home'),$('calendarBoxContent'),$('presenceBoxContent'),$('radioBoxContent'),$('pluginBoxContent'),$('addonBoxContent')])observer.observe(el,{attributes:true,attributeFilter:['hidden']});
+ for(const el of [pane,$('home'),$('calendarBoxContent'),$('radioBoxContent'),$('pluginBoxContent'),$('addonBoxContent')])observer.observe(el,{attributes:true,attributeFilter:['hidden']});
  document.addEventListener('visibilitychange',visibility);
  $('pluginReload').onclick=()=>{nextCheck=0;notices('plugin','');schedule(0)};
  window.boxRadioService=()=>rows.get('radio')?.data;

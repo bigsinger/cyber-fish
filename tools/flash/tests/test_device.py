@@ -196,7 +196,7 @@ class DeviceTests(unittest.TestCase):
         package = Path(__file__).resolve().parents[3] / "packages/firmware/esp32-s3-bank-speaker.zip"
         fw = firmware.inspect_package(package)
         chosen = tuple(range(fw.native_count))
-        self.assertIn(len(chosen), (2, 4))
+        self.assertIn(len(chosen), (2, 3, 4))
         with self.assertRaises(ValueError):
             firmware.make_plan(fw, "upgrade", preinstall=chosen)
         with self.assertRaises(ValueError):

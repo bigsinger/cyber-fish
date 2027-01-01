@@ -112,7 +112,8 @@ class WizardTests(unittest.TestCase):
         form = ui.Wizard(self.root, "flash")
         self.choose(form)
         count = form.fw.native_count
-        self.assertIn(count, (2, 4))
+        self.assertIn(count, (2, 3, 4))
+        self.assertEqual(len(form.preinstall), 3)
         self.assertTrue(all(c.instate(["disabled"]) for _, c in form.preinstall))
         form.mode.set("factory")
         form.update()
@@ -122,7 +123,7 @@ class WizardTests(unittest.TestCase):
             if i < count:
                 c.invoke()
         self.run_task(form)
-        self.assertEqual(self.flash.call_args.args[1].preinstall, tuple(range(count)))
+        self.assertEqual(self.flash.call_args.args[1].preinstall, tuple(range(min(3, count))))
 
     def test_switching_file_resets_destructive_mode(self):
         form = ui.Wizard(self.root, "flash")

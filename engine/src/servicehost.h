@@ -20,10 +20,10 @@ static void set(unsigned id,bool value){
     if(!mapped[id]||!bank.installed(id)||!hasNvs||enabled(id)==value)return;
     meter::Scope switching(id);
     if(value)meter::reset(id);
-    if(id>=2){
-        bool ok=id==2?boxCalendar::init(value):boxPresence::init(prefs,value);
+    if(id==2){
+        bool ok=boxCalendar::init(value);
         if(ok){
-            const int bytes=id==2?sizeof(boxCalendar::Table):sizeof(boxPresence::Runtime);
+            const int bytes=sizeof(boxCalendar::Table);
             meter::psram(id,value?bytes:-bytes);
             on[id].store(value);
         }

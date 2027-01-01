@@ -1,0 +1,10 @@
+{
+  "id": "presence",
+  "name": "Wi-Fi 探人",
+  "description": "仅观察当前 Wi-Fi 信号强度变化，不能判断是否有人。上行近 60 秒，下行历史，左旧右新，· 表示缺样。逐点回看每格 3 秒或 1 分钟。",
+  "version": "1.0.0",
+  "api": 1,
+  "entry": "main.lua",
+  "ui": "ui.json",
+  "requires": ["system.read", "timer", "settings"]
+}

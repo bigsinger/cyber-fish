@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SETTINGS = ROOT / ".local" / "flash-wizard.json"
 NAVY, TEAL, INK, MUTED = "#113044", "#006d63", "#173548", "#496577"
 FONT = "Microsoft YaHei UI"
-NATIVE = ("智能语音", "网络电台", "日期时间", "Wi-Fi 探人")
+NATIVE = ("智能语音", "网络电台", "日期时间")
 
 
 def preferences():
@@ -305,8 +305,10 @@ class Wizard:
                        if mode == "factory" else "保留数据，更新应用及必要的配套插件。")
             if chosen:
                 warning += "\n预装并自启 " + "、".join(NATIVE[i] for i in chosen)
-            elif mode == "upgrade" and fw.native_count == 4:
-                warning += "\n从旧版迁入时将配套安装日期时间，保留闹钟。"
+            elif mode == "upgrade" and fw.native_count >= 3:
+                warning += "\n首次从双槽或更早版本迁入时安装日期时间，保留闹钟。"
+                if fw.native_count == 3:
+                    warning += "\n旧版 Wi-Fi 探人不随固件升级，可在升级后按需安装扩展插件。"
         else:
             return
         if dry:

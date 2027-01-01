@@ -18,7 +18,7 @@
 #addonBox .foldBody #addonGrants{color:#d3e9f1}
 #addonBox :is(#addonCheck,.addonForget) .row{justify-content:flex-end}
 #addonBox :is(#addonCancel,.addonUndo){margin-right:auto}
-#addonBox .addonStatus{padding:8px 10px;background:#10333c;border-radius:7px;color:#b9efe7;font-size:14px}
+#addonBox .addonStatus{white-space:pre-wrap;padding:8px 10px;background:#10333c;border-radius:7px;color:#b9efe7;font-size:14px}
 #addonBox .addonManage{border-top:1px solid var(--rim);padding-top:9px}
 #addonBox .addonRemove{margin-left:auto}
 #addonBox :is(.addonRun,.addonFields) label{color:inherit;font-size:14px;font-weight:500;line-height:1.5;margin:0 auto 0 0}

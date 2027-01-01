@@ -6,7 +6,7 @@
 
 共享鱼缸逻辑、主题解析、资源链接和发行工具由本目录维护。使用 [build_bank.py](tools/build_bank.py) 的 `--hardware` 参数选择硬件。接线或迁移先看[安装指南](../docs/编译与烧录.md)。
 
-## 4.9.0 插件
+## 4.10.0 插件
 
 有声版首次构建还需要 [ESP-IDF 4.4.7 对应的 lwIP 子模块](https://github.com/espressif/esp-lwip/tree/a45be9e438f6cf9c54ec150581819c3b95d5af6b)。[准备脚本](tools/radio_net.py)下载并核对七个源文件，缓存在构建目录的 `radio-net`。离线构建可把环境变量 `CYBERBOX_LWIP_SRC` 指向该版本仓库的 `src` 目录。无需更改本机 SDK。切换 SDK 时须复查头文件、控制块布局及链接对象，详见[网络电台](../docs/development/4.0网络电台.md)。
 
@@ -18,9 +18,9 @@
 
 [通用 ZIP 服务宿主与 Lua API](../docs/development/通用插件宿主评估.md) · [扩展打包工具](tools/addon_pack.py)
 
-[插件区与构建流程](../docs/development/4.0原生插件.md) · [网络电台](../docs/development/4.0网络电台.md) · [日期时间](../docs/development/4.2日期时间.md) · [Wi-Fi 探人](../docs/development/4.2Wi-Fi探人.md)
+[插件区与构建流程](../docs/development/4.0原生插件.md) · [网络电台](../docs/development/4.0网络电台.md) · [日期时间](../docs/development/4.2日期时间.md) · [可选 Lua 扩展示例](../docs/development/4.2Wi-Fi探人.md)
 
-原生服务与引擎按同次构建绑定。首次迁移到四槽引擎请使用配套 Tools 保留升级，原闹钟由日期时间插件接管。之后可独立更新调休日历。Wi-Fi 探人默认不安装，只分析已连接的接入点与本机之间的波动。
+原生服务与引擎按同次构建绑定。请使用配套 Tools 保留升级。程序只映射语音、电台、日期时间三个执行区。脚本扩展从独立 ZIP 安装，源码与安装包分别在 [addons](../addons/) 和 [packages/addons](../packages/addons/)，不参加固件构建。
 
 在 `s3-speaker` 构建中提供[按键对话、离线唤醒、唤醒词打断和静默切换玩法](../docs/development/3.6智能语音.md)。设备自行连接语音服务。WakeNet9 和软件回声消除（AEC）随独立的 voice.zip 分发，原音效库和语音会话不共用存储。无声版未加入语音依赖。
 
@@ -170,7 +170,7 @@ python -B engine/tests/test_packages.py -v
 
 ## 小智 S3 容量
 
-4.9.0 有声应用为 1,863,136 B，应用区 4,128,768 B，余 2,265,632 B。静态 RAM 报告 93,700 / 327,680 B。七段九玩法出厂镜像共 6,178,964 B，单装鱼缸的有声组合为 4,868,244 B。以上均不含可选插件。无声应用为 1,397,024 B，固定资源与原有主题包保持原样。
+4.10.0 有声应用为 1,849,680 B，应用区 4,128,768 B，余 2,279,088 B。静态 RAM 报告 93,348 / 327,680 B。七段九玩法出厂镜像共 6,165,508 B，单装鱼缸的有声组合为 4,854,788 B。以上均不含可选插件。无声应用为 1,397,024 B，固定资源与原有主题包保持原样。
 
 ### 历史基线 · 3.4.1
 

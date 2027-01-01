@@ -111,7 +111,6 @@ static __attribute__((noinline,noclone)) int command(const char *text,char *prev
 }
 #include "calendarstream.h"
 #include "calendar/calendar.h"
-#include "presence/presence.h"
 #include "servicehost.h"
 #include "addonhost.h"
 #endif
@@ -829,10 +828,6 @@ void loop() {
 #ifdef CYBERBOX_VOICE
     services::poll();
     addons::poll(paused);
-    if(services::presence()){
-        services::Tick timing(3);
-        boxPresence::tick(millis(),lan::current.ip!=0);
-    }
     if(services::voice()){
         services::Tick timing(0);
         boxVoice::radioLive.store(services::radio()&&boxRadio::busy()&&!boxSound::audibleAlarm());
@@ -934,7 +929,6 @@ void loop() {
 #ifdef CYBERBOX_SPEAKER
     boxPower::draw();
 #ifdef CYBERBOX_VOICE
-    if(services::presence()){services::meter::Scope draw(3);boxPresence::overlay(pixels);}
     if(services::dates()){services::meter::Scope draw(2);boxCalendar::overlay(pixels);}
     if(services::voice())boxVoice::overlay(pixels);
 #endif

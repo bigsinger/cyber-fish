@@ -12,9 +12,12 @@ from pathlib import Path
 PUBLISHER = Path(__file__).resolve().parents[1] / 'modules' / 'publisher.der'
 ABI = 1
 TARGET = 0x33535A58  # XZS3
-SERVICES = ('voice', 'radio', 'calendar', 'presence')
+SERVICES = ('voice', 'radio', 'calendar')
 NAMES = tuple(name + '.zip' for name in SERVICES)
-SLOTS_MARKER = b'CBXIP4S2'
+SLOTS_MARKER = b'CBXIP3S3'
+LEGACY_MARKER4 = b'CBXIP4S2'
+LEGACY_NAMES4 = NAMES + ('presence.zip',)
+# 保留旧版物理地址，仅在读取、换机或显式指定历史固件时识别第四个原生镜像。
 ADDRESS = (0x630000, 0x740000, 0x750000, 0x760000)
 CAPACITY = (0x110000, 0x10000, 0x10000, 0x10000)
 SHADOW = (((0x770000, 0x90000), (0xA40000, 0x80000)),
@@ -121,10 +124,16 @@ def inspect_zip(data: bytes, build: bytes = None) -> dict:
 def slots_for(application: bytes) -> int:
     if build_id(application) is None:
         return 0
-    return len(SERVICES) if SLOTS_MARKER in application else len(LEGACY_CAPACITY)
+    if SLOTS_MARKER in application:
+        return len(SERVICES)
+    return 4 if LEGACY_MARKER4 in application else len(LEGACY_CAPACITY)
 
 
 def _directory(records, serial, auto, pending=0, purge=0):
+    if len(records) == 3:
+        if (auto | pending | purge) >> 3:
+            raise ValueError('新版原生目录只支持前三个插槽')
+        records = (*records, b'')  # CVD2 保留第四条全零记录
     version = {2: (b'CVD1', LEGACY_INDEX), 4: (b'CVD2', INDEX)}
     magic, fmt = version[len(records)]
     body = fmt.pack(magic, serial, auto, pending, purge, *records, 0)[:-4]
@@ -133,8 +142,8 @@ def _directory(records, serial, auto, pending=0, purge=0):
 
 def factory_segments(plugins: dict[int, bytes], build: bytes, count: int = len(SERVICES)) -> dict[int, bytes]:
     """全新安装时直接写入正式区，电台等自启动开关不会自动播放。"""
-    if len(build) != 32 or count not in (2, 4):
-        raise ValueError('构建 ID 应为 32 字节，原生服务数应为 2 或 4')
+    if len(build) != 32 or count not in (2, 3, 4):
+        raise ValueError('构建 ID 应为 32 字节，原生服务数应为 2、3 或 4')
     records = [b''] * count
     segments = {}
     auto = 0
@@ -177,8 +186,10 @@ def _read_index(raw: bytes):
 
 def _checked_index(raw, count):
     index = _read_index(raw)
-    if index and len(index[-1]) != count:
+    if index and len(index[-1]) != (4 if count == 3 else count):
         raise ValueError('原生服务目录与当前应用不匹配，请先核实来源版本')
+    if index and count == 3 and (any(index[-1][3]) or (index[1] | index[2] | index[3]) >> 3):
+        raise ValueError('新版目录中的保留位异常，请核对源机固件和插件')
     if not index and all(any(b != 0xFF for b in raw[at:at + INDEX.size]) for at in DIRECTORIES):
         raise ValueError('插件双目录均无效，请先修复原机')
     return index
@@ -259,7 +270,7 @@ def migration_segments(raw: bytes, application: bytes) -> dict[int, bytes]:
         return {}
     count = slots_for(application)
     index = _checked_index(raw, count)
-    segments = calendar_segments(raw) if count == 4 else {}
+    segments = calendar_segments(raw) if count >= 3 else {}
     if not index:
         return segments
     serial, _, _, _, _ = index
@@ -277,7 +288,7 @@ def migration_segments(raw: bytes, application: bytes) -> dict[int, bytes]:
 
 
 def _bundle(folder, slot):
-    path = Path(folder) / NAMES[slot]
+    path = Path(folder) / LEGACY_NAMES4[slot]
     maximum = CAPACITY[slot] + ZIP_OVERHEAD
     if not path.is_file() or path.stat().st_size > maximum:
         raise ValueError(f'请将配套插件放入 {path}')
@@ -299,7 +310,8 @@ def upgrade_segments(raw: bytes, old_app: bytes, new_app: bytes, folder: Path) -
     old = build_id(old_app)
     new = build_id(new_app)
     old_count, count = slots_for(old_app), slots_for(new_app)
-    if old_count > count:
+    # 旧四槽 → 新三槽沿用同一 CVD2 布局。反向不提供保留降级。
+    if (old_count > count and (old_count, count) != (4, 3)) or (old_count, count) == (3, 4):
         raise ValueError('不可保留降级至不识别现有原生插件目录的引擎')
     if old is None and new is None:
         return {}
@@ -311,7 +323,7 @@ def upgrade_segments(raw: bytes, old_app: bytes, new_app: bytes, folder: Path) -
             return {}
         if pending or purge:
             raise ValueError('还有待生效的服务安装或移除，请先重新启动原引擎')
-        slots = sorted(services)
+        slots = [i for i in sorted(services) if i < count]
     else:
         if index is not None:
             raise ValueError('旧固件留有服务插件目录，请先核对源机版本')
@@ -319,10 +331,11 @@ def upgrade_segments(raw: bytes, old_app: bytes, new_app: bytes, folder: Path) -
         slots = [0] if b'/voice' in old_app and b'speaker-v1' in old_app else []
         serial, auto = 0, int(bool(slots))
     # 4.2 起闹钟由日期时间服务执行。仅第一次迁移自动安装，之后沿用用户的卸载、停用选择。
-    if old_count < 4 and count == 4 and (old_count or b'speaker-v1' in old_app):
+    if old_count < 3 and count >= 3 and (old_count or b'speaker-v1' in old_app):
         slots.append(2)
         auto |= 1 << 2
-    if not slots:
+    # 仅装了旧第四项的设备也要提交空目录，否则旧记录仍指向不兼容的构建。
+    if not slots and not (old_count == 4 and count == 3 and index):
         return {}
     records = [b''] * count
     segments = {}
@@ -330,7 +343,7 @@ def upgrade_segments(raw: bytes, old_app: bytes, new_app: bytes, folder: Path) -
     for slot in slots:
         info = inspect_zip(_bundle(folder, slot), new)
         if info['id'] != slot:
-            raise ValueError('插件与目标插槽不符 ' + NAMES[slot])
+            raise ValueError('插件与目标插槽不符 ' + LEGACY_NAMES4[slot])
         records[slot] = info['record']
         image = info['image']
         mask |= 1 << slot

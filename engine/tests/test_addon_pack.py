@@ -35,6 +35,24 @@ class ServicePack(unittest.TestCase):
         item.update(fields)
         path.write_bytes(json.dumps(item, ensure_ascii=False).encode())
 
+    def test_optional_signal_monitor_is_separate(self):
+        ident, data = addon_pack.build(ROOT / 'addons/presence')
+        self.assertEqual(ident, 'presence')
+        # 不比较不同版本压缩器的字节流，比较实际发给设备的全部文件。
+        with zipfile.ZipFile(BytesIO(data)) as built, zipfile.ZipFile(ROOT / 'packages/addons/presence.zip') as shipped:
+            self.assertEqual({k: built.read(k) for k in built.namelist()},
+                             {k: shipped.read(k) for k in shipped.namelist()})
+            self.assertEqual(set(json.loads(shipped.read('manifest.json'))['requires']),
+                             {'system.read', 'timer', 'settings'})
+        self.assertFalse((ROOT / 'packages/plugins/presence.zip').exists())
+        self.assertFalse((ROOT / 'engine/plugins/presence').is_dir() and
+                         any((ROOT / 'engine/plugins/presence').glob('*.h')))
+        for folder in ('engine/src', 'engine/web'):
+            for f in (ROOT / folder).rglob('*'):
+                if f.suffix in {'.cpp', '.h', '.js', '.html', '.css'}:
+                    for token in ('boxPresence', '"/presence"', 'esp_wifi_set_csi', 'presenceBox', 'Wi-Fi 探人'):
+                        self.assertNotIn(token.encode(), f.read_bytes(), str(f))
+
     def test_documented_package_round_trip(self):
         guide = GUIDE.read_text(encoding='utf8')
         examples = dict(re.findall(r'\*\*(manifest\.json|ui\.json|main\.lua)\*\*\n\n```(?:json|lua)\n(.*?)\n```', guide, re.S))

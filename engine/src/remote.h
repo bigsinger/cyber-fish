@@ -322,9 +322,10 @@ struct Json {
         n+=length<0?limit:size_t(length);
     }
     void byte(char c){if(n<limit)buffer[n++]=c;}
-    void string(const char *v){
+    void string(const char *v,bool multiline=false){
         byte('"');
         for(;*v&&n<limit;v++){
+            if(multiline&&*v=='\n'){byte('\\');byte('n');continue;}
             if(*v=='"'||*v=='\\')byte('\\');
             byte((uint8_t)*v<32?' ':*v);
         }
@@ -1007,7 +1008,6 @@ bool begin(){
         &&route("/voice",HTTP_GET,voiceRoute)&&route("/voice",HTTP_POST,voiceRoute)
         &&route("/addons",HTTP_GET,addons::http)&&route("/addons",HTTP_POST,addons::http)
         &&route("/plugins",HTTP_GET,serviceHttp)&&route("/plugins",HTTP_POST,serviceHttp)
-        &&route("/presence",HTTP_GET,presenceRoute)&&route("/presence",HTTP_POST,presenceRoute)
         &&route("/calendar",HTTP_GET,calendarRoute)&&route("/calendar",HTTP_POST,calendarRoute)
         &&route("/radio",HTTP_GET,radioRoute)&&route("/radio",HTTP_POST,radioRoute)
 #endif

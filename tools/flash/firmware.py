@@ -237,7 +237,9 @@ def _load(path):
     # live::build 是控制台预览构建号，与应用版本号不同。
     builds = re.findall(rb"(?<![0-9a-f])([0-9a-f]{16})\x00", app)
     tag = next((v.decode() for v in builds if v != b"0123456789abcdef"), "")
-    native_count = (4 if b"CBXIP4S2" in app else 2) if b"CyberBox4Api:" in app else 0
+    native_count = 0
+    if b"CyberBox4Api:" in app:
+        native_count = 3 if b"CBXIP3S3" in app else 4 if b"CBXIP4S2" in app else 2
     fw = Firmware(path, hardware, layout, len(app), len(names), tag, False, hashlib.sha256(raw).digest(),
                   native_count)
     return fw, parts

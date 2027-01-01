@@ -18,8 +18,8 @@
 
 // 仅由管理线程操作。正在映射服务时只可上传到备用区，apply/remove 前必须封锁入口并等所有工作线程离开 XIP。
 namespace servicebank {
-// 4.2 把旧电台的三页分别留给电台、日期时间和 Wi-Fi 活动，每页独立映射。
-constexpr unsigned slots=4;
+// 仅映射三个可执行区。CVD2 第四条记录保留空位，沿用旧版目录长度和 CRC 位置。
+constexpr unsigned slots=3;
 constexpr uint32_t address(unsigned id){ return id==0?0x630000u:id<slots?0x740000u+((id-1)<<16):0; }
 constexpr uint32_t capacity(unsigned id){ return id==0?0x110000u:id<slots?0x10000u:0; }
 constexpr uint32_t zipOverhead=482;
@@ -37,7 +37,7 @@ struct Manifest {
     uint8_t build[32],hash[32];
 };
 struct Record { Manifest h; uint8_t signature[72]; uint32_t n; };
-struct Index { uint32_t magic,serial,autostart,pending,purge; Record slot[slots]; uint32_t crc; };
+struct Index { uint32_t magic,serial,autostart,pending,purge; Record slot[slots]; Record reserved; uint32_t crc; };
 static_assert(sizeof(Manifest)==84&&sizeof(Record)==160&&sizeof(Index)==664,"CVP1/CVD2");
 }
 
@@ -148,7 +148,9 @@ inline bool check(const Manifest &h,bool shadow,uint8_t *pageBuffer){
     return hash.finish(actual)&&!memcmp(actual,h.hash,32);
 }
 inline bool valid(const Index &d){
-    return d.magic==indexMagic&&!((d.autostart|d.pending|d.purge)>>slots)&&
+    const Record empty{};
+    return d.magic==indexMagic&&!memcmp(&d.reserved,&empty,sizeof(empty))&&
+           !((d.autostart|d.pending|d.purge)>>slots)&&
            !(d.purge&d.pending)&&d.crc==io::crc(0,&d,offsetof(Index,crc));
 }
 inline bool blank(const void *p,unsigned n){
@@ -243,8 +245,8 @@ public:
         validMask=damagedMask=0;
         if(!build||!io::available())return false;
 #ifndef SERVICEBANK_TEST
-        // 无目录的出厂镜像也必须能让 Tools 区分双槽和四槽，保留完整的可检索标记。
-        static const char layout[]="CBXIP4S2";
+        // 无目录的出厂镜像也能让 Tools 区分旧版双槽、四槽与新版三槽。
+        static const char layout[]="CBXIP3S3";
         asm volatile("" :: "r"(layout));
 #endif
         memcpy(buildId,build,32);

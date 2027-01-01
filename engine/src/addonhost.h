@@ -157,7 +157,7 @@ static void list(remote::Json &j){
         }
         services::meter::append(j,services::meter::addon(i),r!=nullptr,bytes);
 #endif
-        j.append(",\"status\":");j.string(r?r->status:"");
+        j.append(",\"status\":");j.string(r?r->status:"",true);
         j.append(",\"ui\":%s,\"values\":{",m&&m->ui?m->ui:"{\"controls\":[]}");
         bool comma=false;
         if(m)for(unsigned k=0;k<m->controls;k++){

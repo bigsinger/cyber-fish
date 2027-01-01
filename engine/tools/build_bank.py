@@ -174,7 +174,7 @@ def prepare(work,variant,local):
         voicewire.prepare(work)
         voicewake.prepare(work)
         shutil.copyfile(ROOT/"tools/linkservices.py", work/"linkservices.py")
-        for plugin in ("radio","calendar","presence"):
+        for plugin in ("radio","calendar"):
             source=ROOT/"plugins"/plugin
             if source.is_dir():
                 shutil.copytree(source,work/"src"/plugin,dirs_exist_ok=True,ignore=shutil.ignore_patterns("tests"))

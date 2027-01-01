@@ -23,15 +23,9 @@ static bool alarm(unsigned,uint32_t,uint32_t,const char *,const uint32_t *);
 static esp_err_t http(httpd_req_t*);
 static void overlay(uint16_t*);
 }
-namespace boxPresence {
-static bool init(Preferences&,bool);
-static void tick(uint32_t,bool);
-static esp_err_t http(httpd_req_t*);
-static void overlay(uint16_t*);
-}
 namespace services {
-static const char *const ids[servicebank::slots]={"voice","radio","calendar","presence"};
-static const char *const names[servicebank::slots]={"智能语音","网络电台","日期时间","Wi-Fi 探人"};
+static const char *const ids[servicebank::slots]={"voice","radio","calendar"};
+static const char *const names[servicebank::slots]={"智能语音","网络电台","日期时间"};
 static unsigned lookup(const char *key){
     for(unsigned i=0;i<servicebank::slots;i++)if(!strcmp(key,ids[i]))return i;
     return servicebank::slots;
@@ -44,7 +38,7 @@ static const uint8_t binding[] __attribute__((used))={
 };
 static servicebank::Bank bank;
 static std::atomic<bool> on[servicebank::slots];
-// 保留四个固定映射，空槽禁止调用。最后一个工作线程在宿主内核内交还执行权，随后才能擦写 XIP。
+// 保留三个固定映射，空槽禁止调用。最后一个工作线程在宿主内核内交还执行权，随后才能擦写 XIP。
 static std::atomic<unsigned> tasks[servicebank::slots];
 static std::atomic<bool> closing{false};
 // 只累计主循环进插件的次数和耗时。单独报告后台任务数，不把调用耗时标成整机 CPU 负载。
@@ -72,7 +66,7 @@ static spi_flash_mmap_handle_t handles[servicebank::slots]={};
 // S3 共用指令/数据 MMU。只在启动早期有序占用虚地址，确认页号后立即退还前缀占位映射。
 // 不改 MMU 表，不使用可写 RAM 执行代码。主区必须先通过签名、目标、构建和读回校验。
 static bool reserve(){
-    constexpr uintptr_t base=0x42000000,first=0x630000,last=0x770000;
+    constexpr uintptr_t base=0x42000000,first=0x630000,last=0x760000;
     const void *ptr=nullptr;
     spi_flash_mmap_handle_t pad=0;
     auto rc=spi_flash_mmap(first,last-first,SPI_FLASH_MMAP_INST,&ptr,&pad);
@@ -119,6 +113,5 @@ static void poll();
 static bool voice(){return on[0].load();}
 static bool radio(){return on[1].load();}
 static bool dates(){return on[2].load();}
-static bool presence(){return on[3].load();}
 static bool enabled(unsigned id){return on[id].load();}
 }

@@ -15,11 +15,6 @@ static esp_err_t calendarRoute(httpd_req_t *r){
     services::meter::Scope route(2);
     return boxCalendar::http(r);
 }
-static esp_err_t presenceRoute(httpd_req_t *r){
-    if(!services::presence())return fail(r,"409 Conflict","presence inactive");
-    services::meter::Scope route(3);
-    return boxPresence::http(r);
-}
 static esp_err_t serviceHttp(httpd_req_t *r){
     using namespace services;
     if(!permitted(r))return fail(r,"401 Unauthorized","pin");

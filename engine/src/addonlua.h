@@ -64,7 +64,21 @@ struct Runtime {
         return 1;
     }
     static int statusText(lua_State *L){
-        strcpy(self(L).status,arg(L,1,192));return 0;
+        size_t n=0;const char *s=lua_tolstring(L,1,&n);
+        if(!s||n>192||strlen(s)!=n||!text(s,192,true))return fail(L);
+        memcpy(self(L).status,s,n+1);return 0;
+    }
+    // 复用系统已有的只读诊断值。仅按脚本请求取一次，宿主不轮询、不缓存。
+    static int systemInfo(lua_State *L){
+        allow(L,SystemRead);
+        const char *key=arg(L,1,16);
+        if(!strcmp(key,"heap"))lua_pushinteger(L,ESP.getFreeHeap());
+        else if(!strcmp(key,"psram"))lua_pushinteger(L,ESP.getFreePsram());
+        else if(!strcmp(key,"rssi")){
+            int value=WiFi.status()==WL_CONNECTED?WiFi.RSSI():0;
+            if(value<0&&value>-120)lua_pushinteger(L,value);else lua_pushnil(L);
+        }else return fail(L);
+        return 1;
     }
     static int timer(lua_State *L){
         allow(L,Timer);auto &r=self(L);
@@ -144,7 +158,7 @@ struct Runtime {
         auto &r=self(L);
         if(!strcmp(r.event,"start")){
             struct Func{const char *name;lua_CFunction fn;};
-            static const Func api[]={{"get",get},{"status",statusText},{"timer",timer},{"now",now},{"clock",clock},
+            static const Func api[]={{"system",systemInfo},{"get",get},{"status",statusText},{"timer",timer},{"now",now},{"clock",clock},
               {"message",show},{"sound",play},{"radio",tune},{"stop_radio",silence},{"theme",theme},
               {"asset",asset},{"fetch",fetch},{"value",value}};
             lua_createtable(L,0,sizeof(api)/sizeof(*api));

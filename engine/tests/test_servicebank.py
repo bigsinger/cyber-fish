@@ -22,6 +22,7 @@ CHECK = ct.CFUNCTYPE(ct.c_uint, ct.c_uint, ct.c_void_p, ct.c_uint, ct.c_void_p, 
 BUILD = hashlib.sha256(b'host service test build').digest()
 NEW = hashlib.sha256(b'host service test next').digest()
 LEGACY_APP = sb.API_MARKER + BUILD
+FOUR_APP = LEGACY_APP + sb.LEGACY_MARKER4
 OLD_APP = LEGACY_APP + sb.SLOTS_MARKER
 NEW_APP = sb.API_MARKER + NEW + sb.SLOTS_MARKER
 VOICE = bytes(range(251)) * 3211 + b'a'
@@ -78,7 +79,11 @@ class Services(unittest.TestCase):
         cls.voice = sb.make_zip(0, VOICE, BUILD, cls.key)
         cls.radio = sb.make_zip(1, RADIO, BUILD, cls.key)
         cls.calendar = sb.make_zip(2, CAL, BUILD, cls.key, 0x040200)
-        cls.presence = sb.make_zip(3, PRESENCE, BUILD, cls.key, 0x040200)
+        # 迁移测试使用历史第四项，当前签发工具只接收三个有效编号。
+        old = sb.MANIFEST.pack(b'CVP1', 1, 3, sb.TARGET, 0x040900, len(PRESENCE), BUILD,
+                               hashlib.sha256(PRESENCE).digest())
+        sig = key.sign(old, ec.ECDSA(hashes.SHA256()))
+        cls.presence = sb._zip(old + sb.SIGNATURE.pack(sig, len(sig)), PRESENCE)
         cls.factory = sb.factory_segments({0: cls.voice, 1: cls.radio}, BUILD)
 
         @CHECK
@@ -241,23 +246,27 @@ class Services(unittest.TestCase):
         apply(self.raw, self.factory)
         self.mount()
         self.assertTrue(self.upload(2, self.calendar))
-        self.assertTrue(self.upload(3, self.presence))
+        self.assertFalse(self.upload(3, self.presence))
+        with self.assertRaises(ValueError):
+            sb.make_zip(3, PRESENCE, BUILD, self.key)
+        with self.assertRaises(ValueError):
+            sb.factory_segments({3: self.presence}, BUILD)
         self.assertFalse(self.upload(4, self.presence))
         self.assertFalse(self.upload(2, self.presence))
-        self.assertEqual(set(sb.snapshot(self.raw)), {0, 1, 2, 3})
+        self.assertEqual(set(sb.snapshot(self.raw)), {0, 1, 2})
         self.cpp.failAfter(7)
         self.assertFalse(self.cpp.applySlot(2))
         self.mount()
-        for i in range(4):
+        for i in range(3):
             self.assertEqual(self.cpp.reads(i), 3)
+        self.assertEqual(self.cpp.reads(3), 0)
         self.assertEqual(self.raw[0x750000:0x760000], CAL)
-        self.assertEqual(self.raw[0x760000:0x760000 + len(PRESENCE)], PRESENCE)
+        self.assertEqual(self.raw[0x760000:0x770000], BLANK[0x760000:0x770000])
         self.assertEqual(self.raw[0xAF2000:0xB00000], BLANK[0xAF2000:0xB00000])
         self.assertTrue(self.cpp.removeSlot(1, 0))
         self.assertEqual(sb.snapshot(self.raw)[2]['image'], CAL)
         self.assertTrue(self.cpp.removeSlot(2, 0))
-        self.assertEqual(sb.snapshot(self.raw)[3]['image'], PRESENCE)
-        self.assertTrue(self.cpp.detachSlot(3))
+        self.assertFalse(self.cpp.detachSlot(3))
         self.assertEqual(set(sb.snapshot(self.raw)), {0})
 
     def test_v1_upgrade_keeps_station_and_adds_calendar_once(self):
@@ -293,10 +302,10 @@ class Services(unittest.TestCase):
             self.mount()
             self.assertEqual([self.cpp.reads(i) for i in range(4)], [3, 1, 0, 0])
 
-    def test_empty_v1_and_four_service_preinstall(self):
+    def test_empty_v1_and_three_service_preinstall(self):
         with tempfile.TemporaryDirectory() as d:
             folder = Path(d)
-            for i, data in enumerate((self.voice, self.radio, self.calendar, self.presence)):
+            for i, data in enumerate((self.voice, self.radio, self.calendar)):
                 (folder / sb.NAMES[i]).write_bytes(data)
             for raw in (BLANK, apply(bytearray(BLANK), sb.factory_segments({}, BUILD, 2))):
                 self.raw = apply(bytearray(raw), sb.upgrade_segments(raw, LEGACY_APP, OLD_APP, folder))
@@ -304,9 +313,81 @@ class Services(unittest.TestCase):
                 self.assertEqual([self.cpp.reads(i) for i in range(4)], [0, 0, 3, 0])
             with self.assertRaises(ValueError):
                 sb.preinstall_segments(LEGACY_APP, folder, (2,))
-            self.raw = apply(bytearray(BLANK), sb.preinstall_segments(OLD_APP, folder, (1, 2, 3)))
-            self.mount()
-            self.assertEqual([self.cpp.reads(i) for i in range(4)], [0, 3, 3, 3])
+            with self.assertRaises(ValueError):
+                sb.preinstall_segments(OLD_APP, folder, (3,))
+            for mask in range(8):
+                ids = tuple(i for i in range(3) if mask & 1 << i)
+                parts = sb.preinstall_segments(OLD_APP, folder, ids)
+                self.assertNotIn(0x760000, parts)
+                self.raw = apply(bytearray(BLANK), parts)
+                self.mount()
+                self.assertEqual([self.cpp.reads(i) for i in range(4)], [3 if i in ids else 0 for i in range(4)])
+
+    def test_four_to_three_keeps_other_flags_and_old_transfer(self):
+        self.assertEqual([sb.slots_for(app) for app in (LEGACY_APP, FOUR_APP, NEW_APP)], [2, 4, 3])
+        self.assertEqual(sb.NAMES, ('voice.zip', 'radio.zip', 'calendar.zip'))
+        old = sb.factory_segments({0: self.voice, 1: self.radio, 2: self.calendar, 3: self.presence}, BUILD, 4)
+        apply(self.raw, old)
+        records = sb._read_index(self.raw)[-1]
+        apply(self.raw, {sb.DIRECTORIES[0]: sb._directory(records, 3, 0b1101)})
+        # 原版换机仍能带走完整四项。旧版第四项没有新版原生包，升级不能再读取它。
+        transferred = apply(bytearray(BLANK), sb.migration_segments(self.raw, FOUR_APP))
+        self.assertEqual(sb.snapshot(transferred, BUILD)[3]['image'], PRESENCE)
+        self.assertFalse(sb.snapshot(transferred, BUILD)[1]['autostart'])
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            for i, data in enumerate((VOICE, RADIO, CAL)):
+                (folder / sb.NAMES[i]).write_bytes(sb.make_zip(i, data[::-1], NEW, self.key))
+            updates = sb.upgrade_segments(self.raw, FOUR_APP, NEW_APP, folder)
+            self.assertEqual(set(updates), {0x770000, 0xA40000, 0xAC0000, 0xAD0000, 0xAF1000})
+            apply(self.raw, updates)
+            self.assertEqual(sb._read_index(self.raw)[1:4], (5, 7, 0))
+            self.assertFalse(any(sb._read_index(self.raw)[4][3]))
+            self.assertEqual(set(sb.snapshot(self.raw, NEW)), {0, 1, 2})
+            self.mount(NEW)
+            self.assertEqual([self.cpp.reads(i) for i in range(4)], [3, 1, 3, 0])
+            self.assertEqual(self.raw[0x760000:0x760000+len(PRESENCE)], PRESENCE)
+            copy = sb.migration_segments(self.raw, NEW_APP)
+            self.assertNotIn(0x760000, copy)
+            with self.assertRaises(ValueError):
+                sb.upgrade_segments(self.raw, NEW_APP, FOUR_APP, folder)
+
+    def test_four_to_three_all_installation_combinations(self):
+        # 不因已有第四项而恢复用户卸载的日历，也不重新打开原本关闭的自启。
+        old = (self.voice, self.radio, self.calendar, self.presence)
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            for i, filename in enumerate(sb.NAMES):
+                (folder / filename).write_bytes(sb.make_zip(i, bytes([i]) * 4096, NEW, self.key))
+            for mask in range(16):
+                with self.subTest(mask=mask):
+                    installed = {i: blob for i, blob in enumerate(old) if mask & 1 << i}
+                    self.raw[:] = BLANK
+                    apply(self.raw, sb.factory_segments(installed, BUILD, 4))
+                    records = sb._read_index(self.raw)[-1]
+                    auto = mask & 0b1010
+                    apply(self.raw, {sb.DIRECTORIES[0]: sb._directory(records, 3, auto)})
+                    updates = sb.upgrade_segments(self.raw, FOUR_APP, NEW_APP, folder)
+                    self.assertNotIn(0xAE0000, updates)
+                    apply(self.raw, updates)
+                    self.mount(NEW)
+                    self.assertEqual(set(sb.snapshot(self.raw, NEW)), set(installed) - {3})
+                    self.assertEqual(sb._read_index(self.raw)[1], auto & 7)
+                    self.assertFalse(self.cpp.reads(3))
+
+    def test_four_to_three_presence_only_forgets_autostart_without_packages(self):
+        apply(self.raw, sb.factory_segments({3: self.presence}, BUILD, 4))
+        with tempfile.TemporaryDirectory() as d:
+            updates = sb.upgrade_segments(self.raw, FOUR_APP, NEW_APP, Path(d))
+            self.assertEqual(set(updates), {sb.DIRECTORIES[0]})
+            apply(self.raw, updates)
+            self.assertEqual(sb._read_index(self.raw)[1:4], (0, 0, 0))
+            self.assertFalse(sb.snapshot(self.raw, NEW))
+            self.mount(NEW)
+            self.assertFalse(any(self.cpp.reads(i) for i in range(4)))
+            self.assertTrue(self.upload(1, sb.make_zip(1, RADIO, NEW, self.key)))
+            self.assertTrue(self.cpp.applySlot(1))
+            self.assertEqual(set(sb.snapshot(self.raw, NEW)), {1})
 
     def test_calendar_redundancy_and_migration(self):
         payload = b'{"year":2028,"days":[]}'
@@ -417,7 +498,8 @@ class ShippedServices(unittest.TestCase):
         self.assertTrue(build)
         self.assertNotEqual(build, bytes(range(128,160)))
         count = sb.slots_for(app)
-        bundles = {i: (root/'plugins'/n).read_bytes() for i,n in enumerate(sb.NAMES[:count])}
+        self.assertEqual(count, 3)
+        bundles = {i: (root/'plugins'/n).read_bytes() for i,n in enumerate(sb.NAMES)}
         for i, data in bundles.items():
             info = sb.inspect_zip(data, build)
             self.assertEqual(i, info['id'])

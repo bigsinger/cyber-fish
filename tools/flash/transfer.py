@@ -93,7 +93,7 @@ def build_image(source, before, *, copy_network=True):
             image[pos:pos + PAGE] = fixed[pos]
     # 4.2 的最后 14 页专用于日期时间插件。既不复制旧系统残片，也不沿用 B 的提醒。
     sb = hw.servicebank
-    if sb.SLOTS_MARKER in fixed[0x10000] or (existing and sb.SLOTS_MARKER in fw_b):
+    if sb.slots_for(fixed[0x10000]) >= 3 or (existing and sb.slots_for(fw_b) >= 3):
         for pos in sb.CALENDAR:
             image[pos:pos + sb.CAL_BYTES] = fixed.get(pos, b'').ljust(sb.CAL_BYTES, b'\xff')
     hw._require(len(image) == SIZE and inspect_source(image) == hardware, "迁移镜像校验失败。")

@@ -3,8 +3,8 @@
 #include <cJSON.h>
 namespace addons {
 constexpr unsigned maxControls=10, maxFiles=15;
-enum Permission:unsigned { Timer=1,Settings=2,Message=4,Sound=8,Radio=16,Http=32,Theme=64 };
-static const char *const capabilities[]={"timer","settings","message.show","sound.play","radio.control","http.get","theme.read"};
+enum Permission:unsigned { Timer=1,Settings=2,Message=4,Sound=8,Radio=16,Http=32,Theme=64,SystemRead=128 };
+static const char *const capabilities[]={"timer","settings","message.show","sound.play","radio.control","http.get","theme.read","system.read"};
 static bool text(const char *s,size_t limit,bool multiline=false){
     if(!s||strlen(s)>limit)return false;
     const auto *p=(const uint8_t*)s;

@@ -1,4 +1,4 @@
-"""在目标固件链接时拆出四个 XIP 服务。最终 .bin 不包含插件指令和模型。"""
+"""在目标固件链接时拆出三个 XIP 服务。最终 .bin 不包含插件指令和模型。"""
 from pathlib import Path
 import hashlib
 import shutil
@@ -14,8 +14,7 @@ libs = ("esp_audio_codec","wakenet","esp_audio_processor","dl_lib","c_speech_fea
 voice = ("boxVoice","voiceMic","voiceBarge","voicewake","voiceEcho","voicebadge","voicecommands",
          "voicediscovery","voiceintent","voicepercent","voicedelta","voicewire","voiceHttp","voiceConfig","voiceRules","voiceDefaults")
 slots = (("voice",0x630000,0x110000,voice),("radio",0x740000,0x10000,("boxRadio","stationMatch")),
-         ("calendar",0x750000,0x10000,("boxCalendar",)),
-         ("presence",0x760000,0x10000,("boxPresence",)))
+         ("calendar",0x750000,0x10000,("boxCalendar",)))
 extra = ""
 for name,offset,capacity,symbols in slots:
     for part in ("text","data"):

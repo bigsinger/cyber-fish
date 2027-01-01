@@ -5,6 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{resolve}=requi
 const {chromium}=require('playwright-core');
 const html=fs.readFileSync(resolve(process.argv[2],'web/index.html'),'utf8');
 assert.ok(html.includes('id="tab-plugins"'),'请使用小智有声版构建目录');
+assert.doesNotMatch(html,/Wi-Fi 探人|presenceBox|presenceUI|\/presence\b|addonPlot|wifi\.read/);
 // 按固件实际的网页策略运行。控制台只访问盒子。
 const homePolicy=fs.readFileSync(resolve(__dirname,'../../src/remote.h'),'utf8')
  .match(/"Content-Security-Policy",\s*"([^"]+)"\s*\)/)[1];
@@ -40,7 +41,7 @@ const addonRequest=(route,u,req)=>{
   if(!ver)return fail('不支持的能力');
   const p={...water};
   if(ver===2)p.version='2.0.0';
-  if(ver===3){p.id='office.timer';p.name='测试计时器';p.hosts=[];p.requires=['timer']}
+  if(ver===3){p.id='office.timer';p.name='测试计时器';p.hosts=[];p.requires=['timer','system.read']}
   const current=apps.items.find(e=>e.id===p.id);
   history.push(u.search);
   if(u.search==='?check=1')return route.fulfill({json:{...p,update:!!current}});
@@ -74,8 +75,7 @@ const addonRequest=(route,u,req)=>{
 const empty=id=>({id,name:'',url:'',plays:0,pinned:false});
 const stream={phase:'idle',station:-1,rate:44100,kbps:128,error:'',retries:0,minutes:0,remaining:0,radioRev:1,stations:[]};
 const services={abi:1,free:4096,heap:60000,psram:4194304,items:['voice','radio'].map((id,i)=>({id,name:['智能语音','网络电台'][i],installed:!i,running:false,auto:false,bytes:1024,capacity:4096,version:'4.0.0',error:''}))};
-for(const [id,name] of [['calendar','日期时间'],['presence','Wi-Fi 探人']])
- services.items.push({id,name,installed:true,running:false,auto:false,bytes:1024,capacity:65536,version:'4.2.0',error:''});
+services.items.push({id:'calendar',name:'日期时间',installed:true,running:false,auto:false,bytes:1024,capacity:65536,version:'4.2.0',error:''});
 const idleCosts={ramBytes:0,psramBytes:0,cpu10:0};
 Object.assign(services.items[0],idleCosts);
 Object.assign(services.items[1],idleCosts,{cpu10:-2});
@@ -83,7 +83,6 @@ s.sound.alarm={enabled:0,minute:360,seconds:30,clip:0,ringing:0,synced:true,acti
 s.sound.alarms=[];
 const calendar={rev:1,today:20260101,lunar:'农历十一月十三',term:'',holiday:'元旦',builtIn:[2025,2026,2027],
  cfg:{enabled:false,minute:540,clip:-1,holiday:true,terms:true,lunar:true,events:true},years:[],events:[[20261225,'节日甲']]};
-const presence={phase:'steady',mode:'rssi',rssi:-50,score:12,gain:1,dot:false};
 const names=Array.from({length:17},(_,i)=>'分类'+i),lists=names.map(n=>[n]);
 const voice={official:true,code:'',enabled:false,wake:false,control:false,idle:60,theme:'',url:'',hasToken:false,wakeAvailable:true,state:'off',level:0,peak:0,error:'',online:true};
 const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x04034b50);
@@ -106,12 +105,12 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
    if(path==='/state'&&req.headers()['x-pin']!=='012345')return route.fulfill({status:401});
    if(path==='/state')return route.fulfill({json:s});
    if(path==='/notes')return route.fulfill({json:{rev:1,names,lists,defaults:lists}});
-   if(!['/plugins','/radio','/voice','/addons','/calendar','/presence'].includes(path))return binary(Buffer.alloc(0));
+   if(!['/plugins','/radio','/voice','/addons','/calendar'].includes(path))return binary(Buffer.alloc(0));
    assert.equal(req.headers()['x-pin'],'012345');
    if(expired)return route.fulfill({status:401});
    if(!post){
     reads.push(path);
-    const data={'/addons':apps,'/plugins':services,'/radio':stream,'/voice':voice,'/calendar':calendar,'/presence':presence};
+    const data={'/addons':apps,'/plugins':services,'/radio':stream,'/voice':voice,'/calendar':calendar};
     if(path==='/radio'&&Number(u.searchParams.get('rev'))===stream.radioRev){
      const {stations,...brief}=stream;return route.fulfill({json:brief})
     }
@@ -130,13 +129,6 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
     delete cfg.ink;
     Object.assign(calendar,cfg);calendar.rev++;
     return route.fulfill({json:calendar})
-   }
-   if(path==='/presence'){
-    assert.ok(services.items[3].running);
-    if(body==='calibrate')Object.assign(presence,{phase:'calibrating',progress:20});
-    else if(body.startsWith('dot\n'))presence.dot=body.endsWith('1');
-    else assert.fail(body);
-    return route.fulfill({json:presence})
    }
    if(path==='/radio'){
     assert.ok(services.items[1].running);
@@ -195,6 +187,7 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   assert.deepEqual(await $('#nav button').allTextContents(),['布置','互动','插件','资源','全局','设置']);
   assert.equal(await $('#global #voiceBox').count(),0);assert.deepEqual(reads,[]);
   await click('#tab-plugins');await expectText('#pluginSpace','4 KiB');
+  assert.deepEqual(await $('#pluginList .pluginItem').evaluateAll(rows=>rows.map(e=>e.dataset.plugin)),['voice','radio','calendar']);
   await expectText('#pluginHeap','58.6 KiB');await expectText('#pluginRam','4096.0 KiB');
   await expectText('#addonCount','0 / 8');assert.deepEqual(reads,['/plugins','/addons']);assert.ok(await $('#voiceBox').isHidden()&&await $('#radioBox').isHidden());
   // 旧接口无计量字段、或未安装时，不将闪存容量当作 RAM。
@@ -252,7 +245,14 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   await click(add+'.addonRollback');await expectText('#addonGrants','archive.invalid');await click('#addonInstall');await idle();
   await expectText(add+'.addonStorage','1.0.0');
   await click(add+'.addonRelease');await idle();assert.ok(await $(add+'.addonRollback').isHidden());
-  await fixture(3);await click('#addonInstall');await idle();
+  await fixture(3);await expectText('#addonGrants','读取设备运行指标');
+  await click('#addonInstall');await idle();
+  const multi='当前状态\n▂▄▇▅▂  低负载\n<b>仅作纯文本</b>';
+  apps.items[1].status=multi;
+  await click('#addonReload');await expectText(other+'.addonStatus','低负载');
+  assert.equal(await $(other+'.addonStatus').innerText(),multi);
+  assert.equal(await $(other+'.addonStatus b').count(),0);
+  assert.equal(await $(other+'.addonStatus').evaluate(el=>getComputedStyle(el).whiteSpace),'pre-wrap');
   assert.ok(apps.items[1].running&&apps.items[1].auto);
   await click(add+'summary');
   assert.ok(await $(add+'.serviceUsage').isVisible()&&await $(add+'.addonFields').isHidden());
@@ -266,8 +266,8 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   assert.equal(reads.filter(path=>path==='/addons').length,closed);
   await click('#addonBox .panelFold');
   // 已安装但停用时，插件面板不露出，闹钟不会同时出现在全局和插件中。
-  const cal='[data-plugin="calendar"] .pluginRun',probe='[data-plugin="presence"] .pluginRun';
-  assert.ok(await $('#calendarBox').isHidden()&&await $('#presenceBox').isHidden());
+  const cal='[data-plugin="calendar"] .pluginRun';
+  assert.ok(await $('#calendarBox').isHidden());
   assert.equal(await $('#global #alarmBox').count(),0);
   assert.equal(await $('#calendarBox #alarmBox').count(),1);
   await click(cal);await expectText('#calSpecial','元旦');await expectText('#calLunar','农历');
@@ -291,14 +291,6 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   assert.ok(await $('#calendarBox').isVisible());
   await click(cal);await $('#calendarBox').waitFor({state:'hidden'});
   await click(cal);await expectText('#calAlertState','09:00');
-  await click(probe);await expectText('#presenceSource','RSSI');await expectText('#presenceReadout','-50 dBm');
-  await click('#presenceDot');await p.waitForFunction(()=>document.getElementById('presenceDot').getAttribute('aria-checked')==='true');
-  await click('#presenceLearn');await expectText('#presenceState','正在校准');await expectText('#presenceReadout','20%');
-  await click('#presenceBox .panelFold');await $('#presenceBoxContent').waitFor({state:'hidden'});
-  const polls=reads.filter(path=>path==='/presence').length;
-  await p.waitForTimeout(1300);
-  assert.equal(reads.filter(path=>path==='/presence').length,polls);
-  await click('#presenceBox .panelFold');await expectText('#presenceState','正在校准');
   await click(v+'[role=switch]');assert.equal(await $(v+'[role=switch]').getAttribute('aria-checked'),'true');
   assert.equal(services.items[0].running,false);
   await click(v+'.pluginRun');await $('#voiceBox').waitFor();
@@ -500,18 +492,16 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   const count=reads.length;
   await p.waitForTimeout(3700);assert.equal(reads.length,count);
   expired=true;await $('#tab-plugins').tap();await $('#login').waitFor();assert.ok(await $('#home').isHidden());
-  await $('#calendarBox').waitFor({state:'hidden'});await $('#presenceBox').waitFor({state:'hidden'});
+  await $('#calendarBox').waitFor({state:'hidden'});
   assert.equal(await $('#pluginList .pluginItem').count(),0);
   calendar.today=20260104;calendar.holiday='调休上班';calendar.rev++;
-  Object.assign(presence,{mode:'csi',phase:'activity',score:73});
   expired=false;
   await $('#pin').fill('012345');await $('#pin').press('Enter');await wait();
   if(await $('#plugins').isHidden())await click('#tab-plugins');
   await expectText('#calSpecial','调休上班');await expectText('#calDate','2026-01-04');
-  await expectText('#presenceSource','CSI');await expectText('#presenceState','近期有波动');
-  assert.equal(await $('#pluginList .pluginItem').count(),4);
+  assert.equal(await $('#pluginList .pluginItem').count(),3);
   await touch.detach();
   assert.deepEqual(errors,[]);
-  console.log('插件控制台通过 · 逐插件 RAM/PSRAM/CPU 采样与无读数兼容、双扩展热插拔、权限确认、表单和回滚备份、访问码、安装更新、重启重连、启停自启、语音按需加载、电台管理和播放、日期闹钟和字模、探人诊断、卸载、页签轮询及窄屏');
+  console.log('插件控制台通过 · 逐插件 RAM/PSRAM/CPU 采样与无读数兼容、双扩展热插拔、权限确认、表单和回滚备份、访问码、安装更新、重启重连、启停自启、语音按需加载、电台管理和播放、日期闹钟和字模、扩展指标权限和多行状态、卸载、页签轮询及窄屏');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e.stack);process.exitCode=1});

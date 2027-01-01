@@ -1,0 +1,9 @@
+{
+  "controls": [
+    {"key": "sensitivity", "label": "灵敏度", "type": "select", "default": "标准", "options": ["低", "标准", "高"]},
+    {"key": "range", "label": "历史范围", "type": "select", "default": "1 小时", "options": ["1 小时", "24 小时"]},
+    {"key": "detail", "label": "逐点回看", "type": "switch", "default": false},
+    {"key": "offset", "label": "回看前移（分钟）", "type": "number", "default": 0, "min": 0, "max": 1420},
+    {"key": "calibrate", "label": "重新校准", "type": "button"}
+  ]
+}

@@ -339,7 +339,13 @@ const pluginUI=((lockPage)=>{
  }
  function catalog(data){
   if(!Array.isArray(data.items))throw Error();
-  $('pluginSpace').textContent='可用 '+fmt(data.free);
+  $('pluginSpace').textContent='可用闪存 '+fmt(data.free);
+  const memory=$('pluginMemory');
+  memory.hidden=![data.heap,data.psram].every(Number.isFinite);
+  if(!memory.hidden){
+   $('pluginHeap').textContent=(data.heap/1024).toFixed(1)+' KiB';
+   $('pluginRam').textContent=(data.psram/1024).toFixed(1)+' KiB'
+  }
   $('pluginCount').textContent='已安装 '+data.items.filter(p=>p.installed).length+' / '+data.items.length+' · ABI '+data.abi;
   const ids=new Set();
   for(const p of data.items){
@@ -349,7 +355,7 @@ const pluginUI=((lockPage)=>{
    row.data=p;
    el.querySelector('strong').textContent=p.name;
    const label=el.querySelector('.pluginState');
-   label.textContent=!p.installed?'未安装':p.running?'运行中':'已停止';
+   label.textContent=!p.installed?'未安装':p.running?'运行中':p.draining?'正在释放':'已停止';
    label.classList.toggle('running',!!p.running);
    el.querySelector('.pluginSize').textContent=(p.installed?(p.version||'')+' · '+fmt(p.bytes)+' / ':'容量 ')+fmt(p.capacity);
    el.querySelector('.pluginError').textContent=p.error||'';

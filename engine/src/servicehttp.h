@@ -31,10 +31,12 @@ static esp_err_t serviceHttp(httpd_req_t *r){
         for(unsigned i=0;i<servicebank::slots;i++){
             auto version=bank.version(i);
             j.append("%s{\"id\":\"%s\",\"name\":\"%s\",\"installed\":%s,\"running\":%s,\"auto\":%s,"
-                     "\"bytes\":%u,\"capacity\":%u,\"version\":\"%u.%u.%u\",\"error\":\"%s\"}",
+                     "\"bytes\":%u,\"capacity\":%u,\"version\":\"%u.%u.%u\",\"ticks\":%u,\"tickUs\":%u,\"workers\":%u,\"draining\":%s,\"error\":\"%s\"}",
                 i?",":"",ids[i],names[i],bank.installed(i)?"true":"false",
                 enabled(i)?"true":"false",bank.autostart(i)?"true":"false",bank.size(i),servicebank::capacity(i),
                 version>>16,(version>>8)&255,version&255,
+                services::activity[i].ticks.load(),services::activity[i].elapsed.load(),tasks[i].load(),
+                (!enabled(i)&&(tasks[i].load()||(!i&&closing.load())||(i==1&&available&&bank.installed(i)&&!boxRadio::idle())))?"true":"false",
                 !available?"插件区不可用，请检查固件和分区":(!bank.installed(i)&&bank.size(i))?"插件校验未通过，请重新安装匹配的 ZIP":"");
         }
         j.append("]}");

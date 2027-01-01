@@ -829,13 +829,20 @@ void loop() {
 #ifdef CYBERBOX_VOICE
     services::poll();
     addons::poll(paused);
-    if(services::presence())boxPresence::tick(millis(),lan::current.ip!=0);
+    if(services::presence()){
+        services::Tick timing(3);
+        boxPresence::tick(millis(),lan::current.ip!=0);
+    }
     if(services::voice()){
+        services::Tick timing(0);
         boxVoice::radioLive.store(services::radio()&&boxRadio::busy()&&!boxSound::audibleAlarm());
         boxVoice::tick(millis(),paused,lan::current.ip!=0);
     }
-    if(services::radio())boxRadio::tick(millis(),quiet::state.mute||boxVoice::powerOff.load(),
-        lan::current.ip!=0,services::voice()&&boxVoice::active());
+    if(services::radio()){
+        services::Tick timing(1);
+        boxRadio::tick(millis(),quiet::state.mute||boxVoice::powerOff.load(),
+            lan::current.ip!=0,services::voice()&&boxVoice::active());
+    }
     paused=panelPaused(); // 同一帧生效，关机不再提交旧画面。
 #endif
 #endif

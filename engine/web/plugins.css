@@ -92,3 +92,6 @@
 #radioList .insertAfter{box-shadow:inset 0 -2px var(--glow)}
 #radioSortHint{margin:10px 0 4px}
 @media(max-width:380px){#radioBox #radioList button{padding-inline:5px}#radioBox #radioList>.row{gap:3px}}
+#pluginBox #pluginMemory:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+#pluginMemory>div{padding:8px 10px;background:#102f3b;border:1px solid var(--rim);border-radius:10px;display:grid;gap:3px}
+#pluginMemory strong{font-size:16px;color:var(--glow);font-variant-numeric:tabular-nums}

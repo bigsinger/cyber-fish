@@ -45,6 +45,19 @@ static std::atomic<bool> on[servicebank::slots];
 // 保留四个固定映射，空槽禁止调用。最后一个工作线程在宿主内核内交还执行权，随后才能擦写 XIP。
 static std::atomic<unsigned> tasks[servicebank::slots];
 static std::atomic<bool> closing{false};
+// 只累计主循环进插件的次数和耗时。单独报告后台任务数，不把调用耗时标成整机 CPU 负载。
+struct Activity {
+    std::atomic<unsigned> ticks{0},elapsed{0};
+};
+static Activity activity[servicebank::slots];
+struct Tick {
+    unsigned id,start;
+    explicit Tick(unsigned i):id(i),start(micros()){}
+    ~Tick(){
+        activity[id].elapsed.fetch_add(micros()-start);
+        activity[id].ticks.fetch_add(1);
+    }
+};
 static __attribute__((noinline,noclone,noreturn)) void departed(unsigned id){
     tasks[id].fetch_sub(1);
     vTaskDelete(nullptr);

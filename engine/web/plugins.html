@@ -57,6 +57,10 @@
 </div>
 <div id="pluginBox">
 <div class="row"><h2>原生插件</h2><small id="pluginSpace" role="status">正在读取…</small></div>
+<div id="pluginMemory" hidden>
+ <div><small>可用片内内存</small><strong id="pluginHeap"></strong></div>
+ <div><small>可用 PSRAM</small><strong id="pluginRam"></strong></div>
+</div>
 <div id="pluginList"></div>
 <template id="pluginItem">
 <div class="pluginItem">
@@ -72,7 +76,7 @@
 <input id="pluginFile" type="file" accept=".zip,application/zip" hidden>
 <div class="row"><small id="pluginCount"></small><button type="button" id="pluginReload">刷新</button></div>
 <small id="pluginNotice" role="status"></small>
-<small>请选择与固件配套的原生 ZIP。正常安装、更新和卸载无需重启。服务正在使用时请先停止。</small>
+<small>停止会释放运行资源，保留安装包和设置。下次开机是否运行由“开机自启”决定。安装或更新请选择配套 ZIP。</small>
 </div>
 <!-- SERVICES -->
 <!-- VOICE -->

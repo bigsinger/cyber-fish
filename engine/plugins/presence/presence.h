@@ -1,7 +1,9 @@
 #pragma once
 #include <atomic>
 #include <esp_wifi.h>
+#include <new>
 #include "motion.h"
+#include "history.h"
 #include "probe.h"
 
 // Wi-Fi 任务可能在服务停止之后才递交最后一包，故回调驻留在宿主。
@@ -43,8 +45,7 @@ namespace boxPresence {
 #define BOX_PRESENCE_API __attribute__((noinline,noclone,used))
 static std::atomic<bool> active{false},relearn{false};
 static std::atomic<unsigned> config{2}; // bit 0 小屏趋势，bit 1..2 灵敏度
-static Preferences *storage;
-static Analysis track;
+static std::atomic<Preferences*> storage{nullptr};
 static bool connected,listening;
 static uint8_t source[6],channel;
 static uint32_t sampleAt,checkAt;
@@ -74,19 +75,44 @@ struct View {
     csiMailbox::Counters counts;
 #endif
 };
-static View view;
-static Trend trend;
-static void publish(const View &state,const Detector *m=nullptr,uint32_t now=0){
+// 检测器和两层趋势仅在插件开启期间驻留 PSRAM。主循环独占启停和写入，
+// HTTP 仅在短临界区内复制快照，不在锁内分配内存、编码或发送响应。
+struct Runtime {
+    Analysis track;
+    Trend trend;
+    View view;
+    History history;
+};
+static Runtime *runtime;
+static uint32_t generation;
+static void publish(const View &state,const Detector *m,uint32_t now){
     portENTER_CRITICAL(&guard);
-    view=state;
-    if(m)trend.update(now,*m,state.csi,state.gain);
-    else trend.clear();
+    runtime->view=state;
+    auto &history=runtime->history;
+    if(m){
+        runtime->trend.update(now,*m,state.csi,state.gain);
+        if(state.evidence==Unknown)history.gap(now);
+        else if(m->last==now){
+            // 仅按本次有效比较投票。不会把为便于观察而保留的状态当成新活动。
+            const unsigned mark=m->moving&&m->hit==now?2u:m->pulse&&m->newest==now?1u:0u;
+            history.observe(now,state.score,uint8_t(mark),state.csi?780u:700u);
+        }else history.advance(now);
+    }else{
+        runtime->trend.clear();
+        history.gap(now);
+    }
     portEXIT_CRITICAL(&guard);
 }
-static View snapshot(Trend *history=nullptr){
+static View snapshot(Trend *history=nullptr,HistoryPoint *seconds=nullptr){
     portENTER_CRITICAL(&guard);
-    View result=view;
-    if(history)*history=trend;
+    View result=runtime?runtime->view:View{};
+    if(runtime){
+        if(history)*history=runtime->trend;
+        if(seconds)runtime->history.seconds.copy(seconds,0,60);
+    }else{
+        if(history)history->clear();
+        if(seconds)memset(seconds,0xff,60*sizeof(HistoryPoint));
+    }
     portEXIT_CRITICAL(&guard);
     return result;
 }
@@ -132,19 +158,34 @@ static void enableCsi(){
     listening=true;
 }
 #endif
-static void resetLink(){
+static void resetLink(uint32_t now){
     disableCsi();
     connected=false;
     memset(source,0,sizeof(source));
-    track.reset();
-    publish({});
+    runtime->track.reset();
+    publish({},nullptr,now);
 }
 static BOX_PRESENCE_API bool init(Preferences &store,bool on){
     active.store(false);
-    resetLink();
+    storage.store(nullptr);
+    disableCsi();
+    connected=false;memset(source,0,sizeof(source));
+    portENTER_CRITICAL(&guard);
+    auto *old=runtime;
+    runtime=nullptr;++generation;
+    portEXIT_CRITICAL(&guard);
+    if(old){old->~Runtime();heap_caps_free(old);}
     relearn.store(false);
     if(on){
-        storage=&store;
+        auto *mem=heap_caps_malloc(sizeof(Runtime),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
+        if(!mem)return false;
+        auto *next=new(mem) Runtime{};
+        next->trend.clear();
+        next->history.at=millis();
+        portENTER_CRITICAL(&guard);
+        runtime=next;
+        portEXIT_CRITICAL(&guard);
+        storage.store(&store);
         unsigned value=store.isKey("wifi-dot")?store.getUChar("wifi-dot",2):2;
         config.store(value<6?value:2);
         sampleAt=checkAt=millis();
@@ -154,7 +195,17 @@ static BOX_PRESENCE_API bool init(Preferences &store,bool on){
 }
 static BOX_PRESENCE_API void tick(uint32_t now,bool online){
     if(!active.load())return;
-    if(!online){if(connected)resetLink();return;}
+    if(!online){
+        if(connected)resetLink(now);
+        else if(int32_t(now-sampleAt)>=0){
+            sampleAt=now+500;
+            portENTER_CRITICAL(&guard);
+            runtime->history.gap(now);
+            portEXIT_CRITICAL(&guard);
+        }
+        return;
+    }
+    auto &track=runtime->track;
     if(int32_t(now-sampleAt)<0)return;
     sampleAt=now+44;
     if(relearn.exchange(false)){track.reset();checkAt=now;}
@@ -164,10 +215,10 @@ static BOX_PRESENCE_API void tick(uint32_t now,bool online){
         // 查询当前关联的 AP，不扫描周围设备，不打开混杂模式。
         wifi_ap_record_t ap={};
         if(esp_wifi_sta_get_ap_info(&ap)!=ESP_OK||ap.rssi>=0||ap.rssi<=-120||!ap.primary){
-            resetLink();return;
+            resetLink(now);return;
         }
         if(!connected||channel!=ap.primary||memcmp(source,ap.bssid,sizeof(source))){
-            resetLink();
+            resetLink(now);
             memcpy(source,ap.bssid,sizeof(source));channel=ap.primary;
             connected=true;
 #if CONFIG_ESP32_WIFI_CSI_ENABLED
@@ -252,9 +303,76 @@ static BOX_PRESENCE_API void overlay(uint16_t *pixels){
         prev=y;
     }
 }
+static unsigned writeScore(char *out,unsigned len,int n,char end){
+    if(n<0){out[len++]='-';n=1;}
+    if(n>=100)out[len++]='1';
+    if(n>=10)out[len++]=char('0'+n/10%10);
+    out[len++]=char('0'+n%10);
+    out[len++]=end;
+    return len;
+}
+// 一格最多 6 字节（100,2,）。调用者预留两个数组的标题和结尾。
+static unsigned writePoints(char *out,unsigned len,const HistoryPoint *points,unsigned count){
+    for(unsigned i=0;i<count;i++)len=writeScore(out,len,points[i].value,i+1==count?']':',');
+    static constexpr char marks[]=",\"marks\":[";
+    memcpy(out+len,marks,sizeof(marks)-1);len+=sizeof(marks)-1;
+    for(unsigned i=0;i<count;i++){
+        out[len++]=char('0'+(points[i].value<0?0:points[i].mark));
+        out[len++]=i+1==count?']':',';
+    }
+    out[len++]='}';
+    return len;
+}
+static bool snapshotHistory(bool daily,HistoryPoint *points,unsigned count){
+    // 分段复制时跨过整秒边界则从头再来，不能把两个时刻的数据拼在一起。
+    for(unsigned pass=0;pass<2;pass++){
+        uint32_t serial=0,revision=0;
+        unsigned pos=0;
+        while(pos<count){
+            const unsigned n=count-pos<48?count-pos:48;
+            portENTER_CRITICAL(&guard);
+            if(!pos&&runtime){serial=generation;revision=runtime->history.revision;}
+            bool valid=runtime&&generation==serial&&revision==runtime->history.revision;
+            if(valid)runtime->history.copy(daily,points,pos,n);
+            portEXIT_CRITICAL(&guard);
+            if(!valid)break;
+            pos+=n;
+        }
+        if(pos==count)return true;
+    }
+    return false;
+}
+static esp_err_t sendHistory(httpd_req_t *r,bool daily){
+    const unsigned count=daily?480:1200;
+    constexpr unsigned header=96;
+    auto *points=static_cast<HistoryPoint*>(heap_caps_malloc(
+        count*(sizeof(HistoryPoint)+6)+header,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+    if(!points)return remote::fail(r,"503 Service Unavailable","历史读取内存不足，请稍后重试");
+    if(!snapshotHistory(daily,points,count)){
+        heap_caps_free(points);
+        return remote::fail(r,"503 Service Unavailable","历史数据已变化，请稍后重试");
+    }
+    char *out=reinterpret_cast<char*>(points+count);
+    unsigned len=snprintf(out,header,"{\"stepMs\":%u,\"values\":[",daily?180000u:3000u);
+    len=writePoints(out,len,points,count);
+    httpd_resp_set_type(r,"application/json; charset=utf-8");
+    httpd_resp_set_hdr(r,"Cache-Control","no-store");
+    auto result=httpd_resp_send(r,out,len);
+    heap_caps_free(points);
+    return result;
+}
 static BOX_PRESENCE_API esp_err_t http(httpd_req_t *r){
     if(!remote::permitted(r))return remote::fail(r,"401 Unauthorized","pin");
-    if(!active.load()||!storage)return remote::fail(r,"409 Conflict","请先启动 Wi-Fi 探人");
+    auto *store=storage.load();
+    if(!active.load()||!store)return remote::fail(r,"409 Conflict","请先启动 Wi-Fi 探人");
+    if(r->method==HTTP_GET&&httpd_req_get_url_query_len(r)){
+        char query[24];
+        if(httpd_req_get_url_query_str(r,query,sizeof query)==ESP_OK){
+            if(!strcmp(query,"history=hour"))return sendHistory(r,false);
+            if(!strcmp(query,"history=day"))return sendHistory(r,true);
+        }
+        return remote::fail(r,"400 Bad Request","历史时间范围无效");
+    }
     if(r->method==HTTP_POST){
         if(!lan::localRequest(r))return remote::fail(r,"403 Forbidden","local controls only");
         char cmd[18];
@@ -267,13 +385,14 @@ static BOX_PRESENCE_API esp_err_t http(httpd_req_t *r){
             next=(next&1u)|(unsigned(cmd[5]-'0')<<1);
         else return remote::fail(r,"400 Bad Request","设置无效");
         if(next!=config.load()){
-            if(storage->putUChar("wifi-dot",uint8_t(next))!=1)
+            if(store->putUChar("wifi-dot",uint8_t(next))!=1)
                 return remote::fail(r,"503 Service Unavailable","无法保存灵敏度或实屏趋势开关");
             config.store(next);
         }
     }
     Trend t;
-    View s=snapshot(&t);
+    HistoryPoint seconds[60];
+    View s=snapshot(&t,seconds);
     unsigned value=config.load();
     if(relearn.load()&&s.phase!=NoData){s.phase=Learning;s.count=0;s.progress=0;}
     if(s.phase==NoData||s.phase==Learning||s.gain!=(value>>1)){
@@ -296,7 +415,7 @@ static BOX_PRESENCE_API esp_err_t http(httpd_req_t *r){
     }
     // 两组定长整数，每个最多 3 位及分隔符。只为当前请求占用栈空间。
     constexpr unsigned header=704;
-    char out[header+Trend::length*8];
+    char out[header+Trend::length*8+60*6+32];
     int len=snprintf(out,sizeof(out),
        "{\"phase\":\"%s\",\"mode\":\"%s\",\"rssi\":%d,\"score\":%u,\"progress\":%u,\"samples\":%u,\"dot\":%s,\"gain\":%u,"
        "\"motion\":\"%s\",\"floor90\":%u,\"gate\":%u,\"delta\":%u,\"hitAgeMs\":%d,"
@@ -322,15 +441,12 @@ static BOX_PRESENCE_API esp_err_t http(httpd_req_t *r){
         if(array){memcpy(out+len,divider,sizeof(divider)-1);len+=sizeof(divider)-1;}
         const int8_t *data=array?t.density:t.peak;
         for(unsigned i=0;i<Trend::length;i++){
-            int n=data[i];
-            if(n<0){out[len++]='-';n=1;}
-            if(n>=100)out[len++]='1';
-            if(n>=10)out[len++]=char('0'+n/10%10);
-            out[len++]=char('0'+n%10);
-            out[len++]=i+1==Trend::length?']':',';
+            len=writeScore(out,len,data[i],i+1==Trend::length?']':',');
         }
     }
-    out[len++]='}';
+    static constexpr char sec[]=",\"seconds\":[";
+    memcpy(out+len,sec,sizeof(sec)-1);len+=sizeof(sec)-1;
+    len=writePoints(out,len,seconds,60);
     httpd_resp_set_type(r,"application/json; charset=utf-8");
     httpd_resp_set_hdr(r,"Cache-Control","no-store");
     return httpd_resp_send(r,out,len);

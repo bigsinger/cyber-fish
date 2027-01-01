@@ -71,7 +71,7 @@ const addonRequest=(route,u,req)=>{
 };
 const empty=id=>({id,name:'',url:'',plays:0,pinned:false});
 const stream={phase:'idle',station:-1,rate:44100,kbps:128,error:'',retries:0,minutes:0,remaining:0,radioRev:1,stations:[]};
-const services={abi:1,free:4096,items:['voice','radio'].map((id,i)=>({id,name:['智能语音','网络电台'][i],installed:!i,running:false,auto:false,bytes:1024,capacity:4096,version:'4.0.0',error:''}))};
+const services={abi:1,free:4096,heap:60000,psram:4194304,items:['voice','radio'].map((id,i)=>({id,name:['智能语音','网络电台'][i],installed:!i,running:false,auto:false,bytes:1024,capacity:4096,version:'4.0.0',error:''}))};
 for(const [id,name] of [['calendar','日期时间'],['presence','Wi-Fi 探人']])
  services.items.push({id,name,installed:true,running:false,auto:false,bytes:1024,capacity:65536,version:'4.2.0',error:''});
 s.sound.alarm={enabled:0,minute:360,seconds:30,clip:0,ringing:0,synced:true,active:-1,limit:8,rev:1,year:2026,firstYear:2025,lastYear:2027};
@@ -187,6 +187,7 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   assert.deepEqual(await $('#nav button').allTextContents(),['布置','互动','插件','资源','全局','设置']);
   assert.equal(await $('#global #voiceBox').count(),0);assert.deepEqual(reads,[]);
   await click('#tab-plugins');await expectText('#pluginSpace','4 KiB');
+  await expectText('#pluginHeap','58.6 KiB');await expectText('#pluginRam','4096.0 KiB');
   await expectText('#addonCount','0 / 8');assert.deepEqual(reads,['/plugins','/addons']);assert.ok(await $('#voiceBox').isHidden()&&await $('#radioBox').isHidden());
   // 独立 ZIP 无需重启，预检与安装使用同一份二进制。检查输入中的 HTML 只作文本处理。
   const add='[data-addon="life.water"] ',other='[data-addon="office.timer"] ';

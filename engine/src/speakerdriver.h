@@ -70,6 +70,8 @@ static TaskHandle_t task=nullptr;
 // 网络编解码与普通音效互斥，二者共用一份大栈。语音本身由独立的采音任务送至功放。
 using NetworkJob=void (*)(void*);
 static NetworkJob network=nullptr;
+// 队列取出后 job 仍可能正在运行。卸载语音插件前必须等它退出 XIP 代码。
+static bool inNetwork=false;
 static void *argument=nullptr;
 #endif
 
@@ -296,7 +298,7 @@ static void worker(void *){
         NetworkJob job=network;
         void *arg=argument;
         if(job){
-            network=nullptr;argument=nullptr;
+            network=nullptr;argument=nullptr;inNetwork=true;
             portEXIT_CRITICAL(&mux);
             // 上传时保证麦克风采集优先。进入下行回放后由语音任务提升解码优先级。
             vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+2);
@@ -304,6 +306,7 @@ static void worker(void *){
             vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+8);
             // 即使通知被合并，网络结束后也必须检查有无待响的闹钟。
             portENTER_CRITICAL(&mux);
+            inNetwork=false;
         }
 #endif
         Request clip=current;
@@ -352,6 +355,13 @@ inline bool reserveWorker(){
     return true;
 }
 #ifdef CYBERBOX_VOICE
+inline bool networkStopped(){
+    using namespace detail;
+    portENTER_CRITICAL(&mux);
+    const bool stopped=!network&&!inNetwork;
+    portEXIT_CRITICAL(&mux);
+    return stopped;
+}
 inline bool queueNetwork(detail::NetworkJob job,void *arg){
     using namespace detail;
     if(!task||!job)return false;

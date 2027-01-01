@@ -3,6 +3,8 @@
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <string>
 #include <atomic>
 #ifdef _MSC_VER
@@ -23,8 +25,22 @@ struct Preferences {
     int putUChar(const char*,uint8_t v){if(fail)return 0;value=v;return 1;}
 };
 using esp_err_t=int;
-constexpr unsigned HTTP_POST=1;
-struct httpd_req_t {unsigned method=0; const char *body=nullptr;bool pin=true,local=true;std::string sent;};
+constexpr unsigned HTTP_GET=0,HTTP_POST=1;
+constexpr unsigned MALLOC_CAP_SPIRAM=1,MALLOC_CAP_8BIT=2;
+static bool oom=false;
+static unsigned allocations;
+static void *heap_caps_malloc(size_t n,unsigned flags){
+    assert(flags==(MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+    if(oom)return nullptr;
+    auto *p=malloc(n);assert(p);++allocations;return p;
+}
+static void heap_caps_free(void *p){assert(p&&allocations);free(p);--allocations;}
+struct httpd_req_t {unsigned method=0; const char *body=nullptr;bool pin=true,local=true;std::string sent,query;};
+static size_t httpd_req_get_url_query_len(httpd_req_t*r){return r->query.size();}
+static int httpd_req_get_url_query_str(httpd_req_t*r,char *s,size_t len){
+    if(r->query.size()>=len)return -1;
+    memcpy(s,r->query.c_str(),r->query.size()+1);return 0;
+}
 static int httpd_resp_send_500(httpd_req_t*){return 500;}
 static void httpd_resp_set_type(httpd_req_t*,const char*){}
 static void httpd_resp_set_hdr(httpd_req_t*,const char*,const char*){}
@@ -77,7 +93,7 @@ static void checkPayload(const Trend &t){
     assert(req.sent.find(series("trend",t.peak))!=std::string::npos);
     assert(req.sent.find(series("density",t.density))!=std::string::npos);
     assert(req.sent.find("\"stepMs\":500,\"offsetMs\":"+std::to_string(t.offsetMs)+",")!=std::string::npos);
-    assert(req.sent.back()=='}'&&req.sent.size()<1600);
+    assert(req.sent.back()=='}'&&req.sent.size()<2056);
 }
 static void testTrend(){
     Trend a{};
@@ -203,7 +219,116 @@ static void testInterference(){
         assert(a.useCsi&&a.csi.ready&&seen==(kind==2)&&sustained==(kind==2));
     }
 }
+// 与逐秒原始数据独立计算，不重复使用设备的分级聚合算法。
+static unsigned weightOf(unsigned i){
+    if((i%4000>=172&&i%4000<389)||i%31==0)return 0;
+    return i%7?1000:175;
+}
+static unsigned levelOf(unsigned i){return (i*53+i/31)%101;}
+static unsigned markOf(unsigned i){return i%157==0?2:i%83==0?1:0;}
+static void checkRange(const History &h,unsigned end,unsigned step,unsigned length){
+    HistoryPoint output[1200];
+    if(step==1)h.seconds.copy(output,0,length);
+    else h.copy(step==180,output,0,length);
+    const unsigned groups=(end+step-1)/step;
+    for(unsigned pos=0;pos<length;pos++){
+        unsigned valid=0,total=0,mark=0;
+        if(pos+groups>=length){
+            unsigned start=(pos+groups-length)*step;
+            for(unsigned i=start;i<end&&i<start+step;i++){
+                const unsigned weight=weightOf(i);
+                valid+=weight;total+=weight*levelOf(i);
+                if(weight&&mark<markOf(i))mark=markOf(i);
+            }
+        }
+        int score=valid?int((total+valid/2)/valid):-1;
+        assert(output[pos].value==score&&output[pos].mark==mark);
+    }
+}
+static void testAggregation(){
+    History h{};
+    // 10 分只有 250ms，90 分占 750ms。两者在一秒内以真实持续时间加权。
+    h.observe(0,10,2,1000);
+    h.observe(250,90,0,1000);
+    h.observe(1000,100,1,250); // 第二秒只有四分之一有样本。
+    h.advance(3000);
+    HistoryPoint row[1200];
+    h.seconds.copy(row,0,60);
+    assert(row[57].value==70&&row[57].mark==2);
+    assert(row[58].value==100&&row[58].mark==1);
+    assert(row[59].value==-1&&row[59].mark==0);
+    h.copy(false,row,0,1200);
+    assert(row[1199].value==76&&row[1199].mark==2);
+    h.copy(true,row,0,480);assert(row[479].value==76&&row[479].mark==2);
+    // 断线后旧格保留，长时间无数据以空格推进，不推断无人。
+    h.gap(6000);h.copy(false,row,0,1200);
+    assert(row[1198].value==76&&row[1199].value==-1);
+    h.gap(240000);h.copy(true,row,0,480);
+    assert(row[478].value==76&&row[479].value==-1);
+    h.gap(86400000+240000);h.copy(true,row,0,480);
+    for(unsigned i=0;i<480;i++)assert(row[i].value==-1&&!row[i].mark);
+    // 横跨 millis 回绕和完整的一昼夜，含非整分钟、缺采、部分秒和状态脉冲。
+    const unsigned base=0xfff00000u;
+    History full{};
+    full.at=base;
+    for(unsigned i=0;i<86819;){
+        const unsigned at=base+i*1000u;
+        if(weightOf(i)){
+            full.observe(at,uint8_t(levelOf(i)),uint8_t(markOf(i)),weightOf(i));
+            ++i;
+        }else do{++i;}while(i<86819&&!weightOf(i));
+        full.advance(base+i*1000u);
+        if(i==1||i==1800||i==3600||i==86400||i==86760||i==86819){
+            checkRange(full,i,1,60);checkRange(full,i,3,1200);checkRange(full,i,180,480);
+        }
+    }
+}
+static std::string repeated(unsigned n,const char *value){
+    std::string result;
+    while(n--){result+=value;if(n)result+=',';}
+    return result;
+}
+static void testHistoryApi(){
+    assert(!runtime&&!allocations&&!active.load());
+    oom=true;
+    assert(!init(settings,true)&&!runtime&&!active.load()&&getStatus()==409);
+    oom=false;
+    for(unsigned round=0;round<16;round++){
+        assert(init(settings,true)&&runtime&&allocations==1);
+        req.query="history=hour";
+        req.pin=false;assert(getStatus()==401);req.pin=true;
+        assert(getStatus()==200&&req.sent=="{\"stepMs\":3000,\"values\":["+repeated(1200,"-1")+
+               "],\"marks\":["+repeated(1200,"0")+"]}");
+        oom=true;assert(getStatus()==503&&allocations==1);oom=false;
+        req.query="history=unknown";assert(getStatus()==400);
+        for(unsigned i=0;i<3600;i++){
+            runtime->history.observe(ms,100,2,1000);
+            ms+=1000;runtime->history.advance(ms);
+        }
+        req.query="history=hour";
+        assert(getStatus()==200&&req.sent=="{\"stepMs\":3000,\"values\":["+repeated(1200,"100")+
+               "],\"marks\":["+repeated(1200,"2")+"]}");
+        req.query="history=day";
+        assert(getStatus()==200&&req.sent=="{\"stepMs\":180000,\"values\":["+repeated(460,"-1")+
+               ","+repeated(20,"100")+"],\"marks\":["+repeated(460,"0")+","+repeated(20,"2")+"]}");
+        req.query.clear();
+        assert(getStatus()==200&&req.sent.find("\"seconds\":["+repeated(60,"100")+
+               "],\"marks\":["+repeated(60,"2")+"]}")!=std::string::npos);
+        // 校准和断网不丢已存记录。
+        assert(post("calibrate")==200);
+        ms+=3000;tick(ms,false);
+        req.query="history=hour";
+        assert(getStatus()==200&&req.sent.find("100,100,-1],\"marks\":[")!=std::string::npos);
+        assert(init(settings,false)&&!active.load()&&!runtime&&!allocations&&getStatus()==409);
+        assert(!callback&&!csiEnabled);
+#if CONFIG_ESP32_WIFI_CSI_ENABLED
+        assert(!pingOpen);
+#endif
+        req.query.clear();
+    }
+}
 int main(){
+    testAggregation();
     testWeak();testTrend();testEvidence();testInterference();
     frame.buf=buffer;
     Band a,b;
@@ -296,6 +421,7 @@ int main(){
     for(unsigned i=0;i<6;i++){fake.rssi=i%2?-61:-44;samples(4,false);}
     assert(snapshot().phase==Change);
     assert(getStatus()==200&&req.sent.find("\"motion\":\"sustained\"")!=std::string::npos);
+    auto &trend=runtime->trend;
     overlay(panel+1);assert(panel[1+120*240+226]==0&&confirmed(trend));
     assert(post("dot\n1")==200&&settings.value==5);
     overlay(panel+1);
@@ -351,7 +477,7 @@ int main(){
     callback(mockCookie,&frame);assert(csiMailbox::ready);
 #endif
     tick(ms,false);
-    assert(!callback&&!csiEnabled&&snapshot().phase==NoData&&empty(trend));
+    assert(!callback&&!csiEnabled&&snapshot().phase==NoData&&empty(runtime->trend));
     failCsi=true;samples(125,true);assert(!callback&&!csiEnabled&&snapshot().phase==Steady);
 #if CONFIG_ESP32_WIFI_CSI_ENABLED
     failCsi=false;
@@ -362,5 +488,6 @@ int main(){
     missingAP=true;samples(5,false);
     assert(snapshot().phase==NoData&&getStatus()==200&&req.sent.find("offline")!=std::string::npos);
     assert(init(settings,false)&&getStatus()==409);
-    printf("presence OK, SDK CSI %d\n",CONFIG_ESP32_WIFI_CSI_ENABLED);
+    testHistoryApi();
+    printf("presence OK, SDK CSI %d, runtime %u B\n",CONFIG_ESP32_WIFI_CSI_ENABLED,unsigned(sizeof(Runtime)));
 }

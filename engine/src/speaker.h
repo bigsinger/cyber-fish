@@ -3,7 +3,11 @@
 #include "soundplan.h"
 #include "quiet.h"
 #include "alarmplan.h"
-namespace services {static bool dates();}
+namespace services {static bool dates();
+#ifdef CYBERBOX_VOICE
+static bool calendarTick(uint32_t);
+#endif
+}
 namespace boxCalendar {static bool alarm(unsigned,uint32_t,uint32_t,const char *,const uint32_t *);static bool tick(uint32_t);}
 #include "speakerdriver.h"
 #include "soundstore.h"
@@ -359,7 +363,11 @@ inline bool command(unsigned op,unsigned value){
 inline int uploadStep(){return boxFiles::step();}
 inline void tick(uint32_t now){
     prepareScores();
+#ifdef CYBERBOX_VOICE
+    if(services::dates()&&services::calendarTick(now))return;
+#else
     if(services::dates()&&boxCalendar::tick(now))return;
+#endif
     // 普通音效静音始终由宿主负责，日历插件停用时也生效。
     if(quiet::state.mute&&(running||speakerDriver::playing()))stopAudio();
     if(quiet::state.mute){plan.start=now;return;}

@@ -29,6 +29,14 @@ static std::atomic<bool> netBusy{false};
 static unsigned revision=1;
 static int radioOwner=-1;
 static unsigned radioEpoch=0,radioSelection=0;
+// 音效和留言与全局共享。主循环只撤销原插件仍持有的那次播放，不抢走后来用户的操作。
+struct Playback {
+    int owner=-1;
+    unsigned epoch=0,stamp=0;
+    void take(const Action &a,unsigned value){owner=int(a.slot);epoch=a.epoch;stamp=value;}
+    bool expired()const{return epochs[owner].load()!=epoch;}
+};
+static Playback effect,notice;
 static void network(void *ctx){
     auto f=(Fetch*)ctx;
     esp_http_client_config_t cfg={};
@@ -134,7 +142,7 @@ static void list(remote::Json &j){
             r?"true":"false",d.autostart?"true":"false",d.bytes[1],r?r->heap.used:0u,r?r->lastUs:0u);
         j.string(entry.error?entry.error:"");
         j.append(",\"status\":");j.string(r?r->status:"");
-        j.append(",\"ui\":%s,\"values\":{",m?m->ui:"{\"controls\":[]}");
+        j.append(",\"ui\":%s,\"values\":{",m&&m->ui?m->ui:"{\"controls\":[]}");
         bool comma=false;
         if(m)for(unsigned k=0;k<m->controls;k++){
             auto &c=m->c[k];
@@ -154,14 +162,18 @@ static void stop(unsigned slot,bool notify=true){
     if(r){
         r->closing=true;
         if(notify)r->call("stop");
+        a.meta->dropForm();
         r->dispose();a.rt=nullptr;
     }
 }
-static void fire(unsigned i,const char *type,const char *key="",const char *arg=""){
+static void fire(unsigned i,const char *type,const char *key="",const char *arg="",
+                 Control *edited=nullptr,const char *previous=nullptr){
     auto &a=items[i];auto r=a.rt;
     if(!r)return;
     if(r->call(type,key,arg))r->flush();
     else{
+        // 隔离会在本次调用内销毁表单，失败的设置必须先恢复，再释放。
+        if(edited){strcpy(edited->value,previous);config(*a.meta,1);}
         a.error=r->problem?r->problem:"脚本执行异常，已隔离此服务";stop(i,false);
         if(packages::db->disk.plugin[i].autostart)packages::db->autoPlugin(i,false);
     }
@@ -171,7 +183,7 @@ static const char *const invalid="包格式、文件校验、接口版本、权�
 static const char *const writeError="写入未完成，请检查剩余空间，等待其他安装任务结束";
 struct Trial {
     Meta *m=nullptr;Runtime *r=nullptr;
-    ~Trial(){if(r)r->dispose();free(m);}
+    ~Trial(){if(m)m->dropForm();if(r)r->dispose();free(m);}
     const char *parseZip(const uint8_t *zip,unsigned size,const char *id=nullptr){
         m=(Meta*)ps_calloc(1,sizeof(Meta));r=(Runtime*)ps_calloc(1,sizeof(Runtime));
         if(!m||!r)return memory;
@@ -199,7 +211,7 @@ struct Trial {
         if(start){
             a.rt=r;r=nullptr;
             epochs[i].store(a.rt->epoch);a.rt->testing=false;a.rt->flush();
-        }
+        }else a.meta->dropForm();
     }
 };
 static const char *install(Job &j){
@@ -258,8 +270,7 @@ static const char *manage(Job &j){
         auto *c=a.meta->lookup(v);if(!c||!c->accepts(val))return "设置值超出范围";
         char old[97];strcpy(old,c->value);strcpy(c->value,val);
         if(!config(*a.meta,1)){strcpy(c->value,old);return "保存配置失败";}
-        fire(idx,"change",v,val);
-        if(a.error){strcpy(c->value,old);config(*a.meta,1);}
+        fire(idx,"change",v,val,c,old);
         return a.error;
     }
     if(!strcmp(op,"button")){
@@ -401,6 +412,24 @@ static void poll(bool paused){
     suspended.store(quietNow);
     themeIndex.store(packages::selected);
     if(!queuesReady.load())return;
+    if(effect.owner>=0){
+        auto s=speakerDriver::detail::snapshot();
+        if(!s.data||s.version!=effect.stamp)effect.owner=-1;
+        else if(effect.expired()){
+            // 不影响新接管的闹钟、电台或音效，宿主 tick() 将正常清理此条目。
+            using namespace speakerDriver::detail;
+            portENTER_CRITICAL(&mux);
+            if(current.data&&current.version==effect.stamp){
+                ++current.version;current.data=nullptr;error=false;
+            }
+            portEXIT_CRITICAL(&mux);
+            effect.owner=-1;
+        }
+    }
+    if(notice.owner>=0){
+        if(notes::running||notes::playing<0||notes::started!=notice.stamp)notice.owner=-1;
+        else if(notice.expired()){notes::stop();notice.owner=-1;}
+    }
     if(radioOwner>=0){
         if(!services::radio()||radioSelection!=boxRadio::selection.load()||!boxRadio::busy())radioOwner=-1;
         else if(quietNow||epochs[radioOwner].load()!=radioEpoch){boxRadio::stop();radioOwner=-1;}
@@ -410,7 +439,8 @@ static void poll(bool paused){
     if(quietNow||a.slot>=slots||epochs[a.slot].load()!=a.epoch||millis()-a.time>1500)return;
     if(a.op==Show){
         unsigned n=notes::count(a.a);
-        if(n&&!notes::running&&notes::playing<0&&(a.b<0||unsigned(a.b)<n))notes::play(a.a,a.b<0?esp_random()%n:a.b,millis(),false);
+        if(n&&!notes::running&&notes::playing<0&&(a.b<0||unsigned(a.b)<n)&&
+           notes::play(a.a,a.b<0?esp_random()%n:a.b,millis(),false))notice.take(a,notes::started);
         return;
     }
     if(a.op==Silence){
@@ -419,8 +449,9 @@ static void poll(bool paused){
     }
     if((services::voice()&&boxVoice::active())||boxSound::audibleAlarm()||boxSound::running||
         speakerDriver::playing()||(services::radio()&&boxRadio::busy()))return;
-    if(a.op==Play)boxSound::start(a.a,false,0,true);
-    else if(a.op==Tune&&services::radio()){
+    if(a.op==Play){
+        if(boxSound::start(a.a,false,0,true))effect.take(a,speakerDriver::detail::snapshot().version);
+    }else if(a.op==Tune&&services::radio()){
         radioSelection=boxRadio::selection.load();
         if(boxRadio::preset(a.a,a.b)){radioOwner=a.slot;radioEpoch=a.epoch;}
     }

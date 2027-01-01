@@ -12,24 +12,32 @@
     </div>
     <div id="presenceTrack" hidden><i id="presenceBar"></i></div>
     <div id="presenceChart" hidden>
-      <div class="presenceScale" aria-hidden="true"><span>100</span><span>75</span><span>50</span><span>25</span><span>0</span></div>
-      <div id="presenceGraph" tabindex="0" role="slider" aria-label="最近 60 秒的扰动，左右方向键查看" aria-describedby="presenceLegend" aria-valuemin="0" aria-valuemax="119" aria-valuenow="119">
-        <svg viewBox="0 0 240 112" preserveAspectRatio="none" aria-hidden="true">
-          <defs><linearGradient id="presenceFade" x2="0" y2="1"><stop stop-color="#3bedca" stop-opacity=".45"/><stop offset="1" stop-color="#3bedca" stop-opacity=".05"/></linearGradient></defs>
-          <g fill="none" stroke="#244555" stroke-width=".6">
-            <path d="M0 0h240M0 25h240M0 50h240M0 75h240M0 100h240M0 0v100M60 0v100M120 0v100M180 0v100M240 0v100"/>
-            <path d="M20 0v100M40 0v100M80 0v100M100 0v100M140 0v100M160 0v100M200 0v100M220 0v100" opacity=".5"/>
-          </g>
-          <path id="presenceArea" fill="url(#presenceFade)"/>
-          <path id="presenceLine" fill="none" stroke="var(--glow)" stroke-linejoin="round" stroke-width="1.75" vector-effect="non-scaling-stroke"/>
-          <g id="presenceHeat" stroke="#ffc367" stroke-width="6"><path stroke="#214252"/><path opacity=".33"/><path opacity=".55"/><path opacity=".78"/><path/></g>
-          <path id="presenceCursor" hidden d="M0 0V112" stroke="#fff" stroke-dasharray="3 2"/>
-        </svg>
+      <div class="row"><strong>实时 · 最近 60 秒</strong><button type="button" id="presencePause" aria-pressed="false">暂停显示</button></div>
+      <div class="presencePlot">
+        <div class="presenceScale" aria-hidden="true"><span>100</span><span>75</span><span>50</span><span>25</span><span>0</span></div>
+        <canvas id="presenceGraph" tabindex="0" role="slider" aria-label="实时扰动，左右方向键查看" aria-describedby="presenceLegend" aria-valuemin="0" aria-valuemax="59" aria-valuenow="59"></canvas>
+        <div class="presenceTimes" id="presenceAxis" aria-hidden="true"></div>
       </div>
-      <div class="presenceTimes" aria-hidden="true"><span>60 秒前</span><span>45</span><span>30</span><span>15</span><span>现在</span></div>
-      <small id="presenceInspect"></small>
-      <small id="presenceLegend">曲线每半秒取扰动峰值。橙条越亮，确认活动的样本占比越高。缺样处留空。</small>
+      <small class="presenceMeta" id="presenceInspect"></small>
+      <div id="presenceLegend"><span id="presenceMeasure">每秒均值</span><span>短时波动</span><span>确认活动</span></div>
+      <small id="presencePaused" hidden>已暂停显示，盒子仍在记录。</small>
     </div>
+  </div>
+  <div class="presenceCard" id="presenceHistory" hidden>
+    <div class="row"><strong>历史</strong><div id="presenceRanges" role="group" aria-label="历史范围">
+      <button type="button" aria-pressed="true" data-range="hour">1 小时</button>
+      <button type="button" aria-pressed="false" data-range="day">24 小时</button>
+    </div></div>
+    <div id="presencePastChart" hidden>
+      <div class="presencePlot">
+        <div class="presenceScale" aria-hidden="true"><span>100</span><span>75</span><span>50</span><span>25</span><span>0</span></div>
+        <canvas id="presencePastGraph" tabindex="0" role="slider" aria-label="历史扰动，左右方向键查看" aria-describedby="presenceLegend" aria-valuemin="0" aria-valuemax="59" aria-valuenow="59"></canvas>
+        <div class="presenceTimes" id="presencePastAxis" aria-hidden="true"></div>
+      </div>
+      <small class="presenceMeta" id="presencePastInspect"></small>
+    </div>
+    <small id="presencePastNote" role="status">正在读取历史…</small>
+    <small class="presenceFoot">色带标记这段时间内最强的活动状态。缺样处留空，停用插件或重启盒子会清空记录。</small>
   </div>
   <small id="presenceTip">把盒子和路由器放在观察区域两侧，保持不动。</small>
   <div class="row presenceGain" role="group" aria-label="灵敏度">

@@ -160,9 +160,14 @@ struct Control {
     }
 };
 struct Meta {
-    char id[48],name[73],version[25],description[193],hosts[3][80],ui[4097];
+    // 目录只保留标题、权限和版本。运行时按实际控件数分配，表单原文借用已解包的 ui.json。
+    char id[48],name[73],version[25],description[193],hosts[3][80];
     unsigned perms,controls;
-    Control c[maxControls];
+    const char *ui;
+    Control *c;
+    void dropForm(){
+        free(c);c=nullptr;controls=0;ui=nullptr;
+    }
     Control *lookup(const char *k){for(unsigned i=0;i<controls;i++)if(!strcmp(k,c[i].key))return c+i;return nullptr;}
     bool init(Zip &z){
         JsonDoc manifest(z.source("manifest.json"));auto m=manifest.p;
@@ -190,9 +195,15 @@ struct Meta {
                 strcpy(hosts[i++],a->valuestring);
             }
         }else if(list)return false;
-        strcpy(ui,z.source("ui.json"));
+        ui=z.source("ui.json");
         JsonDoc form(ui);auto a=field(form.p,"controls");
-        if(!cJSON_IsArray(a)||cJSON_GetArraySize(a)>int(maxControls))return false;
+        if(!cJSON_IsArray(a))return false;
+        const unsigned n=cJSON_GetArraySize(a);
+        if(n>maxControls)return false;
+        if(n){
+            c=static_cast<Control*>(ps_calloc(n,sizeof(Control)));
+            if(!c)return false;
+        }
         for(auto p=a->child;p;p=p->next){
             if(lookup(str(p,"key"))||!c[controls].init(p)||(!(perms&Settings)&&c[controls].kind!=Button))return false;
             controls++;
@@ -200,4 +211,5 @@ struct Meta {
         return true;
     }
 };
+static_assert(sizeof(Meta)<=640,"stopped Lua service should only retain directory metadata");
 }

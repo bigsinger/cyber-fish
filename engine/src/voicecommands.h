@@ -19,6 +19,7 @@ static Book *allocate(){
 }
 using Bytes=std::unique_ptr<uint8_t,decltype(&free)>;
 static bool init(Preferences &src){
+    custom=fallback=false;
     book=allocate();
     auto *mem=ps_malloc(sizeof(Catalog));
     if(!book||!mem){free(book);free(mem);book=nullptr;return false;}
@@ -33,7 +34,7 @@ static bool init(Preferences &src){
     }
     fallback=n&&!custom;
     if(custom||book->parse(voiceDefaults,error))return true;
-    free(book);book=nullptr;return false;
+    free(book);book=nullptr;free(catalog);catalog=nullptr;return false;
 }
 static bool persist(const char *text){
     Preferences store;

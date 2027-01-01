@@ -43,13 +43,21 @@ static BOX_RADIO_API void init(Preferences &store,bool on){
     if(!on)stop();
 }
 
+static constexpr unsigned playerStack=9216;
 static void consume(void *context){
+#ifdef CYBERBOX_PLUGIN_METER
+    // 只在直播持有解码器时记到电台。普通文件播放不计入此插件。
+    services::meter::Scope worker(1,playerStack,sizeof(Player)+sizeof(*boxMp3::work));
+#endif
     services::tasks[1].fetch_add(1);
     auto *p=static_cast<Player*>(context);
     p->run();
     p->track();
     p->~Player();
     free(p);
+#ifdef CYBERBOX_PLUGIN_METER
+    worker.leave();
+#endif
     running.store(false);
     services::departed(1);
 }
@@ -92,7 +100,7 @@ static BOX_RADIO_API void tick(uint32_t now,bool muted,bool online,bool voiceBus
     memcpy(p->source,url,sizeof(url));
     p->stationId=requestedId;
     p->version=speakerDriver::detail::snapshot().version;
-    if(xTaskCreatePinnedToCore(consume,"radio",9216,p,tskIDLE_PRIORITY+5,nullptr,0)!=pdPASS){
+    if(xTaskCreatePinnedToCore(consume,"radio",playerStack,p,tskIDLE_PRIORITY+5,nullptr,0)!=pdPASS){
         p->~Player();free(p);failedToStart("电台任务内存不足");
     }
 }

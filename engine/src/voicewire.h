@@ -114,6 +114,9 @@ template<unsigned N> struct Samples {
 
 constexpr unsigned frame=960, rxCapacity=65536, maxFrame=1920;
 struct Buffers {
+#ifdef CYBERBOX_PLUGIN_METER
+    services::meter::Charge buffersMemory{0,0,sizeof(Buffers)};
+#endif
     Samples<16384> mic;
     Samples<rxCapacity> speaker;
     // 每 8 个采样一个标记，跟随 PCM 同时入队出队。网络的分句时间早于实际发声。
@@ -124,6 +127,9 @@ struct Buffers {
     Endpoint ep;
 };
 struct Session {
+#ifdef CYBERBOX_PLUGIN_METER
+    services::meter::Charge sessionMemory{0,sizeof(Session)};
+#endif
     // 会话控制放在内部 RAM，大块音频和网络缓冲区按需在 PSRAM 分配。
     std::atomic<unsigned> refs{2};
     std::atomic<bool> again{false},goodbye{false};
@@ -386,6 +392,10 @@ struct Session {
         }
     }
     static void task(void *arg) {
+#ifdef CYBERBOX_PLUGIN_METER
+        // 网络处理借用宿主音频线程，只归属这次会话的 CPU，不重复计算常驻的线程栈。
+        services::meter::Scope wireMeter(0);
+#endif
         Session *s=(Session*)arg;
         if(!s->cancel.load())s->run();
         stackFree.store(uxTaskGetStackHighWaterMark(nullptr));

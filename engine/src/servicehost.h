@@ -18,9 +18,15 @@ static void reclaimDecoder(){
 }
 static void set(unsigned id,bool value){
     if(!mapped[id]||!bank.installed(id)||!hasNvs||enabled(id)==value)return;
+    meter::Scope switching(id);
+    if(value)meter::reset(id);
     if(id>=2){
         bool ok=id==2?boxCalendar::init(value):boxPresence::init(prefs,value);
-        if(ok)on[id].store(value);
+        if(ok){
+            const int bytes=id==2?sizeof(boxCalendar::Table):sizeof(boxPresence::Runtime);
+            meter::psram(id,value?bytes:-bytes);
+            on[id].store(value);
+        }
         return;
     }
     if(id==1){
@@ -33,6 +39,7 @@ static void set(unsigned id,bool value){
         if(closing)return;
         boxVoice::init(prefs,true);
         if(!boxVoice::guard||!speakerDriver::detail::line||!voicecommands::book||!voicecommands::catalog)return;
+        meter::psram(id,sizeof(*voicecommands::book)+sizeof(*voicecommands::catalog));
         scene3::voiceSay=boxVoice::say;
         scene3::voiceReady=boxVoice::canSay;
         on[0].store(true);
@@ -51,12 +58,14 @@ static void begin(){
     if(available)for(unsigned i=0;i<servicebank::slots;i++)if(bank.autostart(i))set(i,true);
 }
 static void poll(){
+    meter::poll(millis());
     reclaimDecoder();
     if(closing&&!tasks[0].load()&&speakerDriver::networkStopped()){
         bool done=false;
         {
             boxVoice::Lock lock;
             if(!boxVoice::running){
+                meter::psram(0,-int(sizeof(*voicecommands::book)+sizeof(*voicecommands::catalog)));
                 free(voicecommands::book);voicecommands::book=nullptr;
                 free(voicecommands::catalog);voicecommands::catalog=nullptr;
                 done=true;

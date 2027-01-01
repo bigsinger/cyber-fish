@@ -16,7 +16,11 @@ static std::atomic<unsigned> blocks{0},hits{0},failures{0},stack{0},elapsed{0};
 static std::atomic<bool> active{false};
 static std::atomic<unsigned> rawMax{0},cleanMax{0};
 
+constexpr unsigned echoStack=10240;
 struct alignas(16) Monitor {
+#ifdef CYBERBOX_PLUGIN_METER
+    services::meter::Charge monitorMemory{0,0,sizeof(Monitor)};
+#endif
     alignas(16) int16_t ref[capacity]{},mic[frame],far[frame],nearby[frame];
     std::atomic<unsigned> written{0},depth{0};
     std::atomic<bool> end{false},done{false},cut{false},low{false};
@@ -80,6 +84,9 @@ struct alignas(16) Monitor {
         return true;
     }
     static void run(void *arg){
+#ifdef CYBERBOX_PLUGIN_METER
+        services::meter::Scope echoMeter(0,echoStack);
+#endif
         auto &m=*static_cast<Monitor*>(arg);
         auto aec=aec_pro_create(16,1,5);
         if(!aec)failures.fetch_add(1);
@@ -98,6 +105,9 @@ struct alignas(16) Monitor {
         voicewake::end();
         if(aec)aec_destroy(aec);
         stack.store(uxTaskGetStackHighWaterMark(nullptr));
+#ifdef CYBERBOX_PLUGIN_METER
+        echoMeter.leave();
+#endif
         m.done.store(true);
         vTaskDelete(nullptr);
     }
@@ -114,7 +124,7 @@ static void begin(bool trial){
     auto *m=new(raw) Monitor;
     m->trial=trial;
     // 在原语音任务中完成含浮点运算的模型初始化，不将双工检测固定到某颗核心。
-    if(!voicewake::begin(true)||!voiceMic::begin()||xTaskCreatePinnedToCore(Monitor::run,"voice-echo",10240,m,3,nullptr,tskNO_AFFINITY)!=pdPASS){
+    if(!voicewake::begin(true)||!voiceMic::begin()||xTaskCreatePinnedToCore(Monitor::run,"voice-echo",echoStack,m,3,nullptr,tskNO_AFFINITY)!=pdPASS){
         voiceMic::end();voicewake::end();m->~Monitor();heap_caps_free(m);failures.fetch_add(1);return;
     }
     monitor=m;

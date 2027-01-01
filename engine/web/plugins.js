@@ -50,6 +50,26 @@ const pluginUI=((lockPage)=>{
  const active=()=>online&&!awaiting&&!document.hidden&&!pane.hidden;
  const tuning=()=>active()&&!radio.hidden&&!$('radioBoxContent').hidden;
  const fmt=n=>n>=1048576?(n/1048576).toFixed(2)+' MiB':Math.ceil(n/1024)+' KiB';
+ // 原生服务和扩展服务共用一套计量单位与占用视图，刷新时保留整个卡片和表单。
+ const measured=p=>p.installed!==false&&[p.ramBytes,p.psramBytes,p.cpu10].some(Number.isFinite);
+ function usageView(el){
+  el.append($('serviceMeter').content.cloneNode(true));
+  const [ram,ps,cpu]=el.querySelectorAll('b');
+  const show=(node,text)=>{if(node.textContent!==text)node.textContent=text};
+  function bytes(node,n){
+   const valid=Number.isFinite(n)&&n>=0;
+   show(node,!valid?'—':n<1024?n+' B':n>=1048576?fmt(n):(n/1024).toFixed(1)+' KiB');
+   node.title=valid?n+' B':''
+  }
+  return p=>{
+   el.hidden=!measured(p);
+   if(el.hidden)return;
+   el.classList.toggle('active',!!p.running);
+   bytes(ram,p.ramBytes);bytes(ps,p.psramBytes);
+   const n=p.cpu10;
+   show(cpu,!Number.isFinite(n)||n>1000?'—':n===-1?'采样中':n<0?'不可用':(n/10).toFixed(1)+'%')
+  }
+ }
  const notices=(id,msg,warn=false)=>{const el=$(id+'Notice');el.textContent=msg;el.classList.toggle('warn',warn)};
  const apiError=e=>({
   'radio inactive':'请先启动网络电台。','local controls only':'请从盒子自己的控制台操作。',
@@ -115,7 +135,7 @@ const pluginUI=((lockPage)=>{
   }
   function card(id){
    const el=$('addonItem').content.firstElementChild.cloneNode(true),find=q=>el.querySelector(q);
-   const row={el,find,id,fields:[],result:find('.addonResult'),auto:find('button[role=switch]'),run:find('.addonStart')};
+   const row={el,find,id,fields:[],usage:usageView(find('.serviceUsage')),result:find('.addonResult'),auto:find('button[role=switch]'),run:find('.addonStart')};
    el.dataset.addon=id;
    el.ontoggle=()=>{if(el.open&&visible()){next=0;schedule(0)}};
    row.auto.onclick=()=>write(row,'auto',+!row.data.auto);
@@ -187,7 +207,8 @@ const pluginUI=((lockPage)=>{
    if(!Array.isArray(data.items)||!data.maxZip)throw Error();
    directory=data;
    $('addonCount').textContent=data.items.filter(p=>p.running).length+' 运行中 · '+data.items.length+' / '+data.capacity;
-   $('addonSpace').textContent='可用 '+fmt(data.free);
+   $('addonSpace').textContent='可用闪存 '+fmt(data.free);
+   $('addonMeterNote').hidden=!data.items.some(measured);
    const ids=new Set();
    for(const p of data.items){
     const row=rows.get(p.id)||card(p.id),find=row.find;
@@ -199,9 +220,10 @@ const pluginUI=((lockPage)=>{
     state.classList.toggle('running',!!p.running&&!p.error);state.classList.toggle('warn',!!p.error);
     find('.addonInfo').textContent=p.description||'';
     find('.addonCaps').textContent=permissions(p);
-    const sizes=[p.version,fmt(p.bytes)];
+    row.usage(p);
+    const sizes=[p.version,'闪存 '+fmt(p.bytes)];
     if(p.backup)sizes.push('备份 '+fmt(p.backup));
-    if(p.running&&p.used)sizes.push('内存 '+fmt(p.used));
+    if(!measured(p)&&p.running&&p.used)sizes.push('Lua 内存 '+fmt(p.used));
     find('.addonStorage').textContent=sizes.join(' · ');
     row.auto.setAttribute('aria-checked',String(!!p.auto));row.auto.setAttribute('aria-label',p.name+'开机自启');
     row.run.textContent=p.running?'停止':'启动';row.run.classList.toggle('primary',!p.running);
@@ -222,7 +244,7 @@ const pluginUI=((lockPage)=>{
     for(const c of row.fields)if(c.paint)c.paint(p.values?.[c.key])
    }
    for(const [id,row] of rows)if(!ids.has(id)){row.el.remove();rows.delete(id)}
-   next=Date.now()+([...rows.values()].some(r=>r.el.open&&r.data.running)?2000:10000)
+   next=Date.now()+([...rows.values()].some(r=>r.data.running&&(r.el.open||measured(r.data)))?2000:10000)
   }
   function cancel(){
    check=null;review.hidden=true;
@@ -312,7 +334,7 @@ const pluginUI=((lockPage)=>{
    }
   }
   function clear(){
-   cancel();directory=null;requested='';rows.clear();list.replaceChildren();
+   cancel();directory=null;requested='';rows.clear();list.replaceChildren();$('addonMeterNote').hidden=true;
    $('addonSpace').textContent=$('addonCount').textContent='';result(null,'')
   }
   const refresh=()=>{next=0};
@@ -322,7 +344,7 @@ const pluginUI=((lockPage)=>{
  })();
  function create(id){
   const item=$('pluginItem').content.firstElementChild.cloneNode(true);
-  const row={item,run:item.querySelector('.pluginRun'),auto:item.querySelector('button[role=switch]'),
+  const row={item,usage:usageView(item.querySelector('.serviceUsage')),run:item.querySelector('.pluginRun'),auto:item.querySelector('button[role=switch]'),
    remove:item.querySelector('.pluginRemove'),upload:item.querySelector('.pluginUpload')};
   row.auto.onclick=()=>change(row.data,'auto',+!row.data.auto);
   row.run.onclick=()=>{
@@ -340,6 +362,7 @@ const pluginUI=((lockPage)=>{
  function catalog(data){
   if(!Array.isArray(data.items))throw Error();
   $('pluginSpace').textContent='可用闪存 '+fmt(data.free);
+  $('pluginMeterNote').hidden=!data.items.some(measured);
   const memory=$('pluginMemory');
   memory.hidden=![data.heap,data.psram].every(Number.isFinite);
   if(!memory.hidden){
@@ -357,7 +380,8 @@ const pluginUI=((lockPage)=>{
    const label=el.querySelector('.pluginState');
    label.textContent=!p.installed?'未安装':p.running?'运行中':p.draining?'正在释放':'已停止';
    label.classList.toggle('running',!!p.running);
-   el.querySelector('.pluginSize').textContent=(p.installed?(p.version||'')+' · '+fmt(p.bytes)+' / ':'容量 ')+fmt(p.capacity);
+   row.usage(p);
+   el.querySelector('.pluginSize').textContent=(p.installed?(p.version||'')+' · 闪存 '+fmt(p.bytes)+' / ':'闪存容量 ')+fmt(p.capacity);
    el.querySelector('.pluginError').textContent=p.error||'';
    row.run.hidden=row.remove.hidden=row.auto.parentElement.hidden=!p.installed;
    row.auto.setAttribute('aria-checked',String(!!p.auto));row.auto.setAttribute('aria-label',p.name+'开机自启');
@@ -728,7 +752,7 @@ const pluginUI=((lockPage)=>{
     try{
      const data=await get('/plugins');
      if(key!==revision||!active())return;
-     catalog(data);nextCheck=Date.now()+8000
+     catalog(data);nextCheck=Date.now()+(data.items.some(p=>measured(p)&&(p.running||p.draining))?2000:8000)
     }catch(e){
      if(e===401)throw e;
      if(key!==revision||!active())return;
@@ -767,7 +791,7 @@ const pluginUI=((lockPage)=>{
   clearTimeout(clock);clock=0;nextCheck=0;addons.refresh();
   if(awaiting){
    addons.clear();++revision;restarting=false;upload=null;timing=false;resetRadio();
-   $('pluginList').replaceChildren();rows.clear();
+   $('pluginList').replaceChildren();rows.clear();$('pluginMeterNote').hidden=$('pluginMemory').hidden=true;
    $('voiceBox').hidden=radio.hidden=true;
    for(const id of ['radioTitle','radioInfo','radioError','pluginCount','pluginSpace','radioNotice','pluginNotice'])$(id).textContent=''
   }

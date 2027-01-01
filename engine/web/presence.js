@@ -63,7 +63,7 @@ const presenceUI=(()=>{
  const plans={
   live:[60,1,['60 秒前','45','30','15','现在']],
   hour:[1200,3,['−60m','−45m','−30m','−15m','现在']],
-  day:[480,180,['−24h','−18h','−12h','−6h','现在']]
+  day:[1440,60,['−24h','−18h','−12h','−6h','现在']]
  };
  const ranges=Array.from(el('Ranges').querySelectorAll('[data-range]'));
  let range='hour',historyAt=0,historyPending=false;
@@ -177,7 +177,7 @@ const presenceUI=(()=>{
    if(!d){
     graph.removeAttribute('aria-valuetext');meta.textContent='';if(graph.width!==1)graph.width=1;return
    }
-   base=prefix?(d.step===3?'每 3 秒':'每 3 分钟')+' · '+d.count+' 段有效 · 活动 '+d.hits+' 段':
+   base=prefix?(d.step===3?'每 3 秒':'每 1 分钟')+' · '+d.count+' 段有效 · 活动 '+d.hits+' 段':
     '覆盖 '+d.count+' / 60 秒 · 横向滑动查看';
    inspect(index)
   }

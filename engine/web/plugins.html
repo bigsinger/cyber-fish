@@ -21,10 +21,14 @@
 </div>
 <small id="addonNotice" role="status"></small>
 <div id="addonList"></div>
+<small id="addonMeterNote" hidden>仅统计可归属的内存，不含共享开销。CPU 按双核总算力采样估算，低负载可能显示为 0。</small>
+<template id="serviceMeter">
+<span>片内内存<b></b></span><span>PSRAM<b></b></span><span>CPU 估算<b></b></span>
+</template>
 <small id="addonTip">安装或更新通用插件无需重启。插件可跨玩法运行，与玩法共享存储空间。只安装可信来源的 ZIP。</small>
 <template id="addonItem">
 <details class="assetGroup">
-<summary><strong></strong><small class="addonState"></small></summary>
+<summary><strong></strong><small class="addonState"></small><span class="serviceUsage" hidden></span></summary>
 <div class="assetItems">
 <small class="addonInfo"></small>
 <small class="addonStorage"></small>
@@ -62,10 +66,12 @@
  <div><small>可用 PSRAM</small><strong id="pluginRam"></strong></div>
 </div>
 <div id="pluginList"></div>
+<small id="pluginMeterNote" hidden>仅统计可归属的内存，不含共享开销。CPU 按双核总算力采样估算，低负载可能显示为 0。</small>
 <template id="pluginItem">
 <div class="pluginItem">
 <div class="row"><strong></strong><span class="pluginState"></span></div>
 <small class="pluginSize"></small>
+<span class="serviceUsage" hidden></span>
 <small class="pluginError" role="alert"></small>
 <div class="row pluginControls">
 <label>开机自启 <button type="button" class="wSwitch" role="switch" aria-checked="false"></button></label>

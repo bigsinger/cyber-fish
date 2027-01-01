@@ -5,6 +5,11 @@
 namespace voiceMic {
 constexpr i2s_port_t port=I2S_NUM_1;
 constexpr int samples=320;
+constexpr unsigned dmaCount=6,dmaSamples=160;
+#ifdef CYBERBOX_PLUGIN_METER
+// 32 位单声道 RX，仅计实际申请的数据容量，驱动私有结构和队列不计。
+constexpr int dmaBytes=dmaCount*dmaSamples*sizeof(int32_t);
+#endif
 static bool started;
 static int dc;
 inline void end(){
@@ -13,6 +18,9 @@ inline void end(){
     gpio_reset_pin(GPIO_NUM_4);
     gpio_reset_pin(GPIO_NUM_5);
     gpio_reset_pin(GPIO_NUM_6);
+#ifdef CYBERBOX_PLUGIN_METER
+    services::meter::ram(0,-dmaBytes);
+#endif
     started=false;
 }
 inline bool begin(){
@@ -24,9 +32,12 @@ inline bool begin(){
     cfg.channel_format=I2S_CHANNEL_FMT_ONLY_LEFT;
     cfg.communication_format=I2S_COMM_FORMAT_STAND_I2S;
     cfg.intr_alloc_flags=ESP_INTR_FLAG_LEVEL1;
-    cfg.dma_buf_count=6;
-    cfg.dma_buf_len=160;
+    cfg.dma_buf_count=dmaCount;
+    cfg.dma_buf_len=dmaSamples;
     if(i2s_driver_install(port,&cfg,0,nullptr)!=ESP_OK)return false;
+#ifdef CYBERBOX_PLUGIN_METER
+    services::meter::ram(0,dmaBytes);
+#endif
     started=true;
     i2s_pin_config_t pins={};
     pins.mck_io_num=pins.data_out_num=I2S_PIN_NO_CHANGE;

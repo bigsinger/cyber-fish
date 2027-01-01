@@ -53,22 +53,22 @@ template<unsigned N> struct HistoryRing {
 
 struct History {
     HistoryRing<60> seconds;
-    HistoryRing<1200> hour;
-    HistoryRing<480> day;
-    WeightedLevel current,three,minute,block;
+    static constexpr unsigned hourStep=3,dayStep=60;
+    static constexpr unsigned hourCount=3600/hourStep,dayCount=86400/dayStep;
+    HistoryRing<hourCount> hour;
+    HistoryRing<dayCount> day;
+    WeightedLevel current,three,minute;
     uint32_t at=0,revision=0;
     unsigned subMs=0,position=0,remaining=0;
     uint8_t value=0;
-    // 将当前秒和随后的空秒一次写入。三级累计的最大分子为 180000 × 100。
+    // 每分钟只入环一次。累计原始有效时长和分数，长时间断采批量推进空格。
     void finish(unsigned count){
-        const unsigned groups=(position%3+count)/3;
-        const unsigned minutes=(position%60+count)/60;
-        const unsigned blocks=(position+count)/180;
+        const unsigned groups=(position%hourStep+count)/hourStep;
+        const unsigned minutes=(position+count)/dayStep;
         seconds.append(current,count);three.add(current);current={};
         if(groups){hour.append(three,groups);minute.add(three);three={};}
-        if(minutes){block.add(minute);minute={};}
-        if(blocks){day.append(block,blocks);block={};}
-        position=(position+count)%180;
+        if(minutes){day.append(minute,minutes);minute={};}
+        position=(position+count)%dayStep;
         ++revision;
     }
     // 从测量时刻前向积分，下一次真实比较会替换上一次的值。保持时间
@@ -99,10 +99,10 @@ struct History {
     }
     void copy(bool daily,HistoryPoint *out,unsigned first,unsigned n)const{
         if(daily){
-            WeightedLevel partial=block;
-            partial.add(minute);partial.add(three);
+            WeightedLevel partial=minute;
+            partial.add(three);
             day.copy(out,first,n,position?&partial:nullptr);
-        }else hour.copy(out,first,n,position%3?&three:nullptr);
+        }else hour.copy(out,first,n,position%hourStep?&three:nullptr);
     }
 };
 } // namespace boxPresence

@@ -21,6 +21,7 @@ struct Config {
     uint8_t say=0,follow=6,version=0x39,noBarge=0;
     bool barge() const {return !noBarge;}
 };
+static constexpr unsigned workerStack=14336,setupStack=10240;
 static constexpr char key[]="voice-v1";
 static Config cfg;
 static char uuid[37],code[20],heard[384],speech[241];
@@ -141,6 +142,9 @@ static void session(Command op,const Config &c,bool follow=false){
         if(!buf.pcm||!voiceMic::begin()){fail("无法启动语音采集");return;}
         state.store(Listening);
     }
+#ifdef CYBERBOX_PLUGIN_METER
+    services::meter::Charge pcmMemory(0,0,buf.pcm?limit*2:0);
+#endif
     unsigned pos=0,reads=0;
     int16_t block[frame];
     // 唤醒后先在本机判断是否有后续语句。官方服务用和按键相同的起止消息，
@@ -213,12 +217,18 @@ static void session(Command op,const Config &c,bool follow=false){
                 std::atomic<int> result{0};
                 auto discover=[](void *arg){
                     services::tasks[0].fetch_add(1);
+#ifdef CYBERBOX_PLUGIN_METER
+                    services::meter::Scope setupMeter(0,setupStack);
+#endif
                     auto *out=(std::atomic<int>*)arg;
                     const int value=voicediscovery::fetch(uuid,endpoint)?1:-1;
                     out->store(value);
+#ifdef CYBERBOX_PLUGIN_METER
+                    setupMeter.leave();
+#endif
                     services::departed(0);
                 };
-                if(xTaskCreatePinnedToCore(discover,"voice-setup",10240,&result,2,nullptr,0)!=pdPASS){
+                if(xTaskCreatePinnedToCore(discover,"voice-setup",setupStack,&result,2,nullptr,0)!=pdPASS){
                     fail("语音配置内存不足");return;
                 }
                 bool failed=false;
@@ -335,6 +345,9 @@ static void session(Command op,const Config &c,bool follow=false){
 }
 static void worker(void*){
     services::tasks[0].fetch_add(1);
+#ifdef CYBERBOX_PLUGIN_METER
+    services::meter::Scope workerMeter(0,workerStack);
+#endif
     bool listening=false;
     int16_t buf[voiceMic::samples];
     unsigned warmed=0;
@@ -417,12 +430,15 @@ static void worker(void*){
         // 避免推理超时积压时饿死同核空闲任务。
         delay(1);
     }
+#ifdef CYBERBOX_PLUGIN_METER
+    workerMeter.leave();
+#endif
     services::departed(0);
 }
 static bool launch(){
     // 持锁调用。未使用时不占任务栈和 I²S DMA。
     if(running)return true;
-    running=xTaskCreatePinnedToCore(worker,"voice",14336,nullptr,3,nullptr,0)==pdPASS;
+    running=xTaskCreatePinnedToCore(worker,"voice",workerStack,nullptr,3,nullptr,0)==pdPASS;
     if(!running)fail("语音任务内存不足");
     return running;
 }

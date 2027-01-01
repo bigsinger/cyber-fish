@@ -3,6 +3,8 @@
 #include <esp_spi_flash.h>
 #include <esp_http_server.h>
 #include "servicebank.h"
+#define CYBERBOX_PLUGIN_METER 1
+#include "pluginmeter.h"
 
 namespace boxRadio {
 static void init(Preferences&,bool);
@@ -50,9 +52,9 @@ struct Activity {
     std::atomic<unsigned> ticks{0},elapsed{0};
 };
 static Activity activity[servicebank::slots];
-struct Tick {
+struct Tick:meter::Scope {
     unsigned id,start;
-    explicit Tick(unsigned i):id(i),start(micros()){}
+    explicit Tick(unsigned i):meter::Scope(i),id(i),start(micros()){}
     ~Tick(){
         activity[id].elapsed.fetch_add(micros()-start);
         activity[id].ticks.fetch_add(1);

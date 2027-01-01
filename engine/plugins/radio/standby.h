@@ -1,6 +1,7 @@
 #pragma once
 // Player 内部实现。只为同台、同协议的公开蜻蜓直播准备一个短时副本。
 // 工作任务拥有独立的 socket、解析器和临时数据，交付前不碰原连接及解码器。
+    static constexpr unsigned spareStack=8192;
     struct Spare:Prefetch {
         Player *owner;
         esp_transport_handle_t net{};
@@ -35,7 +36,13 @@
 #ifdef ESP_PLATFORM
         static void worker(void *ctx){
             auto *p=static_cast<Spare*>(ctx);
+#ifdef CYBERBOX_PLUGIN_METER
+            services::meter::Scope fillTask(1,spareStack);
+#endif
             const int outcome=p->fill()?1:-1;
+#ifdef CYBERBOX_PLUGIN_METER
+            fillTask.leave();
+#endif
             // 发布后主任务可以回收该对象；此后只在常驻引擎代码中退出。
             p->result.store(outcome);
             services::departed(1);
@@ -49,6 +56,9 @@
         spare->abort.store(true);
         while(!spare->result.load())vTaskDelay(pdMS_TO_TICKS(10));
         if(spare->net)esp_transport_destroy(spare->net);
+#ifdef CYBERBOX_PLUGIN_METER
+        services::meter::psram(1,-int(sizeof(Spare)));
+#endif
         spare->~Spare();free(spare);spare=nullptr;
         holdAt=0;standby.store(false);
     }
@@ -61,9 +71,12 @@
         void *p=heap_caps_malloc(sizeof(Spare),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
         if(!p)return;
         spare=new(p) Spare;
+#ifdef CYBERBOX_PLUGIN_METER
+        services::meter::psram(1,sizeof(Spare));
+#endif
         spare->owner=this;spare->hz=hz;
         services::tasks[1].fetch_add(1);
-        if(xTaskCreatePinnedToCore(Spare::worker,"radio-fill",8192,spare,tskIDLE_PRIORITY+3,nullptr,0)!=pdPASS){
+        if(xTaskCreatePinnedToCore(Spare::worker,"radio-fill",spareStack,spare,tskIDLE_PRIORITY+3,nullptr,0)!=pdPASS){
             services::tasks[1].fetch_sub(1);
             spare->result.store(-1);disposeSpare();return;
         }

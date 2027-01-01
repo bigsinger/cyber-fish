@@ -37,8 +37,12 @@ struct Playback {
     bool expired()const{return epochs[owner].load()!=epoch;}
 };
 static Playback effect,notice;
+static constexpr unsigned fetchStack=10240;
 static void network(void *ctx){
     auto f=(Fetch*)ctx;
+#ifdef CYBERBOX_PLUGIN_METER
+    services::meter::Scope remoteWork(services::meter::addon(f->slot),fetchStack,sizeof(Fetch));
+#endif
     esp_http_client_config_t cfg={};
     cfg.url=f->url;cfg.timeout_ms=3500;cfg.crt_bundle_attach=esp_crt_bundle_attach;
     cfg.disable_auto_redirect=true;
@@ -64,6 +68,9 @@ static void network(void *ctx){
     }
     if(code!=200)f->response[0]=0;
     snprintf(f->code,sizeof(f->code),"%d",code);
+#ifdef CYBERBOX_PLUGIN_METER
+    remoteWork.leave();
+#endif
     Letter msg={nullptr,f};
     if(xQueueSend(inbox,&msg,0)!=pdTRUE){free(f);netBusy.store(false);}
     vTaskDelete(nullptr);
@@ -74,7 +81,7 @@ static bool requestNet(unsigned slot,unsigned epoch,const char *url){
     if(p){
         p->epoch=epoch;p->slot=slot;
         strcpy(p->url,url);
-        if(xTaskCreatePinnedToCore(network,"addon-http",10240,p,1,nullptr,0)==pdPASS)return true;
+        if(xTaskCreatePinnedToCore(network,"addon-http",fetchStack,p,1,nullptr,0)==pdPASS)return true;
         free(p);
     }
     netBusy.store(false);return false;
@@ -141,6 +148,15 @@ static void list(remote::Json &j){
         j.append(",\"running\":%s,\"auto\":%s,\"backup\":%u,\"used\":%u,\"lastUs\":%u,\"error\":",
             r?"true":"false",d.autostart?"true":"false",d.bytes[1],r?r->heap.used:0u,r?r->lastUs:0u);
         j.string(entry.error?entry.error:"");
+#ifdef CYBERBOX_PLUGIN_METER
+        // 脚本线程内快照，独立记录实例与解压文件，Lua 堆只加一次。
+        unsigned bytes=m?sizeof(Meta)+m->controls*sizeof(Control):0;
+        if(r){
+            bytes+=sizeof(Runtime)+r->heap.used;
+            for(unsigned f=0;f<r->archive.n;f++)bytes+=r->archive.file[f].bytes+1;
+        }
+        services::meter::append(j,services::meter::addon(i),r!=nullptr,bytes);
+#endif
         j.append(",\"status\":");j.string(r?r->status:"");
         j.append(",\"ui\":%s,\"values\":{",m&&m->ui?m->ui:"{\"controls\":[]}");
         bool comma=false;
@@ -209,6 +225,9 @@ struct Trial {
         auto &a=items[i];stop(i);free(a.meta);a.meta=m;m=nullptr;
         a.error=nullptr;
         if(start){
+#ifdef CYBERBOX_PLUGIN_METER
+            services::meter::reset(services::meter::addon(i));
+#endif
             a.rt=r;r=nullptr;
             epochs[i].store(a.rt->epoch);a.rt->testing=false;a.rt->flush();
         }else a.meta->dropForm();
@@ -383,7 +402,7 @@ static esp_err_t http(httpd_req_t *r){
     }else{
         // 增删只在本 HTTP 线程同步执行。小列表直接使用请求工作区。
         unsigned required=512;
-        for(const auto &p:packages::db->disk.plugin)if(p.bytes[0])required+=8600;
+        for(const auto &p:packages::db->disk.plugin)if(p.bytes[0])required+=8680;
         if(required>json.limit){
             json.limit=required;
             json.buffer=(char*)ps_malloc(json.limit);

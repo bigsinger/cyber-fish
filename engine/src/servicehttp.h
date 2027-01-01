@@ -2,18 +2,22 @@
 // 以下路由由同一个 ESP HTTP 任务串行操作。XIP 的入口只在校验、映射并启动后调用。
 static esp_err_t voiceRoute(httpd_req_t *r){
     if(!services::voice())return fail(r,"409 Conflict","voice inactive");
+    services::meter::Scope route(0);
     return voiceHttp(r);
 }
 static esp_err_t radioRoute(httpd_req_t *r){
     if(!services::radio())return fail(r,"409 Conflict","radio inactive");
+    services::meter::Scope route(1);
     return boxRadio::http(r);
 }
 static esp_err_t calendarRoute(httpd_req_t *r){
     if(!services::dates())return fail(r,"409 Conflict","calendar inactive");
+    services::meter::Scope route(2);
     return boxCalendar::http(r);
 }
 static esp_err_t presenceRoute(httpd_req_t *r){
     if(!services::presence())return fail(r,"409 Conflict","presence inactive");
+    services::meter::Scope route(3);
     return boxPresence::http(r);
 }
 static esp_err_t serviceHttp(httpd_req_t *r){
@@ -30,14 +34,19 @@ static esp_err_t serviceHttp(httpd_req_t *r){
             unsigned(freeSlots),mapError,ESP.getFreeHeap(),ESP.getFreePsram());
         for(unsigned i=0;i<servicebank::slots;i++){
             auto version=bank.version(i);
+            const bool live=enabled(i);
+            const bool draining=!live&&(tasks[i].load()||(!i&&closing.load())||
+                (i==1&&available&&bank.installed(i)&&!boxRadio::idle()));
             j.append("%s{\"id\":\"%s\",\"name\":\"%s\",\"installed\":%s,\"running\":%s,\"auto\":%s,"
-                     "\"bytes\":%u,\"capacity\":%u,\"version\":\"%u.%u.%u\",\"ticks\":%u,\"tickUs\":%u,\"workers\":%u,\"draining\":%s,\"error\":\"%s\"}",
+                     "\"bytes\":%u,\"capacity\":%u,\"version\":\"%u.%u.%u\",\"ticks\":%u,\"tickUs\":%u,\"workers\":%u,\"draining\":%s,\"error\":\"%s\"",
                 i?",":"",ids[i],names[i],bank.installed(i)?"true":"false",
-                enabled(i)?"true":"false",bank.autostart(i)?"true":"false",bank.size(i),servicebank::capacity(i),
+                live?"true":"false",bank.autostart(i)?"true":"false",bank.size(i),servicebank::capacity(i),
                 version>>16,(version>>8)&255,version&255,
                 services::activity[i].ticks.load(),services::activity[i].elapsed.load(),tasks[i].load(),
-                (!enabled(i)&&(tasks[i].load()||(!i&&closing.load())||(i==1&&available&&bank.installed(i)&&!boxRadio::idle())))?"true":"false",
+                draining?"true":"false",
                 !available?"插件区不可用，请检查固件和分区":(!bank.installed(i)&&bank.size(i))?"插件校验未通过，请重新安装匹配的 ZIP":"");
+            meter::append(j,i,live||draining);
+            j.append("}");
         }
         j.append("]}");
         return httpd_resp_send(r,j.buffer,j.n);

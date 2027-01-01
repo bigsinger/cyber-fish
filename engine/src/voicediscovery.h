@@ -99,6 +99,9 @@ static bool fetch(const char *uuid,Result &out) {
     constexpr int limit=8193;
     char *reply=(char*)heap_caps_malloc(limit,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
     if (!reply) return fail("语音配置缓冲区不足");
+#ifdef CYBERBOX_PLUGIN_METER
+    services::meter::Charge replyMemory(0,0,limit);
+#endif
     auto client=esp_http_client_init(&cfg);
     bool ok=client?request(client,mac,uuid,reply,limit):fail("语音 HTTPS 内存不足");
     if (client) esp_http_client_cleanup(client);

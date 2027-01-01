@@ -227,9 +227,9 @@ static unsigned weightOf(unsigned i){
 static unsigned levelOf(unsigned i){return (i*53+i/31)%101;}
 static unsigned markOf(unsigned i){return i%157==0?2:i%83==0?1:0;}
 static void checkRange(const History &h,unsigned end,unsigned step,unsigned length){
-    HistoryPoint output[1200];
+    HistoryPoint output[1440];
     if(step==1)h.seconds.copy(output,0,length);
-    else h.copy(step==180,output,0,length);
+    else h.copy(step==60,output,0,length);
     const unsigned groups=(end+step-1)/step;
     for(unsigned pos=0;pos<length;pos++){
         unsigned valid=0,total=0,mark=0;
@@ -252,21 +252,25 @@ static void testAggregation(){
     h.observe(250,90,0,1000);
     h.observe(1000,100,1,250); // 第二秒只有四分之一有样本。
     h.advance(3000);
-    HistoryPoint row[1200];
+    HistoryPoint row[1440];
     h.seconds.copy(row,0,60);
     assert(row[57].value==70&&row[57].mark==2);
     assert(row[58].value==100&&row[58].mark==1);
     assert(row[59].value==-1&&row[59].mark==0);
     h.copy(false,row,0,1200);
     assert(row[1199].value==76&&row[1199].mark==2);
-    h.copy(true,row,0,480);assert(row[479].value==76&&row[479].mark==2);
+    h.copy(true,row,0,1440);assert(row[1439].value==76&&row[1439].mark==2);
     // 断线后旧格保留，长时间无数据以空格推进，不推断无人。
     h.gap(6000);h.copy(false,row,0,1200);
     assert(row[1198].value==76&&row[1199].value==-1);
-    h.gap(240000);h.copy(true,row,0,480);
-    assert(row[478].value==76&&row[479].value==-1);
-    h.gap(86400000+240000);h.copy(true,row,0,480);
-    for(unsigned i=0;i<480;i++)assert(row[i].value==-1&&!row[i].mark);
+    h.gap(60000);h.copy(true,row,0,1440);
+    assert(row[1439].value==76&&row[1439].mark==2);
+    h.observe(60000,20,1,1000);h.advance(61000);h.copy(true,row,0,1440);
+    assert(row[1438].value==76&&row[1438].mark==2&&row[1439].value==20&&row[1439].mark==1);
+    h.gap(240000);h.copy(true,row,0,1440);
+    assert(row[1436].value==76&&row[1437].value==20&&row[1438].value==-1&&row[1439].value==-1);
+    h.gap(86400000+240000);h.copy(true,row,0,1440);
+    for(unsigned i=0;i<1440;i++)assert(row[i].value==-1&&!row[i].mark);
     // 横跨 millis 回绕和完整的一昼夜，含非整分钟、缺采、部分秒和状态脉冲。
     const unsigned base=0xfff00000u;
     History full{};
@@ -278,8 +282,8 @@ static void testAggregation(){
             ++i;
         }else do{++i;}while(i<86819&&!weightOf(i));
         full.advance(base+i*1000u);
-        if(i==1||i==1800||i==3600||i==86400||i==86760||i==86819){
-            checkRange(full,i,1,60);checkRange(full,i,3,1200);checkRange(full,i,180,480);
+        if(i==1||i==59||i==60||i==61||i==1800||i==3600||i==86400||i==86760||i==86819){
+            checkRange(full,i,1,60);checkRange(full,i,3,1200);checkRange(full,i,60,1440);
         }
     }
 }
@@ -309,8 +313,17 @@ static void testHistoryApi(){
         assert(getStatus()==200&&req.sent=="{\"stepMs\":3000,\"values\":["+repeated(1200,"100")+
                "],\"marks\":["+repeated(1200,"2")+"]}");
         req.query="history=day";
-        assert(getStatus()==200&&req.sent=="{\"stepMs\":180000,\"values\":["+repeated(460,"-1")+
-               ","+repeated(20,"100")+"],\"marks\":["+repeated(460,"0")+","+repeated(20,"2")+"]}");
+        assert(getStatus()==200&&req.sent=="{\"stepMs\":60000,\"values\":["+repeated(1380,"-1")+
+               ","+repeated(60,"100")+"],\"marks\":["+repeated(1380,"0")+","+repeated(60,"2")+"]}");
+        if(!round){
+            // 满 24 小时后时间轴不能截短。检查最宽的 JSON 载荷和临时缓冲区回收。
+            for(unsigned i=3600;i<86400;i++){
+                runtime->history.observe(ms,100,2,1000);
+                ms+=1000;runtime->history.advance(ms);
+            }
+            assert(getStatus()==200&&req.sent=="{\"stepMs\":60000,\"values\":["+repeated(1440,"100")+
+                   "],\"marks\":["+repeated(1440,"2")+"]}"&&allocations==1);
+        }
         req.query.clear();
         assert(getStatus()==200&&req.sent.find("\"seconds\":["+repeated(60,"100")+
                "],\"marks\":["+repeated(60,"2")+"]}")!=std::string::npos);

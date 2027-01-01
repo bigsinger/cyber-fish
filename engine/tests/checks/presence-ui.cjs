@@ -17,7 +17,7 @@ const style=read('index.html').split('<style>')[1].split('</style>')[0]+read('bo
    window.actions=[];window.sample={mode:'rssi',phase:'steady',gain:1,dot:false,samples:120,score:12,rssi:-50};
    window.get=async(url,body)=>{
     if(url.startsWith('/presence?history=')){
-     const day=url.endsWith('day'),n=day?480:1200;
+     const day=url.endsWith('day'),n=day?1440:1200;
      actions.push(url);
      if(window.failHistory)throw window.failHistory;
      if(window.delayHistory)await new Promise(resolve=>window.finishHistory=resolve);
@@ -26,7 +26,7 @@ const style=read('index.html').split('<style>')[1].split('</style>')[0]+read('bo
       values.fill(5,n-41,n);values[n-10]=87;marks[n-10]=2;marks[n-1]=1;
       if(day){values[0]=73;marks[0]=2}
      }
-     return {stepMs:day?180000:3000,values,marks}
+     return {stepMs:day?60000:3000,values,marks}
     }
     if(url!='/presence')throw Error('unexpected URL');
     actions.push(body||'poll');
@@ -90,10 +90,12 @@ const style=read('index.html').split('<style>')[1].split('</style>')[0]+read('bo
   await history.press('Home');assert.match(await p.innerText('#presencePastInspect'),/无样本/);
   await history.press('End');assert.match(await p.innerText('#presencePastInspect'),/现在 · 均值 5 · 短时波动/);
   await p.click('[data-range="day"]');await history.waitFor();
-  assert.equal(await history.getAttribute('aria-valuemax'),'479');
-  assert.equal(await p.innerText('#presencePastInspect'),'每 3 分钟 · 42 段有效 · 活动 2 段');
+  assert.equal(await history.getAttribute('aria-valuemax'),'1439');
+  assert.equal(await p.innerText('#presencePastInspect'),'每 1 分钟 · 42 段有效 · 活动 2 段');
   assert.match(await p.innerText('#presencePastAxis'),/−24h/);
-  await history.press('Home');assert.match(await p.innerText('#presencePastInspect'),/23 小时 57 分前 · 均值 73 · 确认活动/);
+  await history.press('Home');assert.match(await p.innerText('#presencePastInspect'),/23 小时 59 分前 · 均值 73 · 确认活动/);
+  await history.press('End');await history.press('ArrowLeft');
+  assert.match(await p.innerText('#presencePastInspect'),/1 分钟前 · 均值 5 · 平稳/);
   await history.press('Escape');
   await p.click('#presencePause');
   const paused=await p.evaluate(()=>{sample.score=32;return actions.length});

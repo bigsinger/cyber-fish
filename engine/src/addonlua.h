@@ -160,6 +160,9 @@ struct Runtime {
         return 0;
     }
     bool call(const char *e,const char *k="",const char *v=""){
+#ifdef CYBERBOX_PLUGIN_METER
+        services::meter::Scope callback(services::meter::addon(slot));
+#endif
         bool load=!vm;
         event=e;key=k;payload=v;count=0;url[0]=0;
         origin=servicebank::io::executionClock();spent=checkAt=0;

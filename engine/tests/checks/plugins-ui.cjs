@@ -47,13 +47,15 @@ const addonRequest=(route,u,req)=>{
   assert.ok(u.search==='?install=0'||u.search==='?install=1');
   if(current)Object.assign(current,p,{backup:current.bytes});
   else apps.items.push({...p,installed:true,running:u.search==='?install=1',auto:u.search==='?install=1',
-   status:'<b>正在工作</b>',error:'',used:19000,values:{on:false,interval:27,note:'下班',source:'甲'},backup:0});
+   ...idleCosts,status:'<b>正在工作</b>',error:'',used:19000,values:{on:false,interval:27,note:'下班',source:'甲'},backup:0});
  }else{
   const body=req.postData(),[id,op,arg,value]=body.split('\n');
   history.push(body);
   const p=apps.items.find(e=>e.id===id);
   if(op==='auto')p.auto=arg==='1';
-  else if(op==='start'||op==='stop')p.running=op==='start';
+  else if(op==='start'||op==='stop'){
+   p.running=op==='start';Object.assign(p,p.running?{ramBytes:417,psramBytes:27136,cpu10:-1}:idleCosts)
+  }
   else if(op==='set'){
    assert.ok(controls.some(c=>c.key===arg));
    p.values[arg]=value;
@@ -74,6 +76,9 @@ const stream={phase:'idle',station:-1,rate:44100,kbps:128,error:'',retries:0,min
 const services={abi:1,free:4096,heap:60000,psram:4194304,items:['voice','radio'].map((id,i)=>({id,name:['智能语音','网络电台'][i],installed:!i,running:false,auto:false,bytes:1024,capacity:4096,version:'4.0.0',error:''}))};
 for(const [id,name] of [['calendar','日期时间'],['presence','Wi-Fi 探人']])
  services.items.push({id,name,installed:true,running:false,auto:false,bytes:1024,capacity:65536,version:'4.2.0',error:''});
+const idleCosts={ramBytes:0,psramBytes:0,cpu10:0};
+Object.assign(services.items[0],idleCosts);
+Object.assign(services.items[1],idleCosts,{cpu10:-2});
 s.sound.alarm={enabled:0,minute:360,seconds:30,clip:0,ringing:0,synced:true,active:-1,limit:8,rev:1,year:2026,firstYear:2025,lastYear:2027};
 s.sound.alarms=[];
 const calendar={rev:1,today:20260101,lunar:'农历十一月十三',term:'',holiday:'元旦',builtIn:[2025,2026,2027],
@@ -174,7 +179,10 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
    const [id,action,flag]=body.split('\n'),item=services.items.find(e=>e.id===id);
    if(action==='auto')item.auto=flag==='1';
    else if(action==='remove')item.installed=item.auto=item.running=false;
-   else if(['start','stop'].includes(action))item.running=action==='start';
+   else if(['start','stop'].includes(action)){
+    item.running=action==='start';
+    if(id==='voice')Object.assign(item,item.running?{ramBytes:12344,psramBytes:2039876,cpu10:-1}:idleCosts)
+   }
    else assert.fail(body);
    return route.fulfill({json:{ok:true,reboot:action==='remove'}})
   });
@@ -189,6 +197,12 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   await click('#tab-plugins');await expectText('#pluginSpace','4 KiB');
   await expectText('#pluginHeap','58.6 KiB');await expectText('#pluginRam','4096.0 KiB');
   await expectText('#addonCount','0 / 8');assert.deepEqual(reads,['/plugins','/addons']);assert.ok(await $('#voiceBox').isHidden()&&await $('#radioBox').isHidden());
+  // 旧接口无计量字段、或未安装时，不将闪存容量当作 RAM。
+  const costs=q=>$(q+'.serviceUsage b').allTextContents();
+  const zero=['0 B','0 B','0.0%'];
+  assert.deepEqual(await costs(v),zero);
+  assert.ok(await $(r+'.serviceUsage').isHidden()&&await $('[data-plugin="calendar"] .serviceUsage').isHidden());
+  await expectText(v+'.pluginSize','闪存');await expectText('#pluginMeterNote','采样');
   // 独立 ZIP 无需重启，预检与安装使用同一份二进制。检查输入中的 HTML 只作文本处理。
   const add='[data-addon="life.water"] ',other='[data-addon="office.timer"] ';
   const fixture=async(n,trigger='#addonAdd')=>{
@@ -206,6 +220,8 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   await expectText(add+'.addonState','已停止');assert.ok(await $(add+'.addonFields').isHidden());
   assert.ok(!apps.items[0].running&&!apps.items[0].auto);
   await click(add+'.addonStart');await idle();
+  assert.deepEqual(await costs(add),['417 B','26.5 KiB','采样中']);
+  assert.doesNotMatch(await $(add+'.addonStorage').innerText(),/内存/);
   await click(add+'.addonRun [role=switch]');await idle();
   assert.ok(apps.items[0].running&&apps.items[0].auto);
   assert.equal(await $(add+'.addonStatus b').count(),0);
@@ -217,8 +233,9 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   await $(num+'input').fill('201');await click(num+'button');await expectText(add+'.addonResult','整数');
   await $(num+'input').fill('99');
   apps.items[0].values.interval=22;
-  apps.items[0].status='重新计时';
+  Object.assign(apps.items[0],{status:'重新计时',ramBytes:68,psramBytes:32325,cpu10:13});
   await expectText(add+'.addonStatus','重新计时');assert.equal(await $(num+'input').inputValue(),'99');
+  assert.deepEqual(await costs(add),['68 B','31.6 KiB','1.3%']);
   await click(num+'button');await idle();assert.equal(apps.items[0].values.interval,'99');
   await $(field('note')+'input').fill('云'.repeat(33));
   await click(field('note')+'button');await expectText(add+'.addonResult','96');
@@ -226,6 +243,7 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   await click(field('note')+'button');await idle();assert.equal(apps.items[0].values.note,'温馨提示');
   await click(field('fire')+'button');await expectText(add+'.addonStatus','刚刚执行');
   await click(add+'.addonStart');await idle();assert.equal(apps.items[0].running,false);
+  assert.deepEqual(await costs(add),zero);
   await fixture(3,add+'.addonUpload');await expectText(add+'.addonResult','ID 不一致');
   await fixture(2,add+'.addonUpload');await expectText('#addonSize','2.0.0');
   assert.ok(await $('#addonKeep').isHidden());
@@ -236,6 +254,9 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   await click(add+'.addonRelease');await idle();assert.ok(await $(add+'.addonRollback').isHidden());
   await fixture(3);await click('#addonInstall');await idle();
   assert.ok(apps.items[1].running&&apps.items[1].auto);
+  await click(add+'summary');
+  assert.ok(await $(add+'.serviceUsage').isVisible()&&await $(add+'.addonFields').isHidden());
+  await click(add+'summary');
   await click(add+'.addonRemove');await click(add+'.addonRetain');await idle();assert.equal(history.at(-1),'life.water\nremove\n0');
   await click(other+'.addonRemove');
   accept=false;await click(other+'.addonErase');assert.equal(apps.items.length,1);accept=true;
@@ -282,8 +303,15 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   assert.equal(services.items[0].running,false);
   await click(v+'.pluginRun');await $('#voiceBox').waitFor();
   assert.ok(!reads.includes('/voice'));
+  assert.deepEqual(await costs(v),['12.1 KiB','1.95 MiB','采样中']);
+  services.items[0].cpu10=287;
+  await expectText(v+'.serviceUsage','28.7%');
+  services.items[0].cpu10=0;
+  await expectText(v+'.serviceUsage','0.0%');
+  assert.deepEqual(await costs(v),['12.1 KiB','1.95 MiB','0.0%']);
   await click('#voiceBox .panelFold');await expectText('#voiceState','已关闭');assert.ok(reads.includes('/voice'));
   await click(v+'.pluginRun');assert.ok(await $('#voiceBox').isHidden());
+  assert.deepEqual(await costs(v),zero);
   const upload=async buffer=>{
    const picker=p.waitForEvent('filechooser');await $(r+'.pluginUpload').click();
    await (await picker).setFiles({name:'radio.zip',mimeType:'application/zip',buffer})
@@ -294,6 +322,7 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   assert.equal(writes.length,writesBefore);
   await upload(Buffer.concat([zip,zip]));await expectText('#pluginNotice','插件签名错误');
   await upload(zip);await expectText(r+'.pluginState','已停止');await wait();
+  assert.deepEqual(await costs(r),['0 B','0 B','不可用']);
   await upload(zip);await expectText(r+'.pluginSize','4.0.1');await wait();
   await click(r+'.pluginRun');await $('#radioBox').waitFor();
   await click('#radioAdd');await $('#radioName').fill('<b>晨间电台</b>');
@@ -421,7 +450,7 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   await click('#station0 [aria-label^="编辑"]');
   for(const width of [320,375,768,1280]){
    await p.setViewportSize({width,height:825});
-   const over=await p.evaluate(()=>[...document.querySelectorAll('#nav,#plugins,#plugins .foldBody,#plugins .row')].filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>[e.id,e.className,e.clientWidth,e.scrollWidth]));
+   const over=await p.evaluate(()=>[...document.querySelectorAll('#nav,#plugins,#plugins .foldBody,#plugins .row,#plugins .serviceUsage,#plugins .serviceUsage b')].filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>[e.id,e.className,e.clientWidth,e.scrollWidth]));
    assert.deepEqual(over,[],'横向溢出 '+width+' '+JSON.stringify(over))
   }
   await click(other+'.addonErase');await idle();assert.equal(history.at(-1),'office.timer\nremove\n1');
@@ -483,6 +512,6 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   assert.equal(await $('#pluginList .pluginItem').count(),4);
   await touch.detach();
   assert.deepEqual(errors,[]);
-  console.log('插件控制台通过 · 双扩展热插拔、权限确认、表单和回滚备份、访问码、安装更新、重启重连、启停自启、语音按需加载、电台管理和播放、日期闹钟和字模、探人诊断、卸载、页签轮询及窄屏');
+  console.log('插件控制台通过 · 逐插件 RAM/PSRAM/CPU 采样与无读数兼容、双扩展热插拔、权限确认、表单和回滚备份、访问码、安装更新、重启重连、启停自启、语音按需加载、电台管理和播放、日期闹钟和字模、探人诊断、卸载、页签轮询及窄屏');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e.stack);process.exitCode=1});

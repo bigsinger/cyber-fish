@@ -934,8 +934,8 @@ void loop() {
 #ifdef CYBERBOX_SPEAKER
     boxPower::draw();
 #ifdef CYBERBOX_VOICE
-    if(services::presence())boxPresence::overlay(pixels);
-    if(services::dates())boxCalendar::overlay(pixels);
+    if(services::presence()){services::meter::Scope draw(3);boxPresence::overlay(pixels);}
+    if(services::dates()){services::meter::Scope draw(2);boxCalendar::overlay(pixels);}
     if(services::voice())boxVoice::overlay(pixels);
 #endif
 #endif

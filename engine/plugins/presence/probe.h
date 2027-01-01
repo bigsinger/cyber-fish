@@ -5,6 +5,7 @@
 #include <ping/ping_sock.h>
 namespace boxPresence {
 struct Support {
+    static constexpr unsigned probeStack=3072;
     esp_ping_handle_t session=nullptr;
     uint32_t next=0,since=0,gw=0,requests=0,replies=0;
     int error=0;
@@ -20,6 +21,9 @@ struct Support {
         if(session){
             esp_ping_stop(session);
             esp_ping_delete_session(session);
+#ifdef CYBERBOX_PLUGIN_METER
+            services::meter::ram(3,-int(probeStack));
+#endif
             session=nullptr;cooldown=true;next=now+delay;
         }
         ample=0;
@@ -44,12 +48,15 @@ struct Support {
         if(!allowed(uint32_t(WiFi.localIP()),uint32_t(WiFi.subnetMask()),gw))return;
         esp_ping_config_t cfg=ESP_PING_DEFAULT_CONFIG();
         cfg.count=ESP_PING_COUNT_INFINITE;cfg.data_size=4;cfg.interval_ms=150;
-        cfg.timeout_ms=90;cfg.ttl=1;cfg.task_prio=1;cfg.task_stack_size=3072;
+        cfg.timeout_ms=90;cfg.ttl=1;cfg.task_prio=1;cfg.task_stack_size=probeStack;
         ip_addr_set_ip4_u32(&cfg.target_addr,gw);
         esp_ping_callbacks_t cb={};
         esp_ping_handle_t candidate=nullptr;
         error=esp_ping_new_session(&cfg,&cb,&candidate);
         if(error!=ESP_OK)return;
+#ifdef CYBERBOX_PLUGIN_METER
+        services::meter::ram(3,probeStack);
+#endif
         session=candidate;requests=replies=0;since=now;
         error=esp_ping_start(session);
         if(error!=ESP_OK)stop(now,10000);

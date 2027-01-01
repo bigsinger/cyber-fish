@@ -343,7 +343,7 @@ static bool snapshotHistory(bool daily,HistoryPoint *points,unsigned count){
     return false;
 }
 static esp_err_t sendHistory(httpd_req_t *r,bool daily){
-    const unsigned count=daily?480:1200;
+    const unsigned count=daily?History::dayCount:History::hourCount;
     constexpr unsigned header=96;
     auto *points=static_cast<HistoryPoint*>(heap_caps_malloc(
         count*(sizeof(HistoryPoint)+6)+header,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
@@ -353,7 +353,7 @@ static esp_err_t sendHistory(httpd_req_t *r,bool daily){
         return remote::fail(r,"503 Service Unavailable","历史数据已变化，请稍后重试");
     }
     char *out=reinterpret_cast<char*>(points+count);
-    unsigned len=snprintf(out,header,"{\"stepMs\":%u,\"values\":[",daily?180000u:3000u);
+    unsigned len=snprintf(out,header,"{\"stepMs\":%u,\"values\":[",(daily?History::dayStep:History::hourStep)*1000u);
     len=writePoints(out,len,points,count);
     httpd_resp_set_type(r,"application/json; charset=utf-8");
     httpd_resp_set_hdr(r,"Cache-Control","no-store");

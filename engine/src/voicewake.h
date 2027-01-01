@@ -24,11 +24,16 @@ inline bool available() {
     return heap_caps_get_total_size(MALLOC_CAP_SPIRAM) != 0;
 }
 
+inline size_t sampleBytes() {return (chunk * sizeof(int16_t) + 15) & ~size_t(15);}
+
 inline void end() {
     if (model) esp_sr_wakenet9_quantized.destroy(model);
     if (samples) {
         memset(samples, 0, chunk * sizeof(int16_t));
         heap_caps_free(samples);
+#ifdef CYBERBOX_PLUGIN_METER
+        services::meter::psram(0,-int(sampleBytes()));
+#endif
     }
     samples = nullptr;
     model = nullptr;
@@ -62,12 +67,15 @@ inline bool begin(bool playback=false) {
         return false;
     }
     chunk = static_cast<size_t>(n);
-    const size_t bytes = (chunk * sizeof(int16_t) + 15) & ~size_t(15);
+    const size_t bytes = sampleBytes();
     samples = static_cast<int16_t *>(heap_caps_aligned_alloc(16, bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
     if (!samples) {
         end();
         return false;
     }
+#ifdef CYBERBOX_PLUGIN_METER
+    services::meter::psram(0,int(bytes));
+#endif
     return true;
 }
 

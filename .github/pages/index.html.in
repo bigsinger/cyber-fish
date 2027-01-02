@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:,">
-<title>赛博盒子 · 在线试玩与使用说明</title>
+<title>赛博盒子 · 在线试玩与使用手册</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;color:#f1fffb;background:radial-gradient(ellipse at 75% 40%,#0c373c,transparent 65%),#05191e;
@@ -34,10 +34,10 @@ footer{grid-column:1/-1;border-top:1px solid #255158;padding-top:18px;color:#a2c
 <main>
   <div>
     <h1>赛博盒子</h1>
-    <p>点水面喂鱼，在草原上牧马，开一间夜市摊位，或调度高铁进站。九种玩法，手机和电脑都能直接体验。</p>
+    <p>点水面喂鱼，在草原上牧马，开一间夜市摊位，或调度高铁进站。手机和电脑可试玩九种玩法。已拿到盒子？从使用手册开始，了解全部十四种玩法、闹钟、电台和离线语音。</p>
     <nav aria-label="选择入口">
       <a href="./demo/">在线试玩 →</a>
-      <a href="./guide/">S3 使用说明</a>
+      <a href="./guide/">4.12.1 使用手册</a>
       <a href="./guide/#portable">4 MiB 板适配</a>
     </nav>
   </div>

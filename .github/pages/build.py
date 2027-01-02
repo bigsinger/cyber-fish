@@ -35,20 +35,8 @@ def build(site):
     for name in ("ascii.webp", "neon.webp"):
         copyfile(DOCS / "images" / name, site / name)
 
-    edit(DOCS / "赛博鱼缸使用说明.html", guide / "index.html", [
-        ("</style>", """
-.intro .try{display:inline-block;padding:8px 16px;margin:12px 9px 0 0;border-radius:9px;
-  background:var(--aqua);color:var(--night);font-weight:bold;text-decoration:none}
-.intro .try:hover{text-decoration:underline}
-@media print{.online{display:none}}
-</style>"""),
-        ('固定场景</a>。</p>', '''固定场景</a>。</p>
-<p class="online"><a class="try" href="../demo/">在线试玩 →</a>无需开发板，进度留在浏览器。</p>'''),
-        ("打开控制台&nbsp;", "打开实机控制台&nbsp;"),
-        ("当前 HTML 文件可离线阅读。", "本页是实机使用说明。"),
-        ("项目里的“离线试玩”只操作模拟画面。", '<a href="../demo/">在线试玩</a>只操作模拟画面。'),
-        ("ESP32-S3 离线说明", "ESP32-S3 使用说明"),
-    ])
+    # 手册已包含插图和导航，离线包与线上使用同一个文件。保留旧网址和章节书签。
+    copyfile(DOCS / "赛博鱼缸使用说明.html", guide / "index.html")
 
     edit(DEMO / "index.html", demo / "index.html", [
         ("多玩法控制台原型", "在线试玩"),

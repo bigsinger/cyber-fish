@@ -1,18 +1,27 @@
-# 小智 S3 · 赛博盒子
+# 小智 S3 固件 · 赛博盒子 4.12.1
 
-[扬声器版 4.12.1](../../docs/development/4.0原生插件.md) 支持 [ASR 离线语音](../plugins/asr.zip) 与[独立模型](../models/mn5q8-cn.zip)、[网络电台](../plugins/radio.zip)、[日期时间](../plugins/calendar.zip)和 [TTS 朗读](../plugins/tts.zip)。首次升级至 4.12 有声版使用新版 Tools 保留升级。请保留完整的 firmware、plugins 和 models 目录。已安装 4.12 的设备升级补丁时保留现有模型和自启设置。
+[图文手册](https://bigsinger.github.io/cyber-fish/guide/) · [一键刷机与换机](../../tools/) · [硬件与安装核对](../../docs/编译与烧录.md) · [玩法下载](../themes/)
 
-[3.4 独立鱼缸、迁移和性能](../../docs/development/3.4独立鱼缸.md) · [Lua 接口与示例](../../docs/development/3.4Lua接口.md) · [四个新增场景](../../docs/development/3.3四个Lua玩法.md)
+## 先选对设备
 
-[3.4.1 新版说明与实测](../../docs/development/3.4.1壁炉与精简主题.md) · [安装独立主题](../themes/)
+仅适用于引脚匹配的小智 1.54 英寸 ST7789 一体机，ESP32-S3 N16R8，16 MiB 闪存、8 MiB PSRAM。外接屏开发板、C3、ESP8266 和其他接线请勿直接使用。
 
-支持 [独立鱼缸](../themes/aquarium.zip)、[四个新场景](../themes/)、[赛博养花](../themes/garden.zip)、自定义场景和 3.2 签名模块包。烧录后在网页的「全局 → 玩法主题」添加养花 ZIP，出厂镜像不占用自定义槽位。两个出厂包内均含 Lua 许可。[安装、回滚与保留数据验证](../../docs/development/3.0实机验证.md)
+| 固件 ZIP | 清除安装后有什么 | 核验情况 |
+| --- | --- | --- |
+| [有声版 speaker](esp32-s3-bank-speaker.zip) | 九个预装玩法，支持声音、原生插件和扩展插件。配套文件齐全时可用向导额外预装五种玩法 | [小智 S3 实测](../../docs/development/4.12离线语音.md) |
+| [无声版 aquarium](esp32-s3-bank-aquarium.zip) | 一个赛博鱼缸，无预置音频、扬声器服务或插件页面 | 已完成离线校验，尚未在无声实机上验收 |
 
-[下载开发版 ZIP](esp32-s3-bank-speaker.zip) · [资源包](../../engine/art/source/README.md) · [分区与迁移说明](../../engine/README.md)
+**建议下载并解压[完整项目](https://github.com/bigsinger/cyber-fish/archive/refs/heads/main.zip)，只解压最外层。** 保留 `tools`、`engine`、`packages` 的相对位置。两个固件 ZIP 都内含可离线阅读的 `使用说明.html`，向导使用原始 ZIP。已有盒子只想加玩法，在「全局 → 玩法主题」上传单个玩法文件即可。
 
-**[小智无声单鱼缸 ZIP](esp32-s3-bank-aquarium.zip)**　仅用于 16 MiB 闪存、8 MiB PSRAM 的小智 S3 一体屏空板。七段合计 2,948,772 B，只有鱼缸一个已安装玩法，没有扬声器服务与预置音频。已完成编译、分段和玩法目录验证，未刷实机。不能刷入 4 MiB 板。
+## 更新已有盒子
 
-上方有声开发版 ZIP 预装九个原生玩法。使用[统一选包目录](../)时默认只装无声鱼缸。空白小智一体屏没有喇叭可直接选用 `engine.zip`、`common.zip` 和 `aquarium.zip`，需要声音请选 `engine-speaker.zip`、`common.zip` 和 `audio.zip` 并加 `--audio`。有声选装默认预装全部九个玩法。两种配置共用清单与玩法 ZIP，也可用 `--include` 指定所需玩法。[星海与鱼缸叠加复测](../../docs/history/星海鱼缸叠加优化.md)
+1. 使用本版 [Tools](../../tools/) 先做「只读演练」，核对设备和备份，正式写入选择「保留升级」。**清除安装会擦除整机数据**。首次更新到 4.12 有声版需为模型划分空间，不要只刷应用。
+2. 保持 `firmware`、`plugins` 和 `models` 在同一个 `packages` 目录里。已有旧版语音时，向导会自动替换服务并写入识别模型，继承原来的自启选择。已经安装 4.12 的设备升级补丁时保留现有模型和自启设置。
+3. 重启后重新加载控制台，检查玩法和「插件 → 原生插件」。有声版可按需选用 [ASR 离线语音](../plugins/asr.zip) 与[独立模型](../models/mn5q8-cn.zip)、[网络电台](../plugins/radio.zip)、[日期时间](../plugins/calendar.zip)和 [TTS 朗读](../plugins/tts.zip)。只改变开机自启不会立即启动已停止的服务。
+
+## 容量与迁移参考
+
+无声出厂包七段合计 2,948,772 B。此数值是写入量，不能据此用于 4 MiB 板。两种固件均含 Lua 许可。自定义预装清单请看[统一选包](../)，另见[固定素材](../../engine/art/source/README.md)和[引擎与分区](../../engine/README.md)。
 
 有声完整 ZIP 适配 ESP32-S3 N16R8、1.54 英寸小智一体屏带喇叭的接法。布局号 88b6bf4e。应用 1,832,624 B，预装九个原生玩法时共写入 6,197,604 B，不含可选插件与模型。选装 ASR 时另计镜像 465,776 B 和模型 ZIP 2,207,455 B。
 

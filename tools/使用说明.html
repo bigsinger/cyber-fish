@@ -107,7 +107,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:10px 0 34px}
       <p><strong>只支持小智 1.54 英寸 ST7789 一体屏，ESP32-S3 N16R8，原生 USB 数据口。</strong>设备需要 16 MiB 闪存、8 MiB PSRAM 和唯一 USB 序列号。向导能核对芯片和容量，屏幕与喇叭接法仍需自行确认。</p>
       <p>其他小智型号、外接屏开发板、USB 转串口、ESP32-C3、ESP8266 均不适用。启用安全下载、安全启动或闪存加密的设备无法使用此向导。</p>
       <ol>
-        <li>下载并解压<strong>完整项目</strong>。保留 <code>tools</code> 和 <code>packages</code> 两个同级目录，里面的固件 ZIP 和主题 ZIP 保持原样。</li>
+        <li>下载并解压<strong>完整项目</strong>。保留 <code>tools</code>、<code>engine</code> 和 <code>packages</code> 三个同级目录，里面的固件 ZIP 和主题 ZIP 保持原样。</li>
         <li>准备带 Tcl/Tk 的 Python 3.8 或更高版本。首次启动若提示缺少依赖，确认后才会通过 pip 联网安装到项目内的 <code>.local/flash-env</code>。</li>
         <li>用 USB 数据线连接设备，关闭串口监视器。若要换机，先单独插入源机，核对序列号并点「设置别名」，再接入目标机并点「刷新设备」。</li>
       </ol>

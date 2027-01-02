@@ -113,12 +113,15 @@ def _archive(raw, theme=False):
         raise ValueError("ZIP 损坏或压缩格式不支持") from exc
 
 
-def _partitions():
+def _partitions(offline=False):
     # 与 engine/tools/bank_release.py 的 N16R8 布局一致，连 NVS 和留言区也必须匹配。
     rows = ((1, 2, 0x9000, 0x6000, b"nvs"), (1, 1, 0xF000, 0x1000, b"phy_init"),
             (0, 0, 0x10000, 0x3F0000, b"factory"), (1, 0x43, 0x400000, 0x400000, b"resources"),
             (1, 0x41, 0x800000, 0x200000, b"themes"), (1, 0x40, 0xA00000, 0x40000, b"fishnotes"),
             (1, 0x42, 0xB00000, 0x500000, b"boxart"))
+    if offline:
+        rows = (*rows[:2], (0, 0, 0x10000, 0x1D0000, b"factory"),
+                (1, 0x44, 0x1E0000, 0x220000, b"mnmodel"), *rows[3:])
     body = b"".join(struct.pack("<HBBII16sI", 0x50AA, *row, 0) for row in rows)
     return (body + b"\xeb\xeb" + b"\xff"*14 + hashlib.md5(body).digest()).ljust(3072, b"\xff")
 
@@ -207,8 +210,10 @@ def _load(path):
     files = _archive(raw)
     _check(_IMAGES.keys() <= files.keys(), "缺少正式固件分段，请选择完整的出厂 ZIP")
     parts = {addr: files[name] for name, (addr, _) in _IMAGES.items()}
-    _check(parts[0x8000] == _partitions(), "分区表不是项目的小智 S3 16 MiB 布局")
     app = parts[0x10000]
+    offline = b"CBXIP4T1" in app and b"/asr-model" in app
+    _check(parts[0x8000] == _partitions(offline), "分区表与引擎的模型布局不符")
+    _check(not offline or len(app) <= 0x1D0000, "应用与识别模型重叠")
     _image(parts[0])
     _image(app)
     _check(app[32:36] == b"\x32\x54\xcd\xab" and b"XiaoZhi 1.54 ST7789" in app

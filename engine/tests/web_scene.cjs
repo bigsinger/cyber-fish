@@ -51,51 +51,48 @@ function worldPacket(){
  return b
 }
 const posts=[],errors=[],requests=[];
-const voice={official:true,paired:false,pairing:false,code:'',enabled:false,wake:false,control:false,say:false,barge:true,interruptions:0,idle:60,theme:'',url:'',hasToken:false,
- powerOff:false,wakeAvailable:true,state:'off',level:0,peak:0,error:'',online:true,wakes:0,follow:6,remaining:0,turns:0,recognized:0,switched:0};
-const voiceDefaults='# 默认\n主题/赛博鱼缸 = 水族箱|渔缸\n互动/赛博鱼缸/1 = 喂食|投喂\n音量/0 = 关声音|静音';
-let voiceReads=0,voiceCustom='',failFirstRead=true;
-const voicePosts=[];
+const asr={enabled:false,wake:false,control:false,barge:true,idle:60,theme:'',powerOff:false,wakeAvailable:true,state:'off',level:0,peak:0,error:'',wakes:0,follow:6,remaining:0,recognized:0,switched:0,commands:3,modelReady:true,lastText:'',confidence:0,selfDone:0};
+const asrDefaults='# 默认\n主题/赛博鱼缸 = 水族箱|渔缸\n互动/赛博鱼缸/1 = 喂食|投喂\n音量/0 = 关声音|静音';
+let asrReads=0,asrCustom='',failFirstRead=true;
+const asrPosts=[];
 async function talk(route,req){
- if(req.method()==='GET')voiceReads++;
+ if(req.method()==='GET')asrReads++;
  else{
   assert.equal(req.headers()['x-lagoon'],'1');
-  const op=req.postData();voicePosts.push(op);
+  const op=req.postData();asrPosts.push(op);
   if(op==='rules'||op==='rules-default'){
    if(failFirstRead){failFirstRead=false;return route.fulfill({json:{error:'读取失败'}})}
-   const custom=op==='rules'&&!!voiceCustom;
-   return route.fulfill({json:{custom,rules:custom?voiceCustom:voiceDefaults}})
+   const custom=op==='rules'&&!!asrCustom;
+   return route.fulfill({json:{custom,rules:custom?asrCustom:asrDefaults}})
   }
   if(op.startsWith('rules-save\n')){
    const text=op.slice('rules-save\n'.length);
    assert.ok(Buffer.byteLength(text)<=12288);
    if(text.includes('错误行'))return route.fulfill({json:{ok:false,line:2,error:'未识别的动作'}});
-   voiceCustom=text;
+   asrCustom=text;
    return route.fulfill({json:{ok:true}})
   }
   if(op.startsWith('rules-test\n')){
    const query=op.slice('rules-test\n'.length);
-   return route.fulfill({json:{result:(voiceCustom||voiceDefaults).includes(query)?'匹配到赛博鱼缸':'未匹配'}})
+   return route.fulfill({json:{result:(asrCustom||asrDefaults).includes(query)?'匹配到赛博鱼缸':'未匹配'}})
   }
-  if(op==='power-on'){assert.ok(voice.powerOff);voice.powerOff=false}
-  else if(op==='pair')voice.code='014521';
-  else if(op==='sample'||op==='read'){
-   if(op==='read')assert.ok(!voice.official&&voice.say);
-   voice.state='speaking'
-  }
-  else if(op==='test')Object.assign(voice,{state:'test',level:43,peak:72});
+  if(op==='power-on'){assert.ok(asr.powerOff);asr.powerOff=false}
+  else if(op==='phrases')return route.fulfill({json:{phrases:['打开鱼缸','喂食','<i>示例</i>'],missing:2}});
+  else if(op==='selftest\n喂食')Object.assign(asr,{selfDone:asr.selfDone+1,selfText:'喂食',selfMs:128,selfConfidence:85});
+  else if(op==='test')Object.assign(asr,{state:'test',level:43,peak:72});
   else if(op==='start'){
-   voice.state='listening';
+   asr.state='listening';
    // 即使用户很快松手，也要在开始请求确认后补发停止。
    await new Promise(r=>setTimeout(r,140))
-  }else if(op==='stop')voice.state='speaking';
-  else if(op==='abort')Object.assign(voice,{state:voice.enabled?'idle':'off',remaining:0});
+  }else if(op==='stop')Object.assign(asr,{state:'idle',lastText:'打开鱼缸',confidence:88});
+  else if(op==='abort')Object.assign(asr,{state:asr.enabled?'idle':'off',remaining:0});
   else{
-   const {token,clearToken,...data}=JSON.parse(op);
-   Object.assign(voice,data,{state:data.enabled?'idle':'off',hasToken:!!token||voice.hasToken&&!clearToken})
+   const data=JSON.parse(op);
+   assert.deepEqual(Object.keys(data).sort(),['barge','control','enabled','follow','idle','theme','wake']);
+   Object.assign(asr,data,{state:data.enabled?'idle':'off'})
   }
  }
- return route.fulfill({json:voice})
+ return route.fulfill({json:asr})
 }
 function change(pack){
  c.revision++;c.undo=10;c.reserved=items[1].bytes;
@@ -139,8 +136,11 @@ function post(body){
    if(path==='/')return binary(html,'text/html; charset=utf-8');
    if(path==='/notes')return route.fulfill({json:{rev:1,names,lists,defaults:lists}});
    if(path==='/plugins')return route.fulfill({json:{abi:1,free:4096,items:[
-    {id:'voice',name:'智能语音',version:'4.0.0',bytes:1024,capacity:5120,installed:true,running:true,auto:true}]}});
-   if(path==='/voice')return talk(route,req);
+    {id:'tts',name:'TTS 语音合成',version:'4.12.0',bytes:1024,capacity:5120,installed:true,running:true,auto:true},
+    {id:'asr',name:'ASR 离线语音',version:'4.0.0',bytes:1024,capacity:5120,installed:true,running:true,auto:true}]}});
+   if(path==='/addons')return route.fulfill({json:{abi:1,free:4096,items:[]}});
+   if(path==='/asr')return talk(route,req);
+   if(path==='/tts'&&req.method()==='GET')return route.fulfill({json:{phase:0,runs:0,result:0}});
    if(live&&path==='/world.wasm')return binary(wasm,'application/wasm');
    if(live&&path==='/world'&&!u.search)return binary(worldPacket());
    if(path==='/control')post(req.postData());
@@ -282,127 +282,114 @@ function post(body){
    await page.setViewportSize({width,height:800});await click('#tab-layout');await shot('layout'+width);
    await click('#tab-interact');await shot('interact'+width)
   }
-  assert.equal(voiceReads,0);
-  if(await $('#voiceBox').count()){
-   await click('#tab-plugins');await click('#voiceBox .panelFold');
-   const ready=()=>page.waitForFunction(()=>!document.querySelector('#voiceTest').disabled);
-   await ready();await shot('voice390');
-   assert.equal(await $('#voiceBarge').getAttribute('aria-checked'),'true');
-   assert.equal(await $('#voiceBarge').getAttribute('aria-label'),'唤醒词打断');
-   assert.match(await $('#voiceBargeHint').textContent(),/你好小智.*请说话/);
-   assert.equal(await $('#voiceBox input[type=range]').count(),0);
-   assert.match(await $('#voiceVolumeHint').textContent(),/全局.*扬声器音量.*0%.*100%/);
-   await click('#voiceBarge');
-   assert.equal(await $('#voiceFollow').inputValue(),'6');
-   assert.deepEqual(await $('#voiceFollow option').evaluateAll(a=>a.map(e=>+e.value)),[0,3,6,10,15]);
-   assert.equal(await $('#voiceTheme option').count(),c.items.length+1);
-   assert.equal(await $('#voiceTheme b').count(),0);
-   await click('#voiceTest');await page.waitForFunction(()=>document.querySelector('#voiceMeter').value===43);
-   await click('#voiceAbort');await ready();
-   await $('#voiceTheme').selectOption('test.sea');await $('#voiceIdle').fill('42');await $('#voiceFollow').selectOption('10');
-   await click('#voiceSave');await ready();
-   assert.equal(voice.theme,'test.sea');assert.equal(voice.idle,42);assert.equal(voice.enabled,false);
-   assert.equal(voice.follow,10);assert.equal(voice.barge,false);
-   assert.equal(await $('#voiceBarge').getAttribute('aria-checked'),'false');
-   await click('#voiceBarge');
-   await click('#voiceEnabled');await click('#voiceWake');await click('#voiceControl');
-   await click('#voiceSave');await ready();await click('#voicePair');await ready();
-   assert.equal(voice.official,true);assert.ok(await $('#voiceUrl').isHidden());
-   assert.ok(await $('#voiceSay').isHidden()&&await $('#voiceRead').isHidden());
-   assert.ok(await $('#voiceRead').isDisabled());
-   assert.equal(JSON.parse(voicePosts.at(-2)).say,false);assert.equal(voice.barge,true);
-   assert.ok(await $('#voiceSample').isEnabled());assert.ok(await $('#voiceTalk').isEnabled());
-   assert.equal(await $('#voiceControl').getAttribute('aria-label'),'语音控制');
-   assert.match(await $('#voiceControlHint').textContent(),/鱼缸.*音量.*亮度.*喂食.*立即软关机.*BOOT/);
-   assert.ok(!voicePosts.includes('rules'));
-   const fold='#voiceRules summary',editor=$('#voiceRuleText'),apply=$('#voiceRuleSave'),kind=$('#voiceRuleKind');
+  assert.equal(asrReads,0);
+  if(await $('#asrBox').count()){
+   await click('#tab-plugins');await click('#asrBox .panelFold');
+   const ready=()=>page.waitForFunction(()=>!document.querySelector('#asrTest').disabled);
+   await ready();await shot('asr390');
+   assert.equal(await $('#asrBarge').getAttribute('aria-checked'),'true');
+   assert.equal(await $('#asrBarge').getAttribute('aria-label'),'听电台时也能唤醒');
+   assert.match(await $('#asrBargeHint').textContent(),/你好小智.*请说话/);
+   assert.equal(await $('#asrBox input[type=range]').count(),0);
+   assert.doesNotMatch(html,/xiaozhi\.me|小智官方|WebSocket v1|激活码|设备令牌/);
+   await click('#asrBarge');
+   assert.equal(await $('#asrFollow').inputValue(),'6');
+   assert.deepEqual(await $('#asrFollow option').evaluateAll(a=>a.map(e=>+e.value)),[0,3,6,10,15]);
+   assert.equal(await $('#asrTheme option').count(),c.items.length+1);
+   assert.equal(await $('#asrTheme b').count(),0);
+   await click('#asrTest');await page.waitForFunction(()=>document.querySelector('#asrMeter').value===43);
+   await click('#asrAbort');await ready();
+   await $('#asrTheme').selectOption('test.sea');await $('#asrIdle').fill('42');await $('#asrFollow').selectOption('10');
+   await click('#asrSave');await ready();
+   assert.equal(asr.theme,'test.sea');assert.equal(asr.idle,42);assert.equal(asr.enabled,false);
+   assert.equal(asr.follow,10);assert.equal(asr.barge,false);
+   assert.equal(await $('#asrBarge').getAttribute('aria-checked'),'false');
+   await click('#asrBarge');
+   await click('#asrEnabled');await click('#asrWake');await click('#asrControl');
+   await click('#asrSave');await ready();
+   assert.ok(asr.enabled&&asr.wake&&asr.control&&asr.barge);
+   assert.ok(await $('#asrTalk').isEnabled());
+   assert.equal(await $('#asrControl').getAttribute('aria-label'),'识别后执行指令');
+   assert.match(await $('#asrControlHint').textContent(),/鱼缸.*音量.*亮度.*喂食.*立即软关机.*BOOT/);
+   assert.ok(!asrPosts.includes('phrases'));
+   await click('#asrWords summary');await ready();
+   await $('#asrChips button').first().waitFor();
+   assert.equal(await $('#asrChips button').count(),3);
+   assert.equal(await $('#asrChips i').count(),0);
+   assert.match(await $('#asrWordNotice').textContent(),/2 条未录入/);
+   await $('#asrFilter').fill('喂');assert.equal(await $('#asrChips button').count(),1);
+   await click('#asrChips button');assert.equal(await $('#asrPhrase').inputValue(),'喂食');
+   assert.ok(await $('#asrCheck').isEnabled());
+   await $('#asrPhrase').fill('喂');assert.ok(await $('#asrCheck').isDisabled());
+   await click('#asrChips button');await click('#asrCheck');await ready();
+   assert.equal(asrPosts.at(-1),'selftest\n喂食');assert.match(await $('#asrCheckInfo').textContent(),/喂食.*85%.*128 毫秒/);
+   assert.equal(asr.lastText,'');
+   await click('#asrWords summary');
+   assert.ok(!asrPosts.includes('rules'));
+   const fold='#asrRules summary',editor=$('#asrRuleText'),apply=$('#asrRuleSave'),kind=$('#asrRuleKind');
    const preview=async text=>{
-    await $('#voiceRuleQuery').fill(text);await click('#voiceRuleTest');await ready();
-    assert.equal(voicePosts.at(-1),'rules-test\n'+text);
-    return $('#voiceRuleResult').textContent()
+    await $('#asrRuleQuery').fill(text);await click('#asrRuleTest');await ready();
+    assert.equal(asrPosts.at(-1),'rules-test\n'+text);
+    return $('#asrRuleResult').textContent()
    };
-   await click(fold);await $('#voiceRuleRetry').waitFor();
-   assert.ok(await editor.isDisabled());await click('#voiceRuleRetry');await ready();
-   assert.equal(await editor.inputValue(),voiceDefaults);assert.ok(await apply.isDisabled());
-   await page.setViewportSize({width:320,height:800});await shot('voiceRules320');
+   await click(fold);await $('#asrRuleRetry').waitFor();
+   assert.ok(await editor.isDisabled());await click('#asrRuleRetry');await ready();
+   assert.equal(await editor.inputValue(),asrDefaults);assert.ok(await apply.isDisabled());
+   await page.setViewportSize({width:320,height:800});await shot('asrRules320');
    await page.setViewportSize({width:390,height:800});
    await editor.fill('#'+ '鱼'.repeat(4096));assert.ok(await apply.isDisabled());
-   assert.match(await $('#voiceRuleSize').textContent(),/12289.*12288/);
-   await editor.fill('# 草稿\n错误行');await click('#voiceRuleSave');await ready();
-   assert.match(await $('#voiceRuleNotice').textContent(),/第 2 行.*未识别的动作/);
-   assert.equal(voiceCustom,'');assert.equal(await kind.textContent(),'待保存');
-   const draft=voiceDefaults+'|静一静\n主题/赛博鱼缸 = 海洋馆';
+   assert.match(await $('#asrRuleSize').textContent(),/12289.*12288/);
+   await editor.fill('# 草稿\n错误行');await click('#asrRuleSave');await ready();
+   assert.match(await $('#asrRuleNotice').textContent(),/第 2 行.*未识别的动作/);
+   assert.equal(asrCustom,'');assert.equal(await kind.textContent(),'待保存');
+   const draft=asrDefaults+'|静一静\n主题/赛博鱼缸 = 海洋馆';
    await editor.fill(draft);await click(fold);await click(fold);
    assert.equal(await editor.inputValue(),draft);
-   await $('#voiceRuleQuery').fill('鱼'.repeat(64));
-   assert.ok(await $('#voiceRuleTest').isDisabled());assert.match(await $('#voiceRuleResult').textContent(),/191/);
-   assert.equal(await preview('海洋馆'),'未匹配');assert.equal(voiceCustom,'');
-   await click('#voiceRuleSave');await ready();assert.equal(voiceCustom,draft);
+   await $('#asrRuleQuery').fill('鱼'.repeat(64));
+   assert.ok(await $('#asrRuleTest').isDisabled());assert.match(await $('#asrRuleResult').textContent(),/191/);
+   assert.equal(await preview('海洋馆'),'未匹配');assert.equal(asrCustom,'');
+   await click('#asrRuleSave');await ready();assert.equal(asrCustom,draft);
    assert.equal(await kind.textContent(),'自定义');
    assert.equal(await preview('海洋馆'),'匹配到赛博鱼缸');
-   const [download]=await Promise.all([page.waitForEvent('download'),click('#voiceRuleExport')]);
-   assert.equal(download.suggestedFilename(),'voice-commands.txt');
+   const [download]=await Promise.all([page.waitForEvent('download'),click('#asrRuleExport')]);
+   assert.equal(download.suggestedFilename(),'asr-commands.txt');
    const stream=await download.createReadStream(),chunks=[];
    for await(const part of stream)chunks.push(part);
    assert.equal(Buffer.concat(chunks).toString('utf8'),draft);
-   const upload=buffer=>$('#voiceRuleFile').setInputFiles({name:'voice-commands.txt',mimeType:'text/plain',buffer});
-   await upload(Buffer.alloc(12289));assert.match(await $('#voiceRuleNotice').textContent(),/文件过大/);
+   const upload=buffer=>$('#asrRuleFile').setInputFiles({name:'asr-commands.txt',mimeType:'text/plain',buffer});
+   await upload(Buffer.alloc(12289));assert.match(await $('#asrRuleNotice').textContent(),/文件过大/);
    await upload(Buffer.from([255,254]));
-   await page.waitForFunction(()=>document.querySelector('#voiceRuleNotice').textContent.includes('无法导入'));
+   await page.waitForFunction(()=>document.querySelector('#asrRuleNotice').textContent.includes('无法导入'));
    assert.equal(await editor.inputValue(),draft);
    const imported='# 中文\n音量/0 = 静音';
    await upload(Buffer.from('\ufeff'+imported.replace('\n','\r\n')));
-   await page.waitForFunction(text=>document.querySelector('#voiceRuleText').value===text,imported);
-   assert.equal(voiceCustom,draft);await click('#voiceRuleSave');await ready();assert.equal(voiceCustom,imported);
-   await click('#voiceRuleReset');await ready();assert.equal(voicePosts.at(-1),'rules-default');
-   assert.equal(await editor.inputValue(),voiceDefaults);assert.equal(voiceCustom,imported);
-   await click('#voiceRuleSave');await ready();assert.equal(voicePosts.at(-1),'rules-save\n');
-   assert.equal(voiceCustom,'');assert.equal(await kind.textContent(),'默认');
+   await page.waitForFunction(text=>document.querySelector('#asrRuleText').value===text,imported);
+   assert.equal(asrCustom,draft);await click('#asrRuleSave');await ready();assert.equal(asrCustom,imported);
+   await click('#asrRuleReset');await ready();assert.equal(asrPosts.at(-1),'rules-default');
+   assert.equal(await editor.inputValue(),asrDefaults);assert.equal(asrCustom,imported);
+   await click('#asrRuleSave');await ready();assert.equal(asrPosts.at(-1),'rules-save\n');
+   assert.equal(asrCustom,'');assert.equal(await kind.textContent(),'默认');
    await click(fold);
-   await click('#voiceSample');await page.waitForFunction(()=>document.querySelector('#voiceState').textContent==='正在回答');
-   assert.equal(voicePosts.at(-1),'sample');await click('#voiceAbort');await ready();
-   assert.equal(await $('#voiceCode').textContent(),'激活码 014521');
-   assert.ok(await $('#voiceTalk').isEnabled());
-   await click('#voiceCustom');
-   assert.ok(await $('#voiceSay').isVisible()&&await $('#voiceRead').isHidden());
-   await click('#voiceSay');assert.ok(await $('#voiceRead').isVisible()&&await $('#voiceRead').isDisabled());
-   await $('#voiceUrl').fill('ws://192.168.1.2:8000/v1/');await $('#voiceToken').fill('test-only');
-   await click('#voiceSave');
-   assert.match(await $('#voiceNotice').textContent(),/wss/);
-   await $('#voiceUrl').fill('wss://voice.invalid/v1/');await $('#voiceToken').fill('test-only');
-   await click('#voiceSave');await ready();
-   assert.ok(voice.enabled&&voice.wake&&voice.control&&voice.say&&voice.hasToken);
-   await click('#voiceRead');await page.waitForFunction(()=>document.querySelector('#voiceState').textContent==='正在回答');
-   assert.equal(voicePosts.at(-1),'read');await click('#voiceAbort');await ready();
-   await click('#voiceSay');await click('#voiceOfficial');
-   assert.ok(await $('#voiceSay').isHidden()&&await $('#voiceRead').isHidden());
-   await click('#voiceSave');await ready();
-   assert.ok(voice.official&&voice.say&&voice.hasToken);
-   await click('#voiceCustom');assert.equal(await $('#voiceSay').getAttribute('aria-checked'),'true');
-   await click('#voiceSay');await click('#voiceSave');await ready();
-   assert.equal(voice.say,false);assert.ok(voice.enabled&&voice.wake&&voice.control);
-   assert.equal(await $('#voiceToken').inputValue(),'');
-   assert.ok(!await page.evaluate(()=>JSON.stringify(localStorage).includes('test-only')));
-   await click('#voiceTalk');
-   await page.waitForFunction(()=>document.querySelector('#voiceState').textContent==='正在回答');
-   assert.deepEqual(voicePosts.slice(-2),['start','stop']);
-   Object.assign(voice,{state:'listening',remaining:9,turns:2,recognized:3,switched:1,interruptions:1});
-   await page.waitForFunction(()=>document.querySelector('#voiceState').textContent==='请说话 · 9 秒');
-   assert.match(await $('#voiceCounts').textContent(),/回答 2 次.*识别 3 次.*切换玩法 1 次.*唤醒词打断 1 次/);
-   assert.ok(await $('#voiceBarge').isDisabled());assert.ok(await editor.isDisabled());
-   assert.ok(await $('#voiceAbort').isEnabled());assert.ok(await $('#voiceFollow').isDisabled());
-   await click('#voiceAbort');await ready();
-   assert.equal(voice.remaining,0);
-   await $('#voiceFollow').selectOption('0');await click('#voiceSave');await ready();
-   assert.equal(voice.follow,0);assert.equal(await $('#voiceFollow').inputValue(),'0');
-   await $('#voiceUrl').fill('wss://second.invalid/v1/');await click('#voiceSave');await ready();
-   assert.equal(voice.hasToken,false);
-   voice.powerOff=true;await $('#voicePowerOn').waitFor();
-   assert.ok(await $('#voiceTalk').isDisabled()&&await $('#voiceSample').isDisabled());
-   await click('#voicePowerOn');await ready();
-   assert.equal(voicePosts.at(-1),'power-on');assert.ok(await $('#voicePower').isHidden()&&!voice.powerOff);
-   await click('#voiceBox .panelFold');
-   console.log('智能语音控制台通过 · 本地自检、独立待机、按住与松手、唤醒词打断、指令导入导出与预览、恢复开机、自定义朗读、换址清除令牌')
+   await click('#asrTalk');
+   await page.waitForFunction(()=>document.querySelector('#asrLast').textContent==='打开鱼缸');
+   assert.match(await $('#asrConfidence').textContent(),/88%/);
+   assert.deepEqual(asrPosts.slice(-2),['start','stop']);
+   Object.assign(asr,{state:'listening',remaining:9,recognized:3,switched:1,wakes:2});
+   await page.waitForFunction(()=>document.querySelector('#asrState').textContent==='请说话 · 9 秒');
+   assert.match(await $('#asrCounts').textContent(),/识别 3 次.*换景 1 次.*唤醒 2 次/);
+   assert.ok(await $('#asrBarge').isDisabled());assert.ok(await editor.isDisabled());
+   assert.ok(await $('#asrAbort').isEnabled());assert.ok(await $('#asrFollow').isDisabled());
+   await click('#asrAbort');await ready();
+   assert.equal(asr.remaining,0);
+   await $('#asrFollow').selectOption('0');await click('#asrSave');await ready();
+   assert.equal(asr.follow,0);assert.equal(await $('#asrFollow').inputValue(),'0');
+
+   asr.powerOff=true;await $('#asrPowerOn').waitFor();
+   assert.ok(await $('#asrTalk').isDisabled()&&await $('#asrTest').isDisabled());
+   await click('#asrPowerOn');await ready();
+   assert.equal(asrPosts.at(-1),'power-on');assert.ok(await $('#asrPower').isHidden()&&!asr.powerOff);
+   await click('#asrBox .panelFold');
+   console.log('ASR 离线语音控制台通过 · 本地自检、独立待机、按住与松手、唤醒词、指令导入导出与预览、恢复开机、实际词表筛选、合成音静默自检')
   }
   assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);
   if(live){

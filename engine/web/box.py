@@ -147,14 +147,14 @@ def enhance(html, modules=True):
         button_hint = '查看地址和访问码时，按住 BOOT 3 秒。已开启语音时，请连按两次，第二次按住 3 秒。'
         change('按住 BOOT 3 秒可再次显示。', button_hint)
         change('开启后，按住 BOOT 约 3 秒，在设备屏幕上查看访问码。', button_hint)
-        change('设置自动保存，请等 3 秒再断电。', '在「插件」管理日期时间、智能语音和网络电台。语音与待机需点保存。其他设置自动保存，请等 3 秒再断电。')
+        change('设置自动保存，请等 3 秒再断电。', '在「插件」管理日期时间、ASR 离线语音、TTS 语音合成和网络电台。识别与待机需点保存。其他设置自动保存，请等 3 秒再断电。')
         plugin_tab = '<button id="tab-components"'
         change(plugin_tab, """<button id="tab-plugins" role="tab" aria-controls="plugins" data-tab="plugins"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v4"/></svg>插件</button>
 """ + plugin_tab)
         change('屏幕信息在「全局」。', '屏幕信息在「全局」。在「插件 → 日期时间」设置闹钟、调休和纪念日。闹钟和日期提醒可以引用全局音效，也可以只在屏幕上提示。')
         for style in ('plugins','calendar','soundpicker'):
             css += '\n'+(here/(style+'.css')).read_text('utf8')
-        css += '\n'+(here/'voice.css').read_text('utf8')
+        css += '\n'+(here/'asr.css').read_text('utf8')
         change('</div></div><div id="decor">', """<div id="powerRow" class="row" hidden>
 <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="18" height="12" rx="2"/><path d="M23 10v4M6 10v4m4-4v4"/></svg>电量显示</h3>
 <small id="powerState"></small><button class="wSwitch" id="powerEnable" role="switch" aria-label="电量显示" aria-checked="false"></button></div></div></div>
@@ -304,12 +304,12 @@ def enhance(html, modules=True):
     tabs = ['layout','interact','components','global','settings']
     if speaker:
         tabs.insert(2,'plugins')
-        plugins = (here/'plugins.html').read_text('utf8').replace('<!-- VOICE -->', (here/'voice.html').read_text('utf8'))
+        plugins = (here/'plugins.html').read_text('utf8').replace('<!-- ASR -->', (here/'asr.html').read_text('utf8'))
         calendar = (here/'calendar.html').read_text('utf8').replace('<!--ALARMS-->',alarm)
         plugins = plugins.replace('<!-- SERVICES -->',calendar)
         change('<section id="components" hidden>', plugins+'<section id="components" hidden>')
         change('  if(!r.ok)throw r.status;', """  if(!r.ok){
-   if((url==='/addons'||url.startsWith('/addons?')||url==='/plugins'||url.startsWith('/plugins?')||url==='/radio'||url==='/tts'||url==='/calendar')&&r.status!==401&&r.headers.get('content-type')?.startsWith('text/plain'))
+   if((url==='/addons'||url.startsWith('/addons?')||url==='/plugins'||url.startsWith('/plugins?')||url==='/radio'||url==='/tts'||url==='/calendar'||url==='/asr-model'||url==='/asr')&&r.status!==401&&r.headers.get('content-type')?.startsWith('text/plain'))
     throw {status:r.status,detail:(await r.text()).slice(0,192)};
    throw r.status
   }""")
@@ -487,7 +487,7 @@ def enhance(html, modules=True):
                         (here/'box.js').read_text('utf8').replace('/* PLAYLIST */', data)])
     if speaker:
         change(' box.paint(s);', ' box.paint(s);speaker.paint(s.sound);')
-        change(' noteLocks();\n if(!S||busy||!online)', ' noteLocks();speaker.locks();pluginUI.locks();voiceUI.locks();\n if(!S||busy||!online)')
+        change(' noteLocks();\n if(!S||busy||!online)', ' noteLocks();speaker.locks();pluginUI.locks();asrUI.locks();\n if(!S||busy||!online)')
         script += '\n' + (here / 'soundpicker.js').read_text('utf8')
         script += '\n' + (here / 'speaker.js').read_text('utf8')
     version = hashlib.sha256((here/('worldbase.js' if modules else 'worldlive.js')).read_bytes()).hexdigest()[:16]
@@ -497,7 +497,7 @@ def enhance(html, modules=True):
     if speaker:
         for service in ('calendarink','calendar'):
             script += (here/(service+'.js')).read_text('utf8')+'\n'
-        script += (here/'plugins.js').read_text('utf8')+'\n'+(here/'voice.js').read_text('utf8')+'\n'
+        script += (here/'plugins.js').read_text('utf8')+'\n'+(here/'asr.js').read_text('utf8')+'\n'
     script += (proto / 'quiet.js').read_text('utf8').split('// 仅试玩。',1)[0]
     script += "\nconst paintQuiet=window.createQuietPanel((...a)=>command('quiet',...a),message,mode=>command('screenMode',mode));\n"
     change(' box.paint(s);', " box.paint(s);paintQuiet(s.quiet,!!s.sound,'prism' in s,s.screenMode??0);")
@@ -510,8 +510,8 @@ def enhance(html, modules=True):
  calendarBox:'M4 5h16v16H4ZM4 10h16M8 3v4m8-4v4M8 14h2m4 0h2m-8 3h2',
  ttsBox:'M3 5h12M9 5v14m-4 0h8M16 10q3 2 0 5m3-8q6 5 0 11',
  radioBox:'M3 8l16-6M2 8h20v13H2zM6 12h5m-5 4h3M19 14a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
- voiceBox:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8',""")
-        icons = icons.replace("let closed=false;", "let closed=id==='voiceBox';").replace(
+ asrBox:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8',""")
+        icons = icons.replace("let closed=false;", "let closed=id==='asrBox';").replace(
             "closed=localStorage.getItem(storage)==='1'", "closed=(localStorage.getItem(storage)??(closed?'1':'0'))==='1'")
     if modules:
         icons = icons.replace(between(icons, 'const spark=', 'window.sceneAccents='), '')

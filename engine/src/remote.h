@@ -294,14 +294,7 @@ static bool catalogBusy(){return false;}
 static bool permitted(httpd_req_t *req){
     auto &s=work->http.state;
 #ifdef CYBERBOX_VOICE
-    // 网页持续预览与语音并发时，给同核网络线程、I²S 和空闲任务留出调度窗口。
-    if(services::voice()&&boxVoice::active()){
-        // 浏览器在两次状态包之间继续逐帧绘图。语音期间合并密集的同步请求，
-        // 给 TLS 握手与 Opus 留出连续时间，不延迟松键、停止、状态查询。
-        bool sync=!strcmp(req->uri,"/world")||!strcmp(req->uri,"/motion")||
-                  !strncmp(req->uri,"/screen?delta=",14);
-        vTaskDelay(sync?pdMS_TO_TICKS(80):2);
-    }else if(boxVoice::detecting.load())vTaskDelay(2);
+    if(boxVoice::detecting.load())vTaskDelay(1);
 #endif
     if(xQueuePeek(snapshots,&s,0)!=pdTRUE)return false;
     if(!s.locked)return true;
@@ -992,7 +985,7 @@ bool begin(){
     cfg.stack_size=12288;cfg.max_open_sockets=9;cfg.max_uri_handlers=sizeof(webdata::files)/sizeof(webdata::files[0])+19;
 #endif
 #ifdef CYBERBOX_VOICE
-    cfg.max_uri_handlers+=14;
+    cfg.max_uri_handlers+=16;
 #endif
     cfg.core_id=0;cfg.lru_purge_enable=true;
     cfg.open_fn=connected;
@@ -1013,7 +1006,8 @@ bool begin(){
         &&route("/plate",HTTP_GET,animation)&&route("/sprites",HTTP_GET,animation)
 #ifdef CYBERBOX_SPEAKER
 #ifdef CYBERBOX_VOICE
-        &&route("/voice",HTTP_GET,voiceRoute)&&route("/voice",HTTP_POST,voiceRoute)
+        &&route("/asr",HTTP_GET,asrRoute)&&route("/asr",HTTP_POST,asrRoute)
+        &&route("/asr-model",HTTP_GET,modelRoute)&&route("/asr-model",HTTP_POST,modelRoute)
         &&route("/tts",HTTP_GET,ttsRoute)&&route("/tts",HTTP_POST,ttsRoute)
         &&route("/addons",HTTP_GET,addons::http)&&route("/addons",HTTP_POST,addons::http)
         &&route("/plugins",HTTP_GET,serviceHttp)&&route("/plugins",HTTP_POST,serviceHttp)

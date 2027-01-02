@@ -72,7 +72,7 @@ const pluginUI=((lockPage)=>{
  }
  const notices=(id,msg,warn=false)=>{const el=$(id+'Notice');el.textContent=msg;el.classList.toggle('warn',warn)};
  const apiError=e=>({
-  'radio inactive':'请先启动网络电台。','local controls only':'请从盒子自己的控制台操作。',
+  'asr model busy':'请先停止 ASR 服务，等待识别任务退出后再试。','radio inactive':'请先启动网络电台。','local controls only':'请从盒子自己的控制台操作。',
   busy:'设备正忙，请稍后重试。',storage:'插件区不可写，请检查固件与存储。',
   id:'插件编号无效。',size:'文件大小与插件区不匹配。',op:'当前固件不支持此操作。',
   remove:'卸载失败，请刷新插件列表再试。',auto:'开机设置未保存，请重新操作。',
@@ -125,6 +125,7 @@ const pluginUI=((lockPage)=>{
   addons.loading(wait);calendarUI.locks(wait);
   $('pluginReload').disabled=wait;
   for(const el of pane.querySelectorAll('#pluginList button'))el.disabled=wait;
+  model.paint();
   if(tuning()){
    const off=wait||!program;
    for(const el of radio.querySelectorAll('.foldBody button,input'))el.disabled=off||el.dataset.added==='1';
@@ -368,6 +369,95 @@ const pluginUI=((lockPage)=>{
   return {loading,clear,refresh,render,visible,due:()=>visible()&&Date.now()>=next,
    live:()=>visible()&&[...rows.values()].some(r=>r.el.open&&r.data.running)}
  })();
+ // 模型和插件分别安装。只有展开模型栏时才向设备查询，插件未装时也能操作模型。
+ const model=(()=>{
+  let view=null,status=null,loading=false,stamp=0;
+  const owner=()=>rows.get('asr')?.data;
+  const stopped=()=>owner()&&!owner().running&&!owner().draining;
+  function mount(row){
+   view=$('asrModelPanel').content.firstElementChild.cloneNode(true);
+   row.item.append(view);
+   view.ontoggle=()=>{if(view.open&&active())read()};
+   $('modelReload').onclick=read;
+   $('modelInstall').onclick=()=>$('modelFile').click();
+   $('modelFile').onchange=async()=>{
+    const file=$('modelFile').files?.[0];$('modelFile').value='';
+    if(!file||!ready())return;
+    if(!/\.zip$/i.test(file.name)||file.size<30||file.size>status.limit)
+     return notices('model','请选择完整的模型 ZIP，最大 '+fmt(status.limit)+'。',true);
+    let bytes;
+    try{
+     bytes=new Uint8Array(await file.arrayBuffer());
+     if(new DataView(bytes.buffer).getUint32(0,true)!==0x04034b50)throw Error()
+    }catch{return notices('model','请使用 mn5q8-cn.zip 原文件，无需解压。',true)}
+    if(!ready())return;
+    if(confirm((status.installed?'更新':'安装')+'中文识别模型「'+file.name+'」？请保持供电、网络连接和页面打开。'))commit(bytes)
+   };
+   $('modelRemove').onclick=()=>{
+    if(ready()&&status.installed&&confirm('移除中文识别模型？保留 ASR 插件和指令映射。重新安装模型后才能识别。'))commit('remove')
+   }
+  }
+  function paint(){
+   if(!view?.isConnected)return;
+   const wait=loading||pending||busy||!active();
+   $('modelReload').disabled=wait;
+   $('modelInstall').disabled=$('modelRemove').disabled=wait||!status||!stopped();
+   $('modelRemove').hidden=!status?.installed;
+   $('modelInstall').textContent=status?.installed?'更新模型':'安装模型';
+   $('modelState').textContent=loading?'正在读取…':status?status.installed?'已安装':'未安装':'MultiNet 5 Q8';
+   $('modelInfo').textContent=status?.installed?(status.name||'MultiNet 5 Q8 · 中文')+' · '+status.version+' · '+fmt(status.bytes):'模型包 mn5q8-cn.zip 与插件 asr.zip 单独安装。';
+   $('modelHelp').textContent=stopped()?status?.installed?'启动 ASR 后即可使用。移除模型会保留插件和指令映射。':'选择中文模型 ZIP，装好后再启动 ASR。':'要安装、更新或移除模型，请先停止上方的 ASR 服务。'
+  }
+  const ready=()=>active()&&view?.isConnected&&view.open&&stopped()&&status&&!loading&&!pending&&!busy;
+  function verified(data){
+   if(!data||!Number.isFinite(data.limit)||data.limit<=0||!Number.isFinite(data.bytes))throw Error();
+   return data
+  }
+  async function read(){
+   if(loading||pending||busy||!active()||!view?.isConnected)return;
+   const id=++stamp;
+   loading=true;paint();notices('model','');
+   try{
+    const data=verified(await get('/asr-model'));
+    if(id===stamp)status=data
+   }catch(e){
+    if(e===401)authFail();
+    else if(id===stamp){status=null;notices('model',apiError(e),true)}
+   }finally{if(id===stamp){loading=false;paint()}}
+  }
+  async function commit(payload){
+   if(!ready())return;
+   const deleting=payload==='remove',id=++stamp,key=++tick;
+   pending=busy=true;++revision;clearTimeout(timer);clearTimeout(clock);clock=0;
+   lockPage();paint();$('modelProgress').hidden=false;
+   notices('model',deleting?'正在移除模型…':'正在写入并校验 '+fmt(payload.length)+'，请勿断电或关闭网页。');
+   try{
+    const data=verified(await get('/asr-model',payload,undefined,180000));
+    if(id!==stamp)return;
+    status=data;
+    notices('model',deleting?'已移除模型。':'模型安装完成。请启动 ASR，打开下方的离线语音面板。')
+   }catch(e){
+    if(e===401)authFail();
+    else if(id===stamp){
+     status=null;
+     notices('model',({409:'请先停止 ASR，等资源释放后再试。',400:'模型包不匹配，请使用原版中文模型 ZIP。',422:'模型校验未通过，请核对模型版本。',507:'模型区空间不足。'})[e?.status||e]||apiError(e)+' 请刷新核对模型状态。',true)
+    }
+   }finally{
+    pending=false;nextCheck=0;
+    if(view?.isConnected)$('modelProgress').hidden=true;
+    if(key===tick){busy=false;lockPage();timer=setTimeout(()=>refresh(),400)}
+   }
+  }
+  function locate(){
+   if(!view?.isConnected)return;
+   if($('pluginBoxContent').hidden)$('pluginBox').querySelector('.panelFold').click();
+   view.open=true;
+   view.querySelector('summary').focus({preventScroll:true});
+   view.closest('.pluginItem').scrollIntoView({block:'nearest'})
+  }
+  window.addEventListener('beforeunload',e=>{if(view?.isConnected&&!$('modelProgress').hidden){e.preventDefault();e.returnValue=''}});
+  return {mount,paint,locate,clear(){++stamp;status=view=null;loading=false}}
+ })();
  function create(id){
   const item=$('pluginItem').content.firstElementChild.cloneNode(true);
   const row={item,usage:usageView(item.querySelector('.serviceUsage')),run:item.querySelector('.pluginRun'),auto:item.querySelector('button[role=switch]'),
@@ -383,6 +473,7 @@ const pluginUI=((lockPage)=>{
   row.upload.onclick=()=>{upload=row.data;file.click()};
   item.dataset.plugin=id;
   rows.set(id,row);$('pluginList').append(item);
+  if(id==='asr')model.mount(row);
   return row
  }
  function catalog(data){
@@ -416,8 +507,8 @@ const pluginUI=((lockPage)=>{
    row.upload.textContent=p.installed?'更新':'安装 ZIP';row.upload.classList.toggle('primary',!p.installed);
    for(const button of [row.run,row.upload,row.remove])button.setAttribute('aria-label',button.textContent+' '+p.name)
   }
-  for(const [id,row] of rows)if(!ids.has(id)){row.item.remove();rows.delete(id)}
-  $('voiceBox').hidden=!rows.get('voice')?.data.running;
+  for(const [id,row] of rows)if(!ids.has(id)){row.item.remove();rows.delete(id);if(id==='asr')model.clear()}
+  $('asrBox').hidden=!rows.get('asr')?.data.running;
   radio.hidden=!rows.get('radio')?.data.running;
   serviceView();
   if(radio.hidden&&program)resetRadio();
@@ -438,7 +529,7 @@ const pluginUI=((lockPage)=>{
    if(answer.reboot){
     restarting=true;online=false;stopPreview();
     $('status').textContent='插件已更改 · 正在重启';
-    $('voiceBox').hidden=radio.hidden=true;
+    $('asrBox').hidden=radio.hidden=true;
     notices('plugin','正在重启盒子，连接恢复后会自动刷新。')
    }else{
     notices('plugin',op==='auto'?'下次开机设置已保存。':'操作完成。');
@@ -841,8 +932,8 @@ const pluginUI=((lockPage)=>{
   clearTimeout(clock);clock=0;nextCheck=0;addons.refresh();
   if(awaiting){
    addons.clear();++revision;restarting=false;upload=null;timing=false;resetRadio();
-   $('pluginList').replaceChildren();rows.clear();$('pluginMeterNote').hidden=$('pluginMemory').hidden=true;
-   $('voiceBox').hidden=radio.hidden=true;
+   $('pluginList').replaceChildren();rows.clear();model.clear();$('pluginMeterNote').hidden=$('pluginMemory').hidden=true;
+   $('asrBox').hidden=radio.hidden=true;
    for(const id of ['radioTitle','radioInfo','radioError','pluginCount','pluginSpace','radioNotice','pluginNotice'])$(id).textContent=''
   }
   if(active())locks();else serviceView()
@@ -854,5 +945,5 @@ const pluginUI=((lockPage)=>{
  window.boxRadioService=()=>rows.get('radio')?.data;
  window.boxRadioAuto=()=>{const p=window.boxRadioService();if(p?.installed&&!p.auto)return change(p,'auto',1)};
  window.boxRadioStart=()=>{const p=window.boxRadioService();if(p?.installed&&!p.running)return change(p,'start')};
- return {locks}
+ return {locks,locateModel:model.locate}
 })(locks);

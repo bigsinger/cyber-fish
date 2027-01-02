@@ -53,7 +53,7 @@ def prepare(work, local, speaker=False):
     paths += [Path("docs/prototype")/n for n in ("index.html","controls.js","space.js","icons.js","quiet.js","prototype.css")]
     paths += [Path("web")/n for n in ("box.py","box.js","box.css","classify.css","classify.js","resources.js","bundle.js","bundle.css","box.webp","boxframe.js","worldbase.js","scenepatch.js","worldlive.js","view.js","worldsync.js","fishlayer.js")]
     if speaker:
-        paths += [Path("web")/n for n in ("soundpicker.js","soundpicker.css","speaker.js","voice.js","voice.css","voice.html","plugins.js","plugins.css","plugins.html",
+        paths += [Path("web")/n for n in ("soundpicker.js","soundpicker.css","speaker.js","asr.js","asr.css","asr.html","plugins.js","plugins.css","plugins.html",
                                            "calendar.html","calendar.css","calendar.js","calendarink.js")]
         paths.append(Path("third_party/minimp3/minimp3.h"))
     paths.extend([Path("art/box.z"),Path("art/skytext.z")])

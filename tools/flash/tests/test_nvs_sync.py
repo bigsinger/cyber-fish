@@ -222,6 +222,14 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(uuid.UUID(payload(a[ID])[:-1].decode('ascii')).version, 4)
         self.assertTrue(payload(a[ID]) != payload(b[ID]) and payload(a[ID]) != LABEL)
 
+    def test_offline_asr_config(self):
+        cfg = struct.pack('<IH5B32sx', 0x31525341, 90, 1, 1, 0, 6, 1, b'farm')
+        source = image(page([name(APP, 2), *blob(2, b'asr-local', cfg),
+                             *blob(2, b'voice-v1', self.form)]))
+        after = inspect(self, sync.build(source, self.target))
+        self.assertEqual(payload(after[APP, b'asr-local']), cfg)
+        self.assertEqual(payload(after[TALK]), self.dest)
+
     def test_legacy_voice_and_absent_settings(self):
         for data, expected in ((voice(1, 0, 0)[:540], bytes((0, 6, 0x39, 0))),
                                (voice(1, 0, 0, 0x38)[:-1]+b'\x15', bytes((1, 10, 0x39, 1)))):

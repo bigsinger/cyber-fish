@@ -1,0 +1,59 @@
+#asrBox .row:not(.foldHead){min-height:43px}
+#asrBox label,#asrBox .foldBody h3{margin:0;white-space:nowrap;color:inherit;font-size:15px;font-weight:500}
+#asrBox .foldBody small{overflow-wrap:anywhere}
+#asrBox .foldBody small:empty{display:none}
+#asrBox #asrNotice{color:var(--glow)}
+#asrBox #asrError,#asrBox #asrNotice.warn{color:#ffb6a2}
+#asrBox .asrActions{margin:11px 0 7px}
+#asrBox #asrTalk{flex:1;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#asrBox #asrTalk.held{background:#ffca84}
+#asrBox #asrAbort{min-width:29%}
+#asrBox #asrTest{font-size:14px;min-height:36px;padding:4px 11px;white-space:nowrap}
+#asrMeter{width:0;flex:1;min-width:0;height:10px;border:0;border-radius:6px;background:#27495c;appearance:none}
+#asrMeter::-webkit-meter-bar{border:0;background:#27495c}
+#asrMeter::-webkit-meter-optimum-value{background:var(--glow);border-radius:6px}
+#asrMeter::-moz-meter-bar{background:var(--glow)}
+#asrLevel{font-size:13px;font-variant-numeric:tabular-nums}
+#asrBox #asrTheme{width:0;flex:1;max-width:70%;min-width:0;text-overflow:ellipsis}
+#asrBox #asrIdle{width:88px;min-height:38px;padding:5px 9px;margin:4px 0;text-align:center}
+#asrFooter.pending{position:sticky;bottom:0;z-index:1;background:#0d2433;border-radius:12px;padding:5px}
+#asrFooter.pending button{margin-top:0}
+#asrPower{padding:7px 10px;border-radius:11px;background:#18394a}
+#asrPower span,#asrRules #asrRuleResult,#asrRules #asrRuleNotice,#asrRules.pending #asrRuleKind{color:var(--glow)}
+#asrRules #asrRuleNotice.warn,#asrRules #asrRuleSize.warn{color:#ffb6a2}
+#asrRules .assetItems{padding:12px;gap:9px}
+#asrRules small{margin:0;line-height:1.55}
+#asrRules code{color:#b9ddde;font:13px/1.65 ui-monospace,monospace;overflow-wrap:anywhere}
+#asrRuleText{display:block;box-sizing:border-box;width:100%;min-width:0;min-height:132px;max-height:40vh;resize:vertical;padding:8px 10px;border-radius:9px;border:1px solid #4b6876;background:#071b27;color:inherit;font:16px/1.6 ui-monospace,monospace;tab-size:2}
+#asrRuleText:focus{outline:2px solid var(--glow)}
+#asrRules .asrRuleTools,#asrRules .asrRuleTry{display:grid;gap:7px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#asrRules .asrRuleTry{grid-template-columns:minmax(0,1fr) auto;border-top:1px solid var(--rim);padding-top:12px;margin-top:3px}
+#asrRules button{padding:7px 5px;font-size:14px;min-height:42px}
+#asrRuleSize{font-variant-numeric:tabular-nums}
+#asrBox .asrCard,#asrMissing{padding:10px 11px;border-radius:10px;background:#0a202e;border:1px solid var(--section-line);margin:10px 0}
+#asrMissing strong,#modelNotice.warn,#asrBox #asrError{color:#ffb6a2}
+#asrLast{overflow-wrap:anywhere;min-width:0;font-weight:600;color:var(--glow)}
+#asrConfidence,#asrCounts,#asrBox #asrHint{font-size:13px;color:var(--quiet);line-height:1.55}
+#asrConfidence{flex:none}
+#asrBox .asrCard .row{min-height:32px}
+#asrBox .asrCard small{margin:3px 0}
+#asrWords .assetItems,#pluginList .asrModel .assetItems{gap:8px;padding:10px}
+#pluginList .asrModel{margin-top:8px}
+#pluginList .asrModel .row{flex-wrap:wrap;justify-content:flex-start}
+#pluginList .asrModel #modelReload{margin-left:auto}
+#pluginList .asrModel #modelRemove{color:#ffb6a2}
+#pluginList .asrModel small,#asrWords small{margin:0;font-size:13px;line-height:1.5}
+#pluginList #modelNotice:not(.warn),#asrCheckInfo,#asrBox #asrWordCount{color:var(--glow)}
+#modelProgress{width:100%;height:8px;accent-color:var(--glow)}
+#asrBox .asrSearch{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+#asrBox .asrSearch input,#asrBox .asrRuleTry input{min-width:0;width:100%;font-size:16px;padding:6px 8px}
+#asrWords button{font-size:14px;padding:6px 9px;min-height:38px}
+#asrChips{max-height:195px;overflow:auto;overscroll-behavior:contain;display:flex;flex-wrap:wrap;gap:6px}
+#asrBox #asrWords #asrChips button{border:1px solid var(--section-line);background:#103543;color:#ccf7f4;min-height:34px;border-radius:8px;white-space:normal;overflow-wrap:anywhere}
+#asrWords #asrChips button:active{outline:1px solid var(--glow)}
+#asrBox #asrWords .assetItems h3{border-top:1px solid var(--rim);padding-top:8px}
+@media(max-width:380px){
+ #asrBox .asrCard .row{flex-wrap:wrap}
+ #pluginList .asrModel .row{gap:4px}
+ #pluginBox #pluginList .asrModel button,#asrBox .asrSearch button{padding-inline:6px;font-size:13px}
+}

@@ -10,6 +10,7 @@ namespace voicecommands {
 using namespace voiceintent;
 static_assert(packages::slots<=slots && maxBytes==voicedelta::maxText,"voice command limits");
 constexpr char key[]="voice-map";
+static unsigned revision;
 static Book *book;
 static Catalog *catalog;
 static bool custom=false,fallback=false;
@@ -19,7 +20,7 @@ static Book *allocate(){
 }
 using Bytes=std::unique_ptr<uint8_t,decltype(&free)>;
 static bool init(Preferences &src){
-    custom=fallback=false;
+    custom=fallback=false; ++revision;
     book=allocate();
     auto *mem=ps_malloc(sizeof(Catalog));
     if(!book||!mem){free(book);free(mem);book=nullptr;return false;}
@@ -67,7 +68,7 @@ template<class Lock> static void sync(){
     {
         Lock lock;
         memset(catalog,0,sizeof *catalog);
-        catalog->current=s;serial=db->disk.serial;
+        ++revision;catalog->current=s;serial=db->disk.serial;
         for(unsigned i=0;i<packages::slots;i++)if(packages::has(i))
             memcpy(catalog->names[i],db->items[i].name,sizeof catalog->names[i]);
         if(labels)for(unsigned k=0;k<8;k++)if(packages::label(labels+k*32))

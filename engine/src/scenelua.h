@@ -46,9 +46,6 @@ struct SystemInfo {
 };
 static void (*systemSampler)(SystemInfo &) = nullptr;
 
-// 宿主只在启动时绑定。语音任务须在回调返回前复制文本，禁止阻塞等待播放。
-static bool (*voiceSay)(const char *, size_t) = nullptr;
-static bool (*voiceReady)() = nullptr;
 
 struct ScriptStats {
     unsigned usedBytes,peakBytes,lastUs,nextBudget;

@@ -272,29 +272,6 @@ static int localSpeech(lua_State *L) {
     lua_pushboolean(L,accepted);
     return 1;
 }
-static int voiceAvailable(lua_State *L) {
-    lua_pushboolean(L, voiceSay && (!voiceReady||voiceReady()));
-    return 1;
-}
-
-static int speakText(lua_State *L) {
-    Request &r = request(L);
-    bool accepted = false;
-    if (voiceSay && r.vars && !r.voiceSubmitted && lua_gettop(L) == 1 &&
-        lua_type(L, 1) == LUA_TSTRING) {
-        size_t n;
-        const char *text = lua_tolstring(L, 1, &n);
-        if (n && n <= 240 && plainText(reinterpret_cast<const uint8_t *>(text), unsigned(n), true) &&
-            microsNow() < r.script->deadline) {
-            // 每个事件只向宿主提交一次，是否受理还取决于语音开关、队列和免打扰策略。
-            r.voiceSubmitted = true;
-            accepted = voiceSay(text, n);
-        }
-    }
-    lua_pushboolean(L, accepted);
-    return 1;
-}
-
 static int systemAlias(lua_State *L) {
     if (lua_type(L, 2) != LUA_TSTRING) return 0;
     size_t len;
@@ -323,13 +300,6 @@ static int lookupScene(lua_State *L) {
         newGroup(L,speech);
         lua_pushvalue(L,-1);
         lua_setfield(L,1,"tts");
-        return 1;
-    }
-    if (len == 5 && !memcmp(key, "voice", 5)) {
-        static const Binding speech[] = {{"say",speakText}, {"available",voiceAvailable}};
-        newGroup(L, speech);
-        lua_pushvalue(L, -1);
-        lua_setfield(L, 1, "voice");
         return 1;
     }
     if (len != 5 || memcmp(key, "scene", 5)) return 0;

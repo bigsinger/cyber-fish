@@ -28,7 +28,7 @@ TYPES.update({f'radio{i}'.encode('ascii'): STR for i in range(20)})
 TYPES.update({k: 8 for k in b'speaker-v1 alarm-v1'.split()})
 TYPES.update({k: INDEX for k in (
     b'box1 box2 box3 box4 box5 cbp2 pets pets2 pets3 quiet-v1 widgets1 alarm-v2 '
-    b'tips1 tips2 tips3 tips4 tipsPlay tipsPlay3 tipsPlay4 voice-map'
+    b'tips1 tips2 tips3 tips4 tipsPlay tipsPlay3 tipsPlay4 voice-map asr-local'
 ).split()})
 
 
@@ -233,7 +233,8 @@ def _record(ns, name, kind, payload):
 
 
 def _voice(src, old, space, expected):
-    # voicebox.h 的 Config 从 540 字节扩为 544 字节。保留目标服务类型和
+    # 仅供两台旧版设备之间的换机。4.12 起不处理此旧记录。
+    # 历史版本的 Config 从 540 字节扩为 544 字节。保留目标服务类型和
     # 整段连接配置，忽略源服务类型、URL、令牌和身份。新设备默认使用官方服务。
     key = (APP, VOICE)
     source, dest = src.get(key), old.get(key)

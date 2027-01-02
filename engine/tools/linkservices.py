@@ -10,24 +10,25 @@ root = Path(env["PROJECT_DIR"])
 sdk = Path(env.PioPlatform().get_package_dir("framework-arduinoespressif32"))/"tools/sdk/esp32s3"
 script = (sdk/"qio_opi/sections.ld").read_text("utf8")
 # 同一次链接解析跨模块调用和共享的驱动。指令和只读数据使用相同 MMU 页号。
-libs = ("esp_audio_codec","wakenet","esp_audio_processor","dl_lib","c_speech_features","hufzip")
+libs = ("multinet5","wakenet","esp_audio_processor","dl_lib","c_speech_features","hufzip")
 voice = ("boxVoice","voiceMic","voiceBarge","voicewake","voiceEcho","voicebadge","voicecommands",
-         "voicediscovery","voiceintent","voicepercent","voicedelta","voicewire","voiceHttp","voiceConfig","voiceRules","voiceDefaults")
-slots = (("voice",0x630000,0xD0000,voice),("radio",0x740000,0x10000,("boxRadio","stationMatch")),
+         "asrWords","voiceintent","voicepercent","voicedelta","voiceHttp","voiceConfig","voiceRules","voiceDefaults")
+slots = (("asr",0x630000,0xD0000,voice),("radio",0x740000,0x10000,("boxRadio","stationMatch")),
          ("calendar",0x750000,0x10000,("boxCalendar",)))
 extra = ""
 for name,offset,capacity,symbols in slots:
     for part in ("text","data"):
         patterns = (".literal",".text") if part=="text" else (".rodata",".srodata")
         fields = " ".join(s+"*"+k+"*" for k in symbols for s in patterns)
+        if name=="asr":fields+=" .text._ZN2mn* .literal._ZN2mn*"
         # GCC 会把同一翻译单元的字符串在不同命名空间之间合并。只将专有模型和显式标注的日期数据随指令移动。
         body = "    *main.cpp.o("+fields+")\n" if part=="text" else "    BYTE(0)\n"
         if name=="calendar" and part=="data":
             # 只有明确放入专用段的年表、字模等可进入日期服务只读页。
             body = "    __cbcal_begin = .;\n    *main.cpp.o(.rodata.cbcalendar.*)\n    __cbcal_end = .;\n"
-        if name=="voice" and part=="data":
-            body += "    *voicewake_model.c.o(.rodata.wake_*)\n"
-        if name=="voice" and part=="text":
+        if name=="asr" and part=="data":
+            body += "    *voicewake_model.c.o(.rodata.wake_*)\n    *asr_dict.c.o(.rodata.asr_pinyin)\n    __mn_ro_begin = .; *libmultinet5.a:*(.rodata .rodata.* .srodata .srodata.*) __mn_ro_end = .;\n"
+        if name=="asr" and part=="text":
             for obj in ["*lib"+lib+".a:*" for lib in libs]+["*voicewake_model.c.o"]:
                 body += "    "+obj+"("+" ".join(s+" "+s+".*" for s in patterns)+")\n"
         base = hex(0x42000000+offset) if part=="text" else hex(0x3c000000+offset)+" + ALIGN(SIZEOF(."+name+"_text), 64)"

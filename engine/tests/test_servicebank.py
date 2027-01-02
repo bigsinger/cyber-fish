@@ -457,7 +457,8 @@ class Services(unittest.TestCase):
         app = bytes(header) + b'\0' * 4 + len(body).to_bytes(4, 'little') + body
         app += bytes(16 - len(app) % 16)
         app += hashlib.sha256(app).digest()
-        apply(self.raw, {0x10000: app})
+        # OLD_APP 需使用其原始单一应用分区，新版有独立模型区。
+        apply(self.raw, {0x8000: device._partitions(), 0x10000: app})
         apply(self.raw, self.factory)
         spaces = {nvs.APP: nvs._namespace(nvs.APP, 1)}
         self.raw[transfer.NVS] = nvs._pack(spaces, {})
@@ -524,8 +525,8 @@ class ShippedServices(unittest.TestCase):
         self.assertNotEqual(build, bytes(range(128,160)))
         count = sb.slots_for(app)
         self.assertEqual(count, 4)
-        self.assertIn(sb.TTS_MARKER, app)
-        bundles = {i: (root/'plugins'/n).read_bytes() for i,n in enumerate(sb.TTS_NAMES)}
+        self.assertTrue(sb.offline(app))
+        bundles = {i: (root/'plugins'/n).read_bytes() for i,n in enumerate(sb.LOCAL_NAMES)}
         for i, data in bundles.items():
             info = sb.inspect_zip(data, build)
             self.assertEqual(i, info['id'])

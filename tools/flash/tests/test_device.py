@@ -57,6 +57,32 @@ class Port:
 
 
 class DeviceTests(unittest.TestCase):
+    def test_asr_split_last_preserves_data(self):
+        """只有已安装语音的设备自动附加模型，最后一次写入才提交分区表。"""
+        sb = backend.servicebank
+        self.stub_refresh = patch.object(backend.module_upgrade, 'plan_bundled_refresh', return_value={})
+        self.stub_refresh.start()
+        self.addCleanup(self.stub_refresh.stop)
+        self.plan.segments[0x8000] = backend._partitions(True)
+        self.raw[0x8e00] = 0x35
+        self.plan.segments[0x10000] = image(
+            b"XiaoZhi 1.54 ST7789 fishApi luaApi CBR1-1234abcd speaker-v1 CBXIP4T1 /asr-model")
+        model = sb.read_model(Path(__file__).resolve().parents[3] / "packages/models")
+        with self.assertRaises(ValueError):
+            sb.validate_model(model[:-1] + bytes([model[-1] ^ 1]))
+        with patch.object(sb, "upgrade_segments", return_value={}), patch.object(sb, "snapshot", return_value={}):
+            self.assertEqual(set(backend._can_upgrade(self.raw, self.plan)), {0x8000})
+        with patch.object(sb, "upgrade_segments", return_value={}), patch.object(sb, "snapshot", return_value={0: {}}):
+            self.flash()
+        self.assertEqual(self.writes, [0x10000, sb.MODEL_AT, 0x8000])
+        self.assertEqual(self.raw[0x8e00:0x9001:0x200], b"\x35\x07")
+        self.assertEqual(self.raw[sb.MODEL_AT:sb.MODEL_AT+len(model)], model)
+        self.assertEqual(max(self.percents), 100)
+        self.assertEqual(self.raw[0x8000:0x8c00], backend._partitions(True))
+        previous, _ = fixture()
+        with self.assertRaisesRegex(RuntimeError, "分区表"):
+            backend._can_upgrade(self.raw, previous)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -91,7 +117,9 @@ class DeviceTests(unittest.TestCase):
         self.assertFalse(args.force or args.encrypt or args.ignore_flash_encryption_efuse_setting)
         self.assertEqual(args.erase_all, self.plan.mode == "factory")
         backup = next(self.root.glob("*/flash-0x000000.bin"))
-        self.assertEqual(backup.read_bytes(), self.raw)
+        if not self.writes:
+            self.original = bytes(self.raw)
+        self.assertEqual(backup.read_bytes(), self.original)
         if args.erase_all:
             self.raw[:] = b"\xff" * len(self.raw)
         for address, stream in args.addr_filename:

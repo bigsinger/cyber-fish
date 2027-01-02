@@ -3,7 +3,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include "../src/voiceecho.h"
+#include "../src/voiceechoqueue.h"
 
 namespace ec=voiceEcho;
 static uint32_t seed=47;
@@ -51,17 +51,26 @@ int main(){
         assert(!f.estimate(ring,1792,2048));
     }
     assert(!f.locked);
-    ec::Phrase p;
-    assert(!p.feed("正在回答"));
-    assert(p.feed("你好，小智！"));
-    assert(!p.feed("你好，小朋友"));
-    assert(!p.feed("你 好"));
-    assert(p.feed("。 小智"));
-    assert(p.feed("要叫我就说「你好小智」。"));
-    assert(!p.feed("你好啊，小智"));
-    assert(!p.feed("你好"));
-    assert(!p.feed(" abc 小智"));
-    assert(!p.feed(nullptr));
-    assert(!p.feed("\xe4\xbd"));
-    puts("Echo alignment and wake phrase checks passed.");
+    boxEcho::Ring ref;
+    int32_t samples[2*441]={};
+    for(int k=0;k<441;k++)samples[2*k]=samples[2*k+1]=k<<16;
+    boxEcho::push(samples,441,44100,5);
+    assert(!ref.written.load());
+    boxEcho::target.store(&ref);
+    for(unsigned count=1;count<90;count++){
+        boxEcho::push(samples,137,44100,5);
+        assert(ref.written.load()==count*137*16000/44100);
+    }
+    assert(!boxEcho::writers.load());
+    unsigned before=ref.written.load();
+    boxEcho::push(samples,441,16000,6);
+    assert(ref.delay.load()==4*441&&ref.written.load()==before+441);
+    assert(ref.ref[(before+315)&(ec::capacity-1)]==315);
+    boxEcho::target.store(nullptr);
+    boxEcho::push(samples,441,16000,6);
+    assert(ref.written.load()==before+441);
+    // 确保回卷时非四字对齐的队尾不会越界。
+    f.capture(ring);f.capture(ring);
+    for(unsigned k=ec::capacity-18;k<ec::capacity+64;k++)f.estimate(ring,k,k+ec::frame);
+    puts("Echo alignment and reference resampling checks passed.");
 }

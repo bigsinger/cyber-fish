@@ -20,6 +20,33 @@ LEGACY_NAMES4 = NAMES + ('presence.zip',)
 TTS_MARKER = b'CBXIP4T1'
 TTS_ABI = b'CBX-TTS1-XTENSA-S3-PCM16-ABI001\0'
 TTS_NAMES = NAMES + ('tts.zip',)
+LOCAL_SERVICES = ('asr', 'radio', 'calendar')
+LOCAL_NAMES = ('asr.zip', *TTS_NAMES[1:])
+MODEL_NAME = 'mn5q8-cn.zip'
+MODEL_AT, MODEL_BYTES = 0x1e0000, 2207455
+MODEL_DIGEST = '35f5621c4d1e3b9ecc674b8db3198466cb768edfcf52f2f5e58d75f60b8c26bc'
+
+
+def offline(app):
+    return TTS_MARKER in app and b'/asr-model' in app
+
+
+def validate_model(data):
+    if len(data) != MODEL_BYTES or hashlib.sha256(data).hexdigest() != MODEL_DIGEST:
+        raise ValueError('MultiNet 中文模型与目标固件不符，请使用配套模型包')
+    return data
+
+
+def read_model(folder):
+    file = Path(folder) / MODEL_NAME
+    if not file.is_file() or file.stat().st_size != MODEL_BYTES:
+        raise ValueError(f'请选择内含独立识别模型的完整发行目录，缺少 {file}')
+    return validate_model(file.read_bytes())
+
+
+def bundle_names(app):
+    return LOCAL_NAMES if offline(app) else TTS_NAMES if TTS_MARKER in app else LEGACY_NAMES4
+
 TTS_ADDRESS = 0x700000
 TTS_LIMIT = (0xD0000, 0x10000, 0x10000, 0x40000)
 # 旧原生第四槽与新版 TTS 使用不同的镜像位置、接口和签名标识。
@@ -313,8 +340,9 @@ def migration_segments(raw: bytes, application: bytes) -> dict[int, bytes]:
     return segments
 
 
-def _bundle(folder, slot, modern=False):
-    path = Path(folder) / (TTS_NAMES if modern else LEGACY_NAMES4)[slot]
+def _bundle(folder, slot, app):
+    modern = TTS_MARKER in app
+    path = Path(folder) / bundle_names(app)[slot]
     maximum = (TTS_LIMIT if modern else CAPACITY)[slot] + ZIP_OVERHEAD
     if not path.is_file() or path.stat().st_size > maximum:
         raise ValueError(f'请将配套插件放入 {path}')
@@ -331,7 +359,10 @@ def preinstall_segments(application, folder, chosen):
         return {}
     if not folder or any(type(i) is not int or i not in range(count) for i in chosen):
         raise ValueError('设备或固件不支持所选原生插件')
-    return factory_segments({i: _bundle(folder, i, TTS_MARKER in application) for i in chosen}, build_id(application), count)
+    result = factory_segments({i: _bundle(folder, i, application) for i in chosen}, build_id(application), count)
+    if 0 in chosen and offline(application):
+        result[MODEL_AT] = read_model(Path(folder).parent / 'models')
+    return result
 
 
 def upgrade_segments(raw: bytes, old_app: bytes, new_app: bytes, folder: Path) -> dict[int, bytes]:
@@ -340,6 +371,8 @@ def upgrade_segments(raw: bytes, old_app: bytes, new_app: bytes, folder: Path) -
     new = build_id(new_app)
     old_count, count = slots_for(old_app), slots_for(new_app)
     # 旧四槽 → 新三槽沿用同一 CVD2 布局。反向不提供保留降级。
+    if offline(old_app) and not offline(new_app):
+        raise ValueError("离线 ASR 布局不支持保留降级")
     was_tts, modern = TTS_MARKER in old_app, TTS_MARKER in new_app
     if (was_tts and not modern or old_count > count and (old_count, count) != (4, 3)
             or (old_count, count) == (3, 4) and not modern):
@@ -380,9 +413,9 @@ def upgrade_segments(raw: bytes, old_app: bytes, new_app: bytes, folder: Path) -
             records[slot] = services[slot]['record']
             retained |= 1 << slot
             continue
-        info = inspect_zip(_bundle(folder, slot, modern), new)
+        info = inspect_zip(_bundle(folder, slot, new_app), new)
         if info['id'] != slot:
-            raise ValueError('插件与目标插槽不符 ' + LEGACY_NAMES4[slot])
+            raise ValueError('插件与目标插槽不符 ' + bundle_names(new_app)[slot])
         records[slot] = info['record']
         image = info['image']
         mask |= 1 << slot

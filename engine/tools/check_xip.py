@@ -10,17 +10,16 @@ from pathlib import Path
 from elftools.elf.elffile import ELFFile
 from elftools.elf.relocation import RelocationSection
 
-SLOTS = {'voice': (0x630000, 0xD0000), 'radio': (0x740000, 0x10000),
+SLOTS = {'asr': (0x630000, 0xD0000), 'radio': (0x740000, 0x10000),
          'calendar': (0x750000, 0x10000)}
-MODELS = {'wake_metadata', 'wake_index', 'wake_data'}
+MODELS = {'wake_metadata', 'wake_index', 'wake_data', 'asr_pinyin'}
 # 仅放行主机中已有运行态检查的入口。新增入口要先核对 services::mapped / on 保护。
 ENTRY = {
-    'voice': {
+    'asr': {
         '_ZN8boxVoiceL6activeEv', '_ZN6remoteL9voiceHttpEP9httpd_req',
-        '_ZN8boxVoiceL3sayEPKcj', '_ZN8boxVoiceL6canSayEv',
         '_ZN8boxVoiceL4initER11Preferencesb', '_ZN8boxVoiceL9interruptEv',
         '_ZN8boxVoiceL7touchedEv', '_ZN8boxVoiceL7keyDownEv',
-        '_ZN8boxVoiceL7requestENS_7CommandE', '_ZN8boxVoiceL4tickEjbb',
+        '_ZN8boxVoiceL7requestENS_7CommandEPKc', '_ZN8boxVoiceL4tickEjbb',
         '_ZN8boxVoiceL7overlayEPt',
         *(f'_ZN8boxVoice4Lock{method}Ev' for method in ('C1', 'C2', 'D1', 'D2')),
     },
@@ -33,7 +32,7 @@ ENTRY = {
         '_ZN8boxRadioL4httpEP9httpd_req', '_ZN8boxRadioL4initER11Preferencesb',
         '_ZN8boxRadioL4idleEv', '_ZN8boxRadioL4busyEv', '_ZN8boxRadioL4stopEv',
         '_ZN8boxRadioL4tickEjbbb', '_ZN8boxRadioL6presetEjj', '_ZN8boxRadioL8scheduleEjbRj',
-        '_ZN8boxRadioL9voiceTuneEPKcPcj',
+        '_ZN8boxRadioL9voiceTuneEPKcPcj', '_ZN8boxRadioL8asrNamesEPA34_cj',
     },
 }
 
@@ -43,7 +42,7 @@ def _allowed(source, owner, destination, kind, name):
     base = re.split(r'[.$](?:constprop|isra|part|cold)', name, 1)[0]
     if source == '.flash.text' and kind == 'text' and base in ENTRY[destination]:
         return True
-    if destination != 'voice':
+    if destination != 'asr':
         return False
     if kind == 'data':
         return source == '.dram0.data' and owner == 'entries' and name in MODELS
@@ -126,7 +125,7 @@ def _check(elf):
         # GCC 能在同一个 main.cpp.o 的多个命名空间间合并字符串。
         # 只读数据段仅保留独立目标文件的模型与日期服务显式导出的静态数据。
         payload = bytearray(data.data())
-        if slot == 'voice':
+        if slot == 'asr':
             found = set()
             for value, length, name in objects:
                 if name not in MODELS:
@@ -136,6 +135,10 @@ def _check(elf):
                     raise ValueError(f'模型符号位置异常 {name}')
                 payload[pos:pos + length] = bytes(length)
                 found.add(name)
+            lo, hi = (labels.get(key,0) - data['sh_addr'] for key in ('__mn_ro_begin','__mn_ro_end'))
+            if not 0 <= lo <= hi <= len(payload):
+                raise ValueError("识别库只读区越界")
+            payload[lo:hi]=bytes(hi-lo)
             if found != MODELS:
                 raise ValueError('缺少唤醒模型数据或索引')
         if slot == 'calendar':
@@ -183,6 +186,17 @@ def _check(elf):
                 if not symbols and at not in explicit and not code:
                     continue
                 if not symbols and at not in explicit and kind == 'text':
+                    continue
+                # fishbody::nose 的 .014f、.26f、.015f 字面量序列。
+                # 第一个 float 的位模式 0x3c656042 落在 WakeNet 模型内部。
+                if (not symbols and at not in explicit and sec.name == '.flash.text' and
+                        destination == 'asr' and kind == 'data' and containing(target) == 'wake_data' and
+                        data[at-start:at-start+12] == struct.pack('<fff', .014, .26, .015)):
+                    continue
+                # ASR 自检在专有任务内构造 TtsHost 回调表。核对 ABI 标签和函数名。
+                if (sec.name == '.flash.rodata' and destination == 'asr' and kind == 'text' and
+                        '_ZN8boxVoiceL10checkpointEv' in symbols and data[at-start-4:at-start] == b'TTS1'):
+                    accepted += 1
                     continue
                 site = containing(at)
                 if owner is None and any(_allowed(sec.name, site, destination, kind, name) for name in symbols):

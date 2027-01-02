@@ -20,7 +20,7 @@ def _u32(data, pos):
 
 
 def _fixed_parts(raw):
-    hw._require(len(raw) == SIZE and raw[PART] == hw._partitions(),
+    hw._require(len(raw) == SIZE and raw[PART] in (hw._partitions(), hw._partitions(True)),
                 "A 不是受支持的小智 S3 赛博盒子，不能作为换机来源。")
     boot = hw._image(raw[:0x8000], "A 的引导程序", exact=False)
     app = hw._image(raw[0x10000:0x400000], "A 的应用", exact=False)
@@ -50,6 +50,13 @@ def _fixed_parts(raw):
     if hw.servicebank.build_id(app) is not None:
         hw._require(len(parts[0x400000]) <= 0x230000, "固定资源与插件槽位重叠。")
         parts.update(hw.servicebank.migration_segments(raw, app))
+    sb = hw.servicebank
+    hw._require(raw[PART] == hw._partitions(sb.offline(app)), '源机应用与分区布局不匹配。')
+    if sb.offline(app):
+        hw._require(len(app)+32 <= sb.MODEL_AT-0x10000, '源机模型分区越界。')
+        data = raw[sb.MODEL_AT:sb.MODEL_AT+sb.MODEL_BYTES]
+        if data[:4] == b'PK\x03\x04':
+            parts[sb.MODEL_AT] = sb.validate_model(data)
     parts[0] = raw[:len(boot)+32]
     parts[0x8000] = raw[PART]
     parts[0x10000] = raw[0x10000:0x10000+len(app)+32]
@@ -65,7 +72,7 @@ def build_image(source, before, *, copy_network=True):
     import nvs_sync
     hw._require(len(before) == SIZE, "B 的备份长度不正确。")
     hardware, fixed = _fixed_parts(source)
-    existing = before[PART] == hw._partitions()
+    existing = before[PART] in (hw._partitions(), hw._partitions(True))
     # 仅将相同布局的 B 视为可保留其原生 NVS 的目标，避免把旧 OTA 元数据当设置。
     if existing:
         fw_b = hw._image(before[0x10000:0x400000], "B 的应用", exact=False)
@@ -73,7 +80,7 @@ def build_image(source, before, *, copy_network=True):
                     "B 的引导布局相同但应用未知，请先核对硬件。")
     old = before[NVS] if existing else b"\xff" * 0x6000
     config = nvs_sync.build(bytes(source[NVS]), bytes(old),
-                            copy_network=copy_network, copy_voice=True)
+                            copy_network=copy_network, copy_voice=not hw.servicebank.offline(fixed[0x10000]))
     hw._require(len(config) == 0x6000, "设置重组长度异常。")
     image = bytearray(b"\xff") * SIZE
     for start, part in fixed.items():
@@ -192,7 +199,7 @@ def _migrate(source, target, backup_root, log, progress, copy_network, dry_run, 
             dst_dir, before = hw._backup(esp, mac_b, root, log, lambda p: progress(33 + p*0.54),
                                          timer=clock, name="B 目标机备份")
             clock.stage("生成迁移镜像")
-            if before[PART] == hw._partitions():
+            if before[PART] in (hw._partitions(), hw._partitions(True)):
                 log("合并设置，保留 B 独立的语音身份与服务配置。")
             else:
                 log("B 为其他布局，旧配对不会导入。新系统将使用 B 自己的身份。")

@@ -6,6 +6,9 @@
 #include <driver/i2s.h>
 #include <freertos/task.h>
 
+#ifdef CYBERBOX_VOICE
+#include "voiceechoqueue.h"
+#endif
 namespace speakerDriver {
 using Reader=int(*)(const uint8_t*,uint32_t);
 namespace detail {
@@ -66,14 +69,6 @@ static Request current={};
 static const uint8_t *reading=nullptr;
 static bool error=false,enabled=false;
 static TaskHandle_t task=nullptr;
-#ifdef CYBERBOX_VOICE
-// 网络编解码与普通音效互斥，二者共用一份大栈。语音本身由独立的采音任务送至功放。
-using NetworkJob=void (*)(void*);
-static NetworkJob network=nullptr;
-// 队列取出后 job 仍可能正在运行。卸载语音插件前必须等它退出 XIP 代码。
-static bool inNetwork=false;
-static void *argument=nullptr;
-#endif
 
 inline Request snapshot(){
     portENTER_CRITICAL(&mux);
@@ -149,7 +144,7 @@ static bool stream(const Request &clip){
 
 // MP3 直接使用音频帧的采样率，解码后单声道样本复制到两个槽。保留淡入、
 // 闹钟循环接缝、实时调音量和停止渐弱，避免先降到 16 kHz 再插值。
-static bool streamNative(const Request &clip){
+static bool streamNative(const Request &clip,unsigned depth){
     const unsigned edgeSamples=clip.nativeRate*8/1000;
     const unsigned attackSamples=4*edgeSamples;
     // 预热期间也能静音。第一块使用当前音量，不能沿用 120 ms 前的请求。
@@ -180,6 +175,9 @@ static bool streamNative(const Request &clip){
             samples[2*i]=samples[2*i+1]=v;
         }
         if(!writeBlock(samples))return false;
+#ifdef CYBERBOX_VOICE
+        if(clip.duration==UINT32_MAX)boxEcho::push(samples,outFrames,clip.nativeRate,depth);
+#endif
         gain=target;
         if(cancel)break;
     }
@@ -188,52 +186,7 @@ static bool streamNative(const Request &clip){
     return true;
 }
 
-#ifdef CYBERBOX_VOICE
-// 对话与本地音乐共用一个功放。由各自任务申请 I²S 0，在同一任务释放。
-// 闹钟改变版本号即可中止流播放，驱动释放后先让闹钟拿到通道。
-using Pull=int (*)(int16_t *,unsigned);
-static SemaphoreHandle_t line;
-// 回声消除取实际送入 DMA 的波形，包含音量过渡与插值滤波。
-using Reference=void (*)(const int32_t *,unsigned,unsigned);
-static bool live(const Request &clip,Pull pull,const volatile uint8_t *volume,Reference reference,unsigned depth){
-    Interpolator filter;
-    int16_t pcm[frames];
-    int gain=0;
-    int32_t last=0;
-    bool primed=false;
-    uint32_t lastData=millis();
-    // 对话的中断由 pull 处理。切换主题时静音素材开关可能变化，不应截断回答。
-    for(;;){
-        int n=pull(pcm,frames);
-        if(n<0)break;
-        if(n)lastData=millis();
-        else if(millis()-lastData>5500)return false;
-        const int target=n?int(*volume)*32768/100:0;
-        for(unsigned i=0;i<frames;++i){
-            int g=gain+rounded((target-gain)*int(i+1),7);
-            if(i<unsigned(n))last=pcm[i];
-            filter.push(rounded(last*g,7),samples+4*i);
-        }
-        if(!writeBlock(samples))return false;
-        if(reference)reference(samples,frames,depth);
-        if(n)primed=true;
-        gain=target;
-    }
-    if(primed){
-        for(unsigned i=0;i<frames;i++)filter.push(rounded(last*rounded(gain*int(frames-1-i),7),7),samples+4*i);
-        if(!writeBlock(samples))return false;
-    }
-    for(auto &s:samples)s=0;
-    for(unsigned i=0;i<8;++i)
-        if(!writeBlock(samples))return false;
-    return true;
-}
-#endif
-static bool output(const Request &clip
-#ifdef CYBERBOX_VOICE
-                   ,Pull pull=nullptr,const volatile uint8_t *volume=nullptr,Reference reference=nullptr
-#endif
-                   ){
+static bool output(const Request &clip){
     i2s_config_t cfg={};
     cfg.mode=i2s_mode_t(I2S_MODE_MASTER|I2S_MODE_TX);
     cfg.sample_rate=clip.nativeRate?clip.nativeRate:32000;
@@ -243,10 +196,8 @@ static bool output(const Request &clip
     cfg.intr_alloc_flags=ESP_INTR_FLAG_LEVEL1;
     cfg.dma_buf_count=buffers;
 #ifdef CYBERBOX_VOICE
-    // 使用独立的 64 ms 语音队列。内存紧张时保留与既有音效相同的深度。
-    const bool broadcast=!pull&&clip.nativeRate&&clip.duration==UINT32_MAX;
+    const bool broadcast=clip.nativeRate&&clip.duration==UINT32_MAX;
     if(heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)>49152){
-        if(pull)cfg.dma_buf_count=8;
         if(broadcast)cfg.dma_buf_count=clip.nativeRate>=44100&&
             heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)>73728?16:12;
     }
@@ -268,18 +219,11 @@ static bool output(const Request &clip
     for(auto &v:samples)v=0;
     const unsigned blocks=clip.nativeRate?(clip.nativeRate*120/1000+outFrames-1)/outFrames:warmup;
     auto currentClip=[&](){
-#ifdef CYBERBOX_VOICE
-        if(pull)return true;
-#endif
         return snapshot().version==clip.version;
     };
     for(unsigned i=0;ok&&i<blocks&&currentClip();++i)ok=writeBlock(samples);
     if(ok&&currentClip()){
-#ifdef CYBERBOX_VOICE
-        if(pull)ok=live(clip,pull,volume,reference,cfg.dma_buf_count);
-        else
-#endif
-        ok=clip.nativeRate?streamNative(clip):stream(clip);
+        ok=clip.nativeRate?streamNative(clip,cfg.dma_buf_count):stream(clip);
     }
     // 安装、中断释放和撤销引脚都在同一任务。空闲时停止时钟、释放 DMA。
     if(i2s_driver_uninstall(port)!=ESP_OK)ok=false;
@@ -294,27 +238,11 @@ static void worker(void *){
     for(;;){
         ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
         portENTER_CRITICAL(&mux);
-#ifdef CYBERBOX_VOICE
-        NetworkJob job=network;
-        void *arg=argument;
-        if(job){
-            network=nullptr;argument=nullptr;inNetwork=true;
-            portEXIT_CRITICAL(&mux);
-            // 上传时保证麦克风采集优先。进入下行回放后由语音任务提升解码优先级。
-            vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+2);
-            job(arg);
-            vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+8);
-            // 即使通知被合并，网络结束后也必须检查有无待响的闹钟。
-            portENTER_CRITICAL(&mux);
-            inNetwork=false;
-        }
-#endif
         Request clip=current;
         reading=clip.data;
         portEXIT_CRITICAL(&mux);
         if(!clip.data)continue;
 #ifdef CYBERBOX_VOICE
-        if(line)xSemaphoreTake(line,portMAX_DELAY);
         // 直播每帧解码 1152 样本。面板队列仅约 5 ms，不能等一次完整的解码。
         // 与面板同优先级轮转，避免首页加载抢占解码。语音和本地音效仍用原优先级。
         const bool broadcast=clip.nativeRate&&clip.duration==UINT32_MAX;
@@ -322,7 +250,6 @@ static void worker(void *){
         if(broadcast)vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+6);
         bool ok=snapshot().version!=clip.version||output(clip);
         if(broadcast)vTaskPrioritySet(nullptr,priority);
-        if(line)xSemaphoreGive(line);
 #else
         bool ok=output(clip);
 #endif
@@ -354,25 +281,6 @@ inline bool reserveWorker(){
     }
     return true;
 }
-#ifdef CYBERBOX_VOICE
-inline bool networkStopped(){
-    using namespace detail;
-    portENTER_CRITICAL(&mux);
-    const bool stopped=!network&&!inNetwork;
-    portEXIT_CRITICAL(&mux);
-    return stopped;
-}
-inline bool queueNetwork(detail::NetworkJob job,void *arg){
-    using namespace detail;
-    if(!task||!job)return false;
-    portENTER_CRITICAL(&mux);
-    const bool accepted=!network;
-    if(accepted){network=job;argument=arg;}
-    portEXIT_CRITICAL(&mux);
-    if(accepted)xTaskNotifyGive(task);
-    return accepted;
-}
-#endif
 inline bool enable(){
     using namespace detail;
     if(enabled)return true;
@@ -431,18 +339,4 @@ inline bool failed(){
     portEXIT_CRITICAL(&mux);
     return value;
 }
-#ifdef CYBERBOX_VOICE
-inline bool liveOutput(detail::Pull pull,const volatile uint8_t *volume,detail::Reference reference=nullptr){
-    using namespace detail;
-    if(!line||xSemaphoreTake(line,pdMS_TO_TICKS(350))!=pdTRUE)return false;
-    Request s={};s.version=snapshot().version;
-    // 与预置音效任务相同。仅在取样和送入 DMA 时短暂高于屏幕和 HTTP。
-    const auto priority=uxTaskPriorityGet(nullptr);
-    vTaskPrioritySet(nullptr,tskIDLE_PRIORITY+8);
-    bool ok=!playing()&&output(s,pull,volume,reference);
-    vTaskPrioritySet(nullptr,priority);
-    xSemaphoreGive(line);
-    return ok;
-}
-#endif
 } // namespace speakerDriver

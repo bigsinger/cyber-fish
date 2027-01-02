@@ -17,6 +17,9 @@ static std::atomic<unsigned> defaultScore{0},playScore{0};
 #if defined(CYBERBOX_WAKENET)
 // 只能由采音任务串行调用。关闭唤醒后不常驻模型、工作缓冲或后台任务。
 static model_iface_data_t *model = nullptr;
+#ifdef CYBERBOX_PLUGIN_METER
+static int weightBytes=0;
+#endif
 static int16_t *samples = nullptr;
 static size_t chunk = 0, filled = 0;
 
@@ -28,6 +31,9 @@ inline size_t sampleBytes() {return (chunk * sizeof(int16_t) + 15) & ~size_t(15)
 
 inline void end() {
     if (model) esp_sr_wakenet9_quantized.destroy(model);
+#ifdef CYBERBOX_PLUGIN_METER
+    if(weightBytes){services::meter::psram(0,-weightBytes);weightBytes=0;}
+#endif
     if (samples) {
         memset(samples, 0, chunk * sizeof(int16_t));
         heap_caps_free(samples);
@@ -48,8 +54,15 @@ inline bool begin(bool playback=false) {
         heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < 24 * 1024) return false;
     const auto &net = esp_sr_wakenet9_quantized;
     // 回放时近端声音会被喇叭遮盖，只在此阶段用高灵敏度模式。
+#ifdef CYBERBOX_PLUGIN_METER
+    const auto before=heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+#endif
     model = net.create("wn9_nihaoxiaozhi_tts", playback?DET_MODE_95:DET_MODE_90);
     if (!model) return false;
+#ifdef CYBERBOX_PLUGIN_METER
+    const auto after=heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+    if(after<before){weightBytes=int(before-after);services::meter::psram(0,weightBytes);}
+#endif
     // 两个单麦模式可能加载同一阈值。只调整回放实例，读取模型的实际结果。
     // 对不提供阈值接口或自带更灵敏参数的模型沿用原设置。
     if (playback && net.get_det_threshold && net.set_det_threshold) {

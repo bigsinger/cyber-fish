@@ -183,6 +183,28 @@ static BOX_RADIO_API bool schedule(unsigned ref,bool alarm,unsigned &ticket){
     portEXIT_CRITICAL(&control);
     return true;
 }
+// 仅复制有限的中文台名，保持原电台的顺序和名称。
+static BOX_RADIO_API unsigned asrNames(char (*out)[34],unsigned limit){
+    packages::StoreGuard guard;
+    Book book;
+    if(!guard.acquired||!book.read())return 0;
+    unsigned count=0;
+    for(unsigned i=0;i<book.count&&count<limit;i++){
+        const char *p=book.list[i]->name(),*sep=strstr(p,"·");
+        if(sep)p=sep+2;
+        unsigned n=0;
+        while(*p&&n+3<34){
+            auto s=(const unsigned char*)p;
+            if(s[0]>=0xe4&&s[0]<=0xe9&&s[1]&&s[2]&&(s[1]&192)==128&&(s[2]&192)==128){
+                unsigned cp=((s[0]&15)<<12)|((s[1]&63)<<6)|(s[2]&63);
+                if(cp>=0x4e00&&cp<=0x9fff){memcpy(out[count]+n,p,3);n+=3;}
+                p+=3;
+            }else ++p;
+        }
+        if(n>=6){out[count][n]=0;count++;}
+    }
+    return count;
+}
 // -1 非电台命令，0 拒绝，1 点播，2 停止。预览和真实转写走相同的动态目录。
 static BOX_RADIO_API int voiceTune(const char *text,char *preview,unsigned size){
     char query[96];

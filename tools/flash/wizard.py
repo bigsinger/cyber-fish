@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SETTINGS = ROOT / ".local" / "flash-wizard.json"
 NAVY, TEAL, INK, MUTED = "#113044", "#006d63", "#173548", "#496577"
 FONT = "Microsoft YaHei UI"
-NATIVE = ("智能语音", "网络电台", "日期时间", "TTS 语音合成")
+NATIVE = ("ASR 离线语音（含模型）", "网络电台", "日期时间", "TTS 语音合成")
 
 
 def preferences():
@@ -248,7 +248,7 @@ class Wizard:
         if self.moving:
             valid = valid and self.source.current() >= 0
             hint = ("A 只读，B 将被覆盖。复制固件、玩法、音频、留言、闹钟和已保存的设置。\n"
-                    "B 只保留兼容的赛博盒子配对。" +
+                    "B 保留独立身份，离线 ASR 无需配对。" +
                     ("A 有家庭网络时一并迁移。" if self.network.get() else "仅保留 B 兼容的家庭网络。"))
         else:
             valid = valid and self.fw is not None
@@ -264,7 +264,7 @@ class Wizard:
                     enabled.set(False)
             n = self.fw.theme_count if self.fw else 0
             hint = (f"将清空全部原数据，安装所选固件及 {n + 5*self.expand.get()} 个玩法。\n"
-                    "适合首次安装或重装。后续需要重新设置家庭网络和语音配对。" if factory else
+                    "适合首次安装或重装。后续需要重新设置家庭网络。" if factory else
                     "更新应用及必要的配套插件，保留玩法、音频、留言和设置。\n"
                     "适合同机型的赛博盒子。固定资源或布局不兼容时停止，不自动清除。")
         self.hint.configure(text=hint)

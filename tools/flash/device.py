@@ -180,7 +180,9 @@ def _validate(plan):
         _require(type(start) is int and isinstance(data, bytes) and 0 < len(data) <= _LIMITS[start] - start,
                  "固件分段为空或超出分区。")
     _image(segments[0], "引导程序")
-    _require(segments[0x8000] == _partitions(), "不符合小智 S3 16 MiB 分区表。")
+    offline = servicebank.offline(segments[_APP])
+    _require(segments[0x8000] == _partitions(offline), "不符合小智 S3 16 MiB 分区表。")
+    _require(not offline or len(segments[_APP]) <= servicebank.MODEL_AT - _APP, "应用与模型区重叠。")
     _application(segments[_APP], plan)
     bank = segments[_RESOURCES]
     if servicebank.build_id(segments[_APP]) is not None:
@@ -192,7 +194,11 @@ def _validate(plan):
 
 
 def _can_upgrade(before, plan, log=None):
-    for start, label in ((0, "引导"), (0x8000, "分区表"), (_RESOURCES, "固定资源"),
+    target_table = plan.segments[0x8000]
+    source_table = before[0x8000:0x8c00]
+    split = source_table == _partitions() and target_table == _partitions(True)
+    _require(split or source_table == target_table, "分区表不一致，不支持保留降级或未知布局。")
+    for start, label in ((0, "引导"), (_RESOURCES, "固定资源"),
                          (0x800000, "鱼缸图集"), (0xB00000, "共享图集")):
         data = plan.segments[start]
         _require(before[start:start + len(data)] == data,
@@ -215,6 +221,18 @@ def _can_upgrade(before, plan, log=None):
     folder = getattr(plan, "plugins", None) or Path(__file__).resolve().parents[2] / "packages/plugins"
     app = plan.segments[_APP]
     services = servicebank.upgrade_segments(before, old, app, folder)
+    if split:
+        _require(plan.hardware == 's3-speaker' and servicebank.offline(app)
+                 and len(app) <= servicebank.MODEL_AT - _APP, "仅允许离线识别机型分出模型区。")
+        # 只切分旧 factory 区。保留表所在扇区的保留字节，绝不移动 NVS 和用户分区。
+        services[0x8000] = target_table + before[0x8c00:0x9000]
+        if log:
+            log("单独划出离线识别模型区，写后校验通过再更新分区表。")
+        if 0 in servicebank.snapshot(before, servicebank.build_id(old)) or 0x770000 in services:
+            model = servicebank.read_model(Path(folder).parent / 'models')
+            services[servicebank.MODEL_AT] = model.ljust((len(model) + 4095) & ~4095, b'\xff')
+    elif servicebank.offline(app):
+        _require(servicebank.offline(old), '现有分区表与离线语音应用标识不符。')
     if plan.hardware != "s3-speaker":
         return services
     try:
@@ -292,15 +310,19 @@ def _write(tool, esp, plan):
         return _write_segments(tool, esp, plan.segments, True)
     updates = {_APP: plan.segments[_APP], **getattr(plan, "updates", {})}
     # esptool 会按地址排序。必须单独提交备用目录，不能先于新数据页写入。
+    table = {0x8000: updates.pop(0x8000)} if 0x8000 in updates else {}
     commit = {p: updates.pop(p) for p in plugcatalog.DIRECTORIES if p in updates}
     _require(len(commit) <= 1, "玩法目录只能写入备用页。")
     _write_segments(tool, esp, updates, False)
-    if commit:
+    if commit or table:
         for start, data in updates.items():
             _verify(esp, start, data)
-        _write_segments(tool, esp, commit, False)
-        for start, data in commit.items():
-            _verify(esp, start, data)
+        for final in (commit, table):
+            if not final:
+                continue
+            _write_segments(tool, esp, final, False)
+            for start, data in final.items():
+                _verify(esp, start, data)
 
 
 def _write_segments(tool, esp, segments, factory):
@@ -320,10 +342,12 @@ def _write_segments(tool, esp, segments, factory):
 def _verify_install(esp, plan, before, progress):
     if plan.mode == "upgrade":
         _verify(esp, _APP, plan.segments[_APP])
-        _verify(esp, 0, before[:_APP])
         start, expected = _RESOURCES, bytearray(before)
         for offset, data in getattr(plan, "updates", {}).items():
             expected[offset:offset + len(data)] = data
+        _verify(esp, 0, expected[:_APP])
+        if servicebank.offline(plan.segments[_APP]):
+            start = servicebank.MODEL_AT
     else:
         start, expected = 0, bytearray(b"\xff") * _SIZE
         for offset, data in plan.segments.items():
@@ -332,7 +356,7 @@ def _verify_install(esp, plan, before, progress):
     block = 1024 * 1024
     for pos in range(start, _SIZE, block):
         _verify(esp, pos, expected[pos:pos + block])
-        progress(85 + 14 * (pos + block - start) / (_SIZE - start))
+        progress(85 + 14 * (min(_SIZE, pos + block) - start) / (_SIZE - start))
 
 
 def flash(device: Device, plan, backup_root: Path, log: Callable[[str], None],

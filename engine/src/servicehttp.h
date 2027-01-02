@@ -21,8 +21,9 @@ static esp_err_t ttsRoute(httpd_req_t *r){
     httpd_resp_set_type(r,"application/json");httpd_resp_set_hdr(r,"Cache-Control","no-store");
     return httpd_resp_send(r,j.buffer,j.n);
 }
-static esp_err_t voiceRoute(httpd_req_t *r){
-    if(!services::voice())return fail(r,"409 Conflict","voice inactive");
+#include "asrmodelhttp.h"
+static esp_err_t asrRoute(httpd_req_t *r){
+    if(!services::voice())return fail(r,"409 Conflict","asr inactive");
     services::meter::Scope route(0);
     return voiceHttp(r);
 }

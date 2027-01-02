@@ -74,7 +74,7 @@ const addonRequest=(route,u,req)=>{
 };
 const empty=id=>({id,name:'',url:'',plays:0,pinned:false});
 const stream={phase:'idle',station:-1,rate:44100,kbps:128,error:'',retries:0,minutes:0,remaining:0,radioRev:1,stations:[]};
-const services={abi:1,free:4096,heap:60000,psram:4194304,items:['voice','radio'].map((id,i)=>({id,name:['智能语音','网络电台'][i],installed:!i,running:false,auto:false,bytes:1024,capacity:4096,version:'4.0.0',error:''}))};
+const services={abi:1,free:4096,heap:60000,psram:4194304,items:['asr','radio'].map((id,i)=>({id,name:['ASR 离线语音','网络电台'][i],installed:!i,running:false,auto:false,bytes:1024,capacity:4096,version:'4.0.0',error:''}))};
 services.items.push({id:'calendar',name:'日期时间',installed:true,running:false,auto:false,bytes:1024,capacity:65536,version:'4.2.0',error:''});
 const idleCosts={ramBytes:0,psramBytes:0,cpu10:0};
 services.items.push({id:'tts',name:'TTS 语音合成',installed:true,running:false,auto:false,bytes:154080,capacity:262144,version:'4.11.0',error:''});
@@ -86,7 +86,8 @@ s.sound.alarms=[];
 const calendar={rev:1,today:20260101,lunar:'农历十一月十三',term:'',holiday:'元旦',builtIn:[2025,2026,2027],
  cfg:{enabled:false,minute:540,clip:-1,holiday:true,terms:true,lunar:true,events:true},years:[],events:[[20261225,'节日甲']]};
 const names=Array.from({length:17},(_,i)=>'分类'+i),lists=names.map(n=>[n]);
-const voice={official:true,code:'',enabled:false,wake:false,control:false,idle:60,theme:'',url:'',hasToken:false,wakeAvailable:true,state:'off',level:0,peak:0,error:'',online:true};
+const asr={enabled:false,wake:false,control:false,barge:true,idle:60,theme:'',powerOff:false,wakeAvailable:true,state:'off',level:0,peak:0,error:'',wakes:0,follow:6,remaining:0,recognized:0,switched:0,commands:3,modelReady:true,lastText:'',confidence:0,selfDone:0};
+const model={installed:false,bytes:0,name:'MultiNet 5 Q8 · 中文',version:'1.0.0',limit:2300000};
 const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x04034b50);
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--disable-background-networking','--no-proxy-server']});
@@ -107,12 +108,12 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
    if(path==='/state'&&req.headers()['x-pin']!=='012345')return route.fulfill({status:401});
    if(path==='/state')return route.fulfill({json:s});
    if(path==='/notes')return route.fulfill({json:{rev:1,names,lists,defaults:lists}});
-   if(!['/plugins','/radio','/voice','/addons','/calendar','/tts'].includes(path))return binary(Buffer.alloc(0));
+   if(!['/plugins','/radio','/asr','/asr-model','/addons','/calendar','/tts'].includes(path))return binary(Buffer.alloc(0));
    assert.equal(req.headers()['x-pin'],'012345');
    if(expired)return route.fulfill({status:401});
    if(!post){
     reads.push(path);
-    const data={'/addons':apps,'/plugins':services,'/radio':stream,'/voice':voice,'/calendar':calendar,'/tts':{phase:0,runs:0,result:0}};
+    const data={'/addons':apps,'/plugins':services,'/radio':stream,'/asr':asr,'/asr-model':model,'/calendar':calendar,'/tts':{phase:0,runs:0,result:0}};
     if(path==='/radio'&&Number(u.searchParams.get('rev'))===stream.radioRev){
      const {stations,...brief}=stream;return route.fulfill({json:brief})
     }
@@ -121,6 +122,16 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
    assert.equal(req.headers()['x-lagoon'],'1');writes.push(path);
    if(path==='/addons')return addonRequest(route,u,req);
    const body=req.postData();
+   if(path==='/asr-model'){
+    assert.ok(!services.items[0].running);
+    if(body==='remove'){model.installed=false;model.bytes=0}
+    else{
+     assert.equal(req.headers()['content-type'],'application/octet-stream');
+     if(!zip.equals(req.postDataBuffer()))return route.fulfill({status:422});
+     model.installed=true;model.bytes=zip.length
+    }
+    return route.fulfill({json:model})
+   }
    if(path==='/tts'){
     assert.ok(services.items[3].running);
     assert.equal(body,'say\n早上好');
@@ -181,7 +192,7 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
    else if(action==='remove')item.installed=item.auto=item.running=false;
    else if(['start','stop'].includes(action)){
     item.running=action==='start';
-    if(id==='voice')Object.assign(item,item.running?{ramBytes:12344,psramBytes:2039876,cpu10:-1}:idleCosts)
+    if(id==='asr')Object.assign(item,item.running?{ramBytes:12344,psramBytes:2039876,cpu10:-1}:idleCosts)
    }
    else assert.fail(body);
    return route.fulfill({json:{ok:true,reboot:action==='remove'}})
@@ -189,15 +200,15 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   const $=q=>p.locator(q),wait=()=>p.waitForFunction(()=>!busy&&online);
   const click=async q=>{await $(q).tap();await wait()};
   const expectText=(q,text)=>p.waitForFunction(([q,text])=>document.querySelector(q)?.textContent.includes(text),[q,text]);
-  const v='[data-plugin="voice"] ',r='[data-plugin="radio"] ';
+  const v='[data-plugin="asr"] ',r='[data-plugin="radio"] ';
   await p.goto('http://box.invalid/');
   await $('#pin').fill('012345');await $('#pin').press('Enter');await wait();
   assert.deepEqual(await $('#nav button').allTextContents(),['布置','互动','插件','资源','全局','设置']);
-  assert.equal(await $('#global #voiceBox').count(),0);assert.deepEqual(reads,[]);
+  assert.equal(await $('#global #asrBox').count(),0);assert.deepEqual(reads,[]);
   await click('#tab-plugins');await expectText('#pluginSpace','4 KiB');
-  assert.deepEqual(await $('#pluginList .pluginItem').evaluateAll(rows=>rows.map(e=>e.dataset.plugin)),['voice','radio','calendar','tts']);
+  assert.deepEqual(await $('#pluginList .pluginItem').evaluateAll(rows=>rows.map(e=>e.dataset.plugin)),['asr','radio','calendar','tts']);
   await expectText('#pluginHeap','58.6 KiB');await expectText('#pluginRam','4096.0 KiB');
-  await expectText('#addonCount','0 / 8');assert.deepEqual(reads,['/plugins','/addons']);assert.ok(await $('#voiceBox').isHidden()&&await $('#radioBox').isHidden());
+  await expectText('#addonCount','0 / 8');assert.deepEqual(reads,['/plugins','/addons']);assert.ok(await $('#asrBox').isHidden()&&await $('#radioBox').isHidden());
   // 旧接口无计量字段、或未安装时，不将闪存容量当作 RAM。
   const costs=q=>$(q+'.serviceUsage b').allTextContents();
   const zero=['0 B','0 B','0.0%'];
@@ -309,17 +320,31 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   await click(cal);await expectText('#calAlertState','09:00');
   await click(v+'[role=switch]');assert.equal(await $(v+'[role=switch]').getAttribute('aria-checked'),'true');
   assert.equal(services.items[0].running,false);
-  await click(v+'.pluginRun');await $('#voiceBox').waitFor();
-  assert.ok(!reads.includes('/voice'));
+  // 停止状态才允许换模型，拒绝非 ZIP、超限和错误模型，刷新后可继续。
+  await click(v+'.asrModel summary');await expectText('#modelState','未安装');
+  const choose=buffer=>$('#modelFile').setInputFiles({name:'mn5q8-cn.zip',mimeType:'application/zip',buffer});
+  await choose(Buffer.alloc(model.limit+1));await expectText('#modelNotice','最大');
+  await choose(Buffer.alloc(500));await expectText('#modelNotice','无需解压');
+  assert.ok(!writes.includes('/asr-model'));
+  await choose(Buffer.concat([zip,zip]));await expectText('#modelNotice','校验未通过');
+  await click('#modelReload');await expectText('#modelState','未安装');
+  await choose(zip);await expectText('#modelNotice','模型安装完成');
+  assert.equal(model.bytes,zip.length);
+  await click(v+'.pluginRun');await $('#asrBox').waitFor();
+  assert.ok(await $('#modelRemove').isDisabled()&&await $('#modelInstall').isDisabled());
+  assert.ok(!reads.includes('/asr'));
   assert.deepEqual(await costs(v),['12.1 KiB','1.95 MiB','采样中']);
   services.items[0].cpu10=287;
   await expectText(v+'.serviceUsage','28.7%');
   services.items[0].cpu10=0;
   await expectText(v+'.serviceUsage','0.0%');
   assert.deepEqual(await costs(v),['12.1 KiB','1.95 MiB','0.0%']);
-  await click('#voiceBox .panelFold');await expectText('#voiceState','已关闭');assert.ok(reads.includes('/voice'));
-  await click(v+'.pluginRun');assert.ok(await $('#voiceBox').isHidden());
+  await click('#asrBox .panelFold');await expectText('#asrState','已关闭');assert.ok(reads.includes('/asr'));
+  await click(v+'.pluginRun');assert.ok(await $('#asrBox').isHidden());
   assert.deepEqual(await costs(v),zero);
+  await click('#modelRemove');await expectText('#modelNotice','已移除模型');
+  assert.equal(model.installed,false);
+  await click(v+'.asrModel summary');
   const upload=async buffer=>{
    const picker=p.waitForEvent('filechooser');await $(r+'.pluginUpload').click();
    await (await picker).setFiles({name:'radio.zip',mimeType:'application/zip',buffer})
@@ -518,6 +543,6 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   assert.equal(await $('#pluginList .pluginItem').count(),4);
   await touch.detach();
   assert.deepEqual(errors,[]);
-  console.log('插件控制台通过 · 中文 TTS 启停与输入长度、逐插件 RAM/PSRAM/CPU 采样与无读数兼容、双扩展热插拔、权限确认、表单和回滚备份、访问码、安装更新、重启重连、启停自启、语音按需加载、电台管理和播放、日期闹钟和字模、扩展指标权限和多行状态、卸载、页签轮询及窄屏');
+  console.log('插件控制台通过 · 中文识别模型安装与移除、TTS 启停与输入长度、逐插件 RAM/PSRAM/CPU 采样与无读数兼容、双扩展热插拔、权限确认、表单和回滚备份、访问码、安装更新、重启重连、启停自启、语音按需加载、电台管理和播放、日期闹钟和字模、扩展指标权限和多行状态、卸载、页签轮询及窄屏');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e.stack);process.exitCode=1});

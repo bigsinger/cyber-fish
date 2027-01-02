@@ -169,12 +169,24 @@ def prepare(work,variant,local):
             raise ValueError("语音映射表超出 12 KiB 或包含非法内容")
         (work/"src/voicecommands_default.h").write_bytes(
             ('static constexpr char voiceDefaults[]=R"CBVR('+rules+')CBVR";\n').encode())
-        import voicewire, voicewake, radio_net
+        import voicewake, radio_net
         radio_net.prepare(work)
-        voicewire.prepare(work)
+        layout=work/"partitions.csv"
+        original="factory, app, factory, 0x10000, 0x3f0000,"
+        if original not in layout.read_text("utf8"):
+            raise ValueError("无法识别 S3 应用区")
+        layout.write_bytes(layout.read_text("utf8").replace(original,
+            "factory, app, factory, 0x10000, 0x1d0000,\nmnmodel, data, 0x44, 0x1e0000, 0x220000,").encode())
+        config=work/"platformio.ini"
+        config.write_bytes(config.read_bytes().replace(b"maximum_size = 4128768",b"maximum_size = 1900544"))
+        pinyin=(ROOT/"plugins/tts/zh.bin").read_bytes()
+        if len(pinyin)!=41984:
+            raise ValueError("拼音字表不完整")
+        (work/"src/asr_dict.c").write_bytes(("#include <stdint.h>\nconst uint8_t asr_pinyin[41984] __attribute__((aligned(16)))={\n"+
+            ",\n".join(",".join(map(str,pinyin[i:i+64])) for i in range(0,len(pinyin),64))+"};\n").encode())
         voicewake.prepare(work)
         shutil.copyfile(ROOT/"tools/linkservices.py", work/"linkservices.py")
-        for plugin in ("radio","calendar"):
+        for plugin in ("radio","calendar","asr"):
             source=ROOT/"plugins"/plugin
             if source.is_dir():
                 shutil.copytree(source,work/"src"/plugin,dirs_exist_ok=True,ignore=shutil.ignore_patterns("tests"))

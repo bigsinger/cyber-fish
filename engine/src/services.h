@@ -24,8 +24,8 @@ static esp_err_t http(httpd_req_t*);
 static void overlay(uint16_t*);
 }
 namespace services {
-static const char *const ids[servicebank::slots]={"voice","radio","calendar","tts"};
-static const char *const names[servicebank::slots]={"智能语音","网络电台","日期时间","TTS 语音合成"};
+static const char *const ids[servicebank::slots]={"asr","radio","calendar","tts"};
+static const char *const names[servicebank::slots]={"ASR 离线语音","网络电台","日期时间","TTS 语音合成"};
 static unsigned lookup(const char *key){
     for(unsigned i=0;i<servicebank::slots;i++)if(!strcmp(key,ids[i]))return i;
     return servicebank::slots;

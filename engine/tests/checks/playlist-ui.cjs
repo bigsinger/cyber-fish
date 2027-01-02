@@ -42,7 +42,7 @@ const WAV=()=>{
   assert.equal(u.origin,'http://box.invalid');
   if(path==='/')return binary(html,'text/html; charset=utf-8');
   if(path==='/notes'&&req.method()==='GET')return route.fulfill({json:{rev:s.notes.rev,names,lists,defaults:lists.map((l,i)=>i<16?l:[]),custom:lists.map(a=>a.map(()=>false))}});
-  if(path==='/voice')return route.fulfill({json:stub});
+  if(path==='/asr')return route.fulfill({json:stub});
   if(path==='/screen'||path==='/bundle'){
    if(path==='/bundle'||!u.search)return binary(Buffer.alloc(115200));const b=Buffer.alloc(115208);b.writeUInt32LE(++seq,0);return binary(b)
   }

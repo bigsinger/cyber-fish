@@ -58,10 +58,11 @@ def _factory(raw, resources):
     plan, parts = adapter.bank.read(resources)
     files = unpack(raw)
     release.include_licenses(files)
-    release.validate_partitions(files[CORE[1]])
+    offline=b"/asr-model" in files[CORE[2]]
+    release.validate_partitions(files[CORE[1]],offline)
     app = files[CORE[2]]
     adapter.build.validate_app(files[CORE[0]], maximum=0x8000)
-    adapter.build.validate_app(app, maximum=adapter.MAXAPP)
+    adapter.build.validate_app(app, maximum=0x1D0000 if offline else adapter.MAXAPP)
     linked = adapter.assemble(resources, app=app)
     if (("CBR1-"+plan["layout"]).encode() not in app or
             (b"speaker-v1" in app) != (plan["target"] == "s3-speaker") or
@@ -187,12 +188,12 @@ def publish_plugins(work, out, key=None):
         raise ValueError("原生服务数量与目标固件不符")
     import subprocess
     subprocess.run(["node", str(Path(__file__).resolve().parent/"plugins/tts/build.cjs"), str(inputs/"tts.bin")], check=True)
-    for i, name in enumerate((*servicebank.SERVICES, "tts")):
+    for i, name in enumerate((*servicebank.LOCAL_SERVICES, "tts")):
         image=(inputs/(name+".bin")).read_bytes()
         if len(image)<1024 or image[128:1024] in app:
             raise ValueError("原生插件仍在主应用中或插件不完整")
         if key.is_file():
-            blob=servicebank.make_zip(i,image,servicebank.TTS_ABI if i == 3 else build,key,version=0x040b00)
+            blob=servicebank.make_zip(i,image,servicebank.TTS_ABI if i == 3 else build,key,version=0x040c00)
         else:
             # 没有发行密钥时，仅可复用逐字节等价的同构建官方产物。
             existing=Path(__file__).resolve().parents[1]/"packages/plugins"/(name+".zip")
@@ -203,6 +204,10 @@ def publish_plugins(work, out, key=None):
         if info["id"]!=i or info["image"]!=image:
             raise ValueError("插件与链接产物不匹配")
         files[name+".zip"]=blob
+    if not servicebank.offline(app):
+        raise ValueError("需要离线 ASR 引擎")
+    model=servicebank.read_model(Path(__file__).resolve().parents[1]/"packages/models")
+    release.write_new(Path(out)/"models",{servicebank.MODEL_NAME:model})
     release.write_new(Path(out)/"plugins",files)
     return files
 
@@ -310,10 +315,11 @@ def compose(folder, selected=None, flash=None, hardware=None, audio=False):
         raise ValueError("公共包布局不匹配")
     if with_audio:
         files[BASE[0]] = _link_audio(bank, load("audio"), target)
-    release.validate_partitions(files[CORE[1]])
+    offline=b"/asr-model" in files[CORE[2]]
+    release.validate_partitions(files[CORE[1]],offline)
     adapter.build.validate_app(files[CORE[0]], maximum=0x8000)
     app = files[CORE[2]]
-    adapter.build.validate_app(app, maximum=adapter.MAXAPP)
+    adapter.build.validate_app(app, maximum=0x1D0000 if offline else adapter.MAXAPP)
     layout = target["layout"]
     bank = files[BASE[0]]
     if (("CBR1-"+layout).encode() not in app or bank[:4] != b"CBR1" or

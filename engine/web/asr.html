@@ -1,0 +1,77 @@
+<div id="asrBox" hidden>
+<div class="row"><h2>ASR 离线语音</h2><small id="asrState" role="status">正在读取…</small></div>
+<div id="asrPower" hidden>
+<div class="row"><span>已软关机 · 黑屏静音</span><button type="button" class="primary" id="asrPowerOn" disabled>恢复开机</button></div>
+<small>也可按机身 BOOT 键恢复。</small>
+</div>
+<div id="asrMissing" hidden>
+<strong>需要中文识别模型</strong>
+<small>先在「原生插件」停止 ASR，展开「识别模型」安装 mn5q8-cn.zip，再启动 ASR。</small>
+<button type="button" id="asrLocate" class="full">前往模型管理</button>
+</div>
+<div class="row"><h3>启用离线识别</h3><button type="button" class="wSwitch" id="asrEnabled" role="switch" aria-label="启用离线识别" aria-checked="false"></button></div>
+<small>对着盒子说中文短句。声音在盒子里处理，不上传录音。识别词表内的指令，无需联网。</small>
+<div class="row"><h3>识别后执行指令</h3><button type="button" class="wSwitch" id="asrControl" role="switch" aria-label="识别后执行指令" aria-describedby="asrControlHint" aria-checked="false"></button></div>
+<small id="asrControlHint">关闭可只看识别结果。开启后可切换鱼缸、调节音量与亮度或喂食。若识别到“关机”会立即软关机，按 BOOT 键恢复。</small>
+<div class="asrCard">
+<div class="row"><strong id="asrLast" role="status">等待第一条指令</strong><span id="asrConfidence"></span></div>
+<small id="asrCounts"></small>
+<div class="row asrActions">
+<button type="button" id="asrTalk" class="primary" disabled>按住说话</button>
+<button type="button" id="asrAbort" disabled>停止</button>
+</div>
+<small id="asrHint"></small>
+<small id="asrError" role="alert"></small>
+</div>
+<details class="assetGroup" id="asrWords">
+<summary>可以说什么<small id="asrWordCount"></small></summary>
+<div class="assetItems">
+<small>当前玩法实际可识别的短句。切换玩法或修改映射后，可重新读取。</small>
+<div class="asrSearch"><input type="search" id="asrFilter" placeholder="查找指令" aria-label="查找可说的短句" autocomplete="off"><button type="button" id="asrReload">重新读取</button></div>
+<small id="asrWordNotice" role="status"></small>
+<div id="asrChips" role="group" aria-label="可说的短句"></div>
+<h3>用合成音自检</h3>
+<div class="asrSearch"><input id="asrPhrase" type="text" maxlength="10" aria-label="要自检的短句" autocomplete="off" placeholder="选一句或输入中文"><button id="asrCheck" type="button" disabled>静默自检</button></div>
+<small id="asrCheckInfo" role="status"></small>
+<small>用 TTS 在盒内合成并识别，不发声、不执行动作。结果仅供参考，实际使用请对着麦克风说话。</small>
+</div>
+</details>
+<div class="row div"><h3>唤醒词「你好小智」</h3><button type="button" class="wSwitch" id="asrWake" role="switch" aria-label="离线唤醒" aria-checked="false"></button></div>
+<small id="asrWakeHint"></small>
+<div class="row"><h3>听电台时也能唤醒</h3><button type="button" class="wSwitch" id="asrBarge" role="switch" aria-label="听电台时也能唤醒" aria-describedby="asrBargeHint" aria-checked="true"></button></div>
+<small id="asrBargeHint">开启离线唤醒后，听电台时也可说“你好小智”，等屏幕显示“请说话”再说指令。</small>
+<div class="row"><label for="asrFollow">识别后继续听</label><select id="asrFollow" style="width:auto" aria-describedby="asrFollowHint"><option value="0">关闭</option><option value="3">3 秒</option><option value="6" selected>6 秒</option><option value="10">10 秒</option><option value="15">15 秒</option></select></div>
+<small id="asrFollowHint">倒计时内可以直接说下一条指令，无需再次唤醒。</small>
+<div class="row div"><h3>麦克风</h3><button type="button" id="asrTest" disabled>本地自检 · 8 秒</button></div>
+<div class="row"><meter id="asrMeter" min="0" max="100" value="0" aria-label="麦克风电平"></meter><span id="asrLevel">0% · 峰值 0%</span></div>
+<small>自检时对着盒子说话，查看音量变化。</small>
+<details class="assetGroup" id="asrRules">
+<summary>指令映射表<small id="asrRuleKind"></small></summary>
+<div class="assetItems">
+<small id="asrRuleGuide">离线短句只用中文或数字，每句 2 至 10 个字。每行一条，等号左侧为动作，右侧用 | 分隔说法。整行注释以 # 开头。更新固件前建议先导出 TXT 备份。</small>
+<code>主题/赛博鱼缸 = 水族箱|渔缸<br>互动/赛博鱼缸/1 = 喂食|投喂<br>音量/0 = 关声音|静音<br>直达/赛博壁炉 = 暖和一下</code>
+<textarea id="asrRuleText" aria-label="编辑指令映射" aria-describedby="asrRuleGuide asrRuleSize" rows="8" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" disabled></textarea>
+<small id="asrRuleSize"></small>
+<div class="asrRuleTools">
+<button type="button" id="asrRuleImport" disabled>导入 TXT</button>
+<input id="asrRuleFile" type="file" accept=".txt,text/plain" hidden>
+<button type="button" id="asrRuleExport" disabled>导出 TXT</button>
+<button type="button" id="asrRuleReset" disabled>恢复默认</button>
+<button type="button" id="asrRuleSave" class="primary" disabled>保存映射</button>
+</div>
+<small id="asrRuleNotice" role="status"></small>
+<button type="button" id="asrRuleRetry" hidden>重新读取</button>
+<div class="asrRuleTry"><input id="asrRuleQuery" type="text" placeholder="输入一句话" aria-label="要匹配的短句" aria-describedby="asrRuleTryHint" autocomplete="off" enterkeyhint="go"><button type="button" id="asrRuleTest" disabled>预览匹配</button></div>
+<small id="asrRuleTryHint">只检查已保存的映射，不执行动作。麦克风可识别的短句以「可以说什么」为准。</small>
+<small id="asrRuleResult" role="status"></small>
+</div>
+</details>
+<div class="row div"><label for="asrTheme">自动待机</label><select id="asrTheme"><option value="">保持原玩法</option></select></div>
+<div class="row" id="asrDelay" hidden><label for="asrIdle">空闲时长</label><div><input type="number" inputmode="numeric" id="asrIdle" min="10" max="3600" step="1" required value="60"> 秒</div></div>
+<small>选择待机玩法后，保持插件运行，关闭识别也可自动切换。</small>
+<small>查看地址时，连按两次 BOOT，第二次按住 3 秒。未启用语音时，直接按住 3 秒。</small>
+<div id="asrFooter">
+<button type="button" id="asrSave" class="full primary" disabled>保存识别与待机设置</button>
+<small id="asrNotice" role="status"></small>
+</div>
+</div>

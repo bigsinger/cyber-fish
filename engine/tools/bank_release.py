@@ -11,14 +11,13 @@ import build_bank as s3
 LUA_LICENSE = "LICENSE-Lua.txt"
 VOICE_LICENSES = {
     "LICENSE-ESP-SR.txt": "wakenet9/LICENSE",
-    "LICENSE-ESP-Audio-Codec.txt": "esp_audio_codec-LICENSE.txt",
     "LICENSE-Apache-2.0.txt": "wakenet9/APACHE-2.0.txt",
 }
 
 
 def voice_notices(app):
     """旧扬声器包只有本地音效，需同时确认扬声器和语音路由。"""
-    if b"speaker-v1" not in app or b"/voice" not in app:
+    if b"speaker-v1" not in app or b"/asr" not in app:
         return ()
     if b"xiaole_20220719" in app:
         raise ValueError("旧应用仍含本地合成音库，请重新构建后打包")
@@ -50,12 +49,14 @@ def include_licenses(files):
             raise ValueError(f"语音组件许可文件不一致 {name}")
 
 
-def validate_partitions(raw):
+def validate_partitions(raw, offline=False):
     rows=[
         (1,2,0x9000,0x6000,b"nvs"),(1,1,0xf000,0x1000,b"phy_init"),
         (0,0,0x10000,s3.MAXAPP,b"factory"),(1,0x43,s3.START,s3.CAPACITY,b"resources"),
         (1,0x41,0x800000,0x200000,b"themes"),(1,0x40,0xa00000,0x40000,b"fishnotes"),
         (1,0x42,0xb00000,0x500000,b"boxart")]
+    if offline:
+        rows[2:3]=[(0,0,0x10000,0x1D0000,b"factory"),(1,0x44,0x1E0000,0x220000,b"mnmodel")]
     records=b"".join(struct.pack("<HBBII16sI",0x50aa,*r,0) for r in rows)
     check=b"\xeb\xeb"+b"\xff"*14+hashlib.md5(records).digest()
     if raw!=(records+check).ljust(3072,b"\xff"):
@@ -86,8 +87,9 @@ def export(work,output):
     part=(obj/"partitions.bin").read_bytes()
     app=(obj/"firmware.bin").read_bytes()
     s3.build.validate_app(boot,maximum=0x8000)
-    validate_partitions(part)
-    s3.build.validate_app(app,maximum=s3.MAXAPP)
+    offline=b"/asr-model" in app
+    validate_partitions(part,offline)
+    s3.build.validate_app(app,maximum=0x1D0000 if offline else s3.MAXAPP)
     if b"CyberBox4Api:" in app:
         import servicebank, check_xip
         check_xip.check(work/"plugins/symbols.elf")

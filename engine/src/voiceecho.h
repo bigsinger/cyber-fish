@@ -4,7 +4,7 @@
 
 // 只估计喇叭与麦克风之间的采样时差，不改动扬声器 PCM。
 namespace voiceEcho {
-constexpr unsigned frame=256, capacity=4096;
+constexpr unsigned frame=256, capacity=8192;
 struct Delay {
     // 32 ms 历史按每四点一组降采样，点积上界 128 * 2048²。
     int16_t mic[128]{};
@@ -27,7 +27,9 @@ struct Delay {
     // 对静音、混响、周期重复峰和双讲不作强制更新。
     bool estimate(const int16_t *ring,unsigned end,unsigned written){
         constexpr int first=-768,last=192,advance=96;
-        if(end<1280||end+last>written||written-end>capacity-1536)return false;
+        // 电台 44.1 kHz 转 16 kHz 后写位置可能不按四采样点对齐。
+        end &= ~3u;
+        if(end<1280||end>written||written-end<unsigned(last)||written-end>capacity-1536)return false;
         int energy=0;
         for(int x:mic)energy+=x*x;
         if(energy<128*6*6)return false;
@@ -73,30 +75,4 @@ struct Delay {
     }
 };
 
-// 只保留唤醒词匹配进度，兼容“你好，小智”和分句下发的字幕。
-struct Phrase {
-    unsigned matched=0;
-    bool feed(const char *p){
-        bool found=false;
-        static const char word[]="你好小智";
-        while(p&&*p){
-            const auto c=static_cast<unsigned char>(*p);
-            if(c<128){
-                if((c>='0'&&c<='9')||(c>='a'&&c<='z')||(c>='A'&&c<='Z'))matched=0;
-                ++p;continue;
-            }
-            unsigned n=c<0xe0?2u:c<0xf0?3u:4u;
-            unsigned len=1;
-            while(len<n&&(static_cast<unsigned char>(p[len])&0xc0)==0x80)++len;
-            if(len==3&&!memcmp(p,word+matched,3)){
-                matched+=3;
-                if(matched==sizeof(word)-1){found=true;matched=0;}
-            }else if(c!=0xe3&&c!=0xef){
-                matched=len==3&&!memcmp(p,word,3)?3:0;
-            }
-            p+=len;
-        }
-        return found;
-    }
-};
 } // namespace voiceEcho

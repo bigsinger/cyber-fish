@@ -84,6 +84,23 @@
 <small id="pluginNotice" role="status"></small>
 <small>停止会释放运行资源，保留安装包和设置。下次开机是否运行由“开机自启”决定。安装或更新请选择配套 ZIP。</small>
 </div>
+<template id="asrModelPanel">
+<details class="assetGroup asrModel">
+<summary>识别模型<small id="modelState">MultiNet 5 Q8</small></summary>
+<div class="assetItems">
+<small id="modelInfo">中文识别数据与 ASR 插件分开安装。</small>
+<small id="modelHelp">查看状态后选择模型 ZIP。</small>
+<div class="row">
+<button type="button" id="modelInstall" class="primary" disabled>安装模型</button>
+<input type="file" id="modelFile" accept=".zip,application/zip" hidden>
+<button type="button" id="modelRemove" hidden>移除模型</button>
+<button type="button" id="modelReload">刷新</button>
+</div>
+<progress id="modelProgress" hidden aria-label="正在更新识别模型"></progress>
+<small id="modelNotice" role="status"></small>
+</div>
+</details>
+</template>
 <!-- SERVICES -->
 <div id="ttsBox" hidden>
 <div class="row"><h2>TTS 语音合成</h2><small>本机离线播报</small></div>
@@ -93,14 +110,14 @@
 <small id="ttsNotice" role="status" aria-live="polite"></small>
 <small>音量跟随全局设置。闹钟和提醒可在「日期时间」里选择语音合成。</small>
 </div>
-<!-- VOICE -->
+<!-- ASR -->
 <div id="radioBox" hidden>
 <div class="row"><h2>网络电台</h2><small id="radioState" role="status">正在读取…</small></div>
 <div class="row" id="radioNow"><div><strong id="radioTitle">选择电台</strong><small id="radioInfo"></small></div><button type="button" id="radioStop" disabled>停止</button></div>
 <small id="radioError" role="alert"></small>
 <small id="radioHint">盒子直接收听，关闭网页后继续播放。音量可在「全局」调节。</small>
 <div class="row"><label for="radioMinutes">定时停止</label><input id="radioMinutes" type="number" min="0" max="1440" step="1" required inputmode="numeric" value="0"><span>分钟</span></div>
-<small>0 分钟不限时，下次点播放生效。语音对话或有声闹钟会停止收听。</small>
+<small>0 分钟不限时，下次点播放生效。有声闹钟会停止收听。</small>
 <div id="radioTools">
 <button type="button" id="radioSaved" aria-controls="radioList" aria-pressed="true">我的电台</button>
 <button type="button" id="radioBrowse" aria-controls="radioPresets" aria-pressed="false">预设电台</button>

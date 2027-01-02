@@ -240,68 +240,11 @@ static void systemSnapshots() {
     scene3::systemSampler=nullptr;
 }
 
-static void voiceCommands() {
+static void localSpeech() {
     Script s;
-    int v[12] = {};
-    static std::string last;
-    static int calls;
-    static bool accept;
-    // 无语音驱动时，与受理失败一样返回布尔值，不关闭虚拟机。
-    assert(load(s, R"(
-        function on_tick()
-            if voice.available() ~= false or voice.say("测试") ~= false then missing() end
-        end
-    )"));
+    int v[12]={};
+    assert(load(s, "function on_tick() if voice or tts.available() or tts.say('测试') then missing() end end"));
     assert(s.run(8,0,0,0,v));
-    scene3::voiceSay = [](const char *text, size_t n) {
-        last.assign(text,n);
-        ++calls;
-        return accept;
-    };
-    // 官方模式没有自定义文本合成能力，即使有网络问答也不宣告朗读可用。
-    scene3::voiceReady = [](){return false;};
-    assert(load(s, "function on_tick() if voice.available() then missing() end end"));
-    assert(s.run(8,0,0,0,v));
-    scene3::voiceReady = [](){return true;};
-    accept = true;
-    const std::string script = R"(
-        if voice.say("仅检查上传") ~= false or voice.url or voice.token or voice.set or voice.net then missing() end
-        function on_tap()
-            if voice.available() ~= true then missing() end
-            local function reject(...)
-                if voice.say(...) ~= false then missing() end
-            end
-            reject() reject(nil) reject(7) reject(false) reject({}) reject("双参数","地址")
-            reject("") reject("   　") reject("\u{a0}\u{2003}")
-            reject("a\0b") reject("\x1b") reject("a\nb") reject("\t") reject("\r") reject("\x7f")
-            reject("\u{0085}") reject("\u{200b}") reject("a\u{2028}b") reject("\u{202e}") reject("\u{feff}")
-            reject("\x80") reject("\xc0\x80") reject("\xc2") reject("\xc3a")
-            reject("\xe0\x80\x80") reject("\xed\xa0\x80") reject("\xf1\x90")
-            reject("\xf0\x80\x80\x80") reject("\xf4\x90\x80\x80") reject("\xff")
-            local line = "好"
-            for i=2,80 do line = line.."好" end
-            reject(line.."a")
-            set(0, voice.say(line) and 1 or 0)
-            reject("同一事件不能重复提交")
-        end
-        function on_action()
-            if not voice.say("你好，月亮！\u{1f319}") then missing() end
-        end
-    )";
-    assert(scene3::checkScript(reinterpret_cast<const uint8_t*>(script.data()),unsigned(script.size())));
-    assert(load(s,script) && calls==0);
-    assert(s.run(10,0,0,0,v) && calls==1 && v[0]==1 && last.size()==240);
-    std::string expected;
-    for (int i=0;i<80;++i) expected += "好";
-    assert(last==expected);
-    accept = false;
-    assert(s.run(10,0,0,0,v) && calls==2 && v[0]==0);
-    accept = true;
-    assert(s.run(0,0,0,0,v) && calls==3 && last=="你好，月亮！\xf0\x9f\x8c\x99");
-    scene3::voiceReady = nullptr;
-    scene3::voiceSay = nullptr;
-    assert(load(s,"function on_enter() if voice.say('未注册') then missing() end end"));
-    assert(s.run(9,0,0,0,v) && calls==3);
 }
 
 static void budgets() {
@@ -354,7 +297,7 @@ int main() {
     rejected();
     rules();
     systemSnapshots();
-    voiceCommands();
+    localSpeech();
     budgets();
     std::puts("Lua scene API tests passed.");
 }

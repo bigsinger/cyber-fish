@@ -25,10 +25,11 @@ def settings(app, private, home=None):
     """两个字母即可构造应用、设备身份、网络、语音行为和服务五组虚拟记录。"""
     spaces = {k: nvs._namespace(k, i) for i, k in enumerate((nvs.APP, nvs.NETWORK), 1)}
     voice = bytearray(544)
-    struct.pack_into("<IHBBBB", voice, 0, 0x31584256, 30 if app == b"A" else 60, 1, 1, 1, 0)
+    struct.pack_into("<IHBBBB", voice, 0, 0x31584256, 30 if private == b"A" else 60, 1, 1, 1, 0)
     voice[42] = private[0]
     voice[540:] = bytes((0, 6, 0x39, 0))
     rows = {
+        (nvs.APP, b"asr-local"): nvs._record(1, b"asr-local", nvs.DATA, struct.pack("<IH5B32sx", 0x31525341, 30 if app == b"A" else 60, 1, 1, 1, 6, 1, b"")),
         (nvs.APP, b"box5"): nvs._record(1, b"box5", nvs.DATA, app * 20),
         (nvs.APP, nvs.UUID): nvs._record(1, nvs.UUID, nvs.STR, private * 36 + b"\0"),
         (nvs.APP, nvs.VOICE): nvs._record(1, nvs.VOICE, nvs.DATA, bytes(voice)),
@@ -137,7 +138,7 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(meta["sha256"], hashlib.sha256(raw).hexdigest())
         self.assertEqual(self.raw_a, self.source)
         self.merge.assert_called_once_with(bytes(self.source[tx.NVS]), self.prior[tx.NVS],
-                                           copy_network=False, copy_voice=True)
+                                           copy_network=False, copy_voice=False)
         expected = self.source.copy()
         expected[tx.NVS] = settings(b"A", b"B")
         for start, end in ((0xF000, 0x10000), (0xA40000, 0xB00000)):
@@ -278,7 +279,7 @@ class MigrationTests(unittest.TestCase):
     def test_foreign_target_never_reuses_ota_or_radio_state(self):
         raw = tx.build_image(self.raw_a, b"?" * tx.SIZE)
         self.merge.assert_called_once_with(bytes(self.source[tx.NVS]), b"\xff" * 0x6000,
-                                           copy_network=True, copy_voice=True)
+                                           copy_network=True, copy_voice=False)
         self.assertEqual(raw[0xD000:0x10000], b"\xff" * 0x3000)
         self.assertEqual(raw[0xA40000:0xB00000], b"\xff" * 0xC0000)
 

@@ -17,7 +17,7 @@ const state={game,classRev:0,scene:0,style:0,locked:1,live:0,dynamic:1,automatic
  alarm:{enabled:0,minute:360,seconds:30,clip:0,ringing:0,synced:true,active:-1,limit:8,rev:1,year:2026,firstYear:2025,lastYear:2027},alarms:[]}};
 const stream={phase:'idle',station:-1,rate:44100,kbps:128,error:'',retries:0,minutes:0,remaining:0,radioRev:1,
  stations:[{id:15,ref:12345,name:'英语·测试台',url:'https://radio.invalid/test',pinned:false,plays:9}]};
-const services={abi:1,free:4096,heap:60000,psram:4194304,items:['voice','radio','calendar','tts'].map(id=>({
+const services={abi:1,free:4096,heap:60000,psram:4194304,items:['asr','radio','calendar','tts'].map(id=>({
  id,name:id,installed:true,running:id==='radio',auto:false,bytes:1024,capacity:4096,version:'4.0.0',error:''}))};
 const names=Array.from({length:18},(_,i)=>'提示组'+i),lists=names.map(n=>['第一条'+n]);
 const errors=[],db={rev:0,data:[null,null,null]};

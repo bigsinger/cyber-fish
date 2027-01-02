@@ -94,8 +94,10 @@ static float fishEventDelay(){
 #endif
 #ifdef CYBERBOX_VOICE
 #include "services.h"
+#include <mbedtls/platform.h>
+#include "asrmodel.h"
 namespace addons {static esp_err_t http(httpd_req_t*);}
-namespace stationLink {static int command(const char *,char *,unsigned);}
+namespace stationLink {static unsigned names(char (*)[34],unsigned);static int command(const char *,char *,unsigned);}
 #include "voicebox.h"
 #endif
 #include "remote.h"
@@ -103,6 +105,14 @@ namespace stationLink {static int command(const char *,char *,unsigned);}
 #include "radio/radio.h"
 // 两个可热卸载的插件不直接跳转。预览和实际转写通过同一个宿主入口访问已启动的电台。
 namespace stationLink {
+// 先持有电台服务的退出栅栏，避免在 ASR 刷新台名时卸载其代码。
+static __attribute__((noinline,noclone)) unsigned names(char (*out)[34],unsigned count){
+    if(!services::radio()||!out||!count)return 0;
+    services::tasks[1].fetch_add(1);
+    const unsigned n=services::radio()?boxRadio::asrNames(out,count):0;
+    services::tasks[1].fetch_sub(1);
+    return n;
+}
 static __attribute__((noinline,noclone)) int command(const char *text,char *preview,unsigned size){
     if(!strstr(text,"电台")&&!strstr(text,"广播")&&!strstr(text,"電臺")&&
        !strstr(text,"電台")&&!strstr(text,"廣播"))return -1;
@@ -581,6 +591,7 @@ void setup() {
     Serial.begin(115200);
 #ifdef CYBERBOX_VOICE
     services::mount();
+    asrModel::mount();
 #endif
 #ifdef CYBER_PORTABLE_BANK
     if(!portableplay::mount()){
@@ -675,7 +686,6 @@ void setup() {
         }
         return heap_caps_calloc(count,size,MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);
     },heap_caps_free);
-    speakerDriver::detail::line=xSemaphoreCreateMutex();
     speakerDriver::reserveWorker();
 #endif
     boxSound::restore(prefs,hasNvs);
@@ -740,10 +750,6 @@ void setup() {
 #ifdef CYBERBOX_S3
 #ifdef CYBER_SCENE_LUA
     // 脚本只查询最新完整统计窗口。渲染任务在 Lua 事件执行期间等待，不跨事件保留指针。
-#ifdef CYBERBOX_VOICE
-    scene3::voiceSay=nullptr;
-    scene3::voiceReady=nullptr;
-#endif
     scene3::systemSampler=[](scene3::SystemInfo &o){
         o.fps=o.presentFps=panelFps10*.1f;
         o.spiMs=spiUs*.001f;o.renderMs=renderUs*.001f;

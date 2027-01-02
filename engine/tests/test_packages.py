@@ -42,15 +42,15 @@ class Distribution(unittest.TestCase):
 
     def test_voice_license(self):
         core = {name: name.encode() for name in pack.CORE}
-        licenses = {"LICENSE-ESP-SR.txt", "LICENSE-ESP-Audio-Codec.txt", "LICENSE-Apache-2.0.txt"}
+        licenses = {"LICENSE-ESP-SR.txt", "LICENSE-Apache-2.0.txt"}
         self.assertEqual(set(pack.release.VOICE_LICENSES), licenses)
         with self.assertRaisesRegex(ValueError, "本地合成音库"):
-            pack.release.include_licenses({**core, pack.CORE[2]: b"speaker-v1\0/voice\0xiaole_20220719"})
-        for app in (b"silent", b"speaker-v1", b"speaker-v1\0/voice\0"):
+            pack.release.include_licenses({**core, pack.CORE[2]: b"speaker-v1\0/asr\0xiaole_20220719"})
+        for app in (b"silent", b"speaker-v1", b"speaker-v1\0/asr\0"):
             core[pack.CORE[2]] = app
             files = dict(core)
             pack.release.include_licenses(files)
-            expected = licenses if b"/voice" in app else set()
+            expected = licenses if b"/asr" in app else set()
             self.assertEqual(set(files), set(pack.ENGINE) | expected)
             self.assertEqual(pack.unpack(pack.compress(files), engine=True), core)
         for name in licenses:
@@ -150,7 +150,7 @@ class Distribution(unittest.TestCase):
             self.assertEqual(stat["free"]+stat["occupied"], stat["capacity"])
             archive = FACTORY if stat["hardware"] == "s3-speaker" else SILENT
             has_lua = b"scene-lua\0" in bins[pack.CORE[2]]
-            notices = set(pack.release.VOICE_LICENSES) if b"/voice" in bins[pack.CORE[2]] else set()
+            notices = set(pack.release.VOICE_LICENSES) if b"/asr" in bins[pack.CORE[2]] else set()
             self.assertNotIn(b"xiaole_20220719", bins[pack.CORE[2]])
             if has_lua:
                 with ZipFile(SOURCE/("engine-speaker.zip" if audio else "engine.zip")) as z:

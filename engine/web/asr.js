@@ -1,25 +1,75 @@
-// 只控制盒子的麦克风。浏览器不采音，不保存令牌；面板关闭时不轮询。
-const voiceUI=(()=>{
- const body=$('voiceBoxContent'),talk=$('voiceTalk'),stop=$('voiceAbort'),test=$('voiceTest');
- const sample=$('voiceSample'),follow=$('voiceFollow');
- const official=$('voiceOfficial'),custom=$('voiceCustom'),pair=$('voicePair'),code=$('voiceCode');
- const powerOn=$('voicePowerOn');
- const isOfficial=()=>official.getAttribute('aria-pressed')==='true';
- const url=$('voiceUrl'),token=$('voiceToken'),clear=$('voiceClear'),save=$('voiceSave'),notice=$('voiceNotice');
- const idle=$('voiceIdle'),theme=$('voiceTheme'),flags={enabled:$('voiceEnabled'),wake:$('voiceWake'),control:$('voiceControl'),barge:$('voiceBarge'),say:$('voiceSay')};
- const labels={off:'已关闭',idle:'空闲',test:'麦克风自检',connecting:'连接中',listening:'正在听',thinking:'思考中',speaking:'正在回答',standby:'待机中'};
- let v,dirty=false,remove=false,revision=-1,press=null,task='',after='',timer=0,reading=false,serial=0;
- const visible=()=>online&&!document.hidden&&!$('plugins').hidden&&!$('voiceBox').hidden&&!body.hidden&&!awaiting;
- const active=()=>v&&(v.pairing||v.remaining>0||['test','connecting','listening','thinking','speaking','follow'].includes(v.state));
+// 浏览器只读状态和提交命令，不采音。按键识别和词表都由本机 ASR 提供。
+const asrUI=(()=>{
+ const body=$('asrBoxContent'),talk=$('asrTalk'),stop=$('asrAbort'),test=$('asrTest');
+ const follow=$('asrFollow'),powerOn=$('asrPowerOn'),save=$('asrSave'),notice=$('asrNotice');
+ const idle=$('asrIdle'),theme=$('asrTheme');
+ const flags={enabled:$('asrEnabled'),wake:$('asrWake'),control:$('asrControl'),barge:$('asrBarge')};
+ const labels={off:'已关闭',idle:'准备就绪',test:'麦克风自检',loading:'正在加载模型',listening:'正在听',standby:'待机中'};
+ let v,dirty=false,revision=-1,press=null,task='',after='',timer=0,reading=false,serial=0;
+ const visible=()=>online&&!document.hidden&&!$('plugins').hidden&&!$('asrBox').hidden&&!body.hidden&&!awaiting;
+ const active=()=>v&&(v.remaining>0||['test','loading','listening'].includes(v.state));
  function say(text,warn=false){
   notice.textContent=text;notice.classList.toggle('warn',warn)
  }
+ const phrase=$('asrPhrase'),check=$('asrCheck'),verification=$('asrCheckInfo');
+ let selfWait=null,selfUntil=0;
+ function checkNote(){
+  const service=window.boxTtsService?.()?.running;
+  const text=phrase.value.trim(),valid=/^[\u4e00-\u9fff0-9]{2,10}$/.test(text);
+  if(selfWait!==null&&((v?.selfDone||0)!==selfWait||Date.now()>selfUntil))selfWait=null;
+  check.disabled=!v?.enabled||!v?.modelReady||!service||!valid||busy||!!task||dirty||active()||selfWait!==null||v.powerOff;
+  verification.textContent=!service?'请先启动 TTS 语音合成。':selfWait!==null?'正在合成并识别…':text&&!valid?'请用 2 至 10 个汉字或数字。':
+   v?.selfDone?v.selfText?'上次自检识别为「'+v.selfText+'」 · '+v.selfConfidence+'% · '+v.selfMs+' 毫秒':'上次自检未识别出指令。':'可点上方短句填入。'
+ }
+ check.onclick=()=>{
+  if(check.disabled)return;
+  selfWait=v.selfDone||0;selfUntil=Date.now()+45000;
+  send('selftest\n'+phrase.value.trim())
+ };
+ phrase.oninput=checkNote;
+ const words=(()=>{
+  const panel=$('asrWords'),count=$('asrWordCount'),list=$('asrChips'),filter=$('asrFilter'),reload=$('asrReload'),info=$('asrWordNotice');
+  const key=()=>[S?.game?.bundle,S?.bundles?.revision,v?.commands,v?.modelReady,v?.enabled].join('.');
+  let phrases=[],missing=0,seen='',disabled=true;
+  function draw(){
+   list.replaceChildren();
+   const search=filter.value.trim();
+   for(const phrase of phrases){
+    if(!phrase.includes(search))continue;
+    const chip=document.createElement('button');chip.type='button';chip.textContent=phrase;chip.onclick=()=>{$('asrPhrase').value=phrase;checkNote()};list.append(chip)
+   }
+   const shown=list.childElementCount;
+   info.textContent=search&&!shown?'没有找到这条指令。':phrases.length?
+    (search?'找到 '+shown+' 条。':'')+(missing?'有 '+missing+' 条未录入，可能是格式或词表容量限制。':''):'尚无可识别的短句。'
+  }
+  function clear(){
+   seen='';phrases=[];missing=0;filter.value='';list.replaceChildren();info.textContent=''
+  }
+  function lock(blocked){
+   disabled=blocked||!v?.modelReady||!v?.enabled;
+   reload.disabled=disabled;filter.disabled=!phrases.length;
+   count.textContent=v?.commands? v.commands+' 条':'';
+   if(!panel.open)return;
+   if(!v?.modelReady||!v?.enabled){clear();info.textContent='请先安装模型、启用离线识别并保存。';return}
+   if(seen!==key()&&!disabled)read()
+  }
+  function read(){
+   if(disabled||task||!visible())return;
+   seen=key();info.textContent='正在读取…';send('phrases')
+  }
+  function receive(data){
+   if(!Array.isArray(data.phrases)||data.phrases.some(p=>typeof p!=='string'))throw Error();
+   phrases=data.phrases;missing=data.missing||0;draw()
+  }
+  panel.ontoggle=locks;reload.onclick=read;filter.oninput=draw;
+  return {lock,clear,receive,failed:msg=>{clear();seen=key();info.textContent=msg}}
+ })();
  // 映射单独保存。状态轮询和收起面板都不能覆盖草稿。
  const rules=(()=>{
-  const panel=$('voiceRules'),kind=$('voiceRuleKind'),editor=$('voiceRuleText'),size=$('voiceRuleSize');
-  const load=$('voiceRuleImport'),file=$('voiceRuleFile'),out=$('voiceRuleExport'),reset=$('voiceRuleReset');
-  const apply=$('voiceRuleSave'),retry=$('voiceRuleRetry'),message=$('voiceRuleNotice');
-  const query=$('voiceRuleQuery'),match=$('voiceRuleTest'),result=$('voiceRuleResult');
+  const panel=$('asrRules'),kind=$('asrRuleKind'),editor=$('asrRuleText'),size=$('asrRuleSize');
+  const load=$('asrRuleImport'),file=$('asrRuleFile'),out=$('asrRuleExport'),reset=$('asrRuleReset');
+  const apply=$('asrRuleSave'),retry=$('asrRuleRetry'),message=$('asrRuleNotice');
+  const query=$('asrRuleQuery'),match=$('asrRuleTest'),result=$('asrRuleResult');
   const max=12288,encoder=new TextEncoder(),bytes=s=>encoder.encode(s).length;
   let saved=null,custom=false,fallback=false,restore=false,needRead=true,reader=null,changed=false,valid=false;
   function info(text='',warn=false){
@@ -113,7 +163,7 @@ const voiceUI=(()=>{
   };
   out.onclick=()=>{
    const a=document.createElement('a'),href=URL.createObjectURL(new Blob([editor.value],{type:'text/plain;charset=utf-8'}));
-   a.href=href;a.download='voice-commands.txt';document.body.append(a);a.click();a.remove();
+   a.href=href;a.download='asr-commands.txt';document.body.append(a);a.click();a.remove();
    setTimeout(()=>URL.revokeObjectURL(href),60000)
   };
   window.addEventListener('beforeunload',e=>{
@@ -128,9 +178,8 @@ const voiceUI=(()=>{
   const selected=dirty?theme.value:v.theme;
   theme.replaceChildren(new Option('保持原玩法',''));
   for(const item of c.items)theme.add(new Option(item.name,item.id));
-  theme.value=selected||'';
-  if(!theme.value)theme.value='';
-  $('voiceDelay').hidden=!theme.value
+  theme.value=selected||'';if(!theme.value)theme.value='';
+  $('asrDelay').hidden=!theme.value
  }
  function locks(){
   if(!visible()&&press!==null)release('abort');
@@ -139,67 +188,42 @@ const voiceUI=(()=>{
   options();
   const waiting=!v||busy||!!task||active()||press!==null,blocked=waiting||v.powerOff;
   powerOn.disabled=waiting||!v.powerOff;
-  for(const el of [test,url,token,clear,idle,theme,follow,official,custom,...Object.values(flags)])el.disabled=!!blocked;
-  flags.wake.disabled=blocked||!v.wakeAvailable;
-  flags.say.disabled=blocked||isOfficial();
-  $('voiceReadRow').hidden=isOfficial()||flags.say.getAttribute('aria-checked')!=='true';
-  $('voiceRead').disabled=blocked||dirty||isOfficial()||!v.enabled||!v.say||!v.online||!v.url||S?.sound?.volume===0;
-  sample.disabled=blocked||dirty||!v.enabled||!v.online||!isOfficial()&&!v.url||S?.sound?.volume===0;
-  pair.disabled=blocked||dirty||!v.enabled||!isOfficial();
-  $('voiceFooter').classList.toggle('pending',dirty);
-  talk.disabled=press===null&&(blocked||dirty||!v.enabled||!isOfficial()&&!v.url);
+  for(const el of [test,idle,theme,follow,...Object.values(flags)])el.disabled=!!blocked;
+  flags.wake.disabled=flags.barge.disabled=blocked||!v.wakeAvailable;
+  $('asrFooter').classList.toggle('pending',dirty);
+  talk.disabled=press===null&&(blocked||dirty||!v.enabled||!v.modelReady);
   stop.disabled=!v||task==='abort'||!(active()||press!==null||task==='start'||task==='test');
   save.disabled=blocked||!dirty;
-  rules.lock(blocked)
- }
- function service(){
-  const changed=v.hasToken&&url.value.trim()!==v.url;
-  clear.hidden=!v.hasToken||changed;
-  clear.textContent=remove?'撤销清除':'清除令牌';
-  token.placeholder=!v.hasToken||changed||remove?'可留空':'留空保留已保存的令牌';
-  $('voiceTokenHint').textContent=changed?'更换服务后将移除旧令牌。':remove?'保存后将清除令牌。':'';
-  $('voiceDelay').hidden=!theme.value
+  checkNote();words.lock(blocked);
+  rules.lock(blocked||!!task)
  }
  function edit(){
-  dirty=true;service();say('更改尚未保存。');locks()
+  dirty=true;$('asrDelay').hidden=!theme.value;say('更改尚未保存。');locks()
  }
- function provider(on){
-  for(const b of [official,custom]){
-   const selected=(b===official)===on;
-   b.setAttribute('aria-pressed',String(selected));b.classList.toggle('sel',selected)
-  }
-  $('voiceService').hidden=on;$('voiceSayGroup').hidden=on;$('voicePairing').hidden=!on
- }
- for(const b of [official,custom])b.onclick=()=>{
-  if(isOfficial()!==(b===official)){provider(b===official);edit()}
- };
  for(const el of Object.values(flags))el.onclick=()=>{
   el.setAttribute('aria-checked',String(el.getAttribute('aria-checked')!=='true'));edit()
  };
- for(const el of [theme,idle,url,token])el.oninput=()=>{if(el===token&&token.value)remove=false;edit()};
- theme.onchange=follow.onchange=edit;
- clear.onclick=()=>{remove=!remove;token.value='';edit()};
+ idle.oninput=theme.onchange=follow.onchange=edit;
  function render(data){
   v=data;
   const prompt=v.remaining>0?'请说话 · '+v.remaining+' 秒':'';
-  $('voicePower').hidden=!v.powerOff;
-  $('voiceState').textContent=v.powerOff?'已软关机':prompt||(v.pairing?'检查配对中':labels[v.state]||'等待设备');
-  $('voiceCounts').textContent='已回答 '+(v.turns||0)+' 次 · 识别 '+(v.recognized||0)+' 次 · 切换玩法 '+(v.switched||0)+' 次 · 唤醒词打断 '+(v.interruptions||0)+' 次';
-  $('voiceError').textContent=v.error||'';
-  $('voiceMeter').value=v.level;
-  $('voiceLevel').textContent=v.level+'% · 峰值 '+v.peak+'%';
-  $('voiceHint').textContent=v.powerOff?'请先恢复开机。':prompt?prompt+'，直接对着盒子追问即可。':v.state==='test'?'正在本地自检，请对着盒子说话。':!v.enabled?'启用后按住上方按钮，对着盒子说话。':
-   !v.official&&!v.url?'尚未配置语音服务。可先验证本地唤醒。':!v.online?'请先在「设置」连接家庭网络。':'按住上方按钮，对着盒子说话。';
-  $('voiceMute').textContent=v.powerOff?'':S?.sound?.volume===0?'音量为 0%，请在「全局 → 扬声器音量」调高音量后再试听。':S?.quiet?.mute?'免打扰时段已静音。':'';
-  $('voiceWakeHint').textContent=v.wakeAvailable?'启用对话和唤醒后，试说「你好小智」。本次开机已唤醒 '+(v.wakes||0)+' 次。':'当前设备未加载唤醒模型。';
-  $('voicePairStatus').textContent=v.pairing?'检查配对中…':v.code?'等待绑定':v.paired?'已获取服务配置':v.enabled&&v.official?'首次对话时自动连接':'启用并保存后检查配对';
-  code.hidden=!visible()||!v.official||!v.code;code.textContent=code.hidden?'':'激活码 '+v.code;
+  $('asrPower').hidden=!v.powerOff;
+  $('asrMissing').hidden=!!v.modelReady;
+  $('asrState').textContent=v.powerOff?'已软关机':prompt||(!v.modelReady&&v.enabled&&v.state!=='test'?'缺少模型':labels[v.state]||'等待设备');
+  $('asrCounts').textContent='识别 '+(v.recognized||0)+' 次 · 换景 '+(v.switched||0)+' 次 · 唤醒 '+(v.wakes||0)+' 次';
+  $('asrLast').textContent=v.lastText||'等待第一条指令';
+  $('asrConfidence').textContent=v.lastText&&Number.isFinite(v.confidence)?'置信度 '+v.confidence+'%':'';
+  $('asrError').textContent=v.error||'';
+  $('asrMeter').value=v.level||0;
+  $('asrLevel').textContent=(v.level||0)+'% · 峰值 '+(v.peak||0)+'%';
+  $('asrHint').textContent=v.powerOff?'请先恢复开机。':prompt?prompt+'，可以直接说下一条指令。':v.state==='test'?'正在本地自检，请对着盒子说话。':!v.modelReady?'请先安装识别模型。':
+   !v.enabled?'开启离线识别并保存后，即可按住说话。':!v.control?'只识别，不执行动作。':'也可按住 BOOT 约 1 秒，看到“请说话”后说一句，松开结束。';
+  $('asrWakeHint').textContent=v.wakeAvailable?'开启并保存后，说“你好小智”，等屏幕显示“请说话”再说指令。':'当前设备未加载唤醒模型。';
   if(!dirty){
-   provider(!!(v.official??true));
-   for(const [k,el] of Object.entries(flags))el.setAttribute('aria-checked',String(k==='barge'?v[k]!==false:!!v[k]));
-   url.value=v.url||'';idle.value=v.idle||60;follow.value=v.follow??6;
+   for(const [k,el] of Object.entries(flags))el.setAttribute('aria-checked',String(!!v[k]));
+   idle.value=v.idle||60;follow.value=v.follow??6;
    options();theme.value=v.theme||'';if(!theme.value)theme.value='';
-   service()
+   $('asrDelay').hidden=!theme.value
   }
  }
  function schedule(delay){
@@ -213,16 +237,16 @@ const voiceUI=(()=>{
   const id=serial;
   reading=true;
   try{
-   const data=await get('/voice');
+   const data=await get('/asr');
    if(serial===id){render(data);locks()}
   }catch(e){
    if(serial===id&&visible()){
     if(e===401)authFail();
-    else $('voiceState').textContent='等待连接'
+    else $('asrState').textContent='等待连接'
    }
   }finally{
    reading=false;
-   if(!task)schedule(active()?300:1750)
+   if(!task)schedule(active()||selfWait!==null?350:1750)
   }
  }
  async function send(op){
@@ -231,22 +255,27 @@ const voiceUI=(()=>{
   const action=setting?'save':op.split('\n',1)[0],mapping=action.startsWith('rules');
   task=action;const id=++serial;clearTimeout(timer);timer=0;locks();
   if(mapping)rules.progress(action);
-  if(op==='pair')$('voicePairStatus').textContent='检查配对中…';
   if(setting)say('正在保存…');
-  else if(!dirty&&!mapping)say('');
+  else if(!dirty&&!mapping&&action!=='phrases')say('');
   try{
-   const data=await get('/voice',setting?JSON.stringify(op):op);
+   const data=await get('/asr',setting?JSON.stringify(op):op,undefined,setting||mapping||action==='phrases'?16000:5500);
    if(serial!==id)return;
-   if(mapping)return rules.received(action,data);
-   if(setting){
-    dirty=remove=false;token.value='';say('语音与待机设置已保存。')
+   if(mapping){
+    rules.received(action,data);
+    if(action==='rules-save'&&data.ok)words.clear();
+    return
    }
+   if(action==='phrases')return words.receive(data);
+   if(setting){dirty=false;say('识别与待机设置已保存。')}
    render(data)
   }catch(e){
    if(serial!==id)return;
+   if(action==='selftest')selfWait=null;
+   const error=e?.detail&&/[\u4e00-\u9fff]/.test(e.detail)?e.detail:(action==='selftest'&&e?.status===409)?'请确认 TTS 已启动，并在识别空闲时重试。':({400:'请检查内容和格式。',403:'请使用设备控制台操作。',409:'设备正在工作，请先停止再试。',413:'内容过长，请缩短后重试。',503:'设备忙，请稍后再试。'})[e?.status||e]||'未收到确认，请核对盒子状态。';
    if(e===401)authFail();
-   else if(mapping)rules.failed(({400:'请检查指令格式和长度。',403:'请使用设备控制台操作。',409:'设备正在工作，结束后请重试。',413:'内容过长，请缩短后重试。',503:'设备忙，请稍后再试。'})[e]||'未收到确认，请检查连接后重试。');
-   else say(({400:'请检查地址、令牌和待机设置。',403:'请使用设备控制台操作。',409:'设备正在工作，请先停止再试。',503:'设备忙，请稍后再试。'})[e]||'未收到确认，请核对盒子的状态。',true);
+   else if(mapping)rules.failed(error);
+   else if(action==='phrases')words.failed(error);
+   else say(error,true);
    if(op==='start')release('abort')
   }finally{
    task='';
@@ -255,32 +284,17 @@ const voiceUI=(()=>{
   }
  }
  save.onclick=()=>{
-  const selected=isOfficial(),addr=selected?v.url||'':url.value.trim(),key=selected?'':token.value.trim();
   if(theme.value&&!idle.checkValidity())return say('空闲时长应为 10 至 3600 之间的整数秒。',true);
-  if(!selected&&addr){
-   try{
-    const u=new URL(addr);
-    if(!/^wss?:\/\/[a-zA-Z0-9.-]+(:\d+)?(\/|$)/.test(addr)||u.port==='0'||/[^\x21-\x7e]|[?#\\@]/.test(addr)||addr.length>240)throw Error();
-    if(u.protocol==='ws:'&&(!/^ws:\/\/(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(addr)||!/^\d+(\.\d+){3}$/.test(u.hostname)||u.hostname!==addr.slice(5).split(/[/:]/)[0]||key))
-     return say('ws 仅支持可信局域网 IPv4 地址。需要令牌时请使用 wss。',true)
-   }catch{
-    url.focus();return say('请输入 ws:// 或 wss:// 地址，最多 240 字节，不含账号、查询或片段。',true)
-   }
-  }
-  if(key&&(!addr||!/^(Bearer )?[\x21-\x7e]+$/.test(key)||key.length>256)){token.focus();return say('填写令牌前请先设置地址，令牌最多 256 字节。',true)}
-  const data={official:selected,url:addr,token:key,clearToken:!selected&&!key&&(remove||!!v.hasToken&&addr!==v.url),theme:theme.value,idle:idle.checkValidity()?+idle.value:v.idle,follow:+follow.value};
+  const data={theme:theme.value,idle:idle.checkValidity()?+idle.value:v.idle,follow:+follow.value};
   for(const [k,el] of Object.entries(flags))data[k]=el.getAttribute('aria-checked')==='true';
-  if(selected)data.say=!!v.say;
   send(data)
  };
  powerOn.onclick=()=>send('power-on');
- pair.onclick=()=>send('pair');
  test.onclick=()=>send('test');
- sample.onclick=()=>send('sample');
- $('voiceRead').onclick=()=>send('read');
+ $('asrLocate').onclick=()=>pluginUI.locateModel();
  function hold(id){
   if(talk.disabled||press!==null||task)return;
-  press=id;talk.classList.add('held');talk.textContent='松开发送';send('start')
+  press=id;talk.classList.add('held');talk.textContent='说完松开';send('start')
  }
  function release(op='stop'){
   if(press===null)return;
@@ -302,12 +316,14 @@ const voiceUI=(()=>{
  function visibility(){
   if(!visible()){
    leave();clearTimeout(timer);timer=0;
-   code.textContent='';code.hidden=true;
-   if(awaiting){rules.clear();v=null;token.value=url.value='';remove=dirty=false;serial++;revision=-1}
+   if(awaiting||$('asrBox').hidden){
+    if(awaiting){rules.clear();dirty=false}
+    words.clear();v=null;selfWait=null;phrase.value='';serial++;revision=-1
+   }
   }else locks()
  }
  const observer=new MutationObserver(visibility);
- for(const el of [body,$('plugins'),$('voiceBox'),$('home')])observer.observe(el,{attributes:true,attributeFilter:['hidden']});
+ for(const el of [body,$('plugins'),$('asrBox'),$('home')])observer.observe(el,{attributes:true,attributeFilter:['hidden']});
  document.addEventListener('visibilitychange',visibility);
  return {locks}
 })();

@@ -6,7 +6,7 @@
 
 共享鱼缸逻辑、主题解析、资源链接和发行工具由本目录维护。使用 [build_bank.py](tools/build_bank.py) 的 `--hardware` 参数选择硬件。接线或迁移先看[安装指南](../docs/编译与烧录.md)。
 
-## 4.11.0 插件
+## 4.12.0 插件
 
 [TTS 独立 C 服务](plugins/tts/)使用独立的 TTS1 入口，不需要小智云账号。合成模型与字典只随 [tts.zip](../packages/plugins/tts.zip) 交付。构建此 ZIP 需要 Node.js 和 S3 工具链。
 
@@ -24,9 +24,9 @@
 
 原生服务与引擎按同次构建绑定。请使用配套 Tools 保留升级。程序只映射语音、电台、日期时间三个执行区。脚本扩展从独立 ZIP 安装，源码与安装包分别在 [addons](../addons/) 和 [packages/addons](../packages/addons/)，不参加固件构建。
 
-在 `s3-speaker` 构建中提供[按键对话、离线唤醒、唤醒词打断和静默切换玩法](../docs/development/3.6智能语音.md)。设备自行连接语音服务。WakeNet9 和软件回声消除（AEC）随独立的 voice.zip 分发，原音效库和语音会话不共用存储。无声版未加入语音依赖。
+有声版的[离线识别](../docs/development/4.12离线语音.md)由 WakeNet9 唤醒，收音时运行 MultiNet 5 Q8。ASR、网络电台、日期时间使用本次引擎构建签发的插件，TTS 通过 TTS1 单独替换。将 `packages/models/mn5q8-cn.zip` 保留在插件目录的同级。
 
-[默认语音指令](config/voice-commands.txt)由 `tools/build_bank.py` 写入有声版工作区。主题名、当前玩法的八个互动、音量、亮度和软关机都走同一个[匹配器](src/voiceintent.h)。网页支持预览和编辑，操作步骤见[映射表说明](../docs/development/3.6智能语音.md#编辑语音指令)。已在小智 S3 上验证升级和映射预览。
+[指令映射](config/voice-commands.txt)在构建时进入有声版。[词表生成器](plugins/asr/words.h)根据已安装主题、互动、用户规则和台名登记本地中文词条。得到命令编号后仍交给[原匹配器](src/voiceintent.h)。
 
 ## 3.4.1 引擎与玩法扩展
 
@@ -172,7 +172,7 @@ python -B engine/tests/test_packages.py -v
 
 ## 小智 S3 容量
 
-4.11.0 有声应用为 1,874,656 B，应用区 4,128,768 B，余 2,254,112 B。静态 RAM 报告 94,652 / 327,680 B。七段九玩法出厂镜像共 6,239,636 B，未计选装插件。无声应用为 1,415,904 B。TTS 语音插件占用独立槽位。[实机资源与热更新](plugins/tts/)
+4.12.0 有声应用 1,832,240 B，应用分区 1,900,544 B，余 68,304 B。静态 RAM 93,148 B，独立 ASR 镜像 464,752 B，独立模型包 2,207,455 B。模型区不占玩法与用户资源空间。
 
 ### 历史基线 · 3.4.1
 

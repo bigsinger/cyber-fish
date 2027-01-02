@@ -44,15 +44,11 @@ static void set(unsigned id,bool value){
     if(value){
         if(closing)return;
         boxVoice::init(prefs,true);
-        if(!boxVoice::guard||!speakerDriver::detail::line||!voicecommands::book||!voicecommands::catalog)return;
+        if(!boxVoice::guard||!voicecommands::book||!voicecommands::catalog)return;
         meter::psram(id,sizeof(*voicecommands::book)+sizeof(*voicecommands::catalog));
-        scene3::voiceSay=boxVoice::say;
-        scene3::voiceReady=boxVoice::canSay;
         on[0].store(true);
     }else{
         on[0].store(false);
-        scene3::voiceSay=nullptr;
-        scene3::voiceReady=nullptr;
         boxVoice::interrupt();
         boxVoice::touched();
         boxVoice::powerOff.store(false);
@@ -66,7 +62,7 @@ static void begin(){
 static void poll(){
     meter::poll(millis());
     reclaimDecoder();
-    if(closing&&!tasks[0].load()&&speakerDriver::networkStopped()){
+    if(closing&&!tasks[0].load()){
         bool done=false;
         {
             boxVoice::Lock lock;

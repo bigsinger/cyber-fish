@@ -1,4 +1,4 @@
-# 赛博盒子 4.13.0
+# 赛博盒子 4.14.0
 
 **[在线试玩][demo]** · **[图文使用手册][guide] · [按任务查文档](docs/)** · **[下载固件](packages/firmware/)** · **[十四个玩法 ZIP](packages/themes/)** · **[四个原生插件](packages/plugins/)** · [开发指南](docs/development/)
 
@@ -12,7 +12,7 @@
 
 **[第一次连接](https://bigsinger.github.io/cyber-fish/guide/#connect)** · [找回网址](https://bigsinger.github.io/cyber-fish/guide/#home-network) · [按键速查](https://bigsinger.github.io/cyber-fish/guide/#keys) · [设一个闹钟](https://bigsinger.github.io/cyber-fish/guide/#alarm) · [固定画面](https://bigsinger.github.io/cyber-fish/guide/#fixed) · [常见问题](https://bigsinger.github.io/cyber-fish/guide/#help)
 
-[4.13.0 使用手册][guide]共 24 章。手机点「目录」跳章，点「搜索」查某个按钮或问题。离线时直接打开固件 ZIP 中的 `使用说明.html`，或保存[独立 HTML 文件](https://raw.githubusercontent.com/bigsinger/cyber-fish/main/docs/赛博鱼缸使用说明.html)。
+[4.14.0 使用手册][guide]共 24 章。手机点「目录」跳章，点「搜索」查某个按钮或问题。离线时直接打开固件 ZIP 中的 `使用说明.html`，或保存[独立 HTML 文件](https://raw.githubusercontent.com/bigsinger/cyber-fish/main/docs/赛博鱼缸使用说明.html)。
 
 | 你想做什么 | 入口 |
 | --- | --- |
@@ -43,7 +43,7 @@
 | --- | --- |
 | [日期时间](packages/plugins/calendar.zip) | 按星期多选闹钟，每月提醒缴费，按公历或农历每年提醒生日。还可以更新调休，导入节假日，提醒初一、十五和节气。[日历导入指南](docs/development/4.2日期时间.md) |
 | [ASR 离线语音](packages/plugins/asr.zip) | 在本地唤醒、识别中文指令，切换玩法、触发互动、调节音量或亮度。需要[中文识别模型](packages/models/mn5q8-cn.zip) |
-| [网络电台](packages/plugins/radio.zip) | 用 M3U、M3U8（HLS）、MP3 或 AAC 地址收听直播。预设六类，支持置顶、排序、收听次数、语音选台、定时停止和电台闹钟 |
+| [网络电台](packages/plugins/radio.zip) | 用 M3U、M3U8（HLS）、MP3 或 AAC 地址收听直播。一键同步订阅、按分类和关键词查找、置顶、排序、收听次数、语音选台、定时停止和电台闹钟 |
 | [TTS 语音合成](packages/plugins/tts.zip) | 不联网也能读出中文短句。闹钟、日历提醒、玩法脚本和扩展服务共用。绿豆模型限非商业用途。[安装、替换和许可](engine/plugins/tts/) |
 
 **每月提醒**　打开「插件 → 日期时间 → 日程」，添加日程并选「每月 · 公历」。选 31 日就会在每月最后一天提醒。到「提醒」启用「日程与生日」，设好共用的时间。选择「＋ 文字播报」，填入“今天要{标题}”，即可听到日程名。
@@ -58,6 +58,8 @@
 
 **让早间新闻叫醒你。** 在「插件 → 日期时间 → 闹钟」里点「选择电台」，选好后保留本地铃声作备用。电台闹钟持续播放，不限时长。8 秒内未开播就自动换用铃声。四类日历提醒也能各选一台。想断电重启后照常收听，请给日期时间和网络电台都开启自启。[设置电台闹钟](https://bigsinger.github.io/cyber-fish/guide/#radio-alarm)
 
+**想听哪台，搜一搜就能播。** 打开「插件 → 网络电台 → 订阅电台」，点「同步电台」。输入“中国之声”试听不同线路，或搜“江苏 音乐”找本地音乐台。选中喜欢的线路点「添加」，再到「我的电台」置顶或设为闹钟。同步只更新订阅，已有收藏保持原样。[看同步与搜索步骤](https://bigsinger.github.io/cyber-fish/guide/#radio-subscribe)
+
 「我的电台」支持按分类筛选。「预设电台」收录英语、国际、新闻、音乐、故事与广播剧、知识六类共 25 条公开地址，点「添加」即可加入自己的列表。可以先试试慢速英语、英国经典广播剧或星岛中文国语。
 
 **给常听的电台置顶。** 拖动手柄改变顺序，查看收听次数。电台按剩余空间添加。[从 79 条中外线路挑台](docs/网络电台目录.md)
@@ -66,7 +68,7 @@
 
 **生日只记一次，年年都提醒。** 在「插件 → 日期时间 → 日程」选「每年 · 公历」或「每年 · 农历」，再到「提醒」开启「日程与生日」。闹钟与四类提醒都能从同一个全局音效库试播、导入、更换和移除声音。比如早起用鸟鸣，生日用庆祝声，午休结束只在屏幕显示。[日期时间使用指南](docs/development/4.2日期时间.md)
 
-**从旧版升级**　下载包含 [Tools](tools/) 和 [packages](packages/) 的完整仓库，使用新版一键刷机工具保留升级。**从 4.12 升至 4.13** 会调整 ASR 和网络电台的[插件槽位](docs/development/4.0原生插件.md#存储与启动)，原分区表和中文模型沿用。请同步更新引擎和已装插件，单独给旧引擎上传新版电台 ZIP 无法完成升级。
+**从旧版升级**　下载包含 [Tools](tools/) 和 [packages](packages/) 的完整仓库，使用新版一键刷机工具保留升级。**从 4.12 升至 4.13 或更新版本** 会调整 ASR 和网络电台的[插件槽位](docs/development/4.0原生插件.md#存储与启动)，原分区表和中文模型沿用。请同步更新引擎和已装插件，单独给旧引擎上传新版电台 ZIP 无法完成升级。
 
 从 4.12 以前的有声版升级时，工具会从应用区划出独立模型分区。原来装了语音的机器会用 ASR 替换旧服务并写入模型，沿用插件自启选择。原服务未启动的，请手动启动 ASR。首次安装也可在向导里选择预装。旧版语音插件只作[历史备份](archive/xiaozhi-4.11/)。
 

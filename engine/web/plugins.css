@@ -112,3 +112,18 @@
 #plugins .serviceUsage>span+span{border-left:1px solid var(--rim)}
 #plugins .serviceUsage b{display:block;font-size:13px;color:#e1f4fa;font-weight:600;font-variant-numeric:tabular-nums}
 #plugins .serviceUsage.active b{color:var(--glow)}
+#radioFind,#radioPager,#radioFoot{display:flex;align-items:center;gap:7px;margin:9px 0}
+#radioFind>div{min-width:0;flex:1;position:relative}
+#radioBox #radioSearch{padding-right:32px;min-height:38px;margin:0;box-sizing:border-box;font-size:16px}
+#radioSearch::-webkit-search-cancel-button{display:none}
+#radioBox #radioSearchClear{position:absolute;right:1px;top:1px;min-height:36px;width:32px;padding:0;border:0;background:transparent;color:var(--quiet);font-size:21px}
+#radioBox #radioFeedStatus.warn{color:#ffb6a2}
+#radioPager{justify-content:space-between;font-size:13px;font-variant-numeric:tabular-nums;color:var(--quiet)}
+#radioFoot{align-items:flex-start}#radioFoot small{flex:1}
+#radioFeedRows .row{padding:6px 0;border-bottom:1px solid var(--rim)}
+#radioFeedRows .row>div{flex:1;min-width:0;overflow-wrap:anywhere;font-size:14px}
+#radioFeedRows strong{font-weight:550}#radioFeedRows .onAir strong{color:var(--glow)}
+#radioBox #radioFeedRows small{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#radioBox #radioFeed button{font-size:13px;min-height:35px;padding:4px 8px}
+#radioBox #radioFeed button[data-added="1"]{color:var(--quiet);background:transparent;border-color:transparent}
+#radioBox #radioFeedClear{color:var(--quiet)}

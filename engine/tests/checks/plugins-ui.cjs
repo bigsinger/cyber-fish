@@ -74,6 +74,36 @@ const addonRequest=(route,u,req)=>{
 };
 const empty=id=>({id,name:'',url:'',plays:0,pinned:false});
 const stream={phase:'idle',station:-1,rate:44100,kbps:128,error:'',retries:0,minutes:0,remaining:0,radioRev:1,stations:[]};
+// 外网只允许这两条被拦截的模拟清单。不请求清单里的台址或把盒子访问码发送到订阅源。
+const primary='https://cdn.jsdelivr.net/gh/LiuQ780/m3utv@main/radio.m3u8',
+      backup='https://raw.githubusercontent.com/LiuQ780/m3utv/refs/heads/main/radio.m3u8';
+const feed={requests:[],responses:[],cache:'0 0\n',saved:0,loads:0};
+function mockSubscription(route,req,u){
+ const source=u.origin+u.pathname;
+ assert.ok([primary,backup].includes(source),source);
+ assert.equal(req.method(),'GET');
+ for(const key of ['x-pin','x-lagoon','authorization','cookie','referer'])assert.equal(req.headers()[key],undefined);
+ feed.requests.push(source);
+ const reply=feed.responses.shift();
+ assert.notEqual(reply,undefined,'同步读了额外的订阅源');
+ if(reply===null)return route.abort('failed');
+ return route.fulfill({body:reply,contentType:'application/vnd.apple.mpegurl; charset=utf-8',headers:{'Access-Control-Allow-Origin':'*'}})
+}
+function mockCache(route,req,post){
+ assert.ok(services.items[1].running);
+ if(!post){
+  ++feed.loads;
+  return route.fulfill({contentType:'text/plain; charset=utf-8',body:feed.cache})
+ }
+ assert.equal(req.headers()['x-lagoon'],'1');
+ const value=req.postData();
+ assert.ok(value==='clear'||/^\d{10} [01]\n#EXTM3U/.test(value));
+ const text=value==='clear'?'0 0\n':value,updated=text.slice(text.indexOf('\n'))!==feed.cache.slice(feed.cache.indexOf('\n'));
+ if(updated)feed.cache=text;
+ ++feed.saved;
+ const [stamp,isBackup]=feed.cache.split('\n')[0].split(' ');
+ return route.fulfill({json:{updated,stamp:+stamp,backup:isBackup==='1'}})
+}
 const services={abi:1,free:4096,heap:60000,psram:4194304,items:['asr','radio'].map((id,i)=>({id,name:['ASR 离线语音','网络电台'][i],installed:!i,running:false,auto:false,bytes:1024,capacity:4096,version:'4.0.0',error:''}))};
 services.items.push({id:'calendar',name:'日期时间',installed:true,running:false,auto:false,bytes:1024,capacity:65536,version:'4.2.0',error:''});
 const idleCosts={ramBytes:0,psramBytes:0,cpu10:0};
@@ -99,7 +129,7 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   await p.route('**/*',async route=>{
    const req=route.request(),u=new URL(req.url()),path=u.pathname,post=req.method()==='POST';
    const binary=(body,contentType='application/octet-stream')=>route.fulfill({body,contentType});
-   assert.equal(u.origin,'http://box.invalid');
+   if(u.origin!=='http://box.invalid')return mockSubscription(route,req,u);
    if(path==='/')return route.fulfill({body:html,contentType:'text/html; charset=utf-8',headers:{'Content-Security-Policy':homePolicy}});
    if(path==='/screen'||path==='/bundle'){
     if(path==='/bundle'||!u.search)return binary(Buffer.alloc(115200));
@@ -111,6 +141,7 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
    if(!['/plugins','/radio','/asr','/asr-model','/addons','/calendar','/tts'].includes(path))return binary(Buffer.alloc(0));
    assert.equal(req.headers()['x-pin'],'012345');
    if(expired)return route.fulfill({status:401});
+   if(path==='/radio'&&u.search==='?feed=1')return mockCache(route,req,post);
    if(!post){
     reads.push(path);
     const data={'/addons':apps,'/plugins':services,'/radio':stream,'/asr':asr,'/asr-model':model,'/calendar':calendar,'/tts':{phase:0,runs:0,result:0}};
@@ -169,6 +200,11 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
     else if(action==='move'){
      const to=items.findIndex(s=>s.id===+a);
      assert.equal(items[to].pinned,item.pinned);items.splice(index,1);items.splice(to,0,item)
+    }
+    else if(action==='listen'){
+     assert.ok(Buffer.byteLength(a)>0&&Buffer.byteLength(a)<=48);
+     assert.ok(b.startsWith('https://radio.invalid/'));
+     Object.assign(stream,{phase:'playing',station:-2,minutes:+n,remaining:+n*60,feedUrl:b,feedName:a})
     }
     else if(action==='play'){
      ++item.plays;Object.assign(stream,{phase:'playing',station:+n,minutes:+a,remaining:+a*60})
@@ -545,6 +581,86 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
    await p.setViewportSize({width,height:825});
    assert.ok(await $('#radioBox').evaluate(e=>[e,...e.querySelectorAll('#radioTools,#radioChoices .row,#radioFilters')].every(r=>r.scrollWidth<=r.clientWidth+2)))
   }
+  // 浏览、过滤及同步独立于个人目录。只有点击添加才保存，订阅地址绝不被浏览器拿来播放。
+  const search=$('#radioSearch'),rows=$('#radioFeedRows .row:visible');
+  const typeSearch=q=>search.fill(q);
+  const searchClear=()=>click('#radioSearchClear');
+  await click('#radioSaved');await typeSearch('新频道');
+  assert.equal(await $('#radioList .row:visible').count(),1);
+  assert.ok(await $('#station23 .radioDrag').isHidden());
+  await searchClear();assert.equal(await $('#radioList .row:visible').count(),23);
+  await click('#radioBrowse');await click('#radioFilters [data-category="全部"]');
+  await typeSearch('中国之声');
+  assert.equal(await $('#radioChoices button:visible').count(),1);
+  await searchClear();
+  assert.equal(feed.loads,0);await click('#radioSubscribe');await $('#radioSync:enabled').waitFor();
+  assert.equal(feed.loads,1);assert.deepEqual(feed.requests,[]);
+  const oldBook=JSON.stringify(stream.stations),line=(name,url)=>'#EXTINF:-1,'+name+'\n'+url+'\n';
+  const url1='https://radio.invalid/news1.m3u8',url2='https://radio.invalid/news2.m3u8';
+  const a=line('CNR-1 中国之声',url1),b=line('中国之声',url2);
+  const sample='#EXTM3U\n'+a+b+line('重复地址',url1)+
+    line('<b>文字测试</b>', 'https://radio.invalid/text')+
+    line('外语广播播客'.repeat(8),'https://radio.invalid/long')+
+    Array.from({length:40},(_,i)=>line('音乐模拟频道'+i,'https://radio.invalid/song/'+i)).join('');
+  const sync=async(...responses)=>{
+   const start=feed.requests.length;
+   feed.responses.push(...responses);
+   await click('#radioSync');
+   await $('#radioSync:enabled').waitFor();
+   assert.equal(feed.responses.length,0);
+   assert.deepEqual(feed.requests.slice(start),[primary,backup].slice(0,responses.length))
+  };
+  await sync(null,sample);
+  assert.ok(feed.cache.endsWith(sample));assert.match(feed.cache,/^\d{10} 1\n/);
+  assert.equal(JSON.stringify(stream.stations),oldBook);assert.equal(stream.phase,'idle');
+  assert.equal(await rows.count(),30);
+  await click('#radioNext');assert.equal(await rows.count(),14);
+  await click('#radioPrev');assert.equal(await rows.count(),30);
+  for(const width of [320,375,768,1280]){
+   await p.setViewportSize({width,height:825});
+   const over=await p.evaluate(()=>[...document.querySelectorAll('#radioBox,#radioTools,#radioFilters,#radioFeedRows,#radioFeedRows .row')].filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>[e.id,e.className,e.clientWidth,e.scrollWidth]));
+   assert.deepEqual(over,[],'订阅界面横向溢出 '+width+' '+JSON.stringify(over))
+  }
+  await p.setViewportSize({width:320,height:825});
+  await click('#radioFilters [data-category="新闻"]');assert.equal(await rows.count(),2);
+  await click('#radioFilters [data-category="全部"]');await typeSearch('文字测试');
+  assert.equal(await rows.count(),1);assert.ok((await rows.first().innerText()).includes('<b>文字测试</b>'));
+  assert.equal(await $('#radioFeedRows b:has-text("文字测试")').count(),0);
+  await typeSearch('不存在的电台');assert.equal(await rows.count(),0);assert.ok(await $('#radioNoMatch').isVisible());
+  await typeSearch('中國之聲');assert.equal(await rows.count(),2);
+  await typeSearch('cnr 1');assert.equal(await rows.count(),1);
+  const feedAction=title=>rows.first().locator('button').filter({hasText:title});
+  await feedAction('播放').tap();await expectText('#radioState','收听中');
+  assert.equal(stream.station,-2);assert.equal(stream.feedUrl,url1);await expectText('#radioTitle','中国之声');
+  assert.equal(await feedAction('停止').count(),1);
+  assert.equal(JSON.stringify(stream.stations),oldBook);
+  await click('#radioStop');await expectText('#radioState','空闲');
+  await feedAction('添加').tap();await expectText('#radioFeedRows','已添加');
+  assert.ok(await feedAction('已添加').isDisabled());
+  assert.equal(stream.stations.length,24);
+  const added=stream.stations.find(s=>s.url===url1);assert.ok(added);
+  await feedAction('播放').tap();await expectText('#radioState','收听中');
+  assert.equal(stream.station,added.id);assert.equal(added.plays,1);
+  await click('#radioStop');await expectText('#radioState','空闲');
+  await searchClear();
+  // 切回订阅只读盒子缓存；重复下载同一批内容不改变收藏、播放次数或更新时间。
+  const previous=feed.requests.length,loads=feed.loads,snapshot=feed.cache;
+  await click('#radioSaved');await click('#radioSubscribe');await $('#radioSync:enabled').waitFor();
+  assert.equal(feed.loads,loads+1);assert.equal(feed.requests.length,previous);
+  assert.equal(await rows.count(),30);
+  await sync(sample);await expectText('#radioFeedStatus','已是最新');
+  assert.equal(feed.cache,snapshot);assert.equal(added.plays,1);
+  const saved=feed.saved;
+  await sync('<html>错误页面</html>',null);
+  assert.equal(feed.saved,saved);assert.equal(feed.cache,snapshot);assert.equal(await rows.count(),30);
+  assert.match(await $('#radioFeedStatus').textContent(),/失败|保留|无法/);
+  await sync('#EXTM3U\n'+b);
+  assert.equal(await rows.count(),1);assert.ok(feed.cache.endsWith(b));
+  assert.ok(!feed.cache.includes(url1));assert.ok(stream.stations.includes(added));
+  accept=false;await click('#radioFeedClear');assert.ok(feed.cache.endsWith(b));
+  accept=true;await click('#radioFeedClear');await $('#radioSync:enabled').waitFor();
+  assert.equal(await rows.count(),0);assert.equal(feed.cache,'0 0\n');
+  assert.ok(stream.stations.includes(added));assert.equal(stream.phase,'idle');
   accept=false;await click(r+'.pluginRemove');assert.ok(services.items[1].installed);
   accept=true;await click(r+'.pluginRemove');await expectText(r+'.pluginState','未安装');
   assert.ok(await $('#radioBox').isHidden());
@@ -562,6 +678,6 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   assert.equal(await $('#pluginList .pluginItem').count(),4);
   await touch.detach();
   assert.deepEqual(errors,[]);
-  console.log('插件控制台通过 · 中文识别模型安装与移除、TTS 启停与输入长度、逐插件 RAM/PSRAM/CPU 采样与无读数兼容、双扩展热插拔、权限确认、表单和回滚备份、访问码、安装更新、重启重连、启停自启、语音按需加载、电台管理和播放、日期闹钟和字模、扩展指标权限和多行状态、卸载、页签轮询及窄屏');
+  console.log('插件控制台通过 · 中文识别模型安装与移除、TTS 启停与输入长度、逐插件 RAM/PSRAM/CPU 采样与无读数兼容、双扩展热插拔、权限确认、表单和回滚备份、访问码、安装更新、重启重连、启停自启、语音按需加载、电台管理和播放、订阅主备同步、搜索与翻页、日期闹钟和字模、扩展指标权限和多行状态、卸载、页签轮询及窄屏');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e.stack);process.exitCode=1});

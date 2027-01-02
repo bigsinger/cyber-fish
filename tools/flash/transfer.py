@@ -45,6 +45,8 @@ def _fixed_parts(raw):
                 "A 的应用与分类目录不兼容，未写入 B。")
     hw._require(not hw.plugcatalog.has_radio(catalog) or hw.plugcatalog.RADIO_MARKER in app,
                 "A 的应用与电台目录不兼容，未写入 B。")
+    hw._require(not hw.plugcatalog.has_subscription(catalog) or hw.plugcatalog.FEED_MARKER in app,
+                "A 的应用与电台订阅不兼容，未写入 B。")
     # _image 返回摘要之前的有效部分。保留随附的 32 字节摘要，
     # 防止旧 ROM 在应用或图集尾部留下的无关数据进入新设备。
     if hw.servicebank.build_id(app) is not None:

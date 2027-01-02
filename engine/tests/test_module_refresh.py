@@ -113,8 +113,24 @@ class RadioDirectory(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "分类目录"):
             up.directory(self.raw)
 
+    def test_feed_fragmented_pages(self):
+        fmt = up.plugcatalog
+        self.store(0, [0, up.PAGES-1], owner=fmt.FEED_OWNER)
+        body = b"#EXTM3U\n" + b"#EXTINF:-1,Test\nhttp://station.invalid/channel\n" * 100
+        fields = struct.pack("<4I", fmt.FEED_MAGIC, len(body), 123456789, 1)
+        data = fields + struct.pack("<I", zlib.crc32(fields + body)) + body
+        a, b = up.offset(0), up.offset(up.PAGES-1)
+        self.raw[a:a+up.PAGE] = data[:up.PAGE]
+        self.raw[b:b+len(data)-up.PAGE] = data[up.PAGE:]
+        self.assertTrue(fmt.has_subscription(up.directory(self.raw)[2]))
+        for pos in (a, a+4, a+8, a+12, a+16, a+20, b+1):
+            self.raw[pos] ^= 1
+            with self.assertRaisesRegex(ValueError, "电台订阅"):
+                up.directory(self.raw)
+            self.raw[pos] ^= 1
+
     def test_reserved_owner_only_in_shared_directory(self):
-        self.store(0, [0], owner=up.plugcatalog.CLASS_OWNER + 1)
+        self.store(0, [0], owner=up.plugcatalog.FEED_OWNER + 1)
         with self.assertRaisesRegex(ValueError, "页归属"):
             up.directory(self.raw)
         self.head[:8] = up.plugcatalog.LEGACY
@@ -242,6 +258,12 @@ class Refresh(unittest.TestCase):
         h[up.START+page+1] = 36
         struct.pack_into("<4I", raw, station, 0x314C4252, 16, 0, 0)
         original = raw[station:station+up.PAGE]
+        feed = up.offset(page + 2)
+        h[up.START+page+2] = fmt.FEED_OWNER
+        body = b"#EXTM3U\nhttp://station.invalid/channel\n"
+        hdr = struct.pack("<4I", fmt.FEED_MAGIC, len(body), 99, 0)
+        cached = hdr + struct.pack("<I", zlib.crc32(hdr + body)) + body
+        raw[feed:feed+len(cached)] = cached
         struct.pack_into("<I", h, 1020, zlib.crc32(h[:1020]))
         struct.pack_into("<I", h, 1024, 97)
         fmt.PLUGIN.pack_into(h, 1028, b"test.one", len(data), 0, zlib.crc32(data), 0, 1, 0, 0, 0)
@@ -255,6 +277,8 @@ class Refresh(unittest.TestCase):
         self.assertEqual(h[1028:-4], updated[1028:-4])
         self.assertEqual(raw[up.offset(page):up.offset(page)+len(data)], data)
         self.assertTrue(fmt.has_radio(updated))
+        self.assertTrue(fmt.has_subscription(updated))
+        self.assertEqual(raw[feed:feed+len(cached)], cached)
         self.assertEqual(raw[station:station+up.PAGE], original)
 
     def test_all_slots_and_old_directory(self):

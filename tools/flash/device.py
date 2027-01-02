@@ -217,6 +217,8 @@ def _can_upgrade(before, plan, log=None):
                  "目标固件无法识别分类目录，不可保留降级。")
         _require(not plugcatalog.has_radio(catalog) or plugcatalog.RADIO_MARKER in plan.segments[_APP],
                  "目标固件无法识别独立电台目录，不可保留降级。")
+        _require(not plugcatalog.has_subscription(catalog) or plugcatalog.FEED_MARKER in plan.segments[_APP],
+                 "目标固件无法识别电台订阅，清除订阅后才可保留降级。")
     old = _image(before[_APP:_RESOURCES], "原应用", exact=False)
     folder = getattr(plan, "plugins", None) or Path(__file__).resolve().parents[2] / "packages/plugins"
     app = plan.segments[_APP]

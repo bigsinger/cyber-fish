@@ -93,6 +93,7 @@ static char *load(unsigned id,char (&row)[rowMax]){
 }
 }
 #include "../catalog.h"
+#include "../feedstore.h"
 
 using namespace packages;
 using namespace boxRadio;
@@ -147,6 +148,64 @@ static void migrate(){
     reboot();assert(db->disk.api==3);checkAll(20,1);
     assert(db->installPlugin(0,"test.foreign",plugin,sizeof(plugin),true));
     reboot();
+}
+static void subscriptions(){
+    const unsigned space=db->freeBytes(),rev=bookRevision.load();
+    const std::string line="#EXTINF:-1,中国之声\nhttp://station.invalid/audio.m3u8\n";
+    std::string old="#EXTM3U\n";
+    while(old.size()<page*2)old+=line;
+    const std::string fresh="#EXTM3U\n"+line;
+    FeedStore a;
+    assert(!a.save(old.data(),old.size(),5,false));
+    assert(a.read()&&!a.text&&!a.size&&a.clear());
+    assert(!a.save("",0,5,false)&&!a.save("A\0B",3,5,false));
+    assert(a.save(old.data(),old.size(),5,false));
+    assert(a.size==old.size()&&a.text==old&&a.stamp==5&&!a.backup);
+    reboot();checkAll(20,1);
+    const unsigned start=writes;
+    assert(db->freeBytes()==space-page*3);
+    FeedStore b;
+    assert(b.read()&&b.size==old.size()&&b.text==old&&!b.backup&&b.stamp==5);
+    assert(b.save(old.data(),old.size(),120,true)&&writes==start&&!b.backup&&b.stamp==5);
+    noMemory=true;FeedStore oom;
+    assert(!oom.read()&&!b.save(fresh.data(),fresh.size(),200,true));noMemory=false;
+    failRead=true;FeedStore err;assert(!err.read());failRead=false;
+    db->upload=db->scratch;
+    assert(!b.save(fresh.data(),fresh.size(),200,true)&&!b.clear());
+    db->upload=nullptr;
+    for(auto &v:db->disk.owner)if(!v)v=1;
+    assert(!b.save(fresh.data(),fresh.size(),200,true)&&writes==start);reboot();
+
+    for(unsigned edge=1;edge<=2;++edge){
+        cut=writes+edge;assert(!b.save(fresh.data(),fresh.size(),200,true));cut=0;
+        reboot();checkAll(20,1);
+        FeedStore c;assert(c.read()&&c.text==old&&c.stamp==5);
+    }
+    flip=writes+1;assert(!b.save(fresh.data(),fresh.size(),200,true));flip=0;
+    assert(b.save(fresh.data(),fresh.size(),200,true)&&b.text==fresh);
+    reboot();checkAll(20,1);
+    assert(db->freeBytes()==space-page);
+    unsigned p=0;
+    while(p<pages&&db->disk.owner[p]!=subscriptionOwner)++p;
+    assert(p<pages);
+    for(unsigned offset:{0u,4u,8u,12u,16u,20u}){
+        auto &byte=flash[(p+2)*page+offset];byte^=1;
+        FeedStore bad;assert(!bad.read());byte^=1;
+    }
+    FeedStore d;assert(d.read()&&d.text==fresh&&d.stamp==200&&d.backup);
+    std::string big(feedLimit,'T');
+    assert(!d.save(big.data(),feedLimit+1,1,true));
+    assert(d.save(big.data(),feedLimit,1,true));
+    reboot();checkAll(20,1);
+    FeedStore e;assert(e.read()&&e.text==big&&e.size==feedLimit);
+    cut=writes+1;assert(!e.clear());cut=0;reboot();
+    FeedStore f;assert(f.read()&&f.text==big);
+    p=0;while(p<pages&&db->disk.owner[p]!=subscriptionOwner)++p;
+    assert(p<pages);flash[(p+2)*page]^=1;
+    FeedStore broken;assert(!broken.read());
+    noMemory=true;assert(broken.clear()&&!broken.text&&!broken.size);noMemory=false;
+    reboot();checkAll(20,1);
+    FeedStore g;assert(g.read()&&!g.size&&db->freeBytes()==space&&rev==bookRevision.load());
 }
 static void grow(){
     for(unsigned i=20;i<151;i++){
@@ -294,12 +353,14 @@ static void reuseAfterDelete(){
     assert(d.hit(0,address.c_str())&&appends==before);
     d.count=0;assert(d.save());reboot();checkAll(0);
 }
+#ifndef BOX_RADIO_CATALOG_FIXTURE
 int main(){
     migrate();
     const unsigned reads=legacyReads;
-    grow();reorder();failures();fragmented();
+    subscriptions();grow();reorder();failures();fragmented();
     const auto saved=flash;history();flash=saved;reboot();
     corruptionAndDelete();reuseAfterDelete();
     assert(legacyReads==reads);
     puts("radio catalog OK: 20 -> 151 -> 0, migration, pins, fragmented flash, counters, power cuts");
 }
+#endif

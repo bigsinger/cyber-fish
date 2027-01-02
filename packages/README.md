@@ -2,7 +2,7 @@
 
 自制扩展服务 ZIP 可在「插件 → 扩展插件」上传，不占用玩法槽位。见 [打包说明](../docs/development/通用插件宿主评估.md)。
 
-小智 S3 有声引擎 4.13.0 在本机完成唤醒和普通话指令识别。用 Tools 预装 [ASR](plugins/asr.zip) 或在「插件」中安装，搭配 [MultiNet 5 Q8 中文模型](models/mn5q8-cn.zip)。需要持续监听请打开「开机自启」。朗读文字请另装 [TTS](plugins/tts.zip)。[安装与速度实测](../docs/development/4.12离线语音.md)。
+小智 S3 有声引擎 4.14.0 在本机完成唤醒和普通话指令识别。用 Tools 预装 [ASR](plugins/asr.zip) 或在「插件」中安装，搭配 [MultiNet 5 Q8 中文模型](models/mn5q8-cn.zip)。需要持续监听请打开「开机自启」。朗读文字请另装 [TTS](plugins/tts.zip)。[安装与速度实测](../docs/development/4.12离线语音.md)。
 
 [返回首页](../README.md) · [十四个玩法 ZIP](themes/) · [在线使用说明](https://bigsinger.github.io/cyber-fish/guide/#bundles) · [小智 S3 出厂镜像](firmware/)
 
@@ -10,7 +10,7 @@
 
 ## 已有盒子，想换玩法
 
-原生插件在 [plugins/](plugins/) 目录单独发行，按[安装说明](../docs/development/4.0原生插件.md)操作。[网络电台](plugins/radio.zip)支持 M3U、M3U8、MP3 和 AAC-LC。升级至 4.13 时，Tools 会同步调整 ASR 与电台的存储位置。升级后可从「预设电台 → 新闻」添加中国之声。[可播放格式与限制](../docs/development/4.0网络电台.md)[calendar.zip](plugins/calendar.zip) 负责闹钟、农历、节气和节日提醒，可[更新调休](../docs/development/4.2日期时间.md)。三个原生包需要同一构建的有声引擎。旧版首次迁移请用配套 Tools 保留升级，不可只上传 ZIP。下表不包含插件占用。
+原生插件在 [plugins/](plugins/) 目录单独发行，按[安装说明](../docs/development/4.0原生插件.md)操作。[网络电台](plugins/radio.zip)支持[订阅同步与搜索](../docs/development/4.0网络电台.md#订阅目录与关键词搜索)，可播放 M3U、M3U8、MP3 和 AAC-LC。升级至 4.13 时，Tools 会同步调整 ASR 与电台的存储位置。升级后可从「预设电台 → 新闻」添加中国之声。[可播放格式与限制](../docs/development/4.0网络电台.md)。[calendar.zip](plugins/calendar.zip) 负责闹钟、农历、节气和节日提醒，可[更新调休](../docs/development/4.2日期时间.md)。三个原生包需要同一构建的有声引擎。旧版首次迁移请用配套 Tools 保留升级，不可只上传 ZIP。下表不包含插件占用。
 
 [独立扩展](addons/)按需上传到「插件 → 扩展插件」。其中 [Wi-Fi 探人](../docs/development/4.2Wi-Fi探人.md) 仅供观察信号波动，固件、原生插件列表和刷机预装项均不包含它。
 

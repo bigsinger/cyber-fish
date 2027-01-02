@@ -497,7 +497,7 @@ def enhance(html, modules=True):
     if speaker:
         for service in ('calendarink','calendar'):
             script += (here/(service+'.js')).read_text('utf8')+'\n'
-        script += (here/'plugins.js').read_text('utf8')+'\n'+(here/'asr.js').read_text('utf8')+'\n'
+        script += (here/'radiofeed.js').read_text('utf8')+'\n'+(here/'plugins.js').read_text('utf8')+'\n'+(here/'asr.js').read_text('utf8')+'\n'
     script += (proto / 'quiet.js').read_text('utf8').split('// 仅试玩。',1)[0]
     script += "\nconst paintQuiet=window.createQuietPanel((...a)=>command('quiet',...a),message,mode=>command('screenMode',mode));\n"
     change(' box.paint(s);', " box.paint(s);paintQuiet(s.quiet,!!s.sound,'prism' in s,s.screenMode??0);")

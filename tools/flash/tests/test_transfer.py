@@ -159,7 +159,7 @@ class MigrationTests(unittest.TestCase):
         clean = tx.build_image(self.source, self.prior)
         self.assertEqual(tx.build_image(self.raw_a, self.prior), clean)
 
-    def shared_directory(self, radio=None):
+    def shared_directory(self, radio=None, feed=None):
         # 两个目录的玩法版本相同，只有物理代次能分辨自启标记和插件槽位的更新。
         fmt = hw.plugcatalog
         p, old = fmt.checked(self.raw_a)
@@ -171,6 +171,8 @@ class MigrationTests(unittest.TestCase):
         blocks = [(20, data[:4096]), (21, previous), (20, data[4096:])]
         if radio is not None:
             blocks.append((36, radio))
+        if feed is not None:
+            blocks.append((fmt.FEED_OWNER, feed))
         for i, (tag, block) in enumerate(blocks):
             page = pages[i]
             h[148+page] = tag
@@ -185,6 +187,31 @@ class MigrationTests(unittest.TestCase):
             self.raw_a[pos:pos+len(h)] = h
         self.assertEqual(fmt.checked(self.raw_a), (fmt.DIRECTORIES[1], h))
         return offset, h
+
+    def test_radio_feed_upgrade_transfer_and_downgrade(self):
+        fmt = hw.plugcatalog
+        body = b"#EXTM3U\n#EXTINF:-1,Test\nhttp://station.invalid/channel\n"
+        before = struct.pack("<4I", 0x31465352, len(body), 123456789, 1)
+        data = before + struct.pack("<I", zlib.crc32(before + body)) + body
+        offset, head = self.shared_directory(feed=data)
+        package = ROOT / "packages" / "firmware" / "esp32-s3-bank-speaker.zip"
+        plan = firmware.make_plan(firmware.inspect_package(package), "upgrade")
+        with patch.object(fmt, "FEED_MARKER", b"missing-feed-test"):
+            with self.assertRaisesRegex(RuntimeError, "电台订阅.*降级"):
+                hw._can_upgrade(self.raw_a, plan)
+            with self.assertRaisesRegex(RuntimeError, "电台订阅不兼容"):
+                tx.build_image(self.raw_a, self.prior)
+        with patch.object(fmt, "FEED_MARKER", b"CBP2-S3"):
+            self.assertEqual(hw._can_upgrade(self.raw_a, plan), {})
+            dest = tx.build_image(self.raw_a, self.prior)
+            self.assertEqual(fmt.checked(dest)[1], head)
+            self.assertEqual(dest[offset:offset+len(data)], data)
+        self.raw_a[offset+20] ^= 1
+        with self.assertRaisesRegex(RuntimeError, "电台订阅长度或校验"):
+            hw._can_upgrade(self.raw_a, plan)
+        with self.assertRaisesRegex(RuntimeError, "电台订阅长度或校验"):
+            tx.build_image(self.raw_a, self.prior)
+        self.tool.cmds.write_flash.assert_not_called()
 
     def test_radio_catalog_upgrade_and_transfer(self):
         fmt = hw.plugcatalog

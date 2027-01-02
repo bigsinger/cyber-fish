@@ -136,6 +136,7 @@ static char *load(unsigned i,char (&row)[rowMax]){
 namespace boxRadio {
 static void resetBook(){bookRevision.store(esp_random()|1u);}
 static bool recordPlay(unsigned id,const char *source){
+    if(id==unsigned(-2))return true; // 订阅试听不写入「我的电台」日志。
     packages::StoreGuard guard;
     if(!guard.acquired||!packages::db||packages::db->upload)return false;
     Book b;
@@ -246,7 +247,11 @@ static BOX_RADIO_API int voiceTune(const char *text,char *preview,unsigned size)
     portEXIT_CRITICAL(&control);
     return 1;
 }
+} // namespace boxRadio
+#include "feedhttp.h"
+namespace boxRadio {
 static const char *command(char *body){
+    if(!strncmp(body,"listen\n",7))return listen(body+7);
     if(!strcmp(body,"stop")){
         if(timerMode.load())dismissed.store(selection.load());
         stop();return nullptr;
@@ -319,6 +324,9 @@ static const char *command(char *body){
 static BOX_RADIO_API esp_err_t http(httpd_req_t *r){
     if(!remote::permitted(r))return remote::fail(r,"401 Unauthorized","pin");
     if(!enabled.load()||!storage)return remote::fail(r,"409 Conflict","请先启用网络电台插件");
+    char query[36]={};
+    if(httpd_req_get_url_query_len(r))httpd_req_get_url_query_str(r,query,sizeof(query));
+    if(!strcmp(query,"feed=1"))return feedRequest(r);
     if(r->method==HTTP_POST){
         if(!lan::localRequest(r))return remote::fail(r,"403 Forbidden","local controls only");
         char body[rowMax+16];
@@ -337,6 +345,14 @@ static BOX_RADIO_API esp_err_t http(httpd_req_t *r){
              decoded.load(),gaps.load(),retries.load(),minutes.load(),
              busy()&&minutes.load()&&remain>0?unsigned(remain+999)/1000:0);
     j.string(!starting&&status==Failed?fault.load():"");
+    if(station.load()==feedStation){
+        char link[sizeof(nextUrl)];
+        portENTER_CRITICAL(&control);
+        memcpy(link,nextUrl,sizeof link);
+        portEXIT_CRITICAL(&control);
+        j.append(",\"feedName\":");j.string(feedName);
+        j.append(",\"feedUrl\":");j.string(link);
+    }
     j.append(",\"maxWriteUs\":%u",busy()&&decoded.load()?unsigned(speakerDriver::detail::maxInterval):0u);
     j.append(",\"bufferMs\":%u,\"targetMs\":%u,\"maxWaitMs\":%u,\"resyncs\":%u,"
              "\"wireBytes\":%u,\"httpStatus\":%u,\"lastDrop\":\"%s\"",
@@ -357,9 +373,6 @@ static BOX_RADIO_API esp_err_t http(httpd_req_t *r){
              flowPct.load(),standby.load()?"true":"false",handoffs.load(),probes.load(),attemptTls.load()?"true":"false");
     httpd_resp_set_type(r,"application/json; charset=utf-8");
     httpd_resp_set_hdr(r,"Cache-Control","no-store");
-    char query[36]={};
-    if(r->method==HTTP_GET&&httpd_req_get_url_query_len(r))
-        httpd_req_get_url_query_str(r,query,sizeof(query));
     unsigned rev=bookRevision.load(),seen=0;
     bool brief=!strcmp(query,"status=1")||(!strncmp(query,"rev=",4)&&number(query+4,UINT32_MAX,seen)&&seen==rev);
     Book b;

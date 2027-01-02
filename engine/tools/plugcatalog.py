@@ -10,6 +10,9 @@ MARKER = b"CBP3-S3"
 RADIO_MARKER = b"CB-RADIO-1"
 RADIO_OWNER = 36
 CLASS_OWNER, CLASS_MARKER = 37, b"CB-CLASS-1"
+FEED_OWNER, FEED_MARKER = 38, b"CB-RADIO-FEED-1"
+FEED_LIMIT, FEED_MAGIC = 262144, 0x31465352
+FEED_HEADER = struct.Struct("<5I")
 RADIO_HEADER = struct.Struct("<4I")
 RADIO_MAGIC, RADIO_LOG_MIN = 0x314C4252, 256
 PAGE, COUNT = 4096, 766
@@ -33,6 +36,10 @@ def has_radio(index):
 
 def has_categories(index):
     return index[:8] == SHARED and CLASS_OWNER in index[148:914]
+
+
+def has_subscription(index):
+    return index[:8] == SHARED and FEED_OWNER in index[148:914]
 
 
 def _page_data(pages, owners, owner):
@@ -102,8 +109,17 @@ def checked(raw):
                 seen.add(value)
             entries.extend(((size, crc), (previous, prev_crc)))
     owners = index[148:914]
-    if max(owners) > (CLASS_OWNER if index[:8] == SHARED else len(entries)):
+    if max(owners) > (FEED_OWNER if index[:8] == SHARED else len(entries)):
         raise ValueError("玩法或插件页归属超出范围")
+    if has_subscription(index):
+        data = _page_data(pages, owners, FEED_OWNER)
+        tag, size, _, source, crc = FEED_HEADER.unpack_from(data)
+        end = FEED_HEADER.size + size
+        if (tag != FEED_MAGIC or not 0 < size <= FEED_LIMIT or source > 1
+                or (end + PAGE - 1) // PAGE != len(data) // PAGE
+                or b'\0' in data[FEED_HEADER.size:end]
+                or zlib.crc32(memoryview(data)[FEED_HEADER.size:end], zlib.crc32(data[:16])) != crc):
+            raise ValueError('电台订阅长度或校验错误')
     if has_categories(index):
         data = _page_data(pages, owners, CLASS_OWNER)
         tag, size, version, crc = struct.unpack_from("<4I", data)

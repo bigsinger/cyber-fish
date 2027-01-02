@@ -120,8 +120,15 @@
 <small>0 分钟不限时，下次点播放生效。有声闹钟会停止收听。</small>
 <div id="radioTools">
 <button type="button" id="radioSaved" aria-controls="radioList" aria-pressed="true">我的电台</button>
+<button type="button" id="radioSubscribe" aria-controls="radioFeed" aria-pressed="false">订阅电台</button>
 <button type="button" id="radioBrowse" aria-controls="radioPresets" aria-pressed="false">预设电台</button>
+</div>
+<div id="radioFind"><div><input type="search" id="radioSearch" placeholder="搜索台名、地区或关键词" aria-label="搜索当前电台列表" autocomplete="off" maxlength="96" enterkeyhint="search"><button type="button" id="radioSearchClear" aria-label="清空搜索" hidden>×</button></div>
 <button type="button" id="radioAdd" disabled>＋ 自定义</button>
+<button type="button" id="radioSync" class="primary" hidden>同步电台</button>
+</div>
+<div id="radioFeedBar" hidden>
+<small id="radioFeedStatus" role="status"></small>
 </div>
 <div id="radioEditor" hidden>
 <small id="radioNumber" hidden></small>
@@ -138,6 +145,12 @@
 <div id="radioFilters" role="group" aria-label="按电台分类筛选"></div>
 <small id="radioSortHint" hidden>在「全部」中拖动左侧手柄排序，置顶电台排在前面。</small>
 <small id="radioEmpty" hidden>还没有电台。可从预设添加，也可填写直播或播放列表地址。</small>
+<small id="radioNoMatch" role="status" hidden>没有匹配的电台，试试更短的关键词。</small>
+<div id="radioFeed" hidden>
+<div id="radioPager"><button id="radioPrev" type="button">上一页</button><span id="radioPage" aria-live="polite"></span><button type="button" id="radioNext">下一页</button></div>
+<div id="radioFeedRows" role="group" aria-label="订阅电台列表"></div>
+<div id="radioFoot"><small>订阅来自 LiuQ780 / m3utv。播放无需收藏，添加后可用于闹钟。同步不会更改「我的电台」。</small><button type="button" id="radioFeedClear" hidden>清空订阅</button></div>
+</div>
 <div id="radioList" role="group" aria-label="已保存的电台"></div>
 <div id="radioPresets" role="group" aria-label="预设电台" hidden>
 <small>添加后从「我的电台」播放。直播内容和可用性可能变化，儿童收听前建议家长先试听。</small>

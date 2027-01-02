@@ -242,6 +242,31 @@ class Services(unittest.TestCase):
         with self.assertRaises(ValueError):
             sb.inspect_zip(sb._zip(record, audio), BUILD)
 
+    def test_tts_is_a_separate_abi_and_survives_a_host_update(self):
+        import struct
+        provider = struct.pack('<5I', 0x31535454, 12000, 15000, 240000, 0x42700040) + b'x'*148000
+        blob = sb.make_zip(3, provider, sb.TTS_ABI, self.key)
+        apply(self.raw, self.factory)
+        self.mount()
+        self.assertTrue(self.upload(3, blob))
+        self.assertEqual(sb.snapshot(self.raw, BUILD)[3]['image'], provider)
+        self.mount()
+        self.assertEqual(bytes(self.raw[sb.TTS_ADDRESS:sb.TTS_ADDRESS+len(provider)]), provider)
+        app = sb.API_MARKER + BUILD + sb.TTS_MARKER
+        moved = apply(bytearray(BLANK), sb.migration_segments(self.raw, app))
+        self.assertEqual(sb.snapshot(moved, BUILD)[3]['image'], provider)
+        with self.assertRaises(ValueError):
+            sb.upgrade_segments(moved, app, NEW_APP, None)
+        with tempfile.TemporaryDirectory() as tmp:
+            for i, data in enumerate((VOICE, RADIO, CAL)):
+                (Path(tmp)/sb.NAMES[i]).write_bytes(sb.make_zip(i, data, NEW, self.key))
+            patch = sb.upgrade_segments(moved, app, sb.API_MARKER + NEW + sb.TTS_MARKER, Path(tmp))
+            self.assertNotIn(sb.TTS_ADDRESS, patch)
+            self.assertNotIn(0xa80000, patch)
+            apply(moved, patch)
+            self.assertEqual(sb.snapshot(moved, NEW)[3]['image'], provider)
+            self.assertFalse(sb.snapshot(moved, NEW)[3]['pending'])
+
     def test_split_pages_are_independent(self):
         apply(self.raw, self.factory)
         self.mount()
@@ -266,7 +291,7 @@ class Services(unittest.TestCase):
         self.assertTrue(self.cpp.removeSlot(1, 0))
         self.assertEqual(sb.snapshot(self.raw)[2]['image'], CAL)
         self.assertTrue(self.cpp.removeSlot(2, 0))
-        self.assertFalse(self.cpp.detachSlot(3))
+        self.assertFalse(self.cpp.detachSlot(4))
         self.assertEqual(set(sb.snapshot(self.raw)), {0})
 
     def test_v1_upgrade_keeps_station_and_adds_calendar_once(self):
@@ -498,14 +523,18 @@ class ShippedServices(unittest.TestCase):
         self.assertTrue(build)
         self.assertNotEqual(build, bytes(range(128,160)))
         count = sb.slots_for(app)
-        self.assertEqual(count, 3)
-        bundles = {i: (root/'plugins'/n).read_bytes() for i,n in enumerate(sb.NAMES)}
+        self.assertEqual(count, 4)
+        self.assertIn(sb.TTS_MARKER, app)
+        bundles = {i: (root/'plugins'/n).read_bytes() for i,n in enumerate(sb.TTS_NAMES)}
         for i, data in bundles.items():
             info = sb.inspect_zip(data, build)
             self.assertEqual(i, info['id'])
             self.assertNotIn(info['image'][128:1024], app)
-            with self.assertRaises(ValueError):
-                sb.inspect_zip(data, BUILD)
+            if i == 3:
+                self.assertEqual(sb.inspect_zip(data, BUILD)['build'], sb.TTS_ABI)
+            else:
+                with self.assertRaises(ValueError):
+                    sb.inspect_zip(data, BUILD)
         full = apply(bytearray(BLANK), sb.factory_segments(bundles, build, count))
         self.assertEqual(set(sb.snapshot(full, build)), set(range(count)))
         self.assertFalse(sb.upgrade_segments(full, app, app, root/'plugins'))

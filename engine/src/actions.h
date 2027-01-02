@@ -58,6 +58,8 @@ static remote::Reply applyControl(const remote::Request &q) {
             if(q.op==remote::NOTE_TEXT||q.op==remote::NOTE_REMOVE){
                 if(!notes::book||q.a>=notes::groups)return remote::INVALID;
                 bool adding=q.op==remote::NOTE_TEXT&&q.a==notes::book->library.folders;
+                if(q.op==remote::NOTE_TEXT&&q.c==3&&q.body[5]==0&&
+                   (q.privateEdit||q.body[7]>=notes::groups||(packages::privateMask(false)&(1u<<q.body[7]))))return remote::INVALID;
                 if(q.privateEdit){
                     if(!packages::has(packages::selected)||!packages::record||
                        (!adding&&!(packages::owned(packages::selected,false)&(1u<<q.a))))return remote::INVALID;
@@ -177,7 +179,7 @@ static remote::Reply applyControl(const remote::Request &q) {
         case remote::SOUND_UPLOAD:return remote::INVALID; // 上传由主循环分块处理
         case remote::ALARM_CMD:
             ok=services::dates()&&boxCalendar::alarm(q.a,q.b,q.c,q.alarmNamed?q.name:nullptr,
-                q.alarmRadioSet?&q.alarmRadio:nullptr);break;
+                q.alarmRadioSet?&q.alarmRadio:nullptr,q.alarmExtra.hasSpeech?q.alarmExtra.speech:nullptr,q.alarmExtra.days);break;
         case remote::SOUND_CMD:
             if(q.a==boxSound::Mask&&(q.b&packages::privateMask(true,packages::selected)))return remote::INVALID;
             if((q.a==boxSound::Play||q.a==19||q.a==20)&&q.b<31&&((1u<<q.b)&packages::privateMask(true,packages::selected)))return remote::INVALID;

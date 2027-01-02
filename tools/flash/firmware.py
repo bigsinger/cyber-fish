@@ -239,7 +239,7 @@ def _load(path):
     tag = next((v.decode() for v in builds if v != b"0123456789abcdef"), "")
     native_count = 0
     if b"CyberBox4Api:" in app:
-        native_count = 3 if b"CBXIP3S3" in app else 4 if b"CBXIP4S2" in app else 2
+        native_count = 4 if b"CBXIP4T1" in app else 3 if b"CBXIP3S3" in app or b"CBXIP4S2" in app else 2
     fw = Firmware(path, hardware, layout, len(app), len(names), tag, False, hashlib.sha256(raw).digest(),
                   native_count)
     return fw, parts

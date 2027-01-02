@@ -45,7 +45,7 @@ struct Preferences {
         memcpy(to,data,n);return n;
     }
     size_t putBytes(const char *name,const void *from,size_t n){
-        assert(!strcmp(name,"alarm-v2")&&(n==sizeof(data)||n==alarmPlan::namedBytes||n==alarmPlan::originalBytes));
+        assert(!strcmp(name,"alarm-v2")&&(n==sizeof(data)||n==alarmPlan::weeklyBytes||n==alarmPlan::radioBytes||n==alarmPlan::namedBytes||n==alarmPlan::originalBytes));
         if(fail)return 0;
         memcpy(data,from,n);++writes;return length=n;
     }

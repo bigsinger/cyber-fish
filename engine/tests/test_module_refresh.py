@@ -102,8 +102,19 @@ class RadioDirectory(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "电台目录页数"):
             up.directory(self.raw)
 
+    def test_categories_page(self):
+        self.store(0, [0], owner=up.plugcatalog.CLASS_OWNER)
+        pos = up.offset(0)
+        body = b"[null,null,null]"
+        data = struct.pack("<4I", 0x31474354, len(body), 9, zlib.crc32(body, 9)) + body
+        self.raw[pos:pos+len(data)] = data
+        self.assertEqual(up.directory(self.raw)[2], self.head)
+        self.raw[pos+16] ^= 1
+        with self.assertRaisesRegex(ValueError, "分类目录"):
+            up.directory(self.raw)
+
     def test_reserved_owner_only_in_shared_directory(self):
-        self.store(0, [0], owner=37)
+        self.store(0, [0], owner=up.plugcatalog.CLASS_OWNER + 1)
         with self.assertRaisesRegex(ValueError, "页归属"):
             up.directory(self.raw)
         self.head[:8] = up.plugcatalog.LEGACY
@@ -141,6 +152,54 @@ class Refresh(unittest.TestCase):
         self.slots[16] = self.slots[3]
         self.slots[17] = b"p" * 8192
         self.slots[18] = b"q" * 8192
+
+    def test_bundled_refresh_preserves_missing_modified_and_already_current(self):
+        # 构造官方格式的出厂索引。仅替换测试中的旧版摘要，无需归档旧发行包。
+        import hashlib
+        from unittest.mock import patch
+        official = [(self.new / (name+".zip")).read_bytes() for name in up.IDS]
+        seed = bytearray(2 * up.PAGE)
+        seed[:8] = up.plugcatalog.LEGACY
+        for slot, data in enumerate(official):
+            struct.pack_into("<I", seed, 12+4*slot, len(data))
+            seed.extend(data + bytes(-len(data) % up.PAGE))
+        app = b"CBXIP4T1" + b"".join(hashlib.sha256(p["play.bin"]).digest()
+                                      for p in self.expected.values())
+        prior = tuple(up._module_id(up._pair(up.entries(self.slots[i]),i)).hex()
+                      for i in range(len(up.IDS)))
+        # 已安装的新包、自定义模块、预览不一致、未安装及第三方清单均不可替换。
+        self.slots[1] = official[1]
+        for i, name in ((2,"play.bin"),(3,"view.bin")):
+            files = up.entries(self.slots[i])
+            files[name] += b"custom"
+            self.slots[i] = pack(files)
+        del self.slots[4]
+        self.slots[5] = self.slots[9]
+        original = snapshot(self.slots)
+        self.assertEqual(up.plan_bundled_refresh(original, seed, app), {})
+        self.assertEqual(up.plan_bundled_refresh(original, seed, b"other app"), {})
+        with patch.object(up, "_MOTION_410", prior):
+            logs = []
+            blocks = up.plan_bundled_refresh(original, seed, app, logs.append)
+            self.assertTrue(any("farm" in s and "pets" in s for s in logs))
+            self.assertEqual(list(blocks)[-1], up.DIR)
+            out = bytearray(original)
+            for addr, data in blocks.items():
+                out[addr:addr+len(data)] = data
+            rev, _, index = up.directory(out)
+            self.assertEqual(rev, 43)
+            for i in range(up.SLOTS):
+                blob = up.payload(out, index, i)
+                if i in (0, 6, 7, 8):
+                    self.assertEqual(up.entries(blob), {**up.entries(self.slots[i]), **self.expected[i]})
+                else:
+                    self.assertEqual(blob, self.slots.get(i,b""))
+            self.assertEqual(up.plan_bundled_refresh(bytes(out), seed, app), {})
+            # 即便清单和版本号都相同，不能混入其他发行版的网页模块。
+            with patch.object(up, "_MOTION_411", "unrecognized"):
+                self.assertEqual(up.plan_bundled_refresh(original, seed, app), {})
+            with self.assertRaisesRegex(ValueError,"目标应用"):
+                up.plan_bundled_refresh(original, seed, app[:-32])
 
     def test_replace_named_stock_scene_only(self):
         name="scenes/7.rgbz"

@@ -19,13 +19,13 @@ static esp_err_t http(httpd_req_t*);
 namespace boxCalendar {
 static bool init(bool);
 static bool tick(uint32_t);
-static bool alarm(unsigned,uint32_t,uint32_t,const char *,const uint32_t *);
+static bool alarm(unsigned,uint32_t,uint32_t,const char *,const uint32_t *,const char *,unsigned);
 static esp_err_t http(httpd_req_t*);
 static void overlay(uint16_t*);
 }
 namespace services {
-static const char *const ids[servicebank::slots]={"voice","radio","calendar"};
-static const char *const names[servicebank::slots]={"智能语音","网络电台","日期时间"};
+static const char *const ids[servicebank::slots]={"voice","radio","calendar","tts"};
+static const char *const names[servicebank::slots]={"智能语音","网络电台","日期时间","TTS 语音合成"};
 static unsigned lookup(const char *key){
     for(unsigned i=0;i<servicebank::slots;i++)if(!strcmp(key,ids[i]))return i;
     return servicebank::slots;
@@ -38,7 +38,7 @@ static const uint8_t binding[] __attribute__((used))={
 };
 static servicebank::Bank bank;
 static std::atomic<bool> on[servicebank::slots];
-// 保留三个固定映射，空槽禁止调用。最后一个工作线程在宿主内核内交还执行权，随后才能擦写 XIP。
+// 按物理地址升序映射，空槽禁止调用。最后一个工作线程在宿主内核内交还执行权，随后才能擦写 XIP。
 static std::atomic<unsigned> tasks[servicebank::slots];
 static std::atomic<bool> closing{false};
 // 只累计主循环进插件的次数和耗时。单独报告后台任务数，不把调用耗时标成整机 CPU 负载。
@@ -83,7 +83,8 @@ static bool reserve(){
         if(rc!=ESP_OK){mapError=rc;return false;}
         if(uintptr_t(ptr)!=base+start){mapError=uintptr_t(ptr);spi_flash_munmap(pad);return false;}
     }
-    for(unsigned id=0;id<servicebank::slots;id++){
+    const uint8_t order[]={0,3,1,2};
+    for(unsigned id:order){
         uint32_t off=servicebank::address(id),length=servicebank::capacity(id);
         rc=spi_flash_mmap(off,length,SPI_FLASH_MMAP_INST,&ptr,&handles[id]);
         if(rc!=ESP_OK){mapError=rc;break;}

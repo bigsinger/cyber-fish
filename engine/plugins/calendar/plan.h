@@ -19,13 +19,15 @@ struct Config {
     int minute,clips[Types];
     // 电台独立于本地备用提示音。键为零时仅播放本地音效。
     uint32_t radios[Types];
+    char speech[Types][97];
+    bool hasSpeech()const{for(const auto &s:speech)if(s[0])return true;return false;}
     bool uploads()const{
         for(int id:clips)if(id>=11&&id<31)return true;
         return false;
     }
 };
 // 单次日期为 YYYYMMDD，年度规则为 MMDD，不在闪存或内存中逐年展开。
-enum Repeat : uint8_t { OnceDate, EverySolar, EveryLunar };
+enum Repeat : uint8_t { OnceDate, EverySolar, EveryLunar, EveryMonth };
 struct Day {int date;bool work;char title[49];Repeat repeat;};
 struct Year {int year;unsigned offset,count;char label[49];};
 inline bool validDate(int d){
@@ -39,7 +41,7 @@ struct Table {
     Config cfg;
     // 上传文件槽位可以被复用。设备保存时绑定目录标识，不能由浏览器指定。
     uint32_t audio[Types];
-    bool identified,annual;
+    bool identified,annual,extended;
     int soundRev;
     unsigned nYears,nDays,nEvents,nGlyph;
     Year years[maxYears];
@@ -47,11 +49,16 @@ struct Table {
     Glyph ink[glyphLimit];
     void reset(){
         rev=1;cfg={false,true,true,true,true,540,{-1,-1,-1,-1},{}};
-        identified=annual=false;soundRev=-1;memset(audio,0,sizeof audio);
+        identified=annual=extended=false;soundRev=-1;memset(audio,0,sizeof audio);
         nYears=nDays=nEvents=nGlyph=0;
     }
     bool hasAnnual()const{
         for(unsigned i=0;i<nEvents;i++)if(events[i].repeat!=OnceDate)return true;
+        return false;
+    }
+    bool hasExtended()const{
+        if(cfg.hasSpeech())return true;
+        for(unsigned i=0;i<nEvents;i++)if(events[i].repeat==EveryMonth)return true;
         return false;
     }
     const Day *find(int date,bool &covered)const{
@@ -82,6 +89,10 @@ struct Date {
     bool matches(const Day &e)const{
         if(!date)return false;
         if(e.repeat==OnceDate)return e.date==date;
+        if(e.repeat==EveryMonth){
+            // 公历月的最后一天接住缺失的 29、30、31 日，下个月仍按原定日执行。
+            return date%100==e.date||(date%100<e.date&&!validDate(date+1));
+        }
         if(e.repeat==EverySolar){
             const int md=date%10000;
             return md==e.date||(md==228&&e.date==229&&(date/10000)%4!=0);
@@ -205,12 +216,22 @@ struct Reader {
         if(*p++!='"')return false;
         out.identified=true;return true;
     }
+    bool speech(Config &c){
+        unsigned seen=0;
+        if(!take('{'))return false;
+        if(take('}'))return true;
+        do{
+            const int k=key("holiday\0events\0lunar\0terms\0",seen);
+            if(k<0||!string(c.speech[k],96))return false;
+        }while(take(','));
+        return take('}');
+    }
     bool settings(Config &c,bool &hasRadios){
         int legacy=-1;
         unsigned seen=0;if(!take('{'))return false;
         do{
             bool ok;
-            switch(key("enabled\0holiday\0terms\0lunar\0events\0minute\0clip\0clips\0radios\0",seen)){
+            switch(key("enabled\0holiday\0terms\0lunar\0events\0minute\0clip\0clips\0radios\0tts\0",seen)){
                 case 0:ok=flag(c.enabled);break;
                 case 1:ok=flag(c.holiday);break;
                 case 2:ok=flag(c.terms);break;
@@ -220,17 +241,19 @@ struct Reader {
                 case 6:ok=integer(legacy,-1,33);break;
                 case 7:ok=sounds(c,false);break;
                 case 8:ok=sounds(c,true);break;
+                case 9:ok=speech(c);break;
                 default:return false;
             }
             if(!ok)return false;
         }while(take(','));
         if((seen&63)!=63||!(seen&192)||!take('}'))return false;
         if(!(seen&128))for(int &id:c.clips)id=legacy;
+        for(unsigned i=0;i<Types;++i)if(c.radios[i]&&c.speech[i][0])return false;
         hasRadios=(seen&256)!=0;
         return true;
     }
     bool row(Day &d,bool rules){
-        if(!take('[')||!integer(d.date,101,20991231)||!take(','))return false;
+        if(!take('[')||!integer(d.date,1,20991231)||!take(','))return false;
         int work=0;
         if(rules&&(!integer(work,0,1)||!take(',')))return false;
         d.work=work!=0;
@@ -239,6 +262,8 @@ struct Reader {
         if(rules||!take(','))return validDate(d.date)&&take(']');
         char mode[6];
         if(d.date>1231||!string(mode,5)||!take(']'))return false;
+        if(!strcmp(mode,"month")){d.repeat=EveryMonth;return d.date<=31;}
+        if(d.date<101)return false;
         if(!strcmp(mode,"solar")){
             d.repeat=EverySolar;
             return validDate(20000000+d.date);
@@ -301,7 +326,7 @@ struct Reader {
         unsigned seen=0;
         do{
             int rev;
-            switch(key("rev\0cfg\0years\0events\0ink\0audio\0soundRev\0annual\0",seen)){
+            switch(key("rev\0cfg\0years\0events\0ink\0audio\0soundRev\0annual\0schedule\0",seen)){
                 case 0:
                     ws();
                     if(revAt)*revAt=unsigned(p-start);
@@ -334,6 +359,7 @@ struct Reader {
                 case 5:if(!revAt||!identity(out))return false;break;
                 case 6:if(!integer(out.soundRev,0,2147483647))return false;break;
                 case 7:if(!integer(rev,1,1))return false;out.annual=true;break;
+                case 8:if(!integer(rev,1,1))return false;out.extended=true;break;
                 default:return false;
             }
         }while(take(','));

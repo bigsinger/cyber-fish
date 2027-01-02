@@ -7,6 +7,26 @@
 
 // 插件之间不直跳 XIP 地址。原生服务的状态由始终驻留的宿主在主循环读取。
 namespace calendarAudio {
+#ifdef CYBERBOX_VOICE
+#define CYBERBOX_CALENDAR_SPEECH 1
+// 只有宿主跨服务派发，日历插件从不调用其他插件映射区的函数。
+struct Speech { bool active,alarm;unsigned kind;uint32_t until; };
+static Speech speech{};
+static bool speechActive(){return speech.active;}
+static __attribute__((noinline,noclone)) void cancelSpeech(){
+    if(speech.active){speech.active=false;speechBridge::cancel();}
+}
+static __attribute__((noinline,noclone)) bool speak(const char *text,bool alarm,unsigned kind,uint32_t now){
+    if(!text||!*text||speech.active||!speechBridge::available()||!speechBridge::request(text,alarm))return false;
+    speech={true,alarm,kind,now+45000u};return true;
+}
+static __attribute__((noinline,noclone)) int speechPoll(uint32_t now){
+    int result=speechBridge::poll();
+    if(result!=1)speech.active=false;
+    else if(int32_t(now-speech.until)>=0){cancelSpeech();return -1;}
+    return result;
+}
+#endif
 static __attribute__((noinline,noclone)) bool occupied(){
     return (services::radio()&&boxRadio::busy())||(services::voice()&&boxVoice::active());
 }
@@ -60,6 +80,9 @@ static CAL_API bool init(bool enable){
 #ifdef CYBERBOX_CALENDAR_STREAM
         calendarAudio::cancel();
 #endif
+#ifdef CYBERBOX_CALENDAR_SPEECH
+        calendarAudio::cancelSpeech();
+#endif
         if(boxSound::isRinging())boxSound::stop();
         boxSound::cancelAlarms((1u<<alarmPlan::limit)-1);
         auto *p=published.exchange(nullptr);
@@ -111,7 +134,8 @@ static void add(const char *title,Kind kind){
     // 同一标题只合并声音也相同的条目，避免一个分类吞掉另一个分类的提示音。
     for(unsigned i=0;i<cards;i++)if(!strcmp(titles[i],title)&&
         (categories[i]==kind||(resolved(*live,categories[i])==resolved(*live,kind)&&
-                               live->cfg.radios[categories[i]]==live->cfg.radios[kind])))return;
+                               live->cfg.radios[categories[i]]==live->cfg.radios[kind]&&
+                               !strcmp(live->cfg.speech[categories[i]],live->cfg.speech[kind]))))return;
     categories[cards]=kind;titles[cards++]=title;
 }
 static bool advance(int32_t local){
@@ -148,6 +172,23 @@ static bool advance(int32_t local){
     return changed;
 }
 static void notify(uint32_t now){
+#ifdef CYBERBOX_CALENDAR_SPEECH
+    auto &voice=calendarAudio::speech;
+    if(voice.active&&!voice.alarm){
+        if(!cards||announce||panelPaused()||quiet::state.mute||boxVoice::powerOff.load()){
+            calendarAudio::cancelSpeech();
+        }else{
+            const int result=calendarAudio::speechPoll(now);
+            began+=now-lastCardTick;lastCardTick=now;
+            if(result==1)return;
+            if(result==-1&&!boxSound::isRinging()&&!boxSound::running&&
+               !speakerDriver::playing()&&!calendarAudio::occupied()){
+                int fallback=resolved(*live,voice.kind);
+                if(fallback>=0)boxSound::command(19,unsigned(fallback));
+            }
+        }
+    }
+#endif
 #ifdef CYBERBOX_CALENDAR_STREAM
     auto &s=calendarAudio::stream;
     if(s.active&&!s.alarm){
@@ -174,11 +215,27 @@ static void notify(uint32_t now){
     }
     const unsigned index=(now-began)/8000u;
     if(index>=cards){cards=0;return;}
-    const unsigned kind=categories[index],bit=1u<<kind;
+    const unsigned kind=categories[index];
+    const char *say=live->cfg.speech[kind];
+    // 自定义模板中的标题依日程变化，必须逐条朗读。同类固定提示仍只播一次。
+    const char *mark=strstr(say,"{标题}");
+    const unsigned bit=1u<<(mark?Types+index:kind);
     if(offered&bit)return;
     offered|=bit;
     const int clip=resolved(*live,kind);
     if(boxSound::isRinging()||boxSound::running||speakerDriver::playing()||calendarAudio::occupied())return;
+#ifdef CYBERBOX_CALENDAR_SPEECH
+    if(*say){
+        char expanded[145];
+        if(mark){
+            const auto n=unsigned(mark-say);
+            memcpy(expanded,say,n);
+            snprintf(expanded+n,sizeof expanded-n,"%s%s",titles[index],mark+strlen("{标题}"));
+            say=expanded;
+        }
+        if(calendarAudio::speak(say,false,kind,now)){lastCardTick=now;return;}
+    }
+#endif
 #ifdef CYBERBOX_CALENDAR_STREAM
     if(calendarAudio::begin(live->cfg.radios[kind],false,kind,60,now)){
         lastCardTick=now;return;
@@ -241,7 +298,15 @@ static void encode(remote::Json &j,const Table &t){
         boolean(c.enabled),c.minute,(h==event&&h==l&&h==s)?h:-1,boolean(c.holiday),boolean(c.terms),boolean(c.lunar),boolean(c.events),h,event,l,s);
     j.append(radioFields,unsigned(c.radios[Holiday]),unsigned(c.radios[Events]),
              unsigned(c.radios[Lunar]),unsigned(c.radios[Terms]));
-    j.append("},\"years\":[");
+    if(c.hasSpeech()){
+        const char *keys[]={"holiday","events","lunar","terms"};
+        bool comma=false;j.append(",\"tts\":{");
+        for(unsigned i=0;i<Types;++i)if(*c.speech[i]){
+            j.append("%s\"%s\":",comma?",":"",keys[i]);j.string(c.speech[i]);comma=true;
+        }
+        j.byte('}');
+    }
+    j.append("},\"schedule\":1,\"years\":[");
     for(unsigned i=0;i<t.nYears;i++){
         const auto &y=t.years[i];
         j.append("%s{\"year\":%d,\"label\":",i?",":"",y.year);j.string(y.label);j.append(",\"days\":[");
@@ -255,7 +320,7 @@ static void encode(remote::Json &j,const Table &t){
     for(unsigned i=0;i<t.nEvents;i++){
         const auto &e=t.events[i];
         j.append("%s[%d,",i?",":"",e.date);j.string(e.title);
-        if(e.repeat!=OnceDate)j.append(",\"%s\"",e.repeat==EverySolar?"solar":"lunar");
+        if(e.repeat!=OnceDate)j.append(",\"%s\"",e.repeat==EverySolar?"solar":e.repeat==EveryLunar?"lunar":"month");
         j.byte(']');
     }
     // 今日摘要也用设备的判定结果，网页无需再存一份农历表。
@@ -286,6 +351,8 @@ static CAL_API esp_err_t http(httpd_req_t *r){
         else if(!readBody(r,buffer,limit)||!Reader{buffer}.read(*next,nullptr,&radioAt))msg="日期或日历格式不正确，原日历未更改";
         else if(next->rev!=t->rev)msg="另一台设备已更改日历，请刷新后重试";
         // 旧页面只认识两字段事件，整表写回时可能丢掉全部年度规则。
+        else if((t->hasExtended()||next->hasExtended())&&!next->extended)msg="日历包含每月日程或语音，请刷新控制台后再保存";
+        else if(radioAt&&next->cfg.hasSpeech())msg="请刷新提醒音设置后重试";
         else if(t->hasAnnual()&&!next->annual)msg="日历包含年度纪念日，请刷新控制台后再保存";
         else if(next->cfg.uploads()&&next->soundRev>=0&&next->soundRev!=soundRevision())
             msg="全局音频已更新，请刷新后重新选择";

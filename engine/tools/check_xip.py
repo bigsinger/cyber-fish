@@ -10,7 +10,7 @@ from pathlib import Path
 from elftools.elf.elffile import ELFFile
 from elftools.elf.relocation import RelocationSection
 
-SLOTS = {'voice': (0x630000, 0x110000), 'radio': (0x740000, 0x10000),
+SLOTS = {'voice': (0x630000, 0xD0000), 'radio': (0x740000, 0x10000),
          'calendar': (0x750000, 0x10000)}
 MODELS = {'wake_metadata', 'wake_index', 'wake_data'}
 # 仅放行主机中已有运行态检查的入口。新增入口要先核对 services::mapped / on 保护。
@@ -26,7 +26,7 @@ ENTRY = {
     },
     'calendar': {
         '_ZN11boxCalendarL4initEb', '_ZN11boxCalendarL4tickEj',
-        '_ZN11boxCalendarL4httpEP9httpd_req', '_ZN11boxCalendarL5alarmEjjjPKcPKj',
+        '_ZN11boxCalendarL4httpEP9httpd_req', '_ZN11boxCalendarL5alarmEjjjPKcPKjS1_j',
         '_ZN11boxCalendarL7overlayEPt',
     },
     'radio': {

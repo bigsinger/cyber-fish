@@ -17,7 +17,12 @@ NAMES = tuple(name + '.zip' for name in SERVICES)
 SLOTS_MARKER = b'CBXIP3S3'
 LEGACY_MARKER4 = b'CBXIP4S2'
 LEGACY_NAMES4 = NAMES + ('presence.zip',)
-# 保留旧版物理地址，仅在读取、换机或显式指定历史固件时识别第四个原生镜像。
+TTS_MARKER = b'CBXIP4T1'
+TTS_ABI = b'CBX-TTS1-XTENSA-S3-PCM16-ABI001\0'
+TTS_NAMES = NAMES + ('tts.zip',)
+TTS_ADDRESS = 0x700000
+TTS_LIMIT = (0xD0000, 0x10000, 0x10000, 0x40000)
+# 旧原生第四槽与新版 TTS 使用不同的镜像位置、接口和签名标识。
 ADDRESS = (0x630000, 0x740000, 0x750000, 0x760000)
 CAPACITY = (0x110000, 0x10000, 0x10000, 0x10000)
 SHADOW = (((0x770000, 0x90000), (0xA40000, 0x80000)),
@@ -66,7 +71,8 @@ def make_zip(plugin: int, image: bytes, build: bytes, key: Path, version: int = 
     """由发行者签发一个与特定引擎构建绑定的插件。"""
     from cryptography.hazmat.primitives import serialization as ser, hashes
     from cryptography.hazmat.primitives.asymmetric import ec
-    if plugin not in range(len(SERVICES)) or not 0 < len(image) <= CAPACITY[plugin]:
+    limit = TTS_LIMIT if plugin == 3 and build == TTS_ABI else CAPACITY[:3]
+    if plugin not in range(len(limit)) or not 0 < len(image) <= limit[plugin]:
         raise ValueError('未知插件或镜像大小超出本机插槽容量')
     if len(build) != 32 or not 0 < version <= 0xFFFFFF:
         raise ValueError('需要 32 字节引擎构建 ID 和有效的三段式版本号')
@@ -90,7 +96,15 @@ def _inspect(record: bytes, image: bytes, build: bytes = None, capacities=CAPACI
     magic, abi, plugin, target, version, size, engine, digest = MANIFEST.unpack_from(record)
     if magic != b'CVP1' or abi != ABI or plugin not in range(len(capacities)) or target != TARGET:
         raise ValueError('不支持的插件、设备或 ABI')
-    if build is not None and engine != build:
+    if plugin == 3 and engine == TTS_ABI:
+        capacities = TTS_LIMIT
+        if len(image) < 64:
+            raise ValueError('TTS 接口不完整')
+        tag, rate, scratch, samples, entry = struct.unpack_from('<5I', image)
+        if (tag != 0x31535454 or not 8000 <= rate <= 32000 or scratch > 3*1024*1024 or
+                not 0 < samples <= 480000 or not 0x42700040 <= entry < 0x42700000 + size):
+            raise ValueError('TTS 镜像与目标接口不符')
+    elif build is not None and engine != build:
         raise ValueError('插件和引擎的构建 ID 不匹配')
     if not 0 < version <= 0xFFFFFF or not 0 < size <= capacities[plugin] or len(image) != size:
         raise ValueError('插件版本或镜像长度错误')
@@ -124,6 +138,8 @@ def inspect_zip(data: bytes, build: bytes = None) -> dict:
 def slots_for(application: bytes) -> int:
     if build_id(application) is None:
         return 0
+    if TTS_MARKER in application:
+        return 4
     if SLOTS_MARKER in application:
         return len(SERVICES)
     return 4 if LEGACY_MARKER4 in application else len(LEGACY_CAPACITY)
@@ -152,7 +168,10 @@ def factory_segments(plugins: dict[int, bytes], build: bytes, count: int = len(S
         if slot != info['plugin'] or slot >= count:
             raise ValueError('插件和插槽编号不匹配')
         records[slot] = info['record']
-        segments[ADDRESS[slot]] = info['image']
+        at = TTS_ADDRESS if slot == 3 and info['build'] == TTS_ABI else ADDRESS[slot]
+        if any(start < at + info['size'] and start + len(blob) > at for start, blob in segments.items()):
+            raise ValueError('插件镜像地址重叠')
+        segments[at] = info['image']
         auto |= 1 << slot
     for serial, address in enumerate(DIRECTORIES, 1):
         segments[address] = _directory(records, serial, auto)
@@ -208,13 +227,17 @@ def snapshot(raw: bytes, build: bytes = None) -> dict[int, dict]:
         bit = 1 << i
         if not any(record) or purge & bit:
             continue
-        size = MANIFEST.unpack_from(record)[5]
+        size, api = MANIFEST.unpack_from(record)[5:7]
+        at = ADDRESS[i]
+        if i == 3 and api == TTS_ABI:
+            at, capacities = TTS_ADDRESS, TTS_LIMIT
+            shadows = (*SHADOW[:3], ((0xA80000, 0x40000),))
         if size > capacities[i]:
             raise ValueError('插件清单中的镜像长度超出插槽容量')
         if pending & bit:
             image = b''.join(raw[start:start + length] for start, length in shadows[i])[:size]
         else:
-            image = raw[ADDRESS[i]:ADDRESS[i] + size]
+            image = raw[at:at + size]
         info = _inspect(record, image, build, capacities)
         if info['id'] != i:
             raise ValueError('快照中插件与插槽不匹配')
@@ -279,7 +302,10 @@ def migration_segments(raw: bytes, application: bytes) -> dict[int, bytes]:
     auto = 0
     for slot, info in services.items():
         records[slot] = info['record']
-        segments[ADDRESS[slot]] = bytes(info['image'])
+        modern = TTS_MARKER in application
+        if (slot == 3 and modern != (info['build'] == TTS_ABI)) or (modern and info['size'] > TTS_LIMIT[slot]):
+            raise ValueError('原生插件布局与目标不匹配')
+        segments[TTS_ADDRESS if modern and slot == 3 else ADDRESS[slot]] = bytes(info['image'])
         if info['autostart']:
             auto |= 1 << slot
     for offset, at in enumerate(DIRECTORIES):
@@ -287,13 +313,16 @@ def migration_segments(raw: bytes, application: bytes) -> dict[int, bytes]:
     return segments
 
 
-def _bundle(folder, slot):
-    path = Path(folder) / LEGACY_NAMES4[slot]
-    maximum = CAPACITY[slot] + ZIP_OVERHEAD
+def _bundle(folder, slot, modern=False):
+    path = Path(folder) / (TTS_NAMES if modern else LEGACY_NAMES4)[slot]
+    maximum = (TTS_LIMIT if modern else CAPACITY)[slot] + ZIP_OVERHEAD
     if not path.is_file() or path.stat().st_size > maximum:
         raise ValueError(f'请将配套插件放入 {path}')
     with path.open('rb') as fp:
-        return fp.read(maximum + 1)
+        data = fp.read(maximum + 1)
+    if slot == 3 and modern != (inspect_zip(data)['build'] == TTS_ABI):
+        raise ValueError('不兼容的第四槽服务')
+    return data
 
 
 def preinstall_segments(application, folder, chosen):
@@ -302,7 +331,7 @@ def preinstall_segments(application, folder, chosen):
         return {}
     if not folder or any(type(i) is not int or i not in range(count) for i in chosen):
         raise ValueError('设备或固件不支持所选原生插件')
-    return factory_segments({i: _bundle(folder, i) for i in chosen}, build_id(application), count)
+    return factory_segments({i: _bundle(folder, i, TTS_MARKER in application) for i in chosen}, build_id(application), count)
 
 
 def upgrade_segments(raw: bytes, old_app: bytes, new_app: bytes, folder: Path) -> dict[int, bytes]:
@@ -311,7 +340,9 @@ def upgrade_segments(raw: bytes, old_app: bytes, new_app: bytes, folder: Path) -
     new = build_id(new_app)
     old_count, count = slots_for(old_app), slots_for(new_app)
     # 旧四槽 → 新三槽沿用同一 CVD2 布局。反向不提供保留降级。
-    if (old_count > count and (old_count, count) != (4, 3)) or (old_count, count) == (3, 4):
+    was_tts, modern = TTS_MARKER in old_app, TTS_MARKER in new_app
+    if (was_tts and not modern or old_count > count and (old_count, count) != (4, 3)
+            or (old_count, count) == (3, 4) and not modern):
         raise ValueError('不可保留降级至不识别现有原生插件目录的引擎')
     if old is None and new is None:
         return {}
@@ -319,11 +350,11 @@ def upgrade_segments(raw: bytes, old_app: bytes, new_app: bytes, folder: Path) -
     if old is not None:
         serial, auto, pending, purge, _ = index or (0, 0, 0, 0, ())
         services = snapshot(raw, old)
-        if old == new and old_count == count:
+        if old == new and old_count == count and was_tts == modern:
             return {}
         if pending or purge:
             raise ValueError('还有待生效的服务安装或移除，请先重新启动原引擎')
-        slots = [i for i in sorted(services) if i < count]
+        slots = [i for i in sorted(services) if i < count and (i != 3 or was_tts == modern)]
     else:
         if index is not None:
             raise ValueError('旧固件留有服务插件目录，请先核对源机版本')
@@ -335,13 +366,21 @@ def upgrade_segments(raw: bytes, old_app: bytes, new_app: bytes, folder: Path) -
         slots.append(2)
         auto |= 1 << 2
     # 仅装了旧第四项的设备也要提交空目录，否则旧记录仍指向不兼容的构建。
-    if not slots and not (old_count == 4 and count == 3 and index):
+    if not slots and not (old_count == 4 and (count == 3 or modern != was_tts) and index):
         return {}
     records = [b''] * count
     segments = {}
     mask = 0
+    retained = 0
     for slot in slots:
-        info = inspect_zip(_bundle(folder, slot), new)
+        if slot == 3 and modern:
+            if services[slot]['build'] != TTS_ABI:
+                raise ValueError('源设备 TTS 服务不兼容')
+            # 升级宿主不替换用户独立选装的提供者。
+            records[slot] = services[slot]['record']
+            retained |= 1 << slot
+            continue
+        info = inspect_zip(_bundle(folder, slot, modern), new)
         if info['id'] != slot:
             raise ValueError('插件与目标插槽不符 ' + LEGACY_NAMES4[slot])
         records[slot] = info['record']
@@ -356,5 +395,5 @@ def upgrade_segments(raw: bytes, old_app: bytes, new_app: bytes, folder: Path) -
     target = DIRECTORIES[0]
     if index and _index_at(raw, target) == index:
         target = DIRECTORIES[1]
-    segments[target] = _directory(records, (serial + 1) & 0xFFFFFFFF, auto & mask, mask)
+    segments[target] = _directory(records, (serial + 1) & 0xFFFFFFFF, auto & (mask | retained), mask)
     return segments

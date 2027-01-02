@@ -3,6 +3,7 @@
 #ifdef NDEBUG
 #error Compile tests with assertions enabled
 #endif
+#define CYBERBOX_VOICE 1
 #include "calendar-native/host.h"
 #include "../../plugins/calendar/calendar.h"
 
@@ -381,6 +382,43 @@ static void alarmReferences(){
     assert(cal::alarm(0,0,snd::alarms.rev));
     assert(cal::init(false));
 }
+static void spokenDates(){
+    assert(cal::init(true));
+    const auto json=R"({"rev":)"+std::to_string(cal::live->rev)+
+        R"(,"schedule":1,"annual":1,"cfg":{"enabled":true,"minute":540,"clip":3,)"
+        R"("holiday":false,"lunar":false,"terms":false,"events":true,)"
+        R"("radios":{"holiday":0,"events":0,"lunar":0,"terms":0},"tts":{"events":"今天{标题}"}},)"
+        R"("years":[],"events":[[15,"交房租","month"],[15,"订牛奶","month"]]})";
+    request(HTTP_POST,json);
+    restart();
+    const auto saved=request(HTTP_GET);
+    includes(saved,R"("schedule":1)");
+    includes(saved,R"("tts":{"events":"今天{标题}"})");
+    includes(saved,R"([15,"交房租","month"])");
+    request(HTTP_POST,payload(cal::live->rev),409);
+    speechBridge::on=true;
+    assert(at(15,540,12000000));
+    assert(!speechBridge::isAlarm&&speechBridge::spoken=="今天交房租");
+    speechBridge::state=0;assert(!at(15,540,12001100));
+    assert(at(15,540,12009100)&&speechBridge::spoken=="今天订牛奶");
+    speechBridge::state=0;assert(!at(15,540,12010000));
+    alarmPlan::Entry e;e.enabled=1;e.minute=550;e.clip=3;e.repeat=alarmPlan::Weekly;
+    assert(!cal::alarm(0,e.pack(),snd::alarms.rev,nullptr,nullptr,"起床",0));
+    uint32_t ref=34;
+    assert(!cal::alarm(0,e.pack(),snd::alarms.rev,nullptr,&ref,"起床",32));
+    assert(cal::alarm(0,e.pack(),snd::alarms.rev,nullptr,nullptr,"起床",32));
+    assert(at(15,550,13000000)&&speechBridge::isAlarm&&speechBridge::spoken=="起床");
+    speechBridge::state=-1;assert(at(15,550,13004000)&&snd::rings.back()==3);
+    snd::stop();assert(!snd::replays.scheduled);
+    assert(!at(16,550,14000000));
+    assert(at(22,550,15000000)&&speechBridge::state==1);
+    speechBridge::state=0;assert(!at(22,550,15002000)&&snd::replays.scheduled);
+    assert(at(22,560,15600000)&&speechBridge::state==1);
+    snd::stop();assert(speechBridge::state==-2&&!snd::replays.scheduled);
+    speechBridge::on=false;
+    assert(at(29,550,16000000)&&snd::rings.back()==3);
+    assert(cal::init(false));
+}
 int main(){
     protocol();
     interruptedWrites();
@@ -392,5 +430,6 @@ int main(){
     annualEvents();
     alarmReferences();
     radioReferences();
+    spokenDates();
     puts("calendar-native: HTTP, revisions, flash cuts, alarm retries, reminders and overlay passed");
 }

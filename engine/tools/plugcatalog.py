@@ -9,6 +9,7 @@ SHARED = b"CBP3\x03\0\0\0"
 MARKER = b"CBP3-S3"
 RADIO_MARKER = b"CB-RADIO-1"
 RADIO_OWNER = 36
+CLASS_OWNER, CLASS_MARKER = 37, b"CB-CLASS-1"
 RADIO_HEADER = struct.Struct("<4I")
 RADIO_MAGIC, RADIO_LOG_MIN = 0x314C4252, 256
 PAGE, COUNT = 4096, 766
@@ -28,6 +29,10 @@ def sequence(index):
 def has_radio(index):
     """仅以活动目录的页归属为准，忽略旧页和旧版 NVS 中的电台。"""
     return index[:8] == SHARED and RADIO_OWNER in index[148:914]
+
+
+def has_categories(index):
+    return index[:8] == SHARED and CLASS_OWNER in index[148:914]
 
 
 def _page_data(pages, owners, owner):
@@ -97,8 +102,15 @@ def checked(raw):
                 seen.add(value)
             entries.extend(((size, crc), (previous, prev_crc)))
     owners = index[148:914]
-    if max(owners) > (RADIO_OWNER if index[:8] == SHARED else len(entries)):
+    if max(owners) > (CLASS_OWNER if index[:8] == SHARED else len(entries)):
         raise ValueError("玩法或插件页归属超出范围")
+    if has_categories(index):
+        data = _page_data(pages, owners, CLASS_OWNER)
+        tag, size, version, crc = struct.unpack_from("<4I", data)
+        if (tag != 0x31474354 or not 0 < size <= 49152 or not version
+                or (16 + size + PAGE - 1) // PAGE != len(data) // PAGE
+                or zlib.crc32(data[16:16 + size], version) != crc):
+            raise ValueError("分类目录长度或校验错误")
     if has_radio(index):
         _check_radio(_page_data(pages, owners, RADIO_OWNER))
     for owner, (size, checksum) in enumerate(entries, 1):

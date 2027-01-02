@@ -10,14 +10,16 @@
 namespace alarmPlan {
 constexpr unsigned limit=8;
 constexpr uint8_t silentClip=34; // 只在闹钟协议中代表无铃声，不是可播放的资源编号。
-enum Repeat : uint8_t { Once=0, Workday=1, Daily=2 };
+enum Repeat : uint8_t { Once=0, Workday=1, Daily=2, Weekly=3 };
+constexpr unsigned speechLimit=96;
+struct Extra { uint8_t days; bool hasSpeech; char speech[speechLimit+1]; };
 struct Entry {
     uint16_t minute=420,seconds=30;
     uint8_t clip=10,repeat=Workday,enabled=0,used=0;
     // 一次性闹钟存目标本地日，重复闹钟存最近一次已处理的本地日。
     int32_t day=-1;
     bool valid()const{
-        return minute<1440 && seconds>0 && seconds<=300 && clip<=silentClip && repeat<=Daily &&
+        return minute<1440 && seconds>0 && seconds<=300 && clip<=silentClip && repeat<=Weekly &&
                enabled<=1 && used<=1 && (!enabled||used) && day>=-1;
     }
     uint32_t pack()const{
@@ -38,21 +40,29 @@ struct Entry {
         else if(minute==local%1440)day=local/1440;
     }
 };
-constexpr size_t originalBytes=104,namedBytes=368;
+constexpr size_t originalBytes=104,namedBytes=368,radioBytes=400,weeklyBytes=408;
 struct Book {
     uint32_t version=2,rev=1;
     Entry rows[limit];
     // 继续使用 alarm-v2，一次提交 8 个槽。只在有引用时追加电台键，旧档按长度补零。
     char names[limit][33]={};
     uint32_t radios[limit]={};
+    // 星期一到星期日依次为低 7 位。扩展字段按需追加，原有三种档案布局均可直接加载。
+    uint8_t days[limit]={};
+    char speech[limit][speechLimit+1]={};
     size_t bytes()const{
-        for(auto key:radios)if(key)return sizeof(Book);
+        for(const auto &t:speech)if(*t)return sizeof(Book);
+        for(auto mask:days)if(mask)return weeklyBytes;
+        for(auto key:radios)if(key)return radioBytes;
         for(const auto &name:names)if(*name)return namedBytes;
         return originalBytes;
     }
     bool valid()const{
         if(version!=2||!rev||rev>0x7fffffffu)return false;
         for(unsigned i=0;i<limit;++i){
+            if(days[i]>127||bool(days[i])!=(rows[i].repeat==Weekly)||
+               !memchr(speech[i],0,sizeof speech[i])||!care::validName(speech[i],speechLimit)||
+               (*speech[i]&&(!rows[i].used||radios[i])))return false;
             if(!rows[i].valid()||(!rows[i].used&&(names[i][0]||radios[i]))||
                !memchr(names[i],0,sizeof(names[i]))||!care::validName(names[i]))return false;
         }
@@ -69,7 +79,8 @@ struct Book {
     void bump(){rev=rev==0x7fffffffu?1:rev+1;}
 };
 static_assert(offsetof(Book,names)==originalBytes&&offsetof(Book,radios)==namedBytes&&
-              sizeof(Book)==400,"alarm-v2 archive layout");
+              offsetof(Book,days)==radioBytes&&offsetof(Book,speech)==weeklyBytes&&
+              sizeof(Book)==weeklyBytes+limit*(speechLimit+1),"alarm-v2 archive layout");
 
 // 首次响铃与重响构成一轮，运行中的轮次不写入闹钟存档。只一次闹钟在
 // 首响时关闭日历开关，仍可完成本轮。用单调时钟，避免校时、跨日影响间隔。
@@ -158,6 +169,8 @@ struct Calendar {
                 if(e.day!=day||now!=e.minute)continue; // 断电错过的一次不顺延到次日。
             }else{
                 if(now!=e.minute||day<=e.day||(e.repeat==Workday&&!work))continue;
+                // 1970-01-01 是星期四，输入为带时区偏移的本地日。按星期独立于调休表。
+                if(e.repeat==Weekly&&!(book.days[n]&(1u<<((day+3)%7))))continue;
                 e.day=day;modified=true;
             }
             result|=1u<<n;
@@ -179,13 +192,14 @@ inline bool number(const char *&s,unsigned max,unsigned &n,char end){
     if(end)++s;
     return true;
 }
-template<class Request> inline bool parse(const char *s,Request &q){
+template<class Request> inline bool parse(const char *s,Request &q,Extra *extra=nullptr){
+    if(extra)*extra={};
     unsigned id,rev,minute,repeat,seconds,clip,enabled;
     if(!number(s,limit-1,id,'\n')||!number(s,0x7fffffffu,rev,'\n')||!rev)return false;
     q.a=id;q.c=rev;q.b=0;q.alarmNamed=false;q.alarmRadioSet=false;q.alarmRadio=0;
     if(!strcmp(s,"del"))return true;
     if(!strcmp(s,"dismiss")){q.b=dismiss;return true;}
-    if(!number(s,1439,minute,'\n')||!number(s,Daily,repeat,'\n')||
+    if(!number(s,1439,minute,'\n')||!number(s,Weekly,repeat,'\n')||
        !number(s,300,seconds,'\n')||!seconds||!number(s,silentClip,clip,'\n'))return false;
     bool more=strchr(s,'\n')!=nullptr;
     if(!number(s,1,enabled,more?'\n':0))return false;
@@ -200,12 +214,24 @@ template<class Request> inline bool parse(const char *s,Request &q){
         more=*s=='\n';
         if(more)++s;
     }
-    if(more){
-        if(strncmp(s,"radio=",6))return false;
-        s+=6;
-        unsigned key;
-        if(!number(s,UINT32_MAX,key,0))return false;
+    if(more&&!strncmp(s,"radio=",6)){
+        s+=6;unsigned key;
+        more=strchr(s,'\n')!=nullptr;
+        if(!number(s,UINT32_MAX,key,more?'\n':0))return false;
         q.alarmRadio=key;q.alarmRadioSet=true;
+    }
+    if(repeat==Weekly){
+        if(!extra||!more||strncmp(s,"week=",5))return false;
+        s+=5;unsigned mask;
+        more=strchr(s,'\n')!=nullptr;
+        if(!number(s,127,mask,more?'\n':0)||!mask)return false;
+        extra->days=uint8_t(mask);
+    }
+    if(more){
+        if(!extra||strncmp(s,"tts=",4))return false;
+        s+=4;
+        if((q.alarmRadio&&*s)||strlen(s)>speechLimit||!care::validName(s,speechLimit))return false;
+        strcpy(extra->speech,s);extra->hasSpeech=true;
     }
     Entry e;
     e.minute=minute;e.repeat=repeat;e.seconds=seconds;e.clip=clip;e.enabled=enabled;

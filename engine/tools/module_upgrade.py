@@ -4,6 +4,7 @@
 旧目录的所有数据页都保持原样。写新目录前，先写并核对新数据页。
 """
 import argparse
+import hashlib
 import json
 from io import BytesIO
 from pathlib import Path
@@ -122,6 +123,94 @@ def _pair(files,slot):
     return {name:files[name] for name in parts}
 
 
+# 4.10.0 的官方签发模块。摘要按 IDS 顺序绑定 play.bin、view.bin 和鱼缸的 fish-ui.json。
+# 清单版本由用户维护，不能据此判断模块版本。仅保存摘要，不打包旧资源或私钥。
+_MOTION_410=(
+    "71816efb7db9ccef0750c4edb515bf93f6038d8210faa206cd38c1316154c8dd",  # aquarium
+    "a8a333e0541508a8333679be5daeae08d4d9ab7412416bf28b009ec7536e5b98",  # fireworks
+    "e2d50e8100ba79108bf22e4221f5094cd34905f1fd0a77ad3f511acf4d76fff4",  # farm
+    "044db6fd13aaae93939c5acd633fbd186de8cea83443b01816eba886130b1af9",  # pets
+    "f5b9ec4140523c932e6bf6eeeed6ebac2f4499861f8abbe55f4825ac05c0ec90",  # grassland
+    "0d8fd0f52122031cd1e0f1f292d1dfc6bda1b5ecbec40e2ddd6449504f2d8575",  # space
+    "6de73e5c6189f180a1f054828c2b969107b2114ed1800708fe92a87c3eaaae00",  # market
+    "83b3f13120ffd745cea2d045d2761727e4c90259bb4fdfcbbed6cce6bd08a4ab",  # city
+    "1d2633ebf24de2dfda9a02a0e54028e4d9a84645c87e17ec8797136a76cbfdf3",  # faith
+)
+_MOTION_411="28e58c068c6d45420b59ccb1c46d6f74a448035b5ef37367cc7fe988cfc810d6"
+
+
+def _module_id(pair):
+    return hashlib.sha256(b''.join(hashlib.sha256(data).digest() for data in pair.values())).digest()
+
+
+def _replace_modules(old,before,replacements,slot):
+    # 保留清单、图像、策略、条目顺序和时间戳，以便复用内容相同的前缀页。
+    files={**before,**replacements}
+    buf=BytesIO()
+    with zipfile.ZipFile(BytesIO(old)) as src, zipfile.ZipFile(buf,'w') as out:
+        out.comment=src.comment
+        for info in src.infolist():
+            out.writestr(info,files[info.filename])
+    result=buf.getvalue()
+    if len(result)>1048576 or entries(result)!=files:
+        raise ValueError('模块替换后玩法大小或内容异常 '+IDS[slot])
+    return result
+
+
+def plan_bundled_refresh(raw,seed,app,log=None):
+    """向导保留升级。只读取已核验的有声固件 ZIP 自带的九个原生槽。"""
+    if b'CBXIP4T1' not in app:
+        return {}
+    # firmware._load 已逐包核对目录、页面、CRC 和应用模块表。额外锁定本次发布，
+    # 单独下载的出厂固件可以独立使用，不读取旁边的主题目录或源码工作树。
+    if len(seed)<2*PAGE or not seed.startswith(plugcatalog.LEGACY):
+        raise ValueError('原生玩法出厂目录不完整')
+    pos=2*PAGE
+    target=[]
+    for slot in range(len(IDS)):
+        size=u32(seed,12+slot*4)
+        if not 0<size<=1048576 or pos+size>len(seed):
+            raise ValueError('原生玩法出厂分段不完整 '+IDS[slot])
+        pair=_pair(entries(seed[pos:pos+size]),slot)
+        if hashlib.sha256(pair['play.bin']).digest() not in app:
+            raise ValueError('出厂玩法与目标应用不匹配 '+IDS[slot])
+        target.append(pair)
+        pos+=((size+PAGE-1)//PAGE)*PAGE
+    if hashlib.sha256(b''.join(map(_module_id,target))).hexdigest()!=_MOTION_411:
+        if log:
+            log('目标玩法不属于 4.11.0 配套模块，保留现有玩法。')
+        return {}
+
+    rev,address,h=directory(raw)
+    changed={}
+    skipped=[]
+    for slot,new in enumerate(target):
+        old=payload(raw,h,slot)
+        if not old:
+            continue
+        try:
+            before=entries(old)
+            current=_pair(before,slot)
+        except (ValueError,zipfile.BadZipFile):
+            skipped.append(IDS[slot])
+            continue
+        if current==new:
+            continue
+        if _module_id(current).hex()!=_MOTION_410[slot]:
+            skipped.append(IDS[slot])
+            continue
+        changed[slot]=_replace_modules(old,before,new,slot)
+    if skipped and log:
+        log('下列玩法与旧版签发模块不一致，保留原样。'+'、'.join(skipped))
+    if not changed:
+        return {}
+    _check_pictures(raw,h)
+    blocks=_stage(raw,rev,address,h,changed)
+    if log:
+        log('已核对将更新的原生玩法及配套预览。'+'、'.join(IDS[i] for i in changed))
+    return blocks
+
+
 def plan_refresh(raw,packages,previous,*,scenes=None):
     """更新原生槽 0～8 的实机和预览模块。两个目录均传入包含运行 ZIP 的路径。
 
@@ -154,17 +243,7 @@ def plan_refresh(raw,packages,previous,*,scenes=None):
             if not v or updated.get(k)!=v or k not in before or before[k] not in (prior.get(k),v):
                 raise ValueError('设备底图与指定发行版不一致 '+tag+' '+k)
             new[k]=v
-        # 保留未指定的图片、策略、清单、旧条目顺序、
-        # 原始内容及时间戳，从而复用图片占用的大部分扇区。
-        files={**before,**new}
-        buf=BytesIO()
-        with zipfile.ZipFile(BytesIO(old)) as src, zipfile.ZipFile(buf,'w') as out:
-            for info in src.infolist():
-                out.writestr(info,files[info.filename])
-        result=buf.getvalue()
-        if len(result)>1048576 or entries(result)!=files:
-            raise ValueError('模块替换后玩法大小或内容异常 '+tag)
-        changed[slot]=result
+        changed[slot]=_replace_modules(old,before,new,slot)
     return _stage(raw,rev,address,h,changed) if changed else {}
 
 

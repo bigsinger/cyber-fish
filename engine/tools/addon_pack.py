@@ -14,7 +14,7 @@ import zipfile
 from pathlib import Path
 
 LIMITS = {'manifest.json': 1536, 'main.lua': 12288, 'ui.json': 4096}
-CAPS = {'timer', 'settings', 'message.show', 'sound.play', 'radio.control', 'http.get', 'theme.read', 'system.read'}
+CAPS = {'timer', 'settings', 'message.show', 'sound.play', 'radio.control', 'http.get', 'theme.read', 'system.read', 'tts.say'}
 
 
 def check(ok, message):

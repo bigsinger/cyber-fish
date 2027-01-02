@@ -38,8 +38,10 @@ static void procession(float t,int bg,Ink c){
         // 远端步道在 (135,87)，人越往前走，步幅、身高和间距越大。
         for(int i=0;i<5;++i){
             float d=cycle(t*.038f+.2f*i),z=d*d;
-            int y=ir(93+195*z),x=ir(135-23*z+(i%3-1)*(4+33*z));
-            shopper(i,x,y,ir(60+225*z),0,t*5+i*2,i%2,-1);
+            int y=ir(93+195*z);
+            float spread=i%3-1,span=33*spread-23;
+            ActorPath path{135+4*spread+span*z,span};
+            shopper(i,ir(path.x),y,ir(60+225*z),0,t*5+i*2,path.left(),-1);
         }
         return;
     }
@@ -61,10 +63,10 @@ static void procession(float t,int bg,Ink c){
         int count=bg==0?5-lane:lane?1:2;
         for(int i=0;i<count;i++){
             float p=cycle(t*(.029f+lane*.007f)+(.32f*lane+.1f)+float(i)/count);
-            int x=ir(300*(lane%2?1-p:p))-31;
-            int k=(lane*3+i)%5;
-            if(k==1||k==3)shopper(k,x+scale/17,y,scale*3/4,0,t*6.1f+i,lane%2,-1,true);
-            shopper(k,x,y,scale,0,t*5.4f+i+lane,lane%2,-1);
+            ActorPath path{300*(lane%2?1-p:p)-31,lane%2?-1.f:1.f};
+            int x=ir(path.x),k=(lane*3+i)%5;
+            if(k==1||k==3)shopper(k,x+scale/17,y,scale*3/4,0,t*6.1f+i,path.left(),-1,true);
+            shopper(k,x,y,scale,0,t*5.4f+i+lane,path.left(),-1);
             if(bg==9||bg==8||bg==5)Mark(x,y+3).oval(0,0,4,2,c,67);
         }
     }

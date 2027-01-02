@@ -85,6 +85,14 @@
 <small>停止会释放运行资源，保留安装包和设置。下次开机是否运行由“开机自启”决定。安装或更新请选择配套 ZIP。</small>
 </div>
 <!-- SERVICES -->
+<div id="ttsBox" hidden>
+<div class="row"><h2>TTS 语音合成</h2><small>本机离线播报</small></div>
+<label for="ttsText">中文文本</label>
+<textarea id="ttsText" maxlength="180" rows="2" placeholder="早上好，新的一天开始了"></textarea>
+<div class="row"><small id="ttsBytes"></small><button id="ttsStop" disabled>停止</button><button id="ttsSay" class="primary">播报</button></div>
+<small id="ttsNotice" role="status" aria-live="polite"></small>
+<small>音量跟随全局设置。闹钟和提醒可在「日期时间」里选择语音合成。</small>
+</div>
 <!-- VOICE -->
 <div id="radioBox" hidden>
 <div class="row"><h2>网络电台</h2><small id="radioState" role="status">正在读取…</small></div>
@@ -102,7 +110,8 @@
 <small id="radioNumber" hidden></small>
 <label for="radioName">电台名称</label>
 <input id="radioName" type="text" maxlength="48" autocomplete="off" placeholder="英语·晨间播客">
-<small>在台名前加「英语·」「新闻·」等分类名可指定分类，也可自动识别。</small>
+<label id="stationClassLabel" for="stationClass" hidden>电台分类</label>
+<select id="stationClass" hidden></select>
 <label for="radioUrl">MP3 直播直链</label>
 <input id="radioUrl" type="url" inputmode="url" maxlength="320" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="https://…">
 <small>使用有权收听的 HTTP 或 HTTPS 音频流，最多 320 字节。请勿填写网页、播放列表或含凭据的地址。</small>

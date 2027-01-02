@@ -1,4 +1,5 @@
 #pragma once
+#include "actorpath.h"
 static void farm(float dt){
     const auto &g=view();const float now=t(),age=now-effectAt[Farm];int op=action[Farm];
 #ifndef WORLDLIVE
@@ -40,8 +41,10 @@ static void farm(float dt){
         int y=(int(now*190)+i*61)%243,x=(i*173-y/5+240)%240;
         line(x,y,x-1,y+4,rgb(148,220,255),160);
     }
-    if(age<6&&op==4)for(int k=0;k<3;k++)
-        sprite(135,270-int(age*59)+k*21,112-int(4*fabsf(sinf(age*9+k))),18,18,0,true);
+    if(age<6&&op==4)for(int k=0;k<3;k++){
+        ActorPath path{270-age*59+k*21,-59};
+        sprite(135,int(path.x),112-int(4*fabsf(sinf(age*9+k))),18,18,0,path.left());
+    }
     if(age<7&&op==6)for(int k=0;k<5;k++)
         sprite(136,int(age*51-k*22),81+int(24*sinf(age*4+k)),16,12+int(sinf(age*20)*4));
     if(age<5&&op==7)for(int i=0;i<45;i++){

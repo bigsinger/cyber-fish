@@ -1,7 +1,7 @@
 #pragma once
 // 主循环调用。用户的 alarm-v2 存档和音频互斥仍由声音宿主管理。
 static CAL_API bool alarm(unsigned slot,uint32_t word,uint32_t rev,const char *name=nullptr,
-                          const uint32_t *radio=nullptr){
+                          const uint32_t *radio=nullptr,const char *speech=nullptr,unsigned days=0){
     using namespace boxSound;
     if(slot>=alarmPlan::limit||rev!=alarms.rev)return false;
     auto &old=alarms.rows[slot];
@@ -14,11 +14,15 @@ static CAL_API bool alarm(unsigned slot,uint32_t word,uint32_t rev,const char *n
         return true;
     }
     const uint32_t key=word?(radio?*radio:alarms.radios[slot]):0;
+    auto &text=alarms.speech[slot];
+    const char *say=word?(speech?speech:text):"";
+    if(strlen(say)>alarmPlan::speechLimit||!care::validName(say,alarmPlan::speechLimit)||(*say&&key))return false;
     alarmPlan::Entry e;
     if(word){
         e=alarmPlan::Entry::unpack(word);
+        if(days>127||bool(days)!=(e.repeat==alarmPlan::Weekly))return false;
         if(!e.valid()||e.pack()!=word||(e.clip!=alarmPlan::silentClip&&!available(e.clip)))return false;
-        if(old.used&&old.pack()==word&&key==alarms.radios[slot]){
+        if(old.used&&old.pack()==word&&key==alarms.radios[slot]&&alarms.days[slot]==days&&!strcmp(text,say)){
             // 只改备注不取消本轮响铃或延迟重响，不触碰一次性目标日期。
             if(!name||!strcmp(name,label))return true;
             memset(label,0,sizeof(label));strcpy(label,name);
@@ -33,10 +37,12 @@ static CAL_API bool alarm(unsigned slot,uint32_t word,uint32_t rev,const char *n
         memset(label,0,sizeof(label));
         if(word)strcpy(label,name);
     }
+    if(text!=say){memset(text,0,sizeof text);strcpy(text,say);}
+    alarms.days[slot]=word?uint8_t(days):0;
     old=e;alarms.radios[slot]=key;alarms.bump();clockDirty=true;
     changed();return true;
 }
-#ifdef CYBERBOX_CALENDAR_STREAM
+#if defined(CYBERBOX_CALENDAR_STREAM) || defined(CYBERBOX_CALENDAR_SPEECH)
 // 已选择电台的闹钟即使未另选铃声，也要能在离线时响起。绝不选用其他私人录音。
 static bool backupTone(const alarmPlan::Entry &a,unsigned seconds){
     using namespace boxSound;
@@ -78,6 +84,19 @@ static CAL_API bool tick(uint32_t now){
         dueAgain=replays.due(now);
         waiting|=dueAgain;
     }
+#ifdef CYBERBOX_CALENDAR_SPEECH
+    auto &speech=calendarAudio::speech;
+    if(speech.active&&speech.alarm){
+        const int result=calendarAudio::speechPoll(now);
+        if(result==1&&isRinging())return true;
+        calendarAudio::cancelSpeech();
+        if(isRinging()){
+            const auto &a=alarms.rows[ringing];
+            if(result==-1&&backupTone(a,a.seconds)){ringUntil=now+a.seconds*1000u;return true;}
+            stop(result==-2);
+        }
+    }
+#endif
 #ifdef CYBERBOX_CALENDAR_STREAM
     if(stream.active&&stream.alarm){
         // 旧铃声的延迟重响不抢占直播，也不在用户停止后补响。
@@ -115,11 +134,21 @@ static CAL_API bool tick(uint32_t now){
         waiting&=~(1u<<slot);
         const auto &a=alarms.rows[slot];
         const auto ref=alarms.radios[slot];
-        const bool silent=!ref&&a.clip==alarmPlan::silentClip;
+        const char *text=alarms.speech[slot];
+        const bool silent=!ref&&!*text&&a.clip==alarmPlan::silentClip;
         if(!silent){running=false;plan.start=now;}
         bool ready=false;
 #ifdef CYBERBOX_CALENDAR_STREAM
         calendarAudio::cancel();
+#endif
+#ifdef CYBERBOX_CALENDAR_SPEECH
+        calendarAudio::cancelSpeech();
+        if(*text){
+            stopAudio();
+            ready=calendarAudio::speak(text,true,slot,now)||backupTone(a,a.seconds);
+        }else
+#endif
+#ifdef CYBERBOX_CALENDAR_STREAM
         if(ref){
             stopAudio();
             ready=calendarAudio::begin(ref,true,slot,a.seconds,now)||backupTone(a,a.seconds);
@@ -140,6 +169,9 @@ static CAL_API bool tick(uint32_t now){
         cancelAlarms(1u<<slot);
     }
     notify(now);
+#ifdef CYBERBOX_CALENDAR_SPEECH
+    if(speech.active)return true;
+#endif
 #ifdef CYBERBOX_CALENDAR_STREAM
     if(stream.active)return true;
 #endif

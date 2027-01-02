@@ -41,6 +41,8 @@ def _fixed_parts(raw):
         raise RuntimeError("A 的玩法库不可迁移，" + str(exc)) from exc
     hw._require(catalog[:8] != hw.plugcatalog.SHARED or hw.plugcatalog.MARKER in app,
                 "A 的应用与插件目录不兼容，未写入 B。")
+    hw._require(not hw.plugcatalog.has_categories(catalog) or hw.plugcatalog.CLASS_MARKER in app,
+                "A 的应用与分类目录不兼容，未写入 B。")
     hw._require(not hw.plugcatalog.has_radio(catalog) or hw.plugcatalog.RADIO_MARKER in app,
                 "A 的应用与电台目录不兼容，未写入 B。")
     # _image 返回摘要之前的有效部分。保留随附的 32 字节摘要，

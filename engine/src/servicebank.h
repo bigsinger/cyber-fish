@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "ttsabi.h"
 #include <stddef.h>
 #include <string.h>
 
@@ -18,15 +19,16 @@
 
 // 仅由管理线程操作。正在映射服务时只可上传到备用区，apply/remove 前必须封锁入口并等所有工作线程离开 XIP。
 namespace servicebank {
-// 仅映射三个可执行区。CVD2 第四条记录保留空位，沿用旧版目录长度和 CRC 位置。
-constexpr unsigned slots=3;
-constexpr uint32_t address(unsigned id){ return id==0?0x630000u:id<slots?0x740000u+((id-1)<<16):0; }
-constexpr uint32_t capacity(unsigned id){ return id==0?0x110000u:id<slots?0x10000u:0; }
+// 保持原有目录长度。第四个槽按独立的 TTS1 ABI 验证，不能加载旧原生服务。
+constexpr unsigned slots=4;
+constexpr uint32_t address(unsigned id){ return id==0?0x630000u:id==3?0x700000u:id<slots?0x740000u+((id-1)<<16):0; }
+constexpr uint32_t capacity(unsigned id){ return id==0?0xd0000u:id==3?0x40000u:id<slots?0x10000u:0; }
 constexpr uint32_t zipOverhead=482;
 namespace detail {
 constexpr unsigned page=4096;
 constexpr uint32_t indexBase=0xAF0000, imageMagic=0x31505643, indexMagic=0x32445643;
 inline uint32_t backup(unsigned id,uint32_t offset){
+    if(id==3)return 0xA80000+offset;
     if(id>0)return 0xAC0000+((id-1)<<16)+offset;
     return offset<0x90000?0x770000+offset:0xA40000+(offset-0x90000);
 }
@@ -37,7 +39,7 @@ struct Manifest {
     uint8_t build[32],hash[32];
 };
 struct Record { Manifest h; uint8_t signature[72]; uint32_t n; };
-struct Index { uint32_t magic,serial,autostart,pending,purge; Record slot[slots]; Record reserved; uint32_t crc; };
+struct Index { uint32_t magic,serial,autostart,pending,purge; Record slot[slots]; uint32_t crc; };
 static_assert(sizeof(Manifest)==84&&sizeof(Record)==160&&sizeof(Index)==664,"CVP1/CVD2");
 }
 
@@ -132,7 +134,7 @@ inline bool authorized(const Record &r,unsigned id,const uint8_t *build){
     const Manifest &h=r.h;
     if(h.magic!=imageMagic||h.abi!=1||h.id!=id||h.target!=0x33535A58||
        !h.version||h.version>0xFFFFFF||!h.size||h.size>capacity(id)||
-       memcmp(h.build,build,32)||!r.n||r.n>sizeof(r.signature))return false;
+       memcmp(h.build,id==3?(const uint8_t*)CB_TTS_BUILD:build,32)||!r.n||r.n>sizeof(r.signature))return false;
     for(unsigned j=r.n;j<sizeof(r.signature);++j)if(r.signature[j])return false;
     return io::verify(&h,sizeof(h),r.signature,r.n);
 }
@@ -148,8 +150,7 @@ inline bool check(const Manifest &h,bool shadow,uint8_t *pageBuffer){
     return hash.finish(actual)&&!memcmp(actual,h.hash,32);
 }
 inline bool valid(const Index &d){
-    const Record empty{};
-    return d.magic==indexMagic&&!memcmp(&d.reserved,&empty,sizeof(empty))&&
+    return d.magic==indexMagic&&
            !((d.autostart|d.pending|d.purge)>>slots)&&
            !(d.purge&d.pending)&&d.crc==io::crc(0,&d,offsetof(Index,crc));
 }
@@ -245,8 +246,8 @@ public:
         validMask=damagedMask=0;
         if(!build||!io::available())return false;
 #ifndef SERVICEBANK_TEST
-        // 无目录的出厂镜像也能让 Tools 区分旧版双槽、四槽与新版三槽。
-        static const char layout[]="CBXIP3S3";
+        // 无目录的出厂镜像也能让 Tools 区分各代原生服务区。
+        static const char layout[]="CBXIP4T1";
         asm volatile("" :: "r"(layout));
 #endif
         memcpy(buildId,build,32);

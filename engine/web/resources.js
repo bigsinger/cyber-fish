@@ -1,7 +1,7 @@
 // 全局只管原件，每个玩法独立管理提示、语音与点缀的引用。
 const resourceUI=(()=>{
  const {groups,custom:isCustom,kind}=window.sceneAccents;
- const audio={groups:['节日庆典','自然与动物','星空','佛教禅音','代码合成','自定义音频','环境音效'],group:[0,0,1,1,1,1,2,0,0,3,4]};
+ const audioBase=[0,0,1,1,1,1,2,0,0,3,4];
  const gallery=[],uses=[],images=new Map();
  let art,propKey,refKey,refs=[],uploading=false;
  function el(tag,cls='',text){
@@ -43,8 +43,11 @@ const resourceUI=(()=>{
  }
  const owns=(k,i)=>i<31&&!!(S.bundles?.own?.[k]&(1<<i));
  const personal=(k,i)=>i<31&&!!(S.bundles?.private?.[k]&(1<<i));
- function removeNote(i,rev,owner=''){
-  return owner?refresh(['@'+owner,'noteremove',i,rev].join('\n'),false,owner):command('noteremove',i,rev)
+ async function removeNote(i,rev,owner=''){
+  const key=classUI.noteKey(i);
+  const ok=await (owner?refresh(['@'+owner,'noteremove',i,rev].join('\n'),false,owner):command('noteremove',i,rev));
+  if(ok&&!owner)try{await classUI.move(0,key,'')}catch(e){message(e.message)}
+  return ok
  }
  function notes(lib){
   const list=$('noteInventory');list.replaceChildren();
@@ -61,13 +64,15 @@ const resourceUI=(()=>{
   totals(list);
   $('noteTotal').textContent=lib?names+' 类 · '+total+' 条':'正在读取…'
  }
- const noteKind=i=>i<6?'通用':i<15?'玩法':i===15?'专题':'自定义';
- const soundKind=i=>i===34?'当前玩法包':audio.groups[i>=31?6:audio.group[i]??5];
+ const noteBase=i=>i<6?0:i<15?1:i===15?2:3;
+ const noteKind=i=>classUI.name(0,classUI.noteKey(i),noteBase(i));
+ const soundBase=i=>i>=31?6:audioBase[i]??5;
+ const soundKind=i=>i===34?'当前玩法包':classUI.name(1,classUI.soundKey(i),soundBase(i));
  const hiddenSound=(s,i)=>i>=31?!!(s.sceneHidden&(1<<(i-31))):!!(s.hidden&(1<<i));
  const playingSound=s=>!!(s?.mask||s?.sceneMask||S.game?.refs?.[3]);
  function groupFor(container,label){
-  const last=container.lastElementChild;
-  return last?.firstElementChild.firstElementChild.textContent===label?last.lastElementChild:category(container,label)
+  const found=[...container.children].find(g=>g.firstElementChild.firstElementChild.textContent===label);
+  return found?.lastElementChild||category(container,label)
  }
  function useSection(id,k){
   const root=$(id+'Content');
@@ -279,7 +284,9 @@ const resourceUI=(()=>{
   }
   const reset=el('details');reset.id='propRestore';reset.hidden=true;
   reset.append(el('summary','','恢复已移除的点缀'),el('div'));inventory.append(reset);
-  useSection('notes',0);useSection('soundBox',1)
+  useSection('notes',0);useSection('soundBox',1);
+  classUI.bind(0,$('noteInventory'),()=>library?.rev===S.notes.rev?library.names.flatMap((name,i)=>personal(0,i)?[]:[{name,id:classUI.noteKey(i,name),base:noteBase(i)}]):null);
+  classUI.bind(1,$('clipInventory'),()=>S.sound?.names.flatMap((name,i)=>!name||i>=34||personal(1,i)?[]:[{name,id:classUI.soundKey(i),base:soundBase(i)}]))
  }
  function thumb(k){
   const i=el('i','accentArt imported');
@@ -408,20 +415,21 @@ const resourceUI=(()=>{
  }
  let inventoryKey,lastSlot;
  function paint(title){
+  classUI.ensure();
   const g=S.game,c=S.bundles,sound=S.sound,lib=library?.rev===S.notes?.rev?library:null;
   const show=!!g.refs&&(!c||c.items.some(x=>x.slot===g.bundle));
   $('references').hidden=!show;$('localProp').hidden=!show||!g.localProp;
   if($('refScope').textContent!==title)$('refScope').textContent=title;
   $('noteLibrary').hidden=!S.notes;$('propLibrary').hidden=!g.ready;
   props();
-  const stock=JSON.stringify([lib?.rev,c?.private?.[0]]);
+  const stock=JSON.stringify([classUI.rev,lib?.rev,c?.private?.[0]]);
   if(stock!==inventoryKey){inventoryKey=stock;notes(lib)}
   if(g.bundle!==lastSlot){
    uses.forEach(ui=>{ui.toggle(false);ui.status.textContent='';ui.minutes.blur()});
    lastSlot=g.bundle
   }
   const n=S.notes;
-  const key=JSON.stringify([g.bundle,g.mode,lib?.rev,n?.effective,n?.mask,sound?.names,sound?.hidden,sound?.sceneHidden,
+  const key=JSON.stringify([classUI.rev,g.bundle,g.mode,lib?.rev,n?.effective,n?.mask,sound?.names,sound?.hidden,sound?.sceneHidden,
     sound?.mask,sound?.sceneMask,g.refs?.[3],g.localAudio,g.localProp,propKey,c?.private,c?.own]);
   if(key!==refKey){
    refKey=key;
@@ -485,5 +493,5 @@ const resourceUI=(()=>{
    }
   })
  }
- return {catalog:data=>art=data,bind,thumb,paint,category,totals,audio,audition,lockAuditions,locks,personal,hiddenSound,playingSound,scopeValid,removeNote}
+ return {catalog:data=>art=data,bind,thumb,paint,category,totals,soundBase,audition,lockAuditions,locks,personal,hiddenSound,playingSound,scopeValid,removeNote}
 })();

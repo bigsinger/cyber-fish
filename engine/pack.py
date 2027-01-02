@@ -183,14 +183,16 @@ def publish_plugins(work, out, key=None):
         raise ValueError("插件拆分未完成，拒绝发行。请清理构建目录后重新编译")
     key=Path(key) if key else Path.home()/".cyberbox/publisher-s3.pem"
     files={}
-    if servicebank.slots_for(app)!=len(servicebank.SERVICES):
+    if servicebank.TTS_MARKER not in app or servicebank.slots_for(app)!=len(servicebank.TTS_NAMES):
         raise ValueError("原生服务数量与目标固件不符")
-    for i, name in enumerate(servicebank.SERVICES):
+    import subprocess
+    subprocess.run(["node", str(Path(__file__).resolve().parent/"plugins/tts/build.cjs"), str(inputs/"tts.bin")], check=True)
+    for i, name in enumerate((*servicebank.SERVICES, "tts")):
         image=(inputs/(name+".bin")).read_bytes()
         if len(image)<1024 or image[128:1024] in app:
             raise ValueError("原生插件仍在主应用中或插件不完整")
         if key.is_file():
-            blob=servicebank.make_zip(i,image,build,key,version=0x040a00)
+            blob=servicebank.make_zip(i,image,servicebank.TTS_ABI if i == 3 else build,key,version=0x040b00)
         else:
             # 没有发行密钥时，仅可复用逐字节等价的同构建官方产物。
             existing=Path(__file__).resolve().parents[1]/"packages/plugins"/(name+".zip")

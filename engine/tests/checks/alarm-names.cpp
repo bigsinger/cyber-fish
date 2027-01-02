@@ -63,7 +63,7 @@ int main(){
     const auto wire=full+"\nradio=4294967295";
     assert(parse(wire.c_str(),q)&&q.alarmRadioSet&&q.alarmRadio==UINT32_MAX&&q.alarmNamed);
     assert(alarm(7,q.b,book.rev,q.name,&q.alarmRadio));
-    assert(book.bytes()==sizeof(Book)&&book.valid()&&book.rows[7].clip==4);
+    assert(book.bytes()==radioBytes&&book.valid()&&book.rows[7].clip==4);
     memcpy(&restored,&book,book.bytes());
     assert(restored.valid()&&restored.radios[7]==UINT32_MAX&&!strcmp(restored.names[7],maxName));
     // 原协议开关与备注编辑不会清掉引用。传零才解绑，删除后重用槽号也不能复活。
@@ -77,5 +77,24 @@ int main(){
     assert(!book.radios[7]&&!book.names[7][0]&&book.valid());
     restored=book;restored.radios[7]=3;assert(!restored.valid());
     assert(alarm(7,q.b,book.rev)&&!book.radios[7]);
+    Extra extra{};
+    const std::string weekly="4\n1\n480\n3\n15\n4\n1\nname=运动\nradio=0\nweek=";
+    for(auto bad:{"0","128","-1","1\ntts=x\nbad","1\nweek=2","1\ntts=\t"})assert(!parse((weekly+bad).c_str(),q,&extra));
+    assert(parse((weekly+"65\ntts=准备跑步").c_str(),q,&extra));
+    assert(extra.days==65&&extra.hasSpeech&&!strcmp(extra.speech,"准备跑步"));
+    assert(!alarm(4,q.b,book.rev,q.name,&q.alarmRadio,extra.speech,0));
+    assert(alarm(4,q.b,book.rev,q.name,&q.alarmRadio,extra.speech,extra.days));
+    assert(book.valid()&&book.bytes()==sizeof(Book));
+    restored=book;
+    for(int epoch=0;epoch<31;++epoch){
+        Calendar clock{};clock.minute=epoch*1440+480;clock.work=false;
+        bool changed=false;
+        const auto actual=clock.due(restored,changed)&(1u<<4);
+        assert(!!actual==(epoch%7==3||epoch%7==4)); // Unix 纪元的周日、周一
+        assert(!(clock.due(restored,changed)&(1u<<4)));
+    }
+    assert(alarm(4,q.b,book.rev,q.name,&q.alarmRadio,"",extra.days));
+    assert(book.bytes()==weeklyBytes&&book.valid());
+    assert(alarm(4,0,book.rev)&&!book.speech[4][0]&&!book.days[4]&&book.valid());
     puts("alarm notes: legacy, revisions, UTF-8, radio keys, archive, replay, delete and reuse passed");
 }

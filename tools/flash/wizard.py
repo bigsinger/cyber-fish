@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SETTINGS = ROOT / ".local" / "flash-wizard.json"
 NAVY, TEAL, INK, MUTED = "#113044", "#006d63", "#173548", "#496577"
 FONT = "Microsoft YaHei UI"
-NATIVE = ("智能语音", "网络电台", "日期时间")
+NATIVE = ("智能语音", "网络电台", "日期时间", "TTS 语音合成")
 
 
 def preferences():

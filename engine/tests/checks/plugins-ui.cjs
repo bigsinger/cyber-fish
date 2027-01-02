@@ -77,6 +77,8 @@ const stream={phase:'idle',station:-1,rate:44100,kbps:128,error:'',retries:0,min
 const services={abi:1,free:4096,heap:60000,psram:4194304,items:['voice','radio'].map((id,i)=>({id,name:['智能语音','网络电台'][i],installed:!i,running:false,auto:false,bytes:1024,capacity:4096,version:'4.0.0',error:''}))};
 services.items.push({id:'calendar',name:'日期时间',installed:true,running:false,auto:false,bytes:1024,capacity:65536,version:'4.2.0',error:''});
 const idleCosts={ramBytes:0,psramBytes:0,cpu10:0};
+services.items.push({id:'tts',name:'TTS 语音合成',installed:true,running:false,auto:false,bytes:154080,capacity:262144,version:'4.11.0',error:''});
+let spokenTest=false;
 Object.assign(services.items[0],idleCosts);
 Object.assign(services.items[1],idleCosts,{cpu10:-2});
 s.sound.alarm={enabled:0,minute:360,seconds:30,clip:0,ringing:0,synced:true,active:-1,limit:8,rev:1,year:2026,firstYear:2025,lastYear:2027};
@@ -105,12 +107,12 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
    if(path==='/state'&&req.headers()['x-pin']!=='012345')return route.fulfill({status:401});
    if(path==='/state')return route.fulfill({json:s});
    if(path==='/notes')return route.fulfill({json:{rev:1,names,lists,defaults:lists}});
-   if(!['/plugins','/radio','/voice','/addons','/calendar'].includes(path))return binary(Buffer.alloc(0));
+   if(!['/plugins','/radio','/voice','/addons','/calendar','/tts'].includes(path))return binary(Buffer.alloc(0));
    assert.equal(req.headers()['x-pin'],'012345');
    if(expired)return route.fulfill({status:401});
    if(!post){
     reads.push(path);
-    const data={'/addons':apps,'/plugins':services,'/radio':stream,'/voice':voice,'/calendar':calendar};
+    const data={'/addons':apps,'/plugins':services,'/radio':stream,'/voice':voice,'/calendar':calendar,'/tts':{phase:0,runs:0,result:0}};
     if(path==='/radio'&&Number(u.searchParams.get('rev'))===stream.radioRev){
      const {stations,...brief}=stream;return route.fulfill({json:brief})
     }
@@ -119,6 +121,12 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
    assert.equal(req.headers()['x-lagoon'],'1');writes.push(path);
    if(path==='/addons')return addonRequest(route,u,req);
    const body=req.postData();
+   if(path==='/tts'){
+    assert.ok(services.items[3].running);
+    assert.equal(body,'say\n早上好');
+    spokenTest=true;
+    return route.fulfill({json:{phase:0,result:0,runs:1,ms:123}})
+   }
    if(path==='/calendar'){
     assert.ok(services.items[2].running);
     const cfg=JSON.parse(body);
@@ -187,7 +195,7 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   assert.deepEqual(await $('#nav button').allTextContents(),['布置','互动','插件','资源','全局','设置']);
   assert.equal(await $('#global #voiceBox').count(),0);assert.deepEqual(reads,[]);
   await click('#tab-plugins');await expectText('#pluginSpace','4 KiB');
-  assert.deepEqual(await $('#pluginList .pluginItem').evaluateAll(rows=>rows.map(e=>e.dataset.plugin)),['voice','radio','calendar']);
+  assert.deepEqual(await $('#pluginList .pluginItem').evaluateAll(rows=>rows.map(e=>e.dataset.plugin)),['voice','radio','calendar','tts']);
   await expectText('#pluginHeap','58.6 KiB');await expectText('#pluginRam','4096.0 KiB');
   await expectText('#addonCount','0 / 8');assert.deepEqual(reads,['/plugins','/addons']);assert.ok(await $('#voiceBox').isHidden()&&await $('#radioBox').isHidden());
   // 旧接口无计量字段、或未安装时，不将闪存容量当作 RAM。
@@ -266,6 +274,14 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   assert.equal(reads.filter(path=>path==='/addons').length,closed);
   await click('#addonBox .panelFold');
   // 已安装但停用时，插件面板不露出，闹钟不会同时出现在全局和插件中。
+  const say='[data-plugin="tts"] .pluginRun';
+  assert.ok(await $('#ttsBox').isHidden());
+  await click(say);await expectText('#ttsNotice','请输入中文');
+  if(await $('#ttsText').isHidden())await click('#ttsBox .panelFold');
+  await $('#ttsText').fill('中文'.repeat(31));assert.ok(await $('#ttsSay').isDisabled());
+  await $('#ttsText').fill('早上好');await click('#ttsSay');await expectText('#ttsNotice','播报完成');
+  assert.ok(spokenTest);await click(say);
+  await $('#ttsBox').waitFor({state:'hidden'});
   const cal='[data-plugin="calendar"] .pluginRun';
   assert.ok(await $('#calendarBox').isHidden());
   assert.equal(await $('#global #alarmBox').count(),0);
@@ -499,9 +515,9 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   await $('#pin').fill('012345');await $('#pin').press('Enter');await wait();
   if(await $('#plugins').isHidden())await click('#tab-plugins');
   await expectText('#calSpecial','调休上班');await expectText('#calDate','2026-01-04');
-  assert.equal(await $('#pluginList .pluginItem').count(),3);
+  assert.equal(await $('#pluginList .pluginItem').count(),4);
   await touch.detach();
   assert.deepEqual(errors,[]);
-  console.log('插件控制台通过 · 逐插件 RAM/PSRAM/CPU 采样与无读数兼容、双扩展热插拔、权限确认、表单和回滚备份、访问码、安装更新、重启重连、启停自启、语音按需加载、电台管理和播放、日期闹钟和字模、扩展指标权限和多行状态、卸载、页签轮询及窄屏');
+  console.log('插件控制台通过 · 中文 TTS 启停与输入长度、逐插件 RAM/PSRAM/CPU 采样与无读数兼容、双扩展热插拔、权限确认、表单和回滚备份、访问码、安装更新、重启重连、启停自启、语音按需加载、电台管理和播放、日期闹钟和字模、扩展指标权限和多行状态、卸载、页签轮询及窄屏');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e.stack);process.exitCode=1});

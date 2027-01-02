@@ -57,6 +57,18 @@ struct Entry {uint32_t check;};
 static Entry library[20];
 static Entry &entry(unsigned i){assert(i<20);return library[i];}
 }
+#ifdef CYBERBOX_VOICE
+namespace calendarAudio {static void cancelSpeech();}
+namespace speechBridge {
+static bool on,isAlarm;
+static int state;
+static std::string spoken;
+static bool available(){return on;}
+static bool request(const char *s,bool alarm){spoken=s; isAlarm=alarm;state=1;return true;}
+static int poll(){return state;}
+static void cancel(){state=-2;}
+}
+#endif
 namespace boxSound {
 enum Clip {Woodbell=9,Custom=11};
 constexpr unsigned count=31, SceneEnd=34;
@@ -76,10 +88,16 @@ static bool exists(unsigned i){return i<20;}
 static bool availableSound(unsigned i){
     return i<count?exists(i):i<SceneEnd&&(sceneAvailable()&(1u<<(i-count)));
 }
-static bool silentAlarm(){return isRinging()&&!alarms.radios[ringing]&&alarms.rows[ringing].clip==alarmPlan::silentClip;}
+static bool silentAlarm(){return isRinging()&&!alarms.radios[ringing]&&!alarms.speech[ringing][0]&&alarms.rows[ringing].clip==alarmPlan::silentClip;}
 static int32_t localMinute(){return mockMinute;}
 static void cancelAlarms(unsigned mask){waiting&=~mask;replays.cancel(mask);}
+#ifdef CYBERBOX_VOICE
+static void stopAudio(){speakerDriver::output=false;running=false;}
+#endif
 static void stop(bool clear=true){
+#ifdef CYBERBOX_VOICE
+    calendarAudio::cancelSpeech();
+#endif
 #ifdef CYBERBOX_CALENDAR_STREAM
     calendarAudio::cancel();
 #endif

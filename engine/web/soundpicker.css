@@ -16,6 +16,10 @@
  .soundPicker{padding-inline:7px}
  #pane .soundPicker button:not(.wSwitch){padding-inline:6px}
 }
+#pane .calSpeech{padding-block:4px 0;border-top:1px solid var(--rim);margin-top:4px;min-width:0}
+#pane .soundPicker .calSpeechPick{background:none;border:0;padding-inline:4px;color:var(--glow)}
+#pane .calSpeechText{display:block;width:100%;min-width:0;font-size:16px;margin:3px 0 6px;min-height:39px}
+#pane .calSpeech .calSpeechState,#pane .calSpeech small.warn{color:#ffbf9c}
 #pane .calStation{border-top:1px solid var(--rim);margin-top:4px;padding-top:4px;min-width:0}
 #pane .calStationRow{display:flex;align-items:center;gap:5px;min-width:0}
 #pane .calStationRow>span{font-size:13px;color:#c3dce7;overflow-wrap:anywhere;flex:1;min-width:0}

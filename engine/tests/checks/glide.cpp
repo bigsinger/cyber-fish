@@ -18,8 +18,10 @@ static void cruise(int level,unsigned seed){
     float distance=0,drift=0;
     int turns=0,beginTurn=-1;
     for(int j=0;j<steps;j++){
-        float yaw=f.yaw;
+        float yaw=f.yaw,x=f.x;
         step(dt);
+        // 转身允许收住横移，不能在头尚朝右时向左游，反向同理。
+        assert((f.x-x)*(f.yaw>pi*.5f?-1.f:1.f)>=0.f);
         assert(fabsf(f.vx)<8.7f&&fabsf(f.vy)<=5.01f);
         assert(fabsf(f.yaw-yaw)<=1.79f*dt&&fabsf(f.pitch)<=.141f);
         assert(f.x>.60f*f.length&&W-f.x>.60f*f.length);

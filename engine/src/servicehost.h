@@ -20,6 +20,12 @@ static void set(unsigned id,bool value){
     if(!mapped[id]||!bank.installed(id)||!hasNvs||enabled(id)==value)return;
     meter::Scope switching(id);
     if(value)meter::reset(id);
+    if(id==3){
+        if(value&&(tasks[3].load()||!speechBridge::valid()))return;
+        on[3].store(value);
+        if(!value)speechBridge::cancel();
+        return;
+    }
     if(id==2){
         bool ok=boxCalendar::init(value);
         if(ok){

@@ -10,6 +10,7 @@ constexpr uint32_t sharedSignature=0x33504243; // CBP3
 constexpr unsigned pluginOwner(unsigned i,unsigned copy=0){return pluginFirst+i*2+copy;}
 // 36 号页所有者存放原生电台的独立可变长度目录，不占用 Lua 插件位。
 constexpr uint8_t stationOwner=pluginOwner(pluginSlots);
+constexpr uint8_t classOwner=stationOwner+1; // 可选分类目录，首次更改时才分配。
 struct PluginSlot {
     char id[48];
     uint32_t bytes[2],crc[2];
@@ -35,7 +36,7 @@ inline bool pluginIdValid(const char *id){
 inline bool valid(const SharedDirectory &d){
     if(d.api==2)return valid(static_cast<const Directory&>(d));
     if(d.api!=3||d.magic!=sharedSignature||crc32(0,&d,sizeof(d)-4)!=d.checksum||
-       !validBase(d,stationOwner))return false;
+       !validBase(d,classOwner))return false;
     unsigned count[2*pluginSlots]={};
     for(uint8_t v:d.owner)if(v>=pluginFirst&&v<stationOwner)++count[v-pluginFirst];
     for(unsigned i=0;i<pluginSlots;++i){

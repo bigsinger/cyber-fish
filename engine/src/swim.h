@@ -1,4 +1,5 @@
 #pragma once
+#include "actorpath.h"
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
 #pragma GCC push_options
 #pragma GCC optimize ("O3")
@@ -239,7 +240,7 @@ void POND_FAST swim(int i,float dt) {
 #endif
     f.vx+=(dx-f.vx)*dt*gain;
     f.vy+=(dy-f.vy)*dt*gain;
-    f.x=limit(f.x+dt*f.vx,margin-7,247-margin);
+    ActorPath path{f.x,f.vx};
     f.y=limit(f.y+dt*f.vy,small?16:22,ground?218:194);
     float old=f.yaw;
 #ifndef FISH_C3
@@ -253,9 +254,14 @@ void POND_FAST swim(int i,float dt) {
         f.yaw=approach(old,f.dir>0?0.f:pi,dt*turn*ramp);
     }else
 #endif
-    if(chasing) f.yaw=approach(f.yaw,fight.dir>0?0.f:pi,dt*6.1f);
-    else if(fabsf(f.vx)>3.2f)
+    if(chasing){
+        int face=fabsf(dx)>9.f?path.heading(fight.dir):fight.dir;
+        f.yaw=approach(f.yaw,face>0?0.f:pi,dt*6.1f);
+    }else if(fabsf(f.vx)>.35f)
         f.yaw=approach(f.yaw,f.vx>=0?0:pi,dt*(tracking?6.1f:small?6:f.kind==23?2.85f:3.95f));
+    // 最后贴近鱼钩时保留对齐鱼嘴的微调，普通游动先转身再向前。
+    float next=chasing&&fabsf(dx)<=9.f?f.x+dt*f.vx:path.glide(dt,f.yaw>pi*.5f);
+    f.x=limit(next,margin-7,247-margin);
     float inclination=limit(f.vy/(18+fabsf(f.vx)),-.46f,.46f);
 #ifndef FISH_C3
     if(gold&&!tracking){

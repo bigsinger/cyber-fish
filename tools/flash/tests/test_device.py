@@ -209,6 +209,35 @@ class DeviceTests(unittest.TestCase):
         self.assertTrue(all(p['autostart'] and not p['pending'] for p in installed.values()))
         self.assertTrue(all(start in self.writes for start in backend.servicebank.DIRECTORIES))
 
+    def test_motion_directory_commits_last_and_only_after_verification(self):
+        plan = self.plan
+        directory = backend.plugcatalog.DIRECTORIES[0]
+        page = directory + 8192
+        plan.updates = {page: b"P"*4096, directory: b"D"*4096}
+        calls = []
+        def write(esp, args):
+            self.assertFalse(args.erase_all)
+            calls.append([a for a, _ in args.addr_filename])
+            for addr, stream in args.addr_filename:
+                data = stream.read()
+                self.raw[addr:addr+len(data)] = data
+        old = bytes(self.raw)
+        def damaged(esp, args):
+            write(esp, args)
+            self.raw[page] ^= 1
+        self.tool.cmds.write_flash.side_effect = damaged
+        with self.assertRaisesRegex(RuntimeError, "闪存校验"):
+            backend._write(self.tool, self.esp, plan)
+        self.assertEqual(calls, [[0x10000, page]])
+        self.assertEqual(self.raw[directory:page], old[directory:page])
+        self.raw[:] = old
+        calls.clear()
+        self.tool.cmds.write_flash.side_effect = write
+        backend._write(self.tool, self.esp, plan)
+        self.assertEqual(calls, [[0x10000, page], [directory]])
+        backend._verify_install(self.esp, plan, old, self.percents.append)
+        self.assertEqual(plan.updates[directory], self.raw[directory:directory+4096])
+
     def test_factory_install_clears_foreign_layout(self):
         self.raw[:] = b"X" * len(self.raw)
         self.plan.mode = "factory"

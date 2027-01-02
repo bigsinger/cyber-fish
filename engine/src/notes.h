@@ -155,6 +155,15 @@ inline unsigned presets(unsigned f){return f<presetGroups?firstPreset(f+1)-first
 inline bool belongs(unsigned id,unsigned f){
     return f<presetGroups&&id>=firstPreset(f)&&id<firstPreset(f+1);
 }
+// 归组是目录信息。转入其他提示组后，原文和点阵仍按预置 ID 读取。
+inline unsigned sourceFolder(unsigned f,unsigned id){
+#if defined(CYBERBOX_S3)
+    if(!belongs(id,f)){
+        for(unsigned k=1;k<presetGroups;k++)if(belongs(id,k))return k;
+    }
+#endif
+    return f;
+}
 inline unsigned count(unsigned f){
     if(!book||f>=book->library.folders)return 0;
     return book->library.offset[f+1]-book->library.offset[f];
@@ -164,6 +173,7 @@ inline uint8_t idAt(unsigned f,unsigned i){
 }
 inline const char *text(unsigned f,unsigned i){
     unsigned id=idAt(f,i);
+    if(id>=capacity)f=sourceFolder(f,id);
 #if defined(FISH_8266_STORE)
     if(id<capacity)return notestore::message(id,(book->library.bank>>id)&1,book->custom[id]);
     return notepresets::groups[f-1][id-firstPreset(f)].text;
@@ -275,7 +285,8 @@ inline bool play(unsigned f,unsigned i,uint32_t now,bool automatic){
     const char *msg=text(f,i);
     unsigned id=idAt(f,i);
     if(id>=capacity){
-        auto &p=notepresets::groups[f-1][id-firstPreset(f)];
+        const unsigned src=sourceFolder(f,id);
+        auto &p=notepresets::groups[src-1][id-firstPreset(src)];
         n=fishrom::read8(&p.count);
         for(int j=0;j<n;j++){
             const auto *g=&notepresets::alphabet[fishrom::aligned16(p.glyphs+j)];

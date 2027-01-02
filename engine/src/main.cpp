@@ -80,6 +80,9 @@ static volatile bool panelDma=false;
 static volatile int requestedMHz=40, rotation=2;
 #ifdef CYBERBOX_S3
 static void changed();
+#ifdef CYBERBOX_VOICE
+#include "speechbridge.h"
+#endif
 #include "boxgame.h"
 static float fishEventDelay(){
     const auto *p=packages::policy();
@@ -111,6 +114,7 @@ static __attribute__((noinline,noclone)) int command(const char *text,char *prev
 }
 #include "calendarstream.h"
 #include "calendar/calendar.h"
+#include "ttshost.h"
 #include "servicehost.h"
 #include "addonhost.h"
 #endif
@@ -429,7 +433,10 @@ static void input(){
 #ifdef CYBERBOX_SPEAKER
 #ifdef CYBERBOX_VOICE
         if(!pressed&&talking){boxVoice::stop.store(true);talking=false;swallowed=true;}
-        if(pressed&&boxSound::silentAlarm())swallowed=boxSound::press(bootButton);
+        if(pressed&&speechBridge::busy()){
+            if(boxSound::isRinging())boxSound::stop();
+            speechBridge::cancel();swallowed=true;
+        }else if(pressed&&boxSound::silentAlarm())swallowed=boxSound::press(bootButton);
         else if(pressed){
             swallowed=(services::voice()&&boxVoice::keyDown())||boxSound::press(bootButton);
             if(services::radio()&&boxRadio::busy()){boxRadio::stop();swallowed=true;}
@@ -827,6 +834,7 @@ void loop() {
     boxSound::tick(millis());
 #ifdef CYBERBOX_VOICE
     services::poll();
+    speechBridge::pump();
     addons::poll(paused);
     if(services::voice()){
         services::Tick timing(0);
@@ -836,7 +844,7 @@ void loop() {
     if(services::radio()){
         services::Tick timing(1);
         boxRadio::tick(millis(),quiet::state.mute||boxVoice::powerOff.load(),
-            lan::current.ip!=0,services::voice()&&boxVoice::active());
+            lan::current.ip!=0,speechBridge::busy()||(services::voice()&&boxVoice::active()));
     }
     paused=panelPaused(); // 同一帧生效，关机不再提交旧画面。
 #endif

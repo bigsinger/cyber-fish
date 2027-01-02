@@ -171,6 +171,7 @@ const calendarUI=(()=>{
  }
  function eventDate([d,,mode]){
   if(!mode)return date(d).slice(5);
+  if(mode==='month')return '每月 '+d+' 日';
   const lunar=mode==='lunar';
   return lunar?'每年农历 '+monthName(Math.floor(d/100),true)+dayName(d%100,true):'每年公历 '+pad(Math.floor(d/100))+'-'+pad(d%100)
  }
@@ -262,7 +263,7 @@ const calendarUI=(()=>{
   for(const [k,id] of Object.entries(toggles))$(id).setAttribute('aria-checked',String(!!c[k]));
   $('calOptions').hidden=!c.enabled;
   $('calTime').value=hm(c.minute);
-  picker.reset(c.clips,c.clip,c.radios);
+  picker.reset(c.clips,c.clip,c.radios,c.tts);
   $('calAlertState').textContent=c.enabled?hm(c.minute):'未开启';
   dirty=false;msg('',false,'calAlertNotice')
  }
@@ -338,7 +339,7 @@ const calendarUI=(()=>{
   if(wait){again=true;return}
   if(!shown||staged)return;
   if(!online||busy||hold){again=true;return}
-  if(force&&(dirty||!editor.hidden)&&!confirm('刷新将放弃未保存的提醒设置或纪念日，继续吗？'))return;
+  if(force&&(dirty||!editor.hidden)&&!confirm('刷新将放弃未保存的提醒设置或日程，继续吗？'))return;
   wait=true;locks();
   try{
    const next=await get('/calendar',undefined,undefined,12000);
@@ -371,6 +372,7 @@ const calendarUI=(()=>{
    const {rev,cfg,years,events}=data;
    const payload={rev,cfg,years,events,...diff};
    if(events.some(e=>e[2])||payload.events.some(e=>e[2]))payload.annual=1;
+   if(data.schedule===1)payload.schedule=1;
    if(Number.isInteger(data.soundRev))payload.soundRev=data.soundRev;
    check(payload.years.length<=8,'最多保留 8 年导入表，请先移除不再使用的年份。');
    check(payload.years.reduce((n,r)=>n+r.days.length,0)<=1500,'调休记录累计超过 1,500 天，请先移除较早的年份。');
@@ -400,7 +402,7 @@ const calendarUI=(()=>{
    if(!seen.has(key)){seen.add(key);next.push(row)}
   }
   next.sort((a,b)=>a[0]-b[0]);
-  return save({events:next},'已保存，本年共 '+next.filter(visibleEvent).length+' 条纪念日。')
+  return save({events:next},'已保存，本年共 '+next.filter(visibleEvent).length+' 条日程。')
  }
  $('calReload').onclick=()=>read(true);
  $('calUpdate').onclick=async()=>{
@@ -432,7 +434,7 @@ const calendarUI=(()=>{
    const on=rows.filter(r=>r[1]===1).length;
    staged={rows,work,label:/^\s*\{/.test(raw)?'年度 JSON':'导入日历'};
    $('calPreviewTitle').textContent=y+' 年 · '+(work?'放假 '+(rows.length-on)+' 天 · 上班 '+on+' 天':rows.length+' 条提醒');
-   $('calPreviewHint').textContent=(work?'将整年替换。含「补班」「上班」等字样按工作日，其余全天事件按放假。请确认完整、准确再写入。':'合并会去重，替换只清空本年单次提醒。每年重复的纪念日均会保留。')+(skipped?' 已忽略 '+skipped+' 条非全天、取消或无标题的事件。':'')+(shortened?' 已缩短 '+shortened+' 个超长标题，请检查。':'');
+   $('calPreviewHint').textContent=(work?'将整年替换。含「补班」「上班」等字样按工作日，其余全天事件按放假。请确认完整、准确再写入。':'合并会去重，替换只清空本年单次提醒。每月及每年重复的日程均会保留。')+(skipped?' 已忽略 '+skipped+' 条非全天、取消或无标题的事件。':'')+(shortened?' 已缩短 '+shortened+' 个超长标题，请检查。':'');
    $('calMerge').hidden=work;
    $('calReplace').textContent=work?'确认替换全年':'替换';
    list($('calPreviewList'),rows,work);
@@ -450,7 +452,7 @@ const calendarUI=(()=>{
    save({years:data.years.filter(r=>r.year!==current())},'已移除该年度导入表。')
  };
  $('calClearEvents').onclick=()=>{
-  if(confirm('删除 '+current()+' 年全部单次提醒？每年重复的纪念日、其他年份及闹钟不变。'))applyEvents([],true)
+  if(confirm('删除 '+current()+' 年全部单次提醒？每月及每年重复的日程、其他年份及闹钟不变。'))applyEvents([],true)
  };
  function choices(node,count,label,value){
   const lunar=repeat.value==='lunar';
@@ -458,18 +460,22 @@ const calendarUI=(()=>{
   node.value=Math.min(count,value)
  }
  function drawDays(n){
-  const lunar=repeat.value==='lunar',last=lunar?30:new Date(Date.UTC(2000,+month.value,0)).getUTCDate();
+  const lunar=repeat.value==='lunar',last=lunar?30:repeat.value==='month'?31:new Date(Date.UTC(2000,+month.value,0)).getUTCDate();
   choices(day,last,dayName,n);
   dateHint()
  }
  function dateHint(){
-  $('calRule').textContent=repeat.value==='lunar'?'按普通月提醒一次，闰月不重复。小月的三十改在廿九提醒。支持 2020–2050 年。':+month.value===2&&+day.value===29?'非闰年在 2 月 28 日提醒。':''
+  $('calRule').textContent=repeat.value==='month'?(+day.value>28?'没有这一天的月份改在当月最后一天提醒，下个月仍按原日期。':'每月这一天提醒，时间在「提醒」里设置。'):repeat.value==='lunar'?'按普通月提醒一次，闰月不重复。小月的三十改在廿九提醒。支持 2020–2050 年。':+month.value===2&&+day.value===29?'非闰年在 2 月 28 日提醒。':''
  }
  function drawDate(md){
   const recurring=repeat.value!=='once';
   $('calOnce').hidden=recurring;$('calAnnual').hidden=!recurring;
   if(recurring){
-   choices(month,12,monthName,Math.floor(md/100));
+   const monthly=repeat.value==='month';
+   month.hidden=monthly;
+   $('calDateLabel').textContent=monthly?'每月几日':'每年日期';
+   $('calDateLabel').htmlFor=monthly?'calDay':'calMonth';
+   choices(month,12,monthName,Math.floor(md/100)||Math.floor(data.today/100)%100);
    drawDays(md%100)
   }
  }
@@ -505,9 +511,9 @@ const calendarUI=(()=>{
     row=[n,name]
    }else{
     check(mode!=='lunar'||current()>=2020&&current()<=2050,'农历仅支持 2020–2050 年。');
-    row=[+month.value*100+(+day.value),name,mode]
+    row=[mode==='month'?+day.value:+month.value*100+(+day.value),name,mode]
    }
-   check(!data.events.some((r,i)=>i!==editing&&JSON.stringify(r)===JSON.stringify(row)),'这一天已有同名纪念日。');
+   check(!data.events.some((r,i)=>i!==editing&&JSON.stringify(r)===JSON.stringify(row)),'这一天已有同名日程。');
    applyEvents([row],false,editing)
   }catch(e){error(e)}
  };
@@ -525,7 +531,10 @@ const calendarUI=(()=>{
   const gone=Object.keys(items).find(missing);
   if(gone)return msg('「'+$(toggles[gone]).getAttribute('aria-label')+'」的音效已变化，请更换或移除。',true,'calAlertNotice');
   cfg.minute=time.valueAsNumber/60000;
+  const warning=picker.speechError();
+  if(warning)return msg(warning,true,'calAlertNotice');
   cfg.clips={...refs};cfg.radios={...picker.radios};
+  if(picker.voiced())cfg.tts=picker.values();
   save({cfg},'提醒设置已保存。')
  };
  return {visible,locks,refresh:()=>read(true),covered:y=>data?.years.some(r=>r.year===y)}

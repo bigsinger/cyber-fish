@@ -36,10 +36,10 @@ inline bool valid(const Catalog &l){
         const auto n=strnlen(l.names[f],titleBytes+1);
         if(!title(reinterpret_cast<const uint8_t*>(l.names[f]),n))return false;
         for(unsigned j=0;j<f;++j)if(!strcmp(l.names[f],l.names[j]))return false;
-        if(l.offset[f]>l.offset[f+1]||l.offset[f+1]>tracks)return false;
+        if(l.offset[f]>l.offset[f+1]||l.offset[f+1]>tracks||unsigned(l.offset[f+1]-l.offset[f])>perGroup)return false;
         for(unsigned j=l.offset[f];j<l.offset[f+1];j++){
             unsigned id=l.id[j];
-            if(id>=tracks||used[id]||(id>=capacity&&!belongs(id,f)))return false;
+            if(id>=tracks||used[id]||(id>=capacity&&!belongs(id,sourceFolder(f,id))))return false;
             used[id]=true;
         }
     }
@@ -341,10 +341,17 @@ struct Edit {
         for(unsigned i=0;i<next.folders;i++)if(i!=f&&!strcmp(name,next.names[i]))return INVALID;
         int first=1+p[0];bytes-=first;p+=first;
         uint32_t originals=0;
+#if defined(CYBERBOX_S3)
+        // 已移到别处的预置句仍被引用，恢复同名文字时不可分配重复 ID。
+        for(unsigned j=0;j<next.offset[next.folders];++j)if(j<next.offset[f]||j>=next.offset[f+1]){
+            const unsigned id=next.id[j];
+            if(belongs(id,f))originals|=1u<<(id-firstPreset(f));
+        }
+#endif
         uint64_t referenced=0;
         while(bytes){
             if(bytes<2)return INVALID;
-            if(n>=capacity+presets(f))return FULL;
+            if(n>=perGroup)return FULL;
             unsigned len=p[0]+256u*p[1];p+=2;bytes-=2;
             Row &r=rows[n++];
             if(len&0x8000){
@@ -352,7 +359,7 @@ struct Edit {
                 if(ref>=count(f)||(referenced&(1ULL<<ref)))return INVALID;
                 referenced|=1ULL<<ref;
                 r.id=idAt(f,ref);reserve(r.id);
-                if(r.id>=capacity)originals|=1u<<(r.id-firstPreset(f));
+                if(belongs(r.id,f))originals|=1u<<(r.id-firstPreset(f));
             }else{
                 if(len>bytes||!check(p,len)||!hasMessage(p))return INVALID;
                 r.data=p;r.length=len;p+=len;bytes-=len;
@@ -388,6 +395,24 @@ struct Edit {
         const bool remove=q.op==NOTE_REMOVE;
         next=book->library;next.initial=config;
         if(f>=groups||f>next.folders||(remove&&(f<presetGroups||f==next.folders)))return INVALID;
+#if defined(CYBERBOX_S3)
+        // NOTE_TEXT 的 0 字节标题保留作原子转组。只移动 ID，不重新点阵化或分配自编槽。
+        if(!remove&&q.c==3&&q.body[5]==0){
+            const unsigned i=q.body[6],to=q.body[7];
+            if(f>=next.folders||to>=next.folders||to==f||i>=count(f))return INVALID;
+            if(count(to)>=perGroup)return FULL;
+            const unsigned from=next.offset[f]+i;
+            const uint8_t id=next.id[from];
+            const unsigned target=next.offset[to+1]-(to>f?1u:0u);
+            if(from<target)memmove(next.id+from,next.id+from+1,target-from);
+            else memmove(next.id+target+1,next.id+target,from-target);
+            next.id[target]=id;
+            for(unsigned j=1;j<=next.folders;j++)next.offset[j]+=int(j>to)-int(j>f);
+            for(unsigned j=0;j<next.offset[next.folders];j++)reserve(next.id[j]);
+            next.initial.cursor=0;next.initial.round=0;next.initial.epoch++;
+            return valid(next)?ACCEPT:INVALID;
+        }
+#endif
         if(f==next.folders){
             next.offset[f+1]=next.offset[f];
             next.folders++;

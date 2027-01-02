@@ -1,4 +1,5 @@
 #pragma once
+#include "actorpath.h"
 // 赛博盒子世界前景。和 boxdraw.h 一样，在 boxgame 内引入。
 // 物体使用相对坐标与分层的椭圆、线段、梯形生成。固件不分配纹理或额外画布。
 // 本地试玩入口在 tools/worldview.cpp，使用同一绘制核心和逻辑分辨率。
@@ -203,7 +204,7 @@ static void grazer(int k,int x,int ground,int scale,float gait,float lift,bool f
         for(int fore=0;fore<2;fore++){
             int pin=(fore?1:-1)*(sheep?10:14)+(side?2:-2);
             float step=gait+(gallop?(fore?3.14f:0)+side*.6f:fore*1.57f+side*3.14f);
-            int travel=ir(walk*(gallop?14.f:5.f)*cosf(step));
+            int travel=ir(walk*(gallop?14.f:5.f)*ActorPath::stride(cosf(step)));
             int high=ir(walk*(gallop?8.f:4.f)*unit(sinf(step)));
             int toe=pin+travel;
             int knee=pin+travel/2+(fore?1:-1)*(3+high/2);
@@ -304,19 +305,17 @@ static void pasture(float now,int op,float age,unsigned mask,int look,bool extra
         int a=across==1?120:col?174:66;
         int b=n>2?(row?216:165):198;
         float p=now*.43f+id*4.3f;
-        int step=ir(12*sinf(p));
-        a+=step;
+        ActorPath path{a+12*sinf(p),5.16f*cosf(p)};
         int scale=n==1?443:n==2?320:row?297:245;
         if(id==1)scale=scale*82/100;
         float wave=unit((sinf(now*.91f+id*3.8f)-.15f)*1.75f);
         if(op==0)wave+=w*(1-wave);
-        bool flip=col!=0;
         if(op==7){
-            a+=ir((bounded(x,50,190)+(2*col+1-across)*39-a)*w*.79f);
+            path.toward(bounded(x,50,190)+(2*col+1-across)*39,0,w*.79f,ActorPath::slope(age,7)*.79f);
             b+=ir((bounded(y,151,209)+row*21-b)*w*.65f);wave*=1-w;
         }
-        float speed=(1-wave)*(.3f+.7f*fabsf(cosf(p)));
-        grazer(id,a,b,scale,now*3.3f+1.83f*id,wave,flip,look,false,speed);
+        float speed=(1-wave)*unit(fabsf(path.vx)/5.16f);
+        grazer(id,ir(path.x),b,scale,now*3.3f+1.83f*id,wave,path.left(col!=0),look,false,speed);
         ++index;
     }
     if(extra||op==0){
@@ -522,6 +521,30 @@ static void shopper(int k,int x,int y,int size,int style,float phase,bool flip,i
         goods(m,mood,0,-42-b);
     }
 }
+// 夜市入场、驻足、跟随摊位与散场共用连续的路段。换向不交换同行两人的位置。
+static ActorPath marketWalk(float now,int op,float age,int i,int row,int count,int k,bool laneLeft,float w){
+    if(op==6&&row==1)return {(age-.85f*i)*77-22,77};
+    float speed=k==5?.125f:.064f;
+    float phase=now*speed+.113f+.338f*row+.217f*i;
+    float sign=laneLeft?-1.f:1.f;
+    const bool gather=op>=0&&op<=3;
+    // 互动期间按入场或离场端点展开循环，避免从画外绕回时在画面内突然反向。
+    float dt=gather||op==7?(age<3.5f?age:age-7.f)*speed:0.f;
+    float base=(cycle(phase-dt)+dt)*322.f-40.f;
+    ActorPath path{laneLeft?240-base:base,sign*speed*322};
+    if(gather){
+        float a=1.45f*age+i*2.f;
+        float goal=op==1?108+83*sinf(a):float((i+1)*240/(count+1));
+        path.toward(goal,op==1?120.35f*cosf(a):0.f,w,ActorPath::slope(age,7));
+    }
+    if(op==7){
+        // 离场先走出屏幕，返回时从另一侧入场。
+        float leave=sign*(age<3.5f?336.f:-336.f);
+        path.x+=leave*w;
+        path.vx+=leave*ActorPath::slope(age,7);
+    }
+    return path;
+}
 static void market(float now,int op,float age,unsigned mask,int style,bool extra){
     float w=pulse(age,7);
     if(age<0||age>7)op=-1;
@@ -563,21 +586,13 @@ static void market(float now,int op,float age,unsigned mask,int style,bool extra
     int copies=op==6?2:1;
     for(int r=0;r<copies;r++)for(int i=0;i<count;i++){
         int k=customer[i];
-        bool flip=((i+r)%2)==1;
-        float speed=k==5?.125f:.064f;
-        if(op==7)speed*=1.2f;
-        int x=ir(cycle(now*speed+.113f+.338f*r+.217f*i)*322.f-40.f);
-        if(flip)x=240-x;
+        const bool laneLeft=((i+r)%2)==1;
         int y=192+(lane++%3)*15+r*4;
         int size=221+(y-192)*2;
-        if(op==6&&r==1)x=ir((age-.85f*i)*77)-22;
-        if(op==0||op==1||op==2||op==3){
-            int pos=(i+1)*240/(count+1);
-            int goal=op==1?ir(108+83*sinf(1.45f*age+i*2.f)):pos;
-            x+=ir((goal-x)*w);
-            y-=ir(w*(op==1?11:8));
-        }
-        if(op==7)x+=ir((flip?-296:296)*w);
+        ActorPath path=marketWalk(now,op,age,i,r,count,k,laneLeft,w);
+        int x=ir(path.x);
+        bool flip=path.left(laneLeft);
+        if(op>=0&&op<=3)y-=ir(w*(op==1?11:8));
         int mood=-1;
         if(n&&(op==1||op==2)&&w>.3f){
             int p=bounded(x*n/240,0,n-1);
@@ -585,7 +600,7 @@ static void market(float now,int op,float age,unsigned mask,int style,bool extra
         }
         float phase=now*(k==4?5.f:7.f)+i;
         if(k==1||k==3){
-            int px=x+(flip?-14:14);
+            int px=x+(laneLeft?-14:14);
             shopper(k,px,y-1,k==1?size:3*size/4,style,phase-.6f,flip,-1,true);
             line(x,y-13,px,y-12,color(cream,0));
         }
@@ -696,10 +711,13 @@ static void station(float now,float age,int op,int selected,int style){
                         if(boarding)u=1.f-u;
                         if(u<0||u>6.5f)continue;
                         float f=unit(u),out=u-f;
-                        int a=x+(boarding?-1:1)*ir(f*(22+9*(i%2))+out*46);
+                        float offset=f*(22+9*(i%2))+out*46;
+                        // 上车从左侧走向车门，时间和路段同时反转。
+                        ActorPath path{x+(boarding?-offset:offset),(u<1?22.f+9*(i%2):46.f)/1.14f};
+                        int a=ir(path.x);
                         int b=y+ir(f*(24+7*(i%2)))+(a-x)/14;
                         int size=ir((j?91:115)*unit(f*6)+55*f)+(a-x)/6;
-                        traveller(i+2*j,a,b,size,style,now*9+i,false);
+                        traveller(i+2*j,a,b,size,style,now*9+i,path.left());
                     }
                 }
             }
@@ -709,11 +727,12 @@ static void station(float now,float age,int op,int selected,int style){
     for(int lane=0;lane<3;lane++){
         int n=lane==2?2:3;
         for(int i=0;i<n;i++){
-            bool left=lane==1;
-            int x=ir(cycle(now*(.055f+.014f*lane)+i/float(n)+.17f*lane)*306.f)-33;
-            if(left)x=239-x;
+            const float rate=.055f+.014f*lane;
+            const float signedSpan=lane==1?-306.f:306.f;
+            ActorPath path{(lane==1?272.f:-33.f)+cycle(now*rate+i/float(n)+.17f*lane)*signedSpan,rate*signedSpan};
+            int x=ir(path.x);
             int y=177+21*lane+((x*16)>>8)+(i&1)*4;
-            traveller(i+3*lane,x,y,155+40*lane,style,now*(6.7f+lane)+i,left);
+            traveller(i+3*lane,x,y,155+40*lane,style,now*(6.7f+lane)+i,path.left());
         }
     }
 }
@@ -1282,7 +1301,8 @@ static void birds(int k,int x,int y,float t,float kick){
             size=202+ir(33*bank);
         }
         float beat=t*(kind==0?5.4f:kind==1?3.25f:8.8f)+i*1.42f+kick*2;
-        flyer(x+u,y+v,size,kind,beat,ir((kind==2?72:32)*bank),kind==2?bank<0:s>0);
+        float velocity=kind==0?1.52f*bank+2.43f*cosf(t*.81f):bank;
+        flyer(x+u,y+v,size,kind,beat,ir((kind==2?72:32)*bank),ActorPath{float(x+u),velocity}.left());
     }
 }
 // 前后翅分色。翅膀收起时仍保留触须、眼斑和细长的身体。
@@ -1365,12 +1385,13 @@ static void apiary(int k,int x,int y,float t,float kick){
         int u,v;bool flip;
         if(ring){
             float arc=t*.76f+tau*i/6+kick*.48f;
-            u=ir((32+5*kick+2*p)*cosf(arc));v=ir((29+3*kick+2*p)*sinf(arc));
-            flip=v>0;
+            float cs=cosf(arc),sn=sinf(arc),radius=32+5*kick+2*p;
+            u=ir(radius*cs);v=ir((radius-3)*sn);
+            flip=ActorPath{float(x+u),2.4f*q*cs-.76f*radius*sn}.left();
         }else{
             u=(i-2)*17+ir((7+kick*3)*p);
             v=(i%2?-17:1)+ir(8*q-kick*5);
-            flip=q<0;
+            flip=ActorPath{float(x+u),q}.left();
         }
         if(i%2==0)glint(x+u+(flip?8:-8),y+v+1,1,0xffe768,192);
         bee(x+u,y+v,174+13*i,t*15+i*2.7f+kick*5,flip);

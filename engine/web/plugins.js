@@ -26,7 +26,7 @@ window.boxRadioPresets = [
  ["知识·WUMB 原声音乐营","http://wumb.streamguys1.com/wumb919samw"]
 ];
 window.boxRadioCategories=['英语','国际','新闻','音乐','故事','知识','其他'];
-window.boxRadioCategory=(()=>{
+const radioGuess=(()=>{
  const presets=new Map(window.boxRadioPresets.map(([n,u])=>[u,n.split('·')[0]]));
  const rules=[
   ['知识',/KEC65|气象|天气|科普|科技|教育|知识|百家|1766|talkonly|weatherusa/i],
@@ -86,7 +86,34 @@ const pluginUI=((lockPage)=>{
  let program=null,edit=-1,original='',timing=false,handoffUntil=0;
  const minutes=$('radioMinutes'),name=$('radioName'),url=$('radioUrl');
  const working=()=>program&&!['idle','error'].includes(program.phase);
+ window.boxTtsService=()=>rows.get('tts')?.data;
+ let speechTimer=0,speechPending=false;
+ const spoken=()=>$('ttsText').value.replace(/[\r\n]+/g,'，').trim();
+ function speechControls(){
+  const n=new TextEncoder().encode(spoken()).length;
+  $('ttsBytes').textContent=n+' / 180 字节';
+  $('ttsSay').disabled=busy||pending||speechPending||n>180||!/[\u4e00-\u9fff0-9]/.test(spoken());
+  $('ttsStop').disabled=!speechPending;
+ }
+ async function speechCmd(action){
+  clearTimeout(speechTimer);
+  if(action)speechPending=true;
+  speechControls();
+  try{
+   const a=await get('/tts',action||undefined);
+   speechPending=!!a.phase;
+   notices('tts',a.phase===1?'正在离线合成…':a.phase===2?'正在播报…':a.result===-2?'播报已停止':a.result<0?'合成失败，请使用简短中文并检查可用内存。':a.runs?'播报完成 · 合成用时 '+(a.ms/1000).toFixed(1)+' 秒':'请输入中文，建议每次使用一两句话。',a.result===-1);
+  }catch(e){speechPending=false;notices('tts',e.status===409?'请检查插件状态、免打扰或其他播放任务。':apiError(e),true)}
+  speechControls();
+  if(speechPending&&active()&&!$('ttsBox').hidden)speechTimer=setTimeout(()=>speechCmd(),550)
+ }
+ $('ttsText').oninput=speechControls;
+ $('ttsSay').onclick=()=>speechCmd('say\n'+spoken());
+ $('ttsStop').onclick=()=>speechCmd('stop');
  function serviceView(){
+  const t=$('ttsBox'),show=!!rows.get('tts')?.data.running&&!awaiting&&!restarting;
+  if(t.hidden===show){t.hidden=!show;if(show)speechCmd();else clearTimeout(speechTimer)}
+  if(show)speechControls();
   const box=$('calendarBox'),run=!!rows.get('calendar')?.data.running&&!awaiting&&!restarting;
   if(box.hidden===run)box.hidden=!run;
   calendarUI.visible(run&&active()&&!$('calendarBoxContent').hidden);
@@ -102,7 +129,7 @@ const pluginUI=((lockPage)=>{
    const off=wait||!program;
    for(const el of radio.querySelectorAll('.foldBody button,input'))el.disabled=off||el.dataset.added==='1';
    $('radioStop').disabled=off||!working()||program.phase==='stopping';
-   $('radioAdd').disabled=off;
+   $('radioAdd').disabled=classSelect.disabled=off;
    const muted=S?.sound?.volume===0||S?.quiet?.mute;
    $('radioHint').textContent=muted?'当前静音，请检查「全局」的音量和免打扰设置。':'盒子直接收听，关闭网页后继续播放。音量可在「全局」调节。';
    $('radioHint').classList.toggle('warn',!!muted)
@@ -116,7 +143,7 @@ const pluginUI=((lockPage)=>{
   const endpoint='/addons',caps=new Map(Object.entries({
    timer:'定时器',settings:'保存设置','theme.read':'查看当前玩法','message.show':'显示温馨提示',
    'sound.play':'播放音效','radio.control':'控制网络电台','http.get':'请求 HTTPS 数据',
-   'system.read':'读取设备运行指标'
+   'system.read':'读取设备运行指标','tts.say':'本地中文播报'
   }));
   let directory=null,check=null,requested='',next=0,serial=0;
   function result(row,msg,warn=false){
@@ -445,13 +472,25 @@ const pluginUI=((lockPage)=>{
  const findStation=i=>program?.stations.find(s=>s.id===i);
  const identity=i=>{const s=findStation(i);return JSON.stringify([s?.name,s?.url])};
  const stationList=$('radioList');
- const genres=window.boxRadioCategories,category=window.boxRadioCategory;
+ const genres=window.boxRadioCategories,base=s=>genres.indexOf(radioGuess(s));
+ const category=window.boxRadioCategory=s=>classUI.name(2,classUI.radioKey(s),base(s));
+ const classSelect=$('stationClass');let classVersion=-1;
+ function classField(s){
+  classVersion=classUI.rev;
+  classSelect.hidden=$('stationClassLabel').hidden=classVersion<0;
+  const sel=classUI.choices(2,classUI.own(2,classUI.radioKey(s))??'auto',true);
+  classSelect.replaceChildren(...sel.children);classSelect.value=classUI.own(2,classUI.radioKey(s))??'auto'
+ }
  const filters=$('radioFilters'),catalogue=$('radioPresets'),choices=$('radioChoices');
  const selected=['全部','全部'];
  let browsing=0;
  const shortName=s=>genres.includes(s.split('·',1)[0])&&s.includes('·')?s.slice(s.indexOf('·')+1).trim()||s:s;
  const knownUrl=u=>u.replace(/^https?:\/\//i,'');
- const sets=genres.map(type=>[type,window.boxRadioPresets.filter(([n])=>category(n)===type)]);
+ const sets=genres.map(type=>[type,window.boxRadioPresets.filter(([n])=>radioGuess(n)===type)]);
+ classUI.bind(2,filters,()=>program?.stations.map(s=>({id:classUI.radioKey(s),name:s.name,base:base(s)})),()=>{
+  filters.replaceChildren();
+  if(program)renderRows(program)
+ });
  function resetRadio(){
   clearDrag();program=null;closeEditor();browsing=0;selected.fill('全部');
   stationList.replaceChildren();filters.replaceChildren();choices.replaceChildren();
@@ -498,7 +537,7 @@ const pluginUI=((lockPage)=>{
   const current=selected[browsing];
   choose($('radioSaved'),!browsing);choose($('radioBrowse'),!!browsing);
   if(!filters.childElementCount){
-   for(const type of ['全部',...genres]){
+   for(const type of ['全部',...(browsing?genres:classUI.labels(2))]){
     const btn=document.createElement('button');
     btn.type='button';btn.dataset.category=type;
     btn.onclick=()=>{clearDrag();selected[browsing]=type;filterRows()};
@@ -521,7 +560,7 @@ const pluginUI=((lockPage)=>{
  function switchView(next){
   if(!program||browsing===next)return;
   if(edit!==-1&&!confirm('放弃正在编辑的电台？'))return;
-  clearDrag();closeEditor();notices('radio','');browsing=next;filterRows()
+  clearDrag();closeEditor();notices('radio','');browsing=next;filters.replaceChildren();filterRows()
  }
  $('radioSaved').onclick=()=>switchView(0);
  $('radioBrowse').onclick=()=>switchView(1);
@@ -625,11 +664,12 @@ const pluginUI=((lockPage)=>{
   if(edit!==-1&&!confirm('放弃正在编辑的电台？'))return;
   const s=i==='new'?{name:'',url:''}:findStation(i);
   if(!s)return;
-  edit=i;original=identity(i);
+  edit=i;original=identity(i);classField(s);
   name.value=s.name;url.value=s.url;
   $('radioRemove').hidden=!s.name;
   $('radioNumber').hidden=!s.name;
   $('radioNumber').textContent=s.name?'电台编号 '+s.id+' · 拖动和置顶不会更改编号':'';
+  if(browsing)filters.replaceChildren();
   browsing=0;filterRows();
   $('radioEditor').hidden=false;$('radioAdd').hidden=true;
   notices('radio','');name.focus()
@@ -701,15 +741,26 @@ const pluginUI=((lockPage)=>{
   if(edit!==-1&&['save','remove'].includes(action)&&original!==identity(edit))
    return notices('radio','此电台已变更，请取消后重新编辑。',true);
   pending=true;++revision;clearTimeout(clock);clock=0;locks();
+  const choice=edit!==-1&&action==='save'&&!classSelect.hidden?classSelect.value:undefined;
+  const oldRef=classUI.radioKey(findStation(edit)),oldIds=action==='save'?new Set(program.stations.map(s=>s.id)):null;
   notices('radio','正在处理…');
   try{
    const data=await get('/radio',[action,...args].join('\n'),undefined,10000);
    if(awaiting)return;
-   if(action==='save'&&!browsing&&selected[0]!=='全部')selected[0]=category({name:args[1],url:args[2]});
+   let warning='';
+   if(action==='save'||action==='remove'){
+    const row=action!=='save'?null:args[0]==='new'?data.stations.find(s=>!oldIds.has(s.id)&&s.url===args[2]):data.stations.find(s=>s.id===args[0]);
+    const dest=classUI.radioKey(row);
+    try{
+     if(action==='remove'||dest)await classUI.move(2,oldRef,dest,choice,classVersion)
+    }catch(e){warning='电台已保存，分类未更新。'+e.message}
+    if(row&&!browsing&&selected[0]!=='全部')selected[0]=category(row)
+   }
    paint(data);
    if(action==='save'||action==='remove')closeEditor();
    if(action==='play')timing=false;
-   notices('radio',action==='save'?(browsing?'已添加到「我的电台」。':'电台已保存。'):action==='remove'?'电台已删除。':'');
+   if(warning)notices('radio',warning,true);
+   else notices('radio',action==='save'?(browsing?'已添加到「我的电台」。':'电台已保存。'):action==='remove'?'电台已删除。':'');
   }catch(e){
    if(e===401)authFail();else notices('radio',apiError(e),true)
   }finally{

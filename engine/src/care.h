@@ -79,12 +79,12 @@ inline int boxSlot(uint32_t id) {
 
 // Incoming names and bytes restored from NVS use the same strict parser.
 // An empty string means "use the default species name" in the controller.
-inline bool validName(const char* s) {
+inline bool validName(const char* s,int maxChars=8) {
     if(!s) return true;
     int chars=0;
     const uint8_t *p=(const uint8_t*)s;
     while(*p) {
-        if(++chars>8) return false;
+        if(++chars>maxChars) return false;
         uint32_t u=*p++;
         if(u<0x20 || u==0x7f) return false;
         if(u<0x80) continue;

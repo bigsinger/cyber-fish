@@ -13,6 +13,8 @@
 #ifdef CYBERBOX_S3
 #include "boxdelta.h"
 #include "worldhud.h"
+#include <cJSON.h>
+#include "classstore.h"
 #include <esp_ota_ops.h>
 #endif
 
@@ -67,7 +69,7 @@ struct Workspace {
     };
 #elif defined(CYBERBOX_S3)
 #ifdef CYBERBOX_SPEAKER
-    char payload[18432+alarmPlan::limit*48]; // 每条 JSON 备注含键名与转义最多 42 字节。
+    char payload[18432+alarmPlan::limit*(80+2*alarmPlan::speechLimit)]; // 含星期、备注和带转义的播报文本。
 #else
     char payload[18432];
 #endif
@@ -276,6 +278,7 @@ static esp_err_t fail(httpd_req_t *req,const char* status,const char* msg){
 // HTTP 串行分发。超时不代表主循环已放弃命令，收到迟到的回执后才可再读目录。
 #ifdef CYBERBOX_S3
 static bool lateReply;
+static unsigned classRev=0;
 static bool catalogBusy(){
     if(lateReply&&xQueueReceive(answers,&work->http,pdMS_TO_TICKS(50))==pdTRUE)lateReply=false;
     return lateReply;
@@ -393,6 +396,7 @@ static esp_err_t json(httpd_req_t *req,const State &s,Reply result){
     }
 #endif
     packageList(j);
+    j.append("\"classRev\":%u,",classRev);
     j.append("\"clockMs\":%u,\"dynamic\":%d,",unsigned(s.game.seconds*1000.f),int(s.game.dynamic));
 #endif
 #if defined(CYBERBOX_S3)
@@ -566,6 +570,9 @@ static bool readBody(httpd_req_t *r,char *p,size_t size){
 #include "voicehttp.h"
 #include "servicehttp.h"
 #endif
+#ifdef CYBERBOX_S3
+#include "classhttp.h"
+#endif
 static esp_err_t configure(httpd_req_t *r){
     if(catalogBusy())return fail(r,"503 Service Unavailable","busy");
     if(!lan::localRequest(r))return fail(r,"403 Forbidden","local controls only");
@@ -682,7 +689,7 @@ static esp_err_t post(httpd_req_t *r){
     }
 #endif
 #ifdef CYBERBOX_SPEAKER
-    char body[112]; // 包含作用域、备注和电台键的完整闹钟命令。
+    char body[144+alarmPlan::speechLimit]; // 作用域、备注、电台键、星期与播报文本。
 #else
     char body[96];
 #endif
@@ -982,10 +989,10 @@ bool begin(){
     cfg.max_uri_handlers+=2;
 #endif
 #else
-    cfg.stack_size=12288;cfg.max_open_sockets=9;cfg.max_uri_handlers=sizeof(webdata::files)/sizeof(webdata::files[0])+17;
+    cfg.stack_size=12288;cfg.max_open_sockets=9;cfg.max_uri_handlers=sizeof(webdata::files)/sizeof(webdata::files[0])+19;
 #endif
 #ifdef CYBERBOX_VOICE
-    cfg.max_uri_handlers+=12;
+    cfg.max_uri_handlers+=14;
 #endif
     cfg.core_id=0;cfg.lru_purge_enable=true;
     cfg.open_fn=connected;
@@ -996,6 +1003,7 @@ bool begin(){
         &&route("/medium",HTTP_GET,screen)&&route("/fast",HTTP_GET,screen)
         &&route("/notes",HTTP_GET,listNotes)&&route("/notes",HTTP_POST,post)
 #ifdef CYBERBOX_S3
+        &&route("/categories",HTTP_GET,classes::http)&&route("/categories",HTTP_POST,classes::http)
         &&route("/world",HTTP_GET,world)
         &&route("/bundle",HTTP_POST,post)&&route("/bundle",HTTP_GET,downloadPackage)
 #elif defined(CYBER_PORTABLE_BANK)
@@ -1006,6 +1014,7 @@ bool begin(){
 #ifdef CYBERBOX_SPEAKER
 #ifdef CYBERBOX_VOICE
         &&route("/voice",HTTP_GET,voiceRoute)&&route("/voice",HTTP_POST,voiceRoute)
+        &&route("/tts",HTTP_GET,ttsRoute)&&route("/tts",HTTP_POST,ttsRoute)
         &&route("/addons",HTTP_GET,addons::http)&&route("/addons",HTTP_POST,addons::http)
         &&route("/plugins",HTTP_GET,serviceHttp)&&route("/plugins",HTTP_POST,serviceHttp)
         &&route("/calendar",HTTP_GET,calendarRoute)&&route("/calendar",HTTP_POST,calendarRoute)

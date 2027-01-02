@@ -3,12 +3,15 @@
 #include "soundplan.h"
 #include "quiet.h"
 #include "alarmplan.h"
+#ifdef CYBERBOX_VOICE
+#include "speechbridge.h"
+#endif
 namespace services {static bool dates();
 #ifdef CYBERBOX_VOICE
 static bool calendarTick(uint32_t);
 #endif
 }
-namespace boxCalendar {static bool alarm(unsigned,uint32_t,uint32_t,const char *,const uint32_t *);static bool tick(uint32_t);}
+namespace boxCalendar {static bool alarm(unsigned,uint32_t,uint32_t,const char *,const uint32_t *,const char *,unsigned);static bool tick(uint32_t);}
 #include "speakerdriver.h"
 #include "soundstore.h"
 #include "mp3stream.h"
@@ -16,7 +19,7 @@ namespace boxCalendar {static bool alarm(unsigned,uint32_t,uint32_t,const char *
 #include "powerstatus.h"
 
 #ifdef CYBERBOX_VOICE
-namespace calendarAudio {static void cancel();}
+namespace calendarAudio {static void cancel();static void cancelSpeech();static bool speechActive();}
 #endif
 namespace boxSound {
 // 9 号槽重新用于木鱼与寺钟。旧档先移除退役曲目，上传与合成音编号不动。
@@ -52,7 +55,7 @@ static int32_t localMinute(){
     return now<1577836800?-1:int32_t(now/60)+widgets::config.offset;
 }
 inline bool isRinging(){return ringing>=0;}
-inline bool silentAlarm(){return isRinging()&&!alarms.radios[ringing]&&alarms.rows[ringing].clip==alarmPlan::silentClip;}
+inline bool silentAlarm(){return isRinging()&&!alarms.radios[ringing]&&!alarms.speech[ringing][0]&&alarms.rows[ringing].clip==alarmPlan::silentClip;}
 inline bool audibleAlarm(){return isRinging()&&!silentAlarm();}
 inline bool saveAlarms(Preferences &store){
     if(!clockDirty)return true;
@@ -92,7 +95,7 @@ inline void clean(){
     for(unsigned i=0;i<alarmPlan::limit;++i){
         auto &e=alarms.rows[i];
         if(!e.used||e.clip==alarmPlan::silentClip||availableSound(e.clip))continue;
-        if(!alarms.radios[i]){e.enabled=0;e.day=-1;}
+        if(!alarms.radios[i]&&!alarms.speech[i][0]){e.enabled=0;e.day=-1;}
         e.clip=alarmPlan::silentClip; // 丢失的文件不替换为其他铃声，也不在复用槽位后误响。
         clockDirty=true;
     }
@@ -129,7 +132,7 @@ inline void restore(Preferences &store,bool valid){
         }
         alarmPlan::Book saved{};
         const size_t n=store.getBytesLength(alarmKey);
-        if((n==sizeof(saved)||n==alarmPlan::namedBytes||n==alarmPlan::originalBytes)&&
+        if((n==sizeof(saved)||n==alarmPlan::weeklyBytes||n==alarmPlan::radioBytes||n==alarmPlan::namedBytes||n==alarmPlan::originalBytes)&&
            store.getBytes(alarmKey,&saved,n)==n&&saved.valid())alarms=saved;
         else clockDirty=alarms.rows[0].used;
     }
@@ -155,7 +158,7 @@ inline int customSample(const uint8_t *p,uint32_t i){
 inline bool start(unsigned id,bool byTimer,unsigned ringSeconds=0,bool audition=false){
     const bool ring=ringSeconds!=0;
 #ifdef CYBERBOX_VOICE
-    if(!ring&&dialogue)return false;
+    if(!ring&&(dialogue||speechBridge::busy()))return false;
 #endif
     if(ring?quiet::state.blockAlarm:quiet::state.mute)return false;
 #ifdef CYBER_NATIVE_PACKS
@@ -209,7 +212,7 @@ inline void stopAudio(){
 }
 inline void stop(bool cancelQueue=true){
 #ifdef CYBERBOX_VOICE
-    calendarAudio::cancel();
+    calendarAudio::cancel();calendarAudio::cancelSpeech();
 #endif
     if(isRinging()){
         if(cancelQueue)cancelAlarms(replays.group[ringing]);
@@ -221,6 +224,9 @@ inline void stop(bool cancelQueue=true){
 }
 inline bool press(unsigned pin){
     lastKey=pin;keys++;
+#ifdef CYBERBOX_VOICE
+    if(calendarAudio::speechActive()){stop();return true;}
+#endif
     if(!isRinging()&&!running&&!speakerDriver::playing()){
         // 间歇时也可按键取消最近一轮。正在试听普通音频时，按键只停试听。
         const unsigned mask=replays.nearestGroup(millis());
@@ -333,7 +339,7 @@ inline bool command(unsigned op,unsigned value){
             if(op==13){if(value>=1440)return false;e.minute=value;}
             if(op==14){if(!value||value>300)return false;e.seconds=value;}
             if(op==15){if(!exists(value))return false;e.clip=value;}
-            return services::dates()&&boxCalendar::alarm(0,e.pack(),alarms.rev,nullptr,nullptr);
+            return services::dates()&&boxCalendar::alarm(0,e.pack(),alarms.rev,nullptr,nullptr,nullptr,alarms.days[0]);
         }
         default:return false;
         }
@@ -373,7 +379,7 @@ inline void tick(uint32_t now){
     if(quiet::state.mute){plan.start=now;return;}
 #ifdef CYBERBOX_VOICE
     // 对话暂时独占输出设备，不能把让出喇叭误认为零间隔歌单播放失败。
-    if(dialogue)return;
+    if(dialogue||speechBridge::busy())return;
 #endif
     // 以 DMA 播放完成为起点计算间隔。0 分钟时，同一轮主循环即可续播。
     if(speakerDriver::playing())return;
@@ -398,7 +404,7 @@ inline void tick(uint32_t now){
 // 仅供成功的人为互动调用。自动效果与控制台轮播都不会调用这里。
 inline void manualEvent(){
 #ifdef CYBERBOX_VOICE
-    if(dialogue)return;
+    if(dialogue||speechBridge::busy())return;
 #endif
     if(!plan.enabled||!plan.linked||!plan.playlist()||running||isRinging()||
        quiet::state.mute||speakerDriver::playing())return;
@@ -467,6 +473,8 @@ template<class Json> void json(Json &j,const Status &s){
         j.append("%s{\"id\":%u,\"minute\":%u,\"repeat\":%u,\"seconds\":%u,\"clip\":%u,\"enabled\":%u",
                  comma?",":"",i,unsigned(e.minute),unsigned(e.repeat),unsigned(e.seconds),unsigned(e.clip),unsigned(e.enabled));
         j.append(",\"radio\":%u",unsigned(s.clocks.radios[i]));
+        if(s.clocks.days[i])j.append(",\"week\":%u",unsigned(s.clocks.days[i]));
+        if(s.clocks.speech[i][0]){j.append(",\"tts\":");j.string(s.clocks.speech[i]);}
         if(s.clocks.names[i][0]){j.append(",\"name\":");j.string(s.clocks.names[i]);}
         if(s.played[i])j.append(",\"played\":%u,\"retryMinutes\":%u",unsigned(s.played[i]),unsigned(s.retryMinutes[i]));
         j.append("}");

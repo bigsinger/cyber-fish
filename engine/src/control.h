@@ -35,6 +35,7 @@ struct Request {uint32_t id;Op op;uint32_t a,b,c;char name[33];
 #ifdef CYBERBOX_SPEAKER
     bool alarmNamed,alarmRadioSet;
     uint32_t alarmRadio;
+    alarmPlan::Extra alarmExtra;
 #endif
     uint8_t scope; // 0 兼容旧控制台，其他值为调用时的主题槽位 + 1。
 #endif
@@ -70,7 +71,7 @@ static bool parse(char *body,Request &q){
 #ifdef CYBERBOX_SPEAKER
     if(!strncmp(body,"alarm\n",6)){
         q.op=ALARM_CMD;
-        return alarmPlan::parse(body+6,q);
+        return alarmPlan::parse(body+6,q,&q.alarmExtra);
     }
     if(!strncmp(body,"sound\n",6)){
         if(!isdigit((unsigned char)body[6]))return false;

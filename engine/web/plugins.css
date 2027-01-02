@@ -1,3 +1,7 @@
+#ttsBox textarea{box-sizing:border-box;width:100%;font:inherit;color:inherit;background:var(--panel,rgba(0,0,0,.12));border:1px solid var(--rim);border-radius:10px;padding:10px;resize:vertical}
+#ttsBoxContent{display:grid;gap:9px}
+#ttsBytes{margin-right:auto}
+#ttsNotice:empty{display:none}
 /* 扩展插件的面板只使用宿主控件，插件不注入样式或 HTML。 */
 #addonBox :is(.row,summary){gap:7px;min-width:0}
 #addonBox .foldBody :is(strong,small,.addonStatus,label){min-width:0;overflow-wrap:anywhere}

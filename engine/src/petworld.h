@@ -44,7 +44,7 @@ static void kittenOrPup(const Mark &m,int k,float t,float stride,float pace,floa
         for(int fore=-1;fore<=1;fore+=2){
             const float phase=stride+nearLeg*3.14159f+fore*.7854f;
             const int root=cx+fore*(7+span)+(nearLeg?-2:2);
-            const int dx=ir(side*7*cosf(phase)+fore*rest*5);
+            const int dx=ir(side*7*ActorPath::stride(cosf(phase))+fore*rest*5);
             const int foot=root+dx,ground=30-ir(7*pace*unit(sinf(phase))+roll*(33+fore*4));
             const int knee=root+dx/2-fore*(2+ir(2*pace)),mid=(cy+ground)/2;
             const Ink leg=nearLeg?c.fur:c.patch;
@@ -178,13 +178,14 @@ static unsigned petSeed(unsigned n){
 struct PetWalk {
     float x,depth,speed,step,yaw,nod;
     int facing;
+    float vx;
 };
 static PetWalk petWalk(float now,unsigned seed,int i,int count,int nearWidth){
     // 最先选中的两只错开半程，轮流进场，其余伙伴快慢各异。
     const bool solo=count==1;
     const float rate=solo?.089f:i<2?.060f:.048f+(seed&7)*.0031f;
     float stamp=now*rate+(i<2?.18f+.5f*i:.25f+i*.618034f+((seed>>8)&63)*.002f);
-    float lap=floorf(stamp),u=stamp-lap;
+    float lap=floorf(stamp),u=stamp-lap,du=rate;
     unsigned visit=unsigned(int(lap)),key=petSeed(seed+visit*0x9e3779b9u);
     // 相邻两程共用屏外端点，换向时先走出画面。伙伴多时有的在外面多逗留片刻。
     unsigned a=petSeed(seed+visit),b=petSeed(seed+visit+1);
@@ -205,6 +206,7 @@ static PetWalk petWalk(float now,unsigned seed,int i,int count,int nearWidth){
         mx=95+(key&63)*.8f;
     }else if(i>=2){
         float wait=(count>9?.21f:count>5?.10f:.035f)*(.25f+((key>>24)&255)*.00294f);
+        du=u>wait&&u<1-wait?rate/(1-2*wait):0;
         u=unit((u-wait)/(1.f-2*wait));
     }
     // 沿曲线走近或走远，到地面上的兴趣点时减速、嗅探，再继续走或折返。
@@ -217,15 +219,16 @@ static PetWalk petWalk(float now,unsigned seed,int i,int count,int nearWidth){
     if(solo){q=f*f*(3-2*f);speed=4*f*(1-f);}
     float edgeX=first?ax:bx,edgeZ=first?az:bz;
     float depth=edgeZ+(mz-edgeZ)*q+q*(1-q)*(((key>>21)&7)-3.5f)*.092f;
-    int facing=first?(left?-1:1):(right?1:-1);
+    int facing=(first?mx-ax:bx-mx)<0?-1:1;
+    float vx=facing*du*(da+db)/(1-halt)*(solo?6*f*(1-f):(1-f)*(1+3*f));
     float turn=left==right?unit(fabsf(u-stop-halt*.5f)*14):1;
     if(solo)turn=unit(f*3.f);
     float walk=first?da*q:da+db*(1-q);
     float step=(seed&63)+walk*(24.f/nearWidth);
     float sniff=speed<1?(1-speed)*unit(sinf(now*5+i)):0;
-    return {edgeX+(mx-edgeX)*q,unit(depth),speed,step,turn,sniff,facing};
+    return {edgeX+(mx-edgeX)*q,unit(depth),speed,step,turn,sniff,facing,vx};
 }
-static void petArrange(float now,int op,float age,unsigned mask,int tx,int ty,int target,int bg){
+static void petArrange(float now,int op,float age,unsigned mask,float tx,int ty,int target,int bg,float txV){
     mask&=0x3ffffu;
     int n=__builtin_popcount(mask);
     // 书房木地板、庭院石路、阁楼地毯、草地、海滩和营地的地平线各不相同。
@@ -233,6 +236,7 @@ static void petArrange(float now,int op,float age,unsigned mask,int tx,int ty,in
     const int back=horizon[bounded(bg,0,8)];
     const int width=n==1?129:n==2?107:n<5?88:n<8?74:n<11?64:n<=14?57:49;
     float react=op<0?0:ease(age*.94f)*ease((5.f-age)*.88f);
+    const float slope=op<0?0:ActorPath::slope(age,5,.94f,.88f);
     int16_t trackX[18],trackY[18];
     petActors=0;
     for(int k=0;k<18;++k)if(mask&(1u<<k)){
@@ -251,7 +255,8 @@ static void petArrange(float now,int op,float age,unsigned mask,int tx,int ty,in
         if(op>=0&&(op!=1||petting)){
             // 以事件发生时的位置为起点。单独抚摸时其余伙伴照常散步。
             PetWalk from=(op==0||op==7)?route:petWalk(now-age,seed,i,n,nearWidth);
-            float goal=from.x,z=from.depth;
+            ActorPath path{x,route.vx};
+            float goal=from.x,z=from.depth,goalV=0;
             float group=n==1?0:2.f*(i+.5f)/n-1;
             float look=120;
             float moving=0;
@@ -295,19 +300,21 @@ static void petArrange(float now,int op,float age,unsigned mask,int tx,int ty,in
                     if(n>1)goal=bounded(tx,68,172)+group*spread;
                 }else{
                     goal=.72f*goal+.28f*120;
+                    goalV=.72f*txV;
                     z=.14f+.77f*from.depth;
                     moving=1;joy=react*unit(sinf(age*4+k));
                     jump=ir((op==2?26:op==3?15:9)*react*unit(sinf(age*7+k)));
                 }
                 int pad=ir(nearWidth*.4f);
-                goal=bounded(ir(goal),pad,239-pad);
+                if(goal<pad||goal>239-pad){goalV=0;goal=goal<pad?pad:239-pad;}
             }
-            x+=(goal-x)*react;depth+=(z-depth)*react;
+            path.toward(goal,goalV,react,slope);
+            x=path.x;face=path.heading(face);depth+=(z-depth)*react;
             if(react>.04f){
                 float direction=look-x;
                 if(react<.88f)direction=age<2?goal-route.x:route.x-goal;
-                face=direction<0?-1:1;
-                yaw=unit(fabsf(direction)*.08f);
+                face=path.heading(direction<0?-1:1);
+                yaw=unit(fabsf(path.vx)<.5f?fabsf(direction)*.08f:fabsf(path.vx)*.06f);
                 moving=unit(moving+fabsf(goal-route.x)*.04f*4*react*(1-react));
                 pace+=(moving-pace)*react;
                 step=now*9.8f+i;
@@ -351,14 +358,15 @@ static void petScene(float now,int op,float age,unsigned mask,int bg,int style,b
                      int aimX,int aimY,int target=-1){
     if(age<0||age>=5)op=-1;
     if(extra)petBreeze(now,bg);
-    int tx=aimX,ty=aimY;
-    if(op==2){tx=120+ir(82*sinf(age*2.1f));ty=82+ir(29*sinf(age*4));}
+    float tx=aimX,txV=0;
+    int ty=aimY;
+    if(op==2){tx=120+82*sinf(age*2.1f);txV=172.2f*cosf(age*2.1f);ty=82+ir(29*sinf(age*4));}
     if(op==3){
-        tx=120-ir(92*cosf(age*1.31f));
+        tx=120-92*cosf(age*1.31f);txV=120.52f*sinf(age*1.31f);
         ty=202-ir((64-7*age)*fabsf(sinf(age*4.6f)));
     }
-    if(op==6){tx=120+ir(96*sinf(age*2.9f));ty=159+ir(57*sinf(age*4.1f));}
-    petArrange(now,op,age,mask,tx,ty,target,bg);
+    if(op==6){tx=120+96*sinf(age*2.9f);txV=278.4f*cosf(age*2.9f);ty=159+ir(57*sinf(age*4.1f));}
+    petArrange(now,op,age,mask,tx,ty,target,bg,txV);
     // 先绘制贴地阴影，再按落脚点由远到近绘制；影子不会盖到后方伙伴的脸上。
     for(int i=0;i<petActors;++i){
         const auto &p=petLayouts[i];

@@ -248,6 +248,30 @@ static int budget(lua_State *L) {
 }
 
 // 只暴露文本入队。无网络配置、URL、凭据或设备指针。顶层/上传校验一律不可入队。
+static int hasLocalSpeech(lua_State *L) {
+#ifdef CYBERBOX_VOICE
+    lua_pushboolean(L,speechBridge::available());
+#else
+    lua_pushboolean(L,0);
+#endif
+    return 1;
+}
+static int localSpeech(lua_State *L) {
+    bool accepted=false;
+#ifdef CYBERBOX_VOICE
+    Request &r=request(L);
+    if(r.vars&&!r.voiceSubmitted&&lua_gettop(L)==1&&lua_type(L,1)==LUA_TSTRING){
+        size_t n;
+        const char *s=lua_tolstring(L,1,&n);
+        if(n&&n<=180&&plainText((const uint8_t*)s,unsigned(n),true)&&microsNow()<r.script->deadline){
+            r.voiceSubmitted=true;
+            accepted=speechBridge::request(s,false);
+        }
+    }
+#endif
+    lua_pushboolean(L,accepted);
+    return 1;
+}
 static int voiceAvailable(lua_State *L) {
     lua_pushboolean(L, voiceSay && (!voiceReady||voiceReady()));
     return 1;
@@ -292,6 +316,13 @@ static int lookupScene(lua_State *L) {
         newGroup(L, system);
         lua_pushvalue(L, -1);
         lua_setfield(L, 1, "sys");
+        return 1;
+    }
+    if (len == 3 && !memcmp(key,"tts",3)) {
+        static const Binding speech[]={{"available",hasLocalSpeech},{"say",localSpeech}};
+        newGroup(L,speech);
+        lua_pushvalue(L,-1);
+        lua_setfield(L,1,"tts");
         return 1;
     }
     if (len == 5 && !memcmp(key, "voice", 5)) {

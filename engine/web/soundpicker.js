@@ -2,20 +2,19 @@
 const globalAudio=(()=>{
  const member=(s,i)=>i>=0&&i<34&&!!s?.names?.[i]&&!resourceUI.personal(1,i);
  const available=(s,i)=>member(s,i)&&!resourceUI.hiddenSound(s,i);
- const key=s=>JSON.stringify([s?.names,s?.hidden,s?.bytes,s?.mp3,s?.sceneHidden,S?.bundles?.private?.[1]]);
+ const key=s=>JSON.stringify([classUI.rev,s?.names,s?.hidden,s?.bytes,s?.mp3,s?.sceneHidden,S?.bundles?.private?.[1]]);
  function grouped(s,showHidden=false){
-  const {groups,group}=resourceUI.audio;
-  const rows=groups.map(()=>[]);
+  const rows=classUI.labels(1).map(()=>[]);
   s?.names?.forEach((_,i)=>{
-   if(member(s,i)&&(showHidden||!resourceUI.hiddenSound(s,i)))rows[i>=31?6:group[i]??5].push(i)
+   if(member(s,i)&&(showHidden||!resourceUI.hiddenSound(s,i)))rows[classUI.index(1,classUI.soundKey(i,s),resourceUI.soundBase(i))].push(i)
   });
   return rows
  }
- return {available,key,grouped}
+ return {available,key,grouped,labels:()=>classUI.labels(1)}
 })();
 // 一个编辑器内共享一个按需创建的列表。选择和移除只改草稿，保存与并发检查由调用方负责。
 function soundPicker({items,libraryId,changed,locks}){
- const refs={},radios={},signature={},keys=Object.keys(items),alarm=libraryId==='alarmLibrary';
+ const refs={},radios={},speech={},signature={},keys=Object.keys(items),alarm=libraryId==='alarmLibrary';
  const library=document.createElement('div'),stock=document.createElement('div'),empty=document.createElement('small');
  for(const node of Object.values(items))node.classList.add('soundPicker');
  library.id=libraryId;library.hidden=true;library.setAttribute('role','region');library.setAttribute('aria-label','全局语音声效');
@@ -40,7 +39,7 @@ function soundPicker({items,libraryId,changed,locks}){
   choosing='';chooser.remove();chooser.replaceChildren()
  }
  function choose(k,ref){
-  closeStations();radios[k]=ref;
+  closeStations();radios[k]=ref;if(ref)delete speech[k];
   soundRow(k);changed();
   items[k].querySelector('.calStationPick').focus({preventScroll:true})
  }
@@ -66,6 +65,7 @@ function soundPicker({items,libraryId,changed,locks}){
  }
  function stationRow(k){
   const node=items[k],ref=radios[k];
+  if(k in speech){node.querySelector('.calStation')?.remove();return}
   const root=document.createElement('div'),row=document.createElement('div'),name=document.createElement('span');
   root.className='calStation';row.className='calStationRow';
   const pick=action('calStationPick',choosing===k?'收起':ref?'更换':'＋ 选择电台',()=>{
@@ -179,7 +179,7 @@ function soundPicker({items,libraryId,changed,locks}){
   for(const [g,entries] of globalAudio.grouped(S.sound).entries()){
    const ids=entries.filter(i=>i!==refs[k]||missing(k));
    if(!ids.length)continue;
-   const box=resourceUI.category(stock,resourceUI.audio.groups[g]);
+   const box=resourceUI.category(stock,globalAudio.labels()[g]);
    for(const i of ids){
     const name=S.sound.names[i],row=document.createElement('div'),label=document.createElement('span');
     row.className='inventoryItem';row.dataset.asset=i;label.textContent=name;
@@ -194,6 +194,54 @@ function soundPicker({items,libraryId,changed,locks}){
   node.append(library);library.hidden=false;stock.scrollTop=0;
   locks()
  }
+ function voiced(){return Object.keys(speech).length>0}
+ function values(){return Object.fromEntries(Object.entries(speech).map(([k,v])=>[k,v.trim()]))}
+ function speechError(){
+  for(const [k,t] of Object.entries(values())){
+   const name=items[k].firstElementChild.firstElementChild.textContent;
+   if(!t)return '请填写「'+name+'」的语音播报内容，或移除语音。';
+   if(/[\u0000-\u001f\u007f-\u009f]|[\ud800-\udfff]/u.test(t)||new TextEncoder().encode(t).length>96)return '「'+name+'」的内容最多 96 字节（约 32 个汉字），请勿使用控制字符。';
+   if(!alarm&&t.split('{标题}').length>2)return '每段播报内容只能包含一个 {标题}。'
+  }
+  return ''
+ }
+ function speechRow(k){
+  const node=items[k],active=k in speech;
+  node.querySelector('.calSpeech')?.remove();
+  if(radios[k])return;
+  const box=document.createElement('div'),line=document.createElement('div'),name=document.createElement('span');
+  const title=node.firstElementChild.firstElementChild.textContent;
+  box.className='calSpeech';line.className='calStationRow';name.textContent='语音合成 · TTS';
+  const pick=action('calSpeechPick',active?'移除':'＋ 文字播报',()=>{
+   closeLibrary();
+   if(active)delete speech[k];else speech[k]='';
+   soundRow(k);changed();
+   node.querySelector(active?'.calSpeechPick':'.calSpeechText')?.focus({preventScroll:true})
+  });
+  pick.setAttribute('aria-label',(active?'移除':'添加')+title+'文字播报');
+  line.append(name,pick);box.append(line);node.append(box);
+  if(!active)return;
+  const input=document.createElement('input'),hint=document.createElement('small'),state=document.createElement('small');
+  input.type='text';input.autocomplete='off';input.className='calSpeechText';input.maxLength=96;
+  input.setAttribute('aria-label',title+'的播报内容');input.value=speech[k];
+  input.placeholder=alarm?'例如，早上好，该起床啦':'例如，今天有一项提醒，{标题}';
+  state.className='calSpeechState';box.append(input,hint,state);
+  const paint=()=>{
+   const n=new TextEncoder().encode(input.value.trim()).length;
+   hint.textContent=n+' / 96 字节 · '+(alarm?'到点朗读一次，失败时改用备用铃声。':'可用 {标题} 朗读当日事项名。');
+   hint.classList.toggle('warn',n>96)
+  };
+  input.oninput=()=>{speech[k]=input.value;paint();changed()};paint()
+ }
+ function speechService(){
+  if(!voiced())return;
+  const svc=window.boxTtsService?.();
+  for(const k of Object.keys(speech)){
+   const e=items[k].querySelector('.calSpeechState');if(!e)continue;
+   const v=!svc?.running?'请在插件页安装并启动 TTS，未运行时使用备用方式。':!svc.auto?'建议开启 TTS 开机自启，以便断电重启后继续播报。':'';
+   if(e.textContent!==v)e.textContent=v
+  }
+ }
  function soundRow(k){
   const i=refs[k],node=items[k],head=node.firstElementChild;
   node.querySelector('.inventoryItem')?.remove();head.querySelector('.calPick')?.remove();node.querySelector('.calStation')?.remove();
@@ -203,19 +251,19 @@ function soundPicker({items,libraryId,changed,locks}){
   pick.setAttribute('aria-expanded','false');pick.setAttribute('aria-controls',libraryId);
   pick.setAttribute('aria-label',head.firstElementChild.textContent+' · 从全局导入音效');
   if(i<0){
-   label.className='calSilent';label.textContent=radios[k]?(alarm?'备用 · 内置提示音':'备用 · 仅屏幕提示'):'仅屏幕提示';row.append(pick)
+   label.className='calSilent';label.textContent=(radios[k]||k in speech)?(alarm?'备用 · 内置提示音':'备用 · 仅屏幕提示'):'仅屏幕提示';row.append(pick)
   }else{
    pick.classList.add('compact');head.insertBefore(pick,head.querySelector('.wSwitch'));
    if(missing(k)){
     label.className='warn';label.textContent='音效已变化，请更换或移除'
    }else{
-    label.textContent=(radios[k]?'备用 · ':'')+S.sound.names[i];row.append(resourceUI.audition(i,S.sound.names[i]))
+    label.textContent=(radios[k]||k in speech?'备用 · ':'')+S.sound.names[i];row.append(resourceUI.audition(i,S.sound.names[i]))
    }
    const remove=action('calRemove','移除',()=>use(k,-1));
    remove.setAttribute('aria-label','移除'+head.firstElementChild.textContent+'的音效引用');
    row.append(remove)
   }
-  node.append(row);stationRow(k)
+  node.append(row);stationRow(k);speechRow(k);speechService()
  }
  function sync(key=globalAudio.key(S?.sound)){
   const service=window.boxRadioService?.(),next=[service?.installed,service?.running,service?.auto].join();
@@ -223,11 +271,13 @@ function soundPicker({items,libraryId,changed,locks}){
   serviceKey=next;
   if(key!==assetsKey){assetsKey=key;closeLibrary();keys.forEach(soundRow)}
   else if(updated)keys.forEach(stationRow);
+  speechService();
   if((!started||updated)&&keys.some(k=>radios[k]))readStations()
  }
- function reset(values,fallback=-1,streams={}){
+ function reset(values,fallback=-1,streams={},tts={}){
   closeLibrary();assetsKey=null;requestId++;started=loaded=false;error='';stations=[];
   for(const k of keys){
+   delete speech[k];if(tts?.[k]&&!streams?.[k])speech[k]=tts[k];
    refs[k]=values?.[k]??fallback;radios[k]=streams?.[k]||0;
    signature[k]=identity(refs[k])
   }
@@ -238,5 +288,5 @@ function soundPicker({items,libraryId,changed,locks}){
    e.preventDefault();closeLibrary();b.focus({preventScroll:true})
   }
  };
- return {refs,radios,missing,reset,sync,close:closeLibrary}
+ return {refs,radios,speech,speechError,voiced,values,missing,reset,sync,close:closeLibrary}
 }

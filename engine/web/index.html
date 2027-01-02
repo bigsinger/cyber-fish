@@ -520,7 +520,7 @@ function icon(el,i,style=S?S.style:0){
  else el.style.setProperty('--x',(i*100/13)+'%');
 }
 function locks(){
- all('#pane button,dialog:not(#helpBox):not(#accessPrompt) button:not(#close,#shrink)').forEach(el=>el.disabled=!online||busy);
+ all('#pane button,dialog:not(#helpBox):not(#accessPrompt):not(#classEditor) button:not(#close,#shrink)').forEach(el=>el.disabled=!online||busy);
  $('bright').disabled=!online||busy;
  for(const key of ['sceneMinutes','styleMinutes'])$(key).disabled=!online;
  widgetRows.forEach(([row,i])=>row.querySelector('select').disabled=!online||busy||!S||!widgetOn(i));
@@ -709,6 +709,7 @@ function paint(s){
  watchPreview(changed);
 }
 function authFail(){
+ $('classEditor')?.close();
  $('cinema').close();$('helpBox').close();
  clearTimeout(timer);tick++;busy=false;
  stopPreview();assets=null;ctx.clearRect(0,0,frame.width,frame.height);
@@ -1083,7 +1084,7 @@ function noteLocks(){
  $('notePrimary').disabled=blocked||!!edit.bad;
  for(const id of ['noteName','noteText'])$(id).disabled=writing;
  for(const id of ['noteImport','noteRemove','noteRestore'])$(id).disabled=blocked;
- all('#noteList button').forEach(el=>el.disabled=(el.dataset.preview?off||!ready||edit.rev!==n.rev:blocked)||!!el.dataset.limit);
+ all('#noteList button,#noteList select').forEach(el=>el.disabled=(el.dataset.preview?off||!ready||edit.rev!==n.rev:blocked)||!!el.dataset.limit);
 }
 function showGroups(){
  const parent=$('noteGroups');parent.replaceChildren();
@@ -1177,6 +1178,27 @@ function showItems(){
   button(row,'编辑',()=>editGroup(i));
   const more=button(row,'更多',()=>{bar.hidden=!bar.hidden;more.setAttribute('aria-expanded',String(!bar.hidden))});
   more.className='noteMore';more.setAttribute('aria-expanded','false');
+  if(S.classRev!=null&&d.manage&&!d.owner){
+   const pick=document.createElement('select');
+   pick.className='moveNote';pick.setAttribute('aria-label','第 '+(i+1)+' 条转组');
+   pick.append(new Option('转组…',''));
+   d.lib.names.forEach((label,k)=>{
+    if(k!==f&&!resourceUI.personal(0,k))pick.append(new Option(label,k))
+   });
+   pick.onchange=async()=>{
+    if(!pick.value||d.saving||busy||!online)return;
+    const target=+pick.value;pick.value='';
+    if(d.rev!==S.notes.rev||!confirm('将第 '+(i+1)+' 条移至「'+d.lib.names[target]+'」？播放列表将按新分组使用。'))return;
+    const packet=new Uint8Array([128+f,0,0,0,0,0,i,target]);
+    new DataView(packet.buffer).setUint32(1,d.rev,true);
+    d.saving=true;noteLocks();
+    const moved=await refresh(packet);if(d!==noteDraft)return;
+    d.saving=false;
+    if(moved){noteClose();message('已移至「'+d.lib.names[target]+'」')}
+    else{noteFeedback('未移动，请检查目标组容量并重新打开。');noteLocks()}
+   };
+   bar.append(pick)
+  }
   if(f)button(bar,'复制到我的留言',()=>{
    openGroup(0);editGroup(noteDraft.lines.length);
    $('noteText').value+=text;validateNotes();
@@ -1239,6 +1261,7 @@ $('noteClose').onclick=()=>{if(discardNotes())noteClose()};
 function validateNotes(){
  const d=noteDraft,{lib,f}=d,{name,items}=groupFields();
  const defaults=new Set(lib.defaults[f]||[]);
+ if(S.classRev!=null)for(const [i,line] of d.lines.entries())if(!lib.custom[f]?.[i])defaults.add(line);
  let used=lib.used-(lib.custom[f]||[]).reduce((a,x)=>a+Number(x),0),err='';
  if(!name)err='请填写类型名称';
  else if([...name].length>16||/[\x00-\x1f\x7f-\x9f\ud800-\udfff]/u.test(name))err='名称最多 16 个可显示字符';
@@ -1324,7 +1347,13 @@ async function saveGroup(name,items){
  const ok=await refresh(packet);
  if(d!==noteDraft)return;
  d.saving=false;
- if(ok){noteClose();message('已保存「'+name+'」'+items.length+' 条。')}
+ if(ok){
+  noteClose();message('已保存「'+name+'」'+items.length+' 条。');
+  if(S.classRev!=null&&!d.fresh&&!d.owner&&d.name!==name&&d.f>=16){
+   try{await classUI.move(0,classUI.noteKey(d.f,d.name),classUI.noteKey(d.f,name))}
+   catch(e){message('名称已修改，分类未更新。'+e.message)}
+  }
+ }
  else if(d.rev!==S.notes.rev)noteFeedback('列表已变化，请复制草稿后关闭并重新打开类型。');
  noteLocks();
 }

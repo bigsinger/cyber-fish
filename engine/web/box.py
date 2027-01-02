@@ -170,7 +170,7 @@ def enhance(html, modules=True):
 <small id="alarmRule"></small>
 <div class="row"><label id="alarmDuration" for="alarmSeconds">提醒时长</label><div class="alarmTime"><input id="alarmSeconds" type="number" inputmode="numeric" min="1" max="300" step="1" required value="30">秒</div></div>
 <div id="alarmSound"><div class="row"><span>铃声</span></div></div>
-<small>移除引用会保留原件。未选电台和铃声时仅在屏幕上提示。</small>
+<small>移除引用会保留原件。未选铃声、电台或 TTS 时仅在屏幕上提示。</small>
 <small id="alarmWarn" role="alert" hidden></small>
 <div class="row alarmActions"><button id="alarmDelete" type="button">删除</button><button id="alarmCancel" type="button">取消</button><button id="alarmSave" type="button">保存</button></div>
 </div>
@@ -299,6 +299,7 @@ def enhance(html, modules=True):
 <div id="noteInventory"></div></div>""" + sound)
     css = '\n'.join(row for row in css.splitlines() if not row.startswith((
         '#noteList', '#status:before', '#categories button', '#settings .address', '#helpBox #profileHint')))
+    css += '\n'+(here/'classify.css').read_text('utf8')
     change('</style>', css + '\n' + (here/'box.css').read_text('utf8') + '\n' + (here/'bundle.css').read_text('utf8') + '\n</style>')
     tabs = ['layout','interact','components','global','settings']
     if speaker:
@@ -308,7 +309,7 @@ def enhance(html, modules=True):
         plugins = plugins.replace('<!-- SERVICES -->',calendar)
         change('<section id="components" hidden>', plugins+'<section id="components" hidden>')
         change('  if(!r.ok)throw r.status;', """  if(!r.ok){
-   if((url==='/addons'||url.startsWith('/addons?')||url==='/plugins'||url.startsWith('/plugins?')||url==='/radio'||url==='/calendar')&&r.status!==401&&r.headers.get('content-type')?.startsWith('text/plain'))
+   if((url==='/addons'||url.startsWith('/addons?')||url==='/plugins'||url.startsWith('/plugins?')||url==='/radio'||url==='/tts'||url==='/calendar')&&r.status!==401&&r.headers.get('content-type')?.startsWith('text/plain'))
     throw {status:r.status,detail:(await r.text()).slice(0,192)};
    throw r.status
   }""")
@@ -482,7 +483,7 @@ def enhance(html, modules=True):
     data=data.replace("row.append(check);tank.append(row);rows.push({b,check})", "tank.append(row);rows.push({b})")
     data=data.replace("rows.forEach(({check},j)=>check.checked=!!(bits&(1<<j)))",
                       "rows.forEach(({b},j)=>{const on=!!(bits&(1<<j));if(b.getAttribute('aria-pressed')!==String(on))choose(b,on)})")
-    script = '\n'.join([view, (here/'resources.js').read_text('utf8'), (here/'bundle.js').read_text('utf8'),
+    script = '\n'.join([view, (here/'classify.js').read_text('utf8'), (here/'resources.js').read_text('utf8'), (here/'bundle.js').read_text('utf8'),
                         (here/'box.js').read_text('utf8').replace('/* PLAYLIST */', data)])
     if speaker:
         change(' box.paint(s);', ' box.paint(s);speaker.paint(s.sound);')
@@ -507,6 +508,7 @@ def enhance(html, modules=True):
  addonBox:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM17.5 14v7M14 17.5h7',
  pluginBox:'M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v4',
  calendarBox:'M4 5h16v16H4ZM4 10h16M8 3v4m8-4v4M8 14h2m4 0h2m-8 3h2',
+ ttsBox:'M3 5h12M9 5v14m-4 0h8M16 10q3 2 0 5m3-8q6 5 0 11',
  radioBox:'M3 8l16-6M2 8h20v13H2zM6 12h5m-5 4h3M19 14a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
  voiceBox:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8',""")
         icons = icons.replace("let closed=false;", "let closed=id==='voiceBox';").replace(

@@ -551,7 +551,7 @@ static __attribute__((noinline,noclone)) void tick(uint32_t now,bool sleep,bool 
     if(gain)lastVolume=gain;
     online.store(wifi);
     muted.store(sleep||quiet::state.mute);
-    alarm.store(boxSound::audibleAlarm());
+    alarm.store(boxSound::audibleAlarm()||speechBridge::busy());
     if(gated()&&active())interrupt();
     bool speaking=active()&&state.load()!=Test;
     if(!boxSound::dialogue&&speaking&&!alarm.load())boxSound::stopAudio();

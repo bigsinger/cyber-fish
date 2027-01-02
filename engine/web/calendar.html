@@ -8,7 +8,7 @@
 <button type="button" id="calTabAlarms" role="tab" aria-selected="true" aria-controls="calAlarms" class="sel">闹钟</button>
 <button type="button" id="calTabAlerts" role="tab" aria-selected="false" aria-controls="calAlerts" tabindex="-1">提醒</button>
 <button type="button" id="calTabWork" role="tab" aria-selected="false" aria-controls="calWork" tabindex="-1">调休</button>
-<button type="button" id="calTabEvents" role="tab" aria-selected="false" aria-controls="calEvents" tabindex="-1">纪念日</button>
+<button type="button" id="calTabEvents" role="tab" aria-selected="false" aria-controls="calEvents" tabindex="-1">日程</button>
 </div>
 <button type="button" id="calRing" class="primary" hidden>停止闹钟</button>
 <small role="status" id="calNotice"></small>
@@ -25,25 +25,25 @@
 <button type="button" id="calClearDays" class="calDanger" hidden>移除本年导入表</button>
 </div>
 <div id="calEvents" role="tabpanel" aria-labelledby="calTabEvents" hidden>
-<div class="calHeading"><h3>节日与纪念日</h3><small id="calTotal"></small></div>
+<div class="calHeading"><h3>日程与生日</h3><small id="calTotal"></small></div>
 <div id="calBrowse">
-<div class="row calPair"><button type="button" class="primary" id="calNew">＋ 添加日期</button><button type="button" id="calEventImport">导入提醒日历</button></div>
-<small>生日可设为每年重复。导入 .ics 仅写入本年全天日期。在「提醒」页开启通知。</small>
-<small id="calEmpty" hidden>本年还没有纪念日。</small>
+<div class="row calPair"><button type="button" class="primary" id="calNew">＋ 添加日程</button><button type="button" id="calEventImport">导入提醒日历</button></div>
+<small>每月安排、生日和单次事项都放在这里。在「提醒」中开启「日程与生日」并设定通知时间。导入 .ics 仅写入本年全天日期。</small>
+<small id="calEmpty" hidden>本年还没有日程。</small>
 <div class="calList" id="calEventList"></div>
 <button type="button" class="calDanger" id="calClearEvents" hidden>清空本年单次提醒</button>
 </div>
 <div id="calEditor" hidden>
 <label for="calRepeat">重复方式</label>
-<select id="calRepeat"><option value="once">仅本次 · 公历</option><option value="solar">每年 · 公历</option><option value="lunar">每年 · 农历</option></select>
+<select id="calRepeat"><option value="once">仅本次 · 公历</option><option value="month">每月 · 公历</option><option value="solar">每年 · 公历</option><option value="lunar">每年 · 农历</option></select>
 <div id="calOnce"><label for="calWhen">日期</label><input type="date" id="calWhen" required></div>
 <div id="calAnnual" hidden>
-<label for="calMonth">每年日期</label>
+<label id="calDateLabel" for="calMonth">每年日期</label>
 <div class="calMonthDay"><select id="calMonth" aria-label="月份"></select><select id="calDay" aria-label="日"></select></div>
 <small id="calRule"></small>
 </div>
 <label for="calName">名称</label><input type="text" id="calName" maxlength="48" autocomplete="off" placeholder="中文最多 16 字">
-<div class="row"><button type="button" id="calCancel">取消</button><button type="button" class="primary" id="calAdd">保存日期</button></div>
+<div class="row"><button type="button" id="calCancel">取消</button><button type="button" class="primary" id="calAdd">保存日程</button></div>
 </div>
 </div>
 <input type="file" id="calFile" accept=".json,.ics,text/calendar,application/json" hidden>
@@ -60,7 +60,7 @@
 <small>每类可选一条音效和一个电台。电台优先，未选任何声音时只在屏幕提示。移除引用会保留原件。</small>
 <div id="calSounds">
 <div data-kind="holiday"><div class="row"><span>放假与补班</span><button type="button" class="wSwitch" id="calHoliday" role="switch" aria-label="放假与补班" aria-checked="false"></button></div></div>
-<div data-kind="events"><div class="row"><span>节日与纪念日</span><button type="button" class="wSwitch" id="calCustom" role="switch" aria-label="节日与纪念日" aria-checked="false"></button></div></div>
+<div data-kind="events"><div class="row"><span>日程与生日</span><button type="button" class="wSwitch" id="calCustom" role="switch" aria-label="日程与生日" aria-checked="false"></button></div></div>
 <div data-kind="lunar"><div class="row"><span>农历初一和十五</span><button type="button" class="wSwitch" id="calMoon" role="switch" aria-label="农历初一和十五" aria-checked="false"></button></div></div>
 <div data-kind="terms"><div class="row"><span>二十四节气</span><button type="button" class="wSwitch" id="calTerms" role="switch" aria-label="二十四节气" aria-checked="false"></button></div></div>
 </div>

@@ -435,6 +435,33 @@ static void followNotes(){
     boot();assert(!ns::status().follow&&ns::status().effective==all);
     assert(ns::status().count==137);
 }
+static void moveNotes(){
+    nvs.clear();flash.assign(span,255);boot();
+    auto move=[](uint8_t f,uint8_t i,uint8_t to,unsigned rev=0){
+        uint8_t packet[]={uint8_t(128+f),0,0,0,0,0,i,to};
+        return ns::handle({NOTE_TEXT,f,rev?rev:ns::revision,3,packet});
+    };
+    const std::string original=ns::text(15,3);
+    const auto id=ns::idAt(15,3);
+    assert(move(15,3,15)==INVALID&&move(15,3,22)==INVALID&&move(15,99,1)==INVALID);
+    failIndex=true;assert(move(15,3,0)==NO_SAVE);failIndex=false;
+    boot();assert(ns::idAt(15,3)==id&&!ns::count(0));
+    const auto rev=ns::revision;
+    assert(move(15,3,0)==ACCEPT&&move(15,3,0,rev)==NOTE_STALE);
+    boot();assert(ns::count(15)==23&&ns::idAt(0,0)==id&&ns::text(0,0)==original);
+    assert(cmd(NOTE_PLAY,0,0,ns::revision)==ACCEPT&&ns::book->card.rows);
+    assert(replace(16,"转组目录",{record("晚安",2)})==ACCEPT);
+    const int writes=mutations;
+    assert(move(0,0,16)==ACCEPT&&move(16,0,1)==ACCEPT);
+    boot();assert(!ns::count(0)&&ns::count(16)==1&&ns::idAt(16,0)==id&&ns::text(16,0)==original);
+    assert(cmd(NOTE_PLAY,16,0,ns::revision)==ACCEPT&&ns::book->card.rows);
+    assert(ns::text(1,8)==std::string("晚安")&&mutations==writes);
+    // 源组重新填入同文时不能让两个组引用同一预置编号。
+    assert(replace(15,"语录",{record(original,notepresets::groups[14][3].count)})==ACCEPT);
+    boot();assert(ns::idAt(15,0)!=id&&ns::text(15,0)==original&&ns::text(16,0)==original);
+    assert(move(16,0,15)==ACCEPT&&cmd(NOTE_REMOVE,16,ns::revision)==ACCEPT);
+    boot();assert(ns::idAt(15,1)==id&&ns::valid(ns::book->library));
+}
 static void boxNotes(){
     static_assert(ns::groups==22&&ns::presetGroups==16&&ns::tracks==176,"S3 catalog");
     internal=notestore::detail::buffer;
@@ -565,7 +592,7 @@ static void escapedLines(){
 int main() {
     canvas=target;
 #if defined(CYBERBOX_S3)
-    records();boxNotes();followNotes();intervals();
+    records();boxNotes();followNotes();intervals();moveNotes();
     printf("PASS notes S3: %zu B host, 22 folders, 144 presets, migration, 176 tracks, follow mode and custom playlists\n",sizeof(ns::Book));
 #else
     schedule();presets();records();library();powerAndConcurrency();playlist();

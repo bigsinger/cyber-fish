@@ -1,5 +1,26 @@
 #pragma once
 // 以下路由由同一个 ESP HTTP 任务串行操作。XIP 的入口只在校验、映射并启动后调用。
+static esp_err_t ttsRoute(httpd_req_t *r){
+    using namespace speechBridge;
+    if(!permitted(r))return fail(r,"401 Unauthorized","pin");
+    if(!available())return fail(r,"409 Conflict","tts inactive");
+    if(r->method==HTTP_POST){
+        if(!lan::localRequest(r))return fail(r,"403 Forbidden","local controls only");
+        if(mail==2)return fail(r,"503 Service Unavailable","busy");
+        mail=0;
+        if(!readBody(r,inbox,sizeof inbox)||(strcmp(inbox,"stop")&&
+            (strncmp(inbox,"say\n",4)||!inbox[4]||strchr(inbox+4,'\n'))))
+            return fail(r,"400 Bad Request","text");
+        mail=2;
+        for(unsigned i=0;i<180&&mail==2;i++)vTaskDelay(pdMS_TO_TICKS(10));
+        if(mail!=3||reply.load()!=1)return fail(r,"409 Conflict","busy");
+    }
+    Json j;
+    j.append("{\"phase\":%u,\"result\":%d,\"ms\":%u,\"samples\":%u,\"peak\":%u,\"runs\":%u}",
+        metric(0),poll(),metric(1),metric(2),metric(3),metric(4));
+    httpd_resp_set_type(r,"application/json");httpd_resp_set_hdr(r,"Cache-Control","no-store");
+    return httpd_resp_send(r,j.buffer,j.n);
+}
 static esp_err_t voiceRoute(httpd_req_t *r){
     if(!services::voice())return fail(r,"409 Conflict","voice inactive");
     services::meter::Scope route(0);

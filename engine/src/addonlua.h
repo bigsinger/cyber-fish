@@ -6,6 +6,7 @@ constexpr unsigned slots=packages::pluginSlots;
 enum Op:uint8_t {Show,Play,Tune,Silence};
 struct Action {unsigned slot,epoch;Op op;int a,b;uint32_t time;};
 static QueueHandle_t actions;
+static bool postSpeech(unsigned,unsigned,const char *);
 static std::atomic<unsigned> epochs[slots],themeIndex{0};
 static std::atomic<bool> suspended{false};
 static bool requestNet(unsigned slot,unsigned epoch,const char *url);
@@ -19,6 +20,7 @@ struct Runtime {
     bool testing,closing;
     char status[193],url[321];
     uint32_t due,period,lastHttp;
+    char spoken[181]{};
     Action out[3];unsigned count;
     static Runtime &self(lua_State *L){return **static_cast<Runtime**>(lua_getextraspace(L));}
     static int fail(lua_State *L){lua_pushnil(L);return lua_error(L);}
@@ -114,6 +116,13 @@ struct Runtime {
         if(ok)r.out[r.count++]={r.slot,r.epoch,op,a,b,millis()};
         lua_pushboolean(L,ok);return 1;
     }
+    static int speak(lua_State *L){
+        allow(L,Speech);auto &r=self(L);
+        auto *s=arg(L,1,180);
+        bool ok=*s&&!r.spoken[0]&&!r.closing&&!suspended.load()&&speechBridge::available()&&!speechBridge::busy();
+        if(ok)strcpy(r.spoken,s);
+        lua_pushboolean(L,ok);return 1;
+    }
     static int show(lua_State *L){
         allow(L,Message);return effect(L,Show,num(L,1,0,notes::groups-1),lua_isnoneornil(L,2)?-1:num(L,2,0,63));
     }
@@ -158,7 +167,7 @@ struct Runtime {
         auto &r=self(L);
         if(!strcmp(r.event,"start")){
             struct Func{const char *name;lua_CFunction fn;};
-            static const Func api[]={{"system",systemInfo},{"get",get},{"status",statusText},{"timer",timer},{"now",now},{"clock",clock},
+            static const Func api[]={{"tts",speak},{"system",systemInfo},{"get",get},{"status",statusText},{"timer",timer},{"now",now},{"clock",clock},
               {"message",show},{"sound",play},{"radio",tune},{"stop_radio",silence},{"theme",theme},
               {"asset",asset},{"fetch",fetch},{"value",value}};
             lua_createtable(L,0,sizeof(api)/sizeof(*api));
@@ -194,6 +203,7 @@ struct Runtime {
     }
     void flush(){
         if(testing||closing)return;
+        if(spoken[0]){if(!postSpeech(slot,epoch,spoken))strcpy(status,"播报繁忙");spoken[0]=0;}
         for(unsigned i=0;i<count;i++)if(!xQueueSend(actions,out+i,0))strcpy(status,"操作队列繁忙");
         if(url[0]){
             if(requestNet(slot,epoch,url))lastHttp=millis()|1;

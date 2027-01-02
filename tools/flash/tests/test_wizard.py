@@ -1,4 +1,5 @@
 """向导离线测试。模拟端口、确认框和读写后端，不打开设备。"""
+import gc
 import sys
 import tempfile
 import time
@@ -22,6 +23,8 @@ class WizardTests(unittest.TestCase):
         except tk.TclError:
             self.skipTest("无可用桌面")
         self.root.withdraw()
+        # 主线程销毁 Tk 后立即回收闭包，避免下一条用例的后台任务触发 Tk 变量析构。
+        self.addCleanup(gc.collect)
         self.addCleanup(self.root.destroy)
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -113,7 +116,8 @@ class WizardTests(unittest.TestCase):
         self.choose(form)
         count = form.fw.native_count
         self.assertIn(count, (2, 3, 4))
-        self.assertEqual(len(form.preinstall), 3)
+        self.assertEqual(len(form.preinstall), 4)
+        self.assertIn("TTS", form.preinstall[3][1].cget("text"))
         self.assertTrue(all(c.instate(["disabled"]) for _, c in form.preinstall))
         form.mode.set("factory")
         form.update()
@@ -123,7 +127,7 @@ class WizardTests(unittest.TestCase):
             if i < count:
                 c.invoke()
         self.run_task(form)
-        self.assertEqual(self.flash.call_args.args[1].preinstall, tuple(range(min(3, count))))
+        self.assertEqual(self.flash.call_args.args[1].preinstall, tuple(range(count)))
 
     def test_switching_file_resets_destructive_mode(self):
         form = ui.Wizard(self.root, "flash")

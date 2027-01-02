@@ -425,12 +425,34 @@ static esp_err_t http(httpd_req_t *r){
     if(json.buffer!=work->payload)free(json.buffer);
     return rc;
 }
+struct Utterance {unsigned slot,epoch,stamp;char text[181];};
+static std::atomic<Utterance*> speech{nullptr};
+static Playback speaking;
+static bool postSpeech(unsigned slot,unsigned epoch,const char *text){
+    auto *q=(Utterance*)ps_malloc(sizeof(Utterance));
+    if(!q)return false;
+    q->slot=slot;q->epoch=epoch;q->stamp=millis();strcpy(q->text,text);
+    Utterance *empty=nullptr;
+    if(speech.compare_exchange_strong(empty,q))return true;
+    free(q);return false;
+}
 static void poll(bool paused){
     if(!ready)return;
     bool quietNow=paused||quiet::state.mute||boxVoice::powerOff.load();
     suspended.store(quietNow);
     themeIndex.store(packages::selected);
     if(!queuesReady.load())return;
+    if(speaking.owner>=0){
+        if(!speechBridge::busy()||speaking.stamp!=speechBridge::metric(4))speaking.owner=-1;
+        else if(speaking.expired()){speechBridge::cancel();speaking.owner=-1;}
+    }
+    if(auto *q=speech.exchange(nullptr)){
+        if(!quietNow&&q->slot<slots&&epochs[q->slot].load()==q->epoch&&millis()-q->stamp<1500&&
+           speechBridge::request(q->text,false)){
+            speaking.owner=q->slot;speaking.epoch=q->epoch;speaking.stamp=speechBridge::metric(4);
+        }
+        free(q);
+    }
     if(effect.owner>=0){
         auto s=speakerDriver::detail::snapshot();
         if(!s.data||s.version!=effect.stamp)effect.owner=-1;

@@ -21,6 +21,7 @@ from firmware import _partitions
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "engine" / "tools"))
 import servicebank
 import plugcatalog
+import module_upgrade
 from timing import operation
 
 
@@ -190,7 +191,7 @@ def _validate(plan):
              and segments[0x860000].startswith(b"CBP2"), "图集或玩法库格式错误。")
 
 
-def _can_upgrade(before, plan):
+def _can_upgrade(before, plan, log=None):
     for start, label in ((0, "引导"), (0x8000, "分区表"), (_RESOURCES, "固定资源"),
                          (0x800000, "鱼缸图集"), (0xB00000, "共享图集")):
         data = plan.segments[start]
@@ -206,11 +207,25 @@ def _can_upgrade(before, plan):
             raise RuntimeError("无法保留升级，" + str(exc)) from exc
         _require(plugcatalog.MARKER in plan.segments[_APP],
                  "目标固件无法识别共享插件目录。请使用支持 CBP3 的引擎，不可保留降级。")
+        _require(not plugcatalog.has_categories(catalog) or plugcatalog.CLASS_MARKER in plan.segments[_APP],
+                 "目标固件无法识别分类目录，不可保留降级。")
         _require(not plugcatalog.has_radio(catalog) or plugcatalog.RADIO_MARKER in plan.segments[_APP],
                  "目标固件无法识别独立电台目录，不可保留降级。")
     old = _image(before[_APP:_RESOURCES], "原应用", exact=False)
     folder = getattr(plan, "plugins", None) or Path(__file__).resolve().parents[2] / "packages/plugins"
-    return servicebank.upgrade_segments(before, old, plan.segments[_APP], folder)
+    app = plan.segments[_APP]
+    services = servicebank.upgrade_segments(before, old, app, folder)
+    if plan.hardware != "s3-speaker":
+        return services
+    try:
+        patches = module_upgrade.plan_bundled_refresh(before, plan.segments[0x860000], app, log)
+    except ValueError as exc:
+        raise RuntimeError("保留升级未写入，" + str(exc)) from exc
+    for pos, data in services.items():
+        end = (pos + len(data) + 4095) & ~4095
+        _require(not any(pos < a + len(b) and end > a for a, b in patches.items()),
+                 "原生插件写入范围与玩法更新重叠，未写入。")
+    return {**services, **patches}
 
 
 def _outside_repo(path):
@@ -273,14 +288,27 @@ def _read_backup(esp, mac, root, log, progress, clock):
 
 
 def _write(tool, esp, plan):
-    factory = plan.mode == "factory"
+    if plan.mode == "factory":
+        return _write_segments(tool, esp, plan.segments, True)
+    updates = {_APP: plan.segments[_APP], **getattr(plan, "updates", {})}
+    # esptool 会按地址排序。必须单独提交备用目录，不能先于新数据页写入。
+    commit = {p: updates.pop(p) for p in plugcatalog.DIRECTORIES if p in updates}
+    _require(len(commit) <= 1, "玩法目录只能写入备用页。")
+    _write_segments(tool, esp, updates, False)
+    if commit:
+        for start, data in updates.items():
+            _verify(esp, start, data)
+        _write_segments(tool, esp, commit, False)
+        for start, data in commit.items():
+            _verify(esp, start, data)
+
+
+def _write_segments(tool, esp, segments, factory):
     files = []
-    updates = getattr(plan, "updates", {})
-    for address, data in sorted({**plan.segments, **updates}.items()):
-        if factory or address == _APP or address in updates:
-            f = io.BytesIO(data)
-            f.name = f"segment-0x{address:06x}.bin"
-            files.append((address, f))
+    for address, data in sorted(segments.items()):
+        f = io.BytesIO(data)
+        f.name = f"segment-0x{address:06x}.bin"
+        files.append((address, f))
     args = SimpleNamespace(
         addr_filename=files, flash_size="keep", flash_mode="keep", flash_freq="keep",
         force=False, erase_all=factory, encrypt=False, encrypt_files=None,
@@ -337,8 +365,10 @@ def _flash(device, plan, backup_root, log, progress, dry_run, clock):
             directory, before = _backup(esp, mac, root, log, progress, timer=clock)
             clock.stage("安装方案核对")
             if plan.mode == "upgrade":
-                plan.updates = _can_upgrade(before, plan)
-                if plan.updates:
+                plan.updates = _can_upgrade(before, plan, log)
+                if any(p in plan.updates for p in plugcatalog.DIRECTORIES):
+                    log("保留升级核对通过，将先核验应用和新数据，再切换玩法目录。")
+                elif plan.updates:
                     log("保留升级核对通过，配套服务插件已验签。写入备用区后由新引擎首次启动时激活。")
                 else:
                     log("保留升级核对通过，仅更新应用。")
@@ -353,7 +383,7 @@ def _flash(device, plan, backup_root, log, progress, dry_run, clock):
                 size = (sum(map(len, plan.segments.values())) if plan.mode == "factory"
                         else len(plan.segments[_APP]) + sum(map(len, plan.updates.values())))
                 clock.stage("清除并写入" if plan.mode == "factory" else
-                            "写入应用和配套插件" if plan.updates else "写入应用", size)
+                            "写入应用和配套内容" if plan.updates else "写入应用", size)
                 _write(tool, esp, plan)
                 clock.stage("写后校验")
                 progress(85)

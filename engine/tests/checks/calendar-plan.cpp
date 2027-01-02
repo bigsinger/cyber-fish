@@ -17,6 +17,16 @@ int main(int argc,char **argv){
     assert(!data.working(20250101,3)); // 其他年份仍然查内置表
     assert(load(R"("events":[],"years":[],"ink":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")"));
     assert(data.nGlyph==1&&!data.working(20260101,4));
+    assert(load(R"("events":[[31,"month end","month"],[1,"first","month"]],"years":[],"schedule":1)"));
+    assert(data.extended&&data.hasExtended());
+    for(auto date:{20280229,20290228,20280331,20280430,20281231}){
+        Date d{};d.date=date;assert(d.matches(data.events[0]));
+        --d.date;assert(!d.matches(data.events[0]));
+        d.date=date/100*100+1;assert(d.matches(data.events[1]));
+    }
+    assert(!load(R"("events":[[32,"bad","month"]],"years":[])"));
+    assert(!load(R"("events":[[1,"bad","lunar"]],"years":[])"));
+    assert(!load(R"("events":[[0,"bad","month"]],"years":[])"));
     static_assert(sizeof(Day)==56,"repeat must fit in existing alignment padding");
     assert(load(u8R"("events":[[229,"公历生日","solar"],[601,"六月","lunar"],[630,"六月末","lunar"],[20250228,"仅本次"]],"years":[],"annual":1)"));
     assert(data.annual&&data.hasAnnual()&&data.nEvents==4);

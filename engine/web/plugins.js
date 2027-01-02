@@ -8,6 +8,7 @@ window.boxRadioPresets = [
  ["国际·新西兰太平洋台","http://radionz-ice.streamguys.com/international.mp3"],
  ["国际·夏威夷 HPR-1","http://khpr-ice.streamguys1.com/khpr2"],
  ["国际·旧金山 KEST 多语","http://radiokest.serverroom.us:6670/stream.mp3"],
+ ["新闻·中国之声","http://ngcdn001.cnr.cn/live/zgzs/index.m3u8"],
  ["新闻·星岛中文粤语","http://nap.casthost.net:8765/;?icy=http"],
  ["新闻·星岛中文国语","http://nap.casthost.net:8759/;?icy=http"],
  ["新闻·Replay 中文快讯","https://replaynewszh.ice.infomaniak.ch/replaynewszh-128.mp3"],
@@ -789,9 +790,14 @@ const pluginUI=((lockPage)=>{
   else line.style.removeProperty('--fill');
   line.classList.toggle('filling',loading);
   // 码率和采样率可能属于上次响应。只展示已在播放的流，重连次数不代表仍在重试。
+  const hls=data.format==='HLS';
   if(playing){
+   if(hls||data.format==='M3U')info.push(data.format);
+   if(data.codec)info.push(data.codec);
    if(data.kbps>0)info.push(data.kbps+' kbps');
    if(buffer)info.push('缓存 '+sec(buffer)+' 秒');
+   if(hls&&data.segments)info.push('已收 '+data.segments+' 段');
+   if(hls&&data.skippedSegments)info.push('跳过 '+data.skippedSegments+' 段');
    if(data.recoveries)info.push('已恢复 '+data.recoveries+' 次')
   }else if(phase==='offline')info.push('家庭 Wi-Fi 断开，联网后自动重连');
   else if(failed){
@@ -809,19 +815,20 @@ const pluginUI=((lockPage)=>{
    else if(!loading&&!retry&&data.attemptStatus===200&&data.attemptBytes>0)info.push('正在识别音频')
   }
   // 最近供给与播放消耗对比，只在余量吃紧时解释，正常收听保持简洁。
-  const slow=Number.isInteger(data.flowPct)&&data.flowPct>=0&&data.flowPct<85&&buffer<=4000;
+  // HLS 按分片下载，等下一片时的空档不能用连续流速率衡量。
+  const slow=!hls&&Number.isInteger(data.flowPct)&&data.flowPct>=0&&data.flowPct<85&&buffer<=4000;
   if((playing||refill)&&data.standby){
    info.push((slow?'线路偏慢，':'')+'正准备同台备用连接')
   }else if((playing||loading)&&slow){
    info.push('线路偏慢，仅达播放所需的 '+data.flowPct+'%')
   }else if(playing&&Date.now()<handoffUntil){
    info.push('已接续同台直播')
-  }else if((loading&&data.flowPct===undefined||retry||failed)&&data.inputSpanMs>=5000&&data.inputMs>0&&data.inputMs<data.inputSpanMs*.8){
+  }else if(!hls&&(loading&&data.flowPct===undefined||retry||failed)&&data.inputSpanMs>=5000&&data.inputMs>0&&data.inputMs<data.inputSpanMs*.8){
    info.push('收包偏慢，'+sec(data.inputSpanMs)+' 秒收到 '+sec(data.inputMs)+' 秒音频')
   }
   if(working()&&data.remaining>0)info.push('剩余 '+Math.floor(data.remaining/60)+' 分 '+data.remaining%60+' 秒');
   line.textContent=info.join(' · ');
-  const message=failed?data.error||'请检查网络和电台的 MP3 直链，再点播放。':data.countError?'收听次数暂未保存，请检查资源区空间。':'';
+  const message=failed?data.error||'请检查网络和电台地址，再点播放。':data.countError?'收听次数暂未保存，请检查资源区空间。':'';
   if(error.textContent!==message)error.textContent=message;
   if(full)renderRows(data);
   if(prior!==data.station)showPlaying(prior);
@@ -871,9 +878,9 @@ const pluginUI=((lockPage)=>{
   try{
    const u=new URL(addr);
    if(!/^https?:\/\/[a-zA-Z0-9.-]+(:\d+)?([/?]|$)/i.test(addr)||u.username||u.password||u.port==='0'||
-    /[^\x21-\x7e]|[#\\]/.test(addr)||addr.length>320||/\.(m3u8?|pls|html?|aac)$/i.test(u.pathname))throw Error()
+    /[^\x21-\x7e]|[#\\]/.test(addr)||addr.length>320||/\.(pls|html?)$/i.test(u.pathname))throw Error()
   }catch{
-   url.focus();return notices('radio','请输入 HTTP 或 HTTPS 的 MP3 直播直链，限 320 个 ASCII 字符，不能带账号密码。',true)
+   url.focus();return notices('radio','请输入 MP3、AAC、M3U 或 M3U8 的 HTTP / HTTPS 地址，最多 320 个英文字符，不能带账号密码。',true)
   }
   send('save',edit,title,addr)
  };

@@ -83,9 +83,11 @@ static bool reserve(){
         if(rc!=ESP_OK){mapError=rc;return false;}
         if(uintptr_t(ptr)!=base+start){mapError=uintptr_t(ptr);spi_flash_munmap(pad);return false;}
     }
-    const uint8_t order[]={0,3,1,2};
+    // 依照实际布局顺序预留映射。TTS 之后留出旧电台的一个空页，日历保持原址。
+    const uint8_t order[]={0,1,3,2};
     for(unsigned id:order){
         uint32_t off=servicebank::address(id),length=servicebank::capacity(id);
+        if(id==3)length=servicebank::address(2)-off;
         rc=spi_flash_mmap(off,length,SPI_FLASH_MMAP_INST,&ptr,&handles[id]);
         if(rc!=ESP_OK){mapError=rc;break;}
         mapped[id]=true;

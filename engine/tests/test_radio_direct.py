@@ -44,6 +44,19 @@ class TestRadioDirect(unittest.TestCase):
                 w.sample(1, sample(1))
                 self.assertFalse(w.sample(2, sample(2, **{k: v})))
 
+    def test_hls_continuity(self):
+        w = Window(2)
+        def chunk(index, segments, skipped=0):
+            return w.sample(index, sample(index, format="HLS", codec="AAC",
+                                          segments=segments, skippedSegments=skipped))
+        self.assertFalse(chunk(0, 1))
+        self.assertFalse(chunk(1, 1))
+        self.assertFalse(chunk(2, 1))  # 只有清单在更新
+        self.assertFalse(chunk(3, 2, 1))  # 直播窗口跨过了缺失分片
+        self.assertFalse(chunk(4, 3, 1))
+        self.assertTrue(chunk(5, 4, 1))
+        self.assertIn("HLS AAC，新增 2 段", w.summary())
+
     def test_missing_sample_and_stopped_input(self):
         w = Window(5)
         w.sample(0, sample(0))

@@ -18,6 +18,8 @@ SLOTS_MARKER = b'CBXIP3S3'
 LEGACY_MARKER4 = b'CBXIP4S2'
 LEGACY_NAMES4 = NAMES + ('presence.zip',)
 TTS_MARKER = b'CBXIP4T1'
+RADIO_MARKER = b'CBRAD413'
+RADIO_VERSION = 0x040D00
 TTS_ABI = b'CBX-TTS1-XTENSA-S3-PCM16-ABI001\0'
 TTS_NAMES = NAMES + ('tts.zip',)
 LOCAL_SERVICES = ('asr', 'radio', 'calendar')
@@ -54,6 +56,10 @@ ADDRESS = (0x630000, 0x740000, 0x750000, 0x760000)
 CAPACITY = (0x110000, 0x10000, 0x10000, 0x10000)
 SHADOW = (((0x770000, 0x90000), (0xA40000, 0x80000)),
           ((0xAC0000, 0x10000),), ((0xAD0000, 0x10000),), ((0xAE0000, 0x10000),))
+# 4.13 起，ASR 使用原区前 576 KiB，电台占紧邻的 256 KiB。TTS 及日历未移动。
+RADIO_LIMIT = (0x90000, 0x40000, TTS_LIMIT[2], TTS_LIMIT[3])
+RADIO_ADDRESS = (ADDRESS[0], 0x6C0000, ADDRESS[2], TTS_ADDRESS)
+RADIO_SHADOW = ((SHADOW[0][0],), ((0xA40000, 0x40000),), SHADOW[2], ((0xA80000, 0x40000),))
 LEGACY_CAPACITY = (0x110000, 0x30000)
 LEGACY_SHADOW = (SHADOW[0], ((0xAC0000, 0x30000),))
 CALENDAR = (0xAF2000, 0xAF9000)
@@ -70,6 +76,36 @@ FILES = ('manifest.bin', 'signature.bin', 'service.bin')
 ZIP_OVERHEAD = 22 + sum(76 + len(name) * 2 for name in FILES) + RECORD_BYTES
 assert (RECORD_BYTES, INDEX.size, ZIP_OVERHEAD) == (160, 664, 482)
 assert LEGACY_INDEX.size == 344
+
+
+def _layout(slot, version, engine, count=4):
+    """主地址、容量和备用页。读取旧快照时没有应用字节，依据服务自身的已签版本选择布局。"""
+    if slot in (0, 1) and version >= RADIO_VERSION:
+        if count == 2:
+            raise ValueError('旧双槽目录不支持新版电台布局')
+        return RADIO_ADDRESS[slot], RADIO_LIMIT[slot], RADIO_SHADOW[slot]
+    if count == 2:
+        return ADDRESS[slot], LEGACY_CAPACITY[slot], LEGACY_SHADOW[slot]
+    if slot == 3 and engine == TTS_ABI:
+        return TTS_ADDRESS, TTS_LIMIT[slot], RADIO_SHADOW[slot]
+    return ADDRESS[slot], CAPACITY[slot], SHADOW[slot]
+
+
+def _check_slots(services, application=None):
+    # 不根据独立 TTS 提供者的版本推断本机布局。拒绝把旧的大语音槽和新电台同时装入。
+    layouts = {v['version'] >= RADIO_VERSION for i, v in services.items() if i in (0, 1)}
+    if len(layouts) > 1:
+        raise ValueError('语音和电台的插槽布局不一致')
+    modern = TTS_MARKER in application if application is not None else (
+        3 in services and services[3]['build'] == TTS_ABI)
+    if application is not None:
+        wide = RADIO_MARKER in application
+        if (wide and not modern) or (layouts and wide not in layouts):
+            raise ValueError('原生插件布局与目标引擎不匹配')
+        if 3 in services and modern != (services[3]['build'] == TTS_ABI):
+            raise ValueError('不兼容的第四槽服务')
+    if modern and 0 in services and services[0]['size'] > TTS_LIMIT[0]:
+        raise ValueError('语音镜像与 TTS 插槽重叠')
 
 
 def _public_key():
@@ -98,8 +134,8 @@ def make_zip(plugin: int, image: bytes, build: bytes, key: Path, version: int = 
     """由发行者签发一个与特定引擎构建绑定的插件。"""
     from cryptography.hazmat.primitives import serialization as ser, hashes
     from cryptography.hazmat.primitives.asymmetric import ec
-    limit = TTS_LIMIT if plugin == 3 and build == TTS_ABI else CAPACITY[:3]
-    if plugin not in range(len(limit)) or not 0 < len(image) <= limit[plugin]:
+    if (plugin not in range(4 if build == TTS_ABI else 3)
+            or not 0 < len(image) <= _layout(plugin, version, build)[1]):
         raise ValueError('未知插件或镜像大小超出本机插槽容量')
     if len(build) != 32 or not 0 < version <= 0xFFFFFF:
         raise ValueError('需要 32 字节引擎构建 ID 和有效的三段式版本号')
@@ -114,17 +150,16 @@ def make_zip(plugin: int, image: bytes, build: bytes, key: Path, version: int = 
     return result
 
 
-def _inspect(record: bytes, image: bytes, build: bytes = None, capacities=CAPACITY) -> dict:
+def _inspect(record: bytes, image: bytes, build: bytes = None, count=4) -> dict:
     from cryptography.exceptions import InvalidSignature
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.asymmetric import ec
     if len(record) != RECORD_BYTES:
         raise ValueError('插件清单长度错误')
     magic, abi, plugin, target, version, size, engine, digest = MANIFEST.unpack_from(record)
-    if magic != b'CVP1' or abi != ABI or plugin not in range(len(capacities)) or target != TARGET:
+    if magic != b'CVP1' or abi != ABI or plugin not in range(count) or target != TARGET:
         raise ValueError('不支持的插件、设备或 ABI')
     if plugin == 3 and engine == TTS_ABI:
-        capacities = TTS_LIMIT
         if len(image) < 64:
             raise ValueError('TTS 接口不完整')
         tag, rate, scratch, samples, entry = struct.unpack_from('<5I', image)
@@ -133,7 +168,7 @@ def _inspect(record: bytes, image: bytes, build: bytes = None, capacities=CAPACI
             raise ValueError('TTS 镜像与目标接口不符')
     elif build is not None and engine != build:
         raise ValueError('插件和引擎的构建 ID 不匹配')
-    if not 0 < version <= 0xFFFFFF or not 0 < size <= capacities[plugin] or len(image) != size:
+    if not 0 < version <= 0xFFFFFF or not 0 < size <= _layout(plugin, version, engine, count)[1] or len(image) != size:
         raise ValueError('插件版本或镜像长度错误')
     signature, n = SIGNATURE.unpack_from(record, MANIFEST.size)
     if not 0 < n <= len(signature) or any(signature[n:]):
@@ -190,16 +225,19 @@ def factory_segments(plugins: dict[int, bytes], build: bytes, count: int = len(S
     records = [b''] * count
     segments = {}
     auto = 0
+    services = {}
     for slot, package in plugins.items():
         info = inspect_zip(package, build)
         if slot != info['plugin'] or slot >= count:
             raise ValueError('插件和插槽编号不匹配')
         records[slot] = info['record']
-        at = TTS_ADDRESS if slot == 3 and info['build'] == TTS_ABI else ADDRESS[slot]
+        services[slot] = info
+        at = _layout(slot, info['version'], info['build'], count)[0]
         if any(start < at + info['size'] and start + len(blob) > at for start, blob in segments.items()):
             raise ValueError('插件镜像地址重叠')
         segments[at] = info['image']
         auto |= 1 << slot
+    _check_slots(services)
     for serial, address in enumerate(DIRECTORIES, 1):
         segments[address] = _directory(records, serial, auto)
     return segments
@@ -247,29 +285,25 @@ def snapshot(raw: bytes, build: bytes = None) -> dict[int, dict]:
     if index is None:
         return {}
     serial, auto, pending, purge, records = index
-    capacities, shadows = ((LEGACY_CAPACITY, LEGACY_SHADOW) if len(records) == 2 else
-                           (CAPACITY, SHADOW))
     result = {}
     for i, record in enumerate(records):
         bit = 1 << i
         if not any(record) or purge & bit:
             continue
-        size, api = MANIFEST.unpack_from(record)[5:7]
-        at = ADDRESS[i]
-        if i == 3 and api == TTS_ABI:
-            at, capacities = TTS_ADDRESS, TTS_LIMIT
-            shadows = (*SHADOW[:3], ((0xA80000, 0x40000),))
-        if size > capacities[i]:
+        version, size, api = MANIFEST.unpack_from(record)[4:7]
+        at, capacity, backup = _layout(i, version, api, len(records))
+        if size > capacity:
             raise ValueError('插件清单中的镜像长度超出插槽容量')
         if pending & bit:
-            image = b''.join(raw[start:start + length] for start, length in shadows[i])[:size]
+            image = b''.join(raw[start:start + length] for start, length in backup)[:size]
         else:
             image = raw[at:at + size]
-        info = _inspect(record, image, build, capacities)
+        info = _inspect(record, image, build, len(records))
         if info['id'] != i:
             raise ValueError('快照中插件与插槽不匹配')
         info.update(serial=serial, autostart=bool(auto & bit), pending=bool(pending & bit))
         result[i] = info
+    _check_slots(result)
     return result
 
 
@@ -325,14 +359,13 @@ def migration_segments(raw: bytes, application: bytes) -> dict[int, bytes]:
         return segments
     serial, _, _, _, _ = index
     services = snapshot(raw, build)
+    _check_slots(services, application)
     records = [b''] * count
     auto = 0
     for slot, info in services.items():
         records[slot] = info['record']
-        modern = TTS_MARKER in application
-        if (slot == 3 and modern != (info['build'] == TTS_ABI)) or (modern and info['size'] > TTS_LIMIT[slot]):
-            raise ValueError('原生插件布局与目标不匹配')
-        segments[TTS_ADDRESS if modern and slot == 3 else ADDRESS[slot]] = bytes(info['image'])
+        at = _layout(slot, info['version'], info['build'], count)[0]
+        segments[at] = bytes(info['image'])
         if info['autostart']:
             auto |= 1 << slot
     for offset, at in enumerate(DIRECTORIES):
@@ -343,13 +376,16 @@ def migration_segments(raw: bytes, application: bytes) -> dict[int, bytes]:
 def _bundle(folder, slot, app):
     modern = TTS_MARKER in app
     path = Path(folder) / bundle_names(app)[slot]
-    maximum = (TTS_LIMIT if modern else CAPACITY)[slot] + ZIP_OVERHEAD
+    limits = RADIO_LIMIT if RADIO_MARKER in app else TTS_LIMIT if modern else CAPACITY
+    maximum = limits[slot] + ZIP_OVERHEAD
     if not path.is_file() or path.stat().st_size > maximum:
         raise ValueError(f'请将配套插件放入 {path}')
     with path.open('rb') as fp:
         data = fp.read(maximum + 1)
-    if slot == 3 and modern != (inspect_zip(data)['build'] == TTS_ABI):
-        raise ValueError('不兼容的第四槽服务')
+    info = inspect_zip(data)
+    if info['id'] != slot:
+        raise ValueError('插件和插槽编号不匹配')
+    _check_slots({slot: info}, app)
     return data
 
 
@@ -371,6 +407,8 @@ def upgrade_segments(raw: bytes, old_app: bytes, new_app: bytes, folder: Path) -
     new = build_id(new_app)
     old_count, count = slots_for(old_app), slots_for(new_app)
     # 旧四槽 → 新三槽沿用同一 CVD2 布局。反向不提供保留降级。
+    if RADIO_MARKER in old_app and RADIO_MARKER not in new_app:
+        raise ValueError('新版电台布局不支持保留降级')
     if offline(old_app) and not offline(new_app):
         raise ValueError("离线 ASR 布局不支持保留降级")
     was_tts, modern = TTS_MARKER in old_app, TTS_MARKER in new_app
@@ -383,7 +421,10 @@ def upgrade_segments(raw: bytes, old_app: bytes, new_app: bytes, folder: Path) -
     if old is not None:
         serial, auto, pending, purge, _ = index or (0, 0, 0, 0, ())
         services = snapshot(raw, old)
+        _check_slots(services, old_app)
         if old == new and old_count == count and was_tts == modern:
+            if (RADIO_MARKER in old_app) != (RADIO_MARKER in new_app):
+                raise ValueError('相同构建标识的原生插件布局不一致')
             return {}
         if pending or purge:
             raise ValueError('还有待生效的服务安装或移除，请先重新启动原引擎')
@@ -419,11 +460,13 @@ def upgrade_segments(raw: bytes, old_app: bytes, new_app: bytes, folder: Path) -
         records[slot] = info['record']
         image = info['image']
         mask |= 1 << slot
-        for address, capacity in SHADOW[slot]:
+        for address, capacity in _layout(slot, info['version'], info['build'], count)[2]:
             if not image:
                 break
             chunk, image = image[:capacity], image[capacity:]
             segments[address] = chunk.ljust((len(chunk) + SECTOR - 1) // SECTOR * SECTOR, b'\xff')
+        if image:
+            raise ValueError('插件备用区空间不足')
     # 原主区不改动，先写无效目录或较旧目录，保留原目录用于掉电重试。
     target = DIRECTORIES[0]
     if index and _index_at(raw, target) == index:

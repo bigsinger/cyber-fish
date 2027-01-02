@@ -10,7 +10,7 @@ from pathlib import Path
 from elftools.elf.elffile import ELFFile
 from elftools.elf.relocation import RelocationSection
 
-SLOTS = {'asr': (0x630000, 0xD0000), 'radio': (0x740000, 0x10000),
+SLOTS = {'asr': (0x630000,0x90000), 'radio': (0x6C0000,0x40000),
          'calendar': (0x750000, 0x10000)}
 MODELS = {'wake_metadata', 'wake_index', 'wake_data', 'asr_pinyin'}
 # 仅放行主机中已有运行态检查的入口。新增入口要先核对 services::mapped / on 保护。
@@ -141,6 +141,11 @@ def _check(elf):
             payload[lo:hi]=bytes(hi-lo)
             if found != MODELS:
                 raise ValueError('缺少唤醒模型数据或索引')
+        if slot == 'radio':
+            lo, hi = (labels.get(key, 0) - data['sh_addr'] for key in ('__aac_begin', '__aac_end'))
+            if lo != 0 or not 0 < hi <= len(payload):
+                raise ValueError('AAC 库只读段边界错误')
+            payload[lo:hi] = bytes(hi - lo)
         if slot == 'calendar':
             lo, hi = (labels.get(key, 0) - data['sh_addr'] for key in ('__cbcal_begin', '__cbcal_end'))
             if lo != 0 or not 0 <= hi <= len(payload):

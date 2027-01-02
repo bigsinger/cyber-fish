@@ -187,8 +187,12 @@ static int esp_transport_read(bool,char *p,unsigned n,int timeout){
     memcpy(p,wire.data()+offset,n);offset+=n;return int(n);
 }
 #include "../player.h"
+#define BOX_RADIO_TS_FIXTURES 1
+#include "ts.cpp"
+#undef BOX_RADIO_TS_FIXTURES
 static void checkNetwork(){
-    if(stopAt&&elapsed>=stopAt)boxRadio::cancel.store(true);
+    // 与 radio.h 的 stop() 一样同时取消拉流和释放播放请求。
+    if(stopAt&&elapsed>=stopAt&&!boxRadio::cancel.exchange(true))boxRadio::Player::release();
     if(boxRadio::phase.load()!=boxRadio::Offline)return;
     offlineSeen=true;
     if(rejoinAt&&elapsed>=rejoinAt)boxRadio::onlineLink.store(true);
@@ -241,6 +245,93 @@ static void play(const std::string &wire,unsigned failuresBeforeSuccess=0,
         assert(request.find(icy?"Accept-Encoding: identity;q=1,*;q=0\r\n":
                                  "Accept-Encoding: identity\r\n")!=std::string::npos);
         assert(request.find("\r\n\r\n")==request.size()-4);
+    }
+}
+// 不访问网络。按实际发出的请求逐个交付响应，相同 URL 支持返回不同的滑动窗口。
+struct Route {
+    std::string path,wire;
+};
+static std::vector<Route> routes;
+static void scripted(const char *path,std::initializer_list<Route> replies){
+    assert(!onRead&&!prefixBytes&&!pausedLinks);
+    const char *saved=address;
+    const std::string base=std::string("http://localhost")+path;
+    address=base.c_str();
+    routes=replies;
+    onRead=[](){
+        if(offset)return;
+        assert(connected&&connected<=routes.size()&&openSockets==1);
+        const auto &r=routes[connected-1];
+        assert(requests.back().find("GET "+r.path+" HTTP/1.1\r\nHost: localhost\r\n")==0);
+        (connected==1?response:continuation)=r.wire;
+    };
+    play("");
+    assert(connected==routes.size()&&!radioaac_mock::count&&!speakerDriver::playing());
+    onRead=nullptr;routes.clear();address=saved;
+}
+static std::string typed(const char *type,const std::string &body){
+    return std::string("HTTP/1.1 200 OK\r\nContent-Type: ")+type+
+           "\r\nContent-Length: "+std::to_string(body.size())+"\r\n\r\n"+body;
+}
+static std::string adtsFrames(unsigned count){
+    // 48 kHz 双声道 AAC-LC，ADTS 每帧 128 字节。帧负载仅供桌面解码替身计数。
+    std::string frame=tsFixture::bytes({0xff,0xf1,0x4c,0x80,0x10,0x1f,0xfc}),data;
+    frame.resize(128,0);
+    while(count--)data+=frame;
+    return data;
+}
+static void verifyPlaylists(){
+    using namespace boxRadio;
+    const auto m3u=typed("audio/x-mpegurl","\xef\xbb\xbf#EXTM3U\r\n#EXTINF:-1,示例\r\n../live.mp3?a=1\r\n");
+    scripted("/list/demo.m3u",{{"/list/demo.m3u",m3u},{"/live.mp3?a=1",file(frames(400,64))}});
+    assert(phase==Idle&&!strcmp(streamFormat.load(),"M3U")&&!strcmp(codecName.load(),"MP3"));
+    assert(decoded==400&&rate==48000&&!segments&&!retries&&!gaps);
+    const auto manifest=[](const std::string &list){
+        return typed("application/vnd.apple.mpegurl","#EXTM3U\n"+list);
+    };
+    const auto master=manifest("#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x480\npicture.m3u8\n"
+                               "#EXT-X-MEDIA:TYPE=AUDIO,DEFAULT=YES,URI=\"audio/radio.m3u8?q=1\"\n");
+    const std::string child="/station/audio/radio.m3u8?q=1";
+    const auto window=[&](unsigned n,bool end){
+        return manifest("#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:"+std::to_string(n)+
+             "\n#EXTINF:2.048,\n../"+std::to_string(n)+".ts\n#EXTINF:2.048,\n../"+
+             std::to_string(n+1)+".ts\n"+(end?"#EXT-X-ENDLIST\n":""));
+    };
+    const auto ts=typed("video/mp2t",tsFixture::segment(adtsFrames(96)));
+    // 三份列表、两次刷新。相邻窗口重叠一段，四个分片应各取一次。
+    scripted("/station/root.m3u8",{{"/station/root.m3u8",master},{child,window(700,false)},
+        {"/station/700.ts",ts},{"/station/701.ts",ts},{child,window(701,false)},
+        {"/station/702.ts",ts},{child,window(702,true)},{"/station/703.ts",ts}});
+    assert(phase==Idle&&!strcmp(streamFormat.load(),"HLS")&&!strcmp(codecName.load(),"AAC"));
+    assert(segments==4&&!skippedSegments&&!duplicates&&decoded==384&&rate==48000);
+    assert(!gaps&&!retries&&firstOutput<2000&&elapsed>=8192);
+    // 在 TS 包内部短断，重取同一段应准确接续，不重播前半段，也不丢失半包。
+    scripted(child.c_str(),{{child,window(22,true)},{"/station/22.ts",ts.substr(0,5939)},
+        {"/station/22.ts",ts},{"/station/23.ts",ts}});
+    assert(phase==Idle&&segments==2&&retries==1&&!gaps&&!skippedSegments&&decoded==192);
+    // 直播窗口跳号不能卡在旧序号。正常记下漏掉的分片数。
+    scripted(child.c_str(),{{child,window(30,false)},{"/station/30.ts",ts},{"/station/31.ts",ts},
+        {child,window(33,true)},{"/station/33.ts",ts},{"/station/34.ts",ts}});
+    assert(phase==Idle&&segments==4&&skippedSegments==1&&decoded==384&&!gaps);
+    // 分片直接承载 ADTS，首帧和末帧都可能跨网络包，列表还可能短暂不变。
+    const auto raw=typed("audio/aac",adtsFrames(96));
+    const auto start=manifest("#EXT-X-TARGETDURATION:2\n#EXTINF:2.048,\n1.aac\n#EXTINF:2.048,\n2.aac\n");
+    const auto end=manifest("#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:1\n"
+                            "#EXTINF:2.048,\n2.aac\n#EXTINF:2.048,\n3.aac\n#EXT-X-ENDLIST\n");
+    scripted("/plain.m3u8",{{"/plain.m3u8",start},{"/1.aac",raw},{"/2.aac",raw},
+        {"/plain.m3u8",start},{"/plain.m3u8",end},{"/3.aac",raw}});
+    assert(phase==Idle&&segments==3&&!skippedSegments&&decoded==288&&!gaps&&!retries);
+    // 刷新间隔内点击停止，须及时释放解码器和套接字，不能继续拉清单。
+    stopAt=375;
+    scripted("/stop.m3u8",{{"/stop.m3u8",start},{"/1.aac",raw},{"/2.aac",raw}});
+    assert(phase==Idle&&segments==2&&decoded&&elapsed>=stopAt&&elapsed<stopAt+50);
+    stopAt=0;cancel.store(false);
+    // 密钥与不支持的格式一律在解析清单时拒绝，不再对密钥或分片发出请求。
+    for(const char *tag:{"#EXT-X-KEY:METHOD=AES-128,URI=\"key\"","#EXT-X-MAP:URI=\"init.mp4\"",
+                         "#EXT-X-BYTERANGE:2048@0"}){
+        scripted("/bad.m3u8",{{"/bad.m3u8",manifest(std::string("#EXT-X-TARGETDURATION:2\n")+
+            tag+"\n#EXTINF:2,\nclip.ts\n#EXT-X-ENDLIST\n")}});
+        assert(phase==Failed&&*boxRadio::fault.load()&&!segments&&!decoded&&!samples&&!retries);
     }
 }
 static void verifyPacing(const std::string &audio,unsigned bytesPerSecond){
@@ -464,7 +555,7 @@ static void verifyHandoff(){
     using namespace boxRadio;
     std::unique_ptr<Player> p(new Player);
     p->version=speakerDriver::detail::snapshot().version;
-    p->hz=48000;p->live=true;p->quick=true;p->cursor=p->count=0;
+    p->hz=48000;p->codec=Encoding::Mp3;p->live=true;p->quick=true;p->cursor=p->count=0;
     p->hardError=nullptr;
     p->beginAttempt();
     rate.store(p->hz);cancel.store(false);badFrame.store(false);onlineLink.store(true);
@@ -656,6 +747,7 @@ int main(){
     assert(!boxRadio::decoded&&boxRadio::phase==boxRadio::Failed&&!speakerDriver::playing());
     play(file(body),7);
     verifyNoStart();
+    verifyPlaylists();
     verifyAsyncTls();
     verifyFirstBurst();
     verifyLiveStartupAndRefill();

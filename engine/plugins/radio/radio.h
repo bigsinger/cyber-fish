@@ -13,7 +13,7 @@ namespace boxRadio {
 static portMUX_TYPE control=portMUX_INITIALIZER_UNLOCKED;
 }
 
-// 电台只播放已保存的 MP3 直链。闹钟和提醒按引用读取，不复制地址。
+// 电台按保存的直链或播放列表播放。闹钟和提醒按引用读取，不复制地址。
 namespace boxRadio {
 #define BOX_RADIO_API __attribute__((noinline,noclone,used))
 static Preferences *storage;
@@ -43,7 +43,7 @@ static BOX_RADIO_API void init(Preferences &store,bool on){
     if(!on)stop();
 }
 
-static constexpr unsigned playerStack=9216;
+static constexpr unsigned playerStack=11264;
 static void consume(void *context){
 #ifdef CYBERBOX_PLUGIN_METER
     // 只在直播持有解码器时记到电台。普通文件播放不计入此插件。
@@ -88,12 +88,13 @@ static BOX_RADIO_API void tick(uint32_t now,bool muted,bool online,bool voiceBus
     char url[sizeof(nextUrl)];memcpy(url,nextUrl,sizeof(url));
     portEXIT_CRITICAL(&control);
     flowPct.store(-1);standby.store(false);handoffs.store(0);probes.store(0);attemptTls.store(0);
+    clearFormat();
     decoded.store(0);gaps.store(0);retries.store(0);bitrate.store(0);rate.store(0);
     fault.store("");phase.store(Connecting);
     attempt.store(0);recoveries.store(0);clearAttempt();
     if(!online){failedToStart("请先连接家庭网络");return;}
     if(speakerDriver::playing()||boxSound::running){failedToStart("扬声器正在使用，请先停止音效");return;}
-    if(!speakerDriver::enable()||!boxMp3::prepare()){failedToStart("无法初始化 MP3 解码器");return;}
+    if(!speakerDriver::enable()||!boxMp3::prepare()){failedToStart("无法初始化音频缓冲");return;}
     void *mem=heap_caps_malloc(sizeof(Player),MALLOC_CAP_8BIT|MALLOC_CAP_SPIRAM);
     if(!mem){failedToStart("电台缓冲空间不足");return;}
     auto *p=new(mem) Player;
@@ -345,7 +346,9 @@ static BOX_RADIO_API esp_err_t http(httpd_req_t *r){
              attempt.load(),attemptBytes.load(),attemptStatus.load(),connectMs.load(),waitMs.load(),
              netErr.load(),tlsError.load(),recoveries.load());
     unsigned hz=rate.load();
-    unsigned played=hz?unsigned(uint64_t(decoded.load())*(hz>=32000?1152000:576000)/hz):0;
+    j.append(",\"format\":\"%s\",\"codec\":\"%s\",\"segments\":%u,\"skippedSegments\":%u",
+             streamFormat.load(),codecName.load(),segments.load(),skippedSegments.load());
+    unsigned played=hz?unsigned(uint64_t(decoded.load())*(codecName.load()[0]=='A'?1024000:hz>=32000?1152000:576000)/hz):0;
     j.append(",\"tls\":%s,\"tlsTries\":%u,\"duplicates\":%u,\"stalls\":%u,\"transitMs\":%u,\"audioMs\":%u",
              secure.load()?"true":"false",tlsTries.load(),duplicates.load(),stalls.load(),transitMs.load(),played);
     j.append(",\"firstByteMs\":%u,\"inputMs\":%u,\"inputSpanMs\":%u,\"reads\":%u",

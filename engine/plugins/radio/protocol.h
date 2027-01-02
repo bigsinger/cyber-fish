@@ -117,7 +117,7 @@ struct HTTP {
     char line[768],location[urlMax+1];
     unsigned used,total,status,interval,nextMeta,metadata,chunk,left;
     enum Stage:uint8_t {Headers,Size,Data,CR,LF,End} stage;
-    bool chunked,sized,redirect,unsupported;
+    bool chunked,sized,redirect,unsupported,playlist,transport;
     const char *error;
 
     void reset(){memset(this,0,sizeof(*this));}
@@ -144,7 +144,7 @@ struct HTTP {
         }
         if(!*line){
             if(redirect){stage=End;return true;}
-            if(unsupported)return fail("需要 MP3 直链，不支持网页、播放列表或其他编码");
+            if(unsupported)return fail("不支持网页或该流的编码，请用 MP3、AAC、M3U 或 M3U8");
             nextMeta=interval;
             stage=chunked?Size:(sized&&!left)?End:Data;
             return true;
@@ -170,7 +170,14 @@ struct HTTP {
             sized=true;
         }else if(!strcasecmp(line,"Content-Type")){
             value[strcspn(value,"; ")]=0;
-            if(strcasecmp(value,"audio/mpeg")&&strcasecmp(value,"audio/mpeg3")&&
+            playlist=!strcasecmp(value,"application/vnd.apple.mpegurl")||!strcasecmp(value,"application/x-mpegurl")||
+                     !strcasecmp(value,"application/mpegurl")||!strcasecmp(value,"audio/mpegurl")||
+                     !strcasecmp(value,"audio/x-mpegurl")||!strcasecmp(value,"application/m3u8")||
+                     !strcasecmp(value,"audio/m3u")||!strcasecmp(value,"audio/x-m3u");
+            transport=!strcasecmp(value,"video/mp2t")||!strcasecmp(value,"audio/mp2t");
+            if(!playlist&&!transport&&strcasecmp(value,"text/plain")&&strcasecmp(value,"audio/aac")&&
+               strcasecmp(value,"audio/aacp")&&strcasecmp(value,"audio/x-aac")&&strcasecmp(value,"audio/adts")&&
+               strcasecmp(value,"audio/mpeg")&&strcasecmp(value,"audio/mpeg3")&&
                strcasecmp(value,"audio/x-mpeg")&&strcasecmp(value,"audio/mp3")&&
                strcasecmp(value,"audio/x-mp3")&&strcasecmp(value,"application/octet-stream"))
                 unsupported=true;

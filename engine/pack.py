@@ -193,7 +193,7 @@ def publish_plugins(work, out, key=None):
         if len(image)<1024 or image[128:1024] in app:
             raise ValueError("原生插件仍在主应用中或插件不完整")
         if key.is_file():
-            blob=servicebank.make_zip(i,image,servicebank.TTS_ABI if i == 3 else build,key,version=0x040c01)
+            blob=servicebank.make_zip(i,image,servicebank.TTS_ABI if i == 3 else build,key,version=0x040d00)
         else:
             # 没有发行密钥时，仅可复用逐字节等价的同构建官方产物。
             existing=Path(__file__).resolve().parents[1]/"packages/plugins"/(name+".zip")

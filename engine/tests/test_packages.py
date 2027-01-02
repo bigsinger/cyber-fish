@@ -40,6 +40,22 @@ class Distribution(unittest.TestCase):
         with self.assertRaises(ValueError):
             pack.unpack(pack.compress(licensed), engine=True)
 
+    @unittest.skipUnless(PAIRED and (SOURCE/'plugins/radio.zip').exists(), '无有声插件发行包')
+    def test_radio_license(self):
+        import servicebank
+        with ZipFile(FACTORY) as z:
+            app = z.read('app-0x010000.bin')
+        if servicebank.RADIO_MARKER not in app:
+            self.skipTest('旧版 MP3 引擎')
+        radio = (SOURCE/'plugins/radio.zip').read_bytes()
+        info = servicebank.inspect_zip(radio, servicebank.build_id(app))
+        self.assertEqual(info['id'], 1)
+        image = info['image']
+        self.assertLessEqual(len(image), servicebank.RADIO_LIMIT[1])
+        notice = (ROOT/'engine/third_party/radioaac/LICENSE').read_bytes()
+        self.assertTrue(image.endswith(notice))
+        self.assertNotIn(image[128:1024], app)
+
     def test_voice_license(self):
         core = {name: name.encode() for name in pack.CORE}
         licenses = {"LICENSE-ESP-SR.txt", "LICENSE-Apache-2.0.txt"}

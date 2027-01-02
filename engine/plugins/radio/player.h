@@ -1,5 +1,6 @@
 #pragma once
-// 生产者收包并校准帧边界。I²S 任务独占已有的 minimp3 实例，渲染任务不读网络、不解码。
+#include "streamaudio.h"
+// 网络任务校准帧边界；I²S 任务独占所选解码器，渲染不参与网络、解码。
 namespace boxRadio {
 constexpr unsigned fifoBytes=512*1024,initialMs=4800;
 static std::atomic<unsigned> rate{0},readySamples{0},targetMs{initialMs},resyncs{0},wireBytes{0},worstWait{0},lastStatus{0};
@@ -57,7 +58,10 @@ struct Player {
     Endpoint url;
     char source[urlMax+1],request[768];
     uint8_t packet[4096];
-    uint8_t carry[sizeof(packet)+2*boxMp3::capacity+8];
+    uint8_t carry[sizeof(packet)+2*maxCompressed+8];
+    uint8_t compressed[maxCompressed];
+    radioaac::Decoder aac;
+    Encoding codec=Encoding::Unknown;
     unsigned used,hz,skipped,invalid,received;
     uint64_t delivered=0;
     // 保存最近帧在 FIFO 内的偏移，不复制 PCM。256 帧即使按最大帧长也小于 FIFO。
@@ -135,21 +139,32 @@ struct Player {
             if(starved&&!end&&!primed(available))return 0;
             unsigned pos=readAt.load();
             boxMp3::Info f={};
-            copy(pos,d.frame,4);
-            unsigned n=boxMp3::frameSize(d.frame,f);
-            if(n<4||n>boxMp3::capacity||f.rate!=hz){badFrame.store(true);return 0;}
-            copy(pos,d.frame,n);
+            Encoding enc=Encoding::Unknown;
+            copy(pos,compressed,7);
+            const unsigned n=frameBytes(compressed,7,f,enc);
+            if(!n||f.rate!=hz||enc!=codec||n>writeAt.load()-pos||f.samples>available){badFrame.store(true);return 0;}
+            copy(pos,compressed,n);
             readySamples.fetch_sub(f.samples);
             readAt.store(pos+n);
-            mp3dec_frame_info_t info={};
-            int count=mp3dec_decode_frame(&d.dec,d.frame,int(n),d.pcm,&info);
-            if(count!=int(f.samples)||info.frame_bytes!=int(n)||info.frame_offset||
-               info.hz!=int(hz)||info.layer!=3||(info.channels!=1&&info.channels!=2)){
-                // 直播首帧可能缺少 bit reservoir，跳过并给解码器少量恢复机会。
+            int got=0;
+            if(enc==Encoding::Aac){
+                unsigned outRate=0;
+                got=aac.decode(compressed,n,d.pcm,sizeof(d.pcm)/sizeof(*d.pcm),outRate);
+                if(outRate!=hz)got=-1;
+                d.channels=1;
+            }else{
+                mp3dec_frame_info_t info={};
+                got=mp3dec_decode_frame(&d.dec,compressed,int(n),d.pcm,&info);
+                if(info.frame_bytes!=int(n)||info.frame_offset||info.hz!=int(hz)||info.layer!=3||
+                   (info.channels!=1&&info.channels!=2))got=-1;
+                d.channels=unsigned(info.channels);
+            }
+            if(got!=int(f.samples)){
+                // 开头可能缺少参考帧，给解码器少量恢复机会。
                 if(++invalid>8)badFrame.store(true);
                 return 0;
             }
-            invalid=0;d.channels=unsigned(info.channels);d.offset=0;d.available=unsigned(count);
+            invalid=0;d.offset=0;d.available=unsigned(got);
             if(quick&&steadySamples<30*hz)steadySamples+=f.samples;
             decoded.fetch_add(1);
             if(starved||phase.load()!=Playing){starved=false;phase.store(Playing);}
@@ -228,29 +243,36 @@ struct Player {
         if(n>sizeof(carry)-used){hardError="音频分包过大";return false;}
         memcpy(carry+used,p,n);used+=n;
         unsigned pos=0;
-        while(used-pos>=4){
+        while(used-pos>=7){
             const uint8_t *head=carry+pos;
             boxMp3::Info f={},g={};
-            unsigned bytes=boxMp3::frameSize(head,f);
-            bool valid=bytes>=4&&bytes<=boxMp3::capacity;
+            Encoding enc=Encoding::Unknown,check=Encoding::Unknown;
+            unsigned bytes=frameBytes(head,used-pos,f,enc),second=0;
+            bool valid=bytes>0;
             if(valid){
-                if(used-pos<bytes+(locked?0u:4u))break;
-                if(!locked)valid=boxMp3::frameSize(head+bytes,g)&&g.rate==f.rate;
+                if(used-pos<bytes)break;
+                if(!locked||matchTail){
+                    if(used-pos<bytes+7)break;
+                    second=frameBytes(head+bytes,used-pos-bytes,g,check);
+                    valid=second&&check==enc&&g.rate==f.rate;
+                }
             }
             if(!valid){
                 locked=false;++pos;
-                if(++skipped>65536){hardError="未识别到连续的 MP3 音频帧";return false;}
+                if(++skipped>65536){hardError="未找到连续的 MP3 或 AAC-LC 帧";return false;}
                 continue;
             }
             if(matchTail){
-                unsigned second=boxMp3::frameSize(head+bytes,g);
                 if(used-pos<bytes+second)break;
                 comparePrefix(head,bytes,second);
             }
             if(!hz){
+                if(enc==Encoding::Aac&&!aac.begin()){hardError="AAC 解码器内存不足";return false;}
+                codec=enc;codecName.store(enc==Encoding::Aac?"AAC":"MP3");
+                accountBuffers();
                 hz=f.rate;rate.store(hz);
                 bitrate.store(((bytes*hz+f.samples/2)/f.samples+62)/125);
-            }else if(hz!=f.rate){hardError="MP3 流中途改变采样率";return false;}
+            }else if(hz!=f.rate||enc!=codec){hardError="电台中途改变格式或采样率";return false;}
             if(skipped&&received)resyncs.fetch_add(1);
             skipped=0;locked=true;
             if(repeat&&same(repeat,head,bytes)){
@@ -302,6 +324,7 @@ struct Player {
         return !halted();
     }
 #include "standby.h"
+#include "hls.h"
     bool receive(esp_transport_handle_t &net){
         const uint32_t dial=millis();
         cdn=url.liveMP3();
@@ -320,7 +343,7 @@ struct Player {
 #ifdef ESP_PLATFORM
             track();
 #endif
-            if(live&&broadcast()){
+            if(live&&!piece&&broadcast()){
                 flow.observe(millis(),received,hz,writeAt.load()-readAt.load()>=fifoBytes*3/4);
                 if(quick&&cdn&&http.status==200&&manageSpare(net,first,last,false))continue;
                 if(hardError||halted())return false;
@@ -341,7 +364,7 @@ struct Player {
             if(cdn&&!live&&received&&n==0&&wait>=2100&&now-first>9500&&inputMs.load()<(now-first)/2){
                 stalled=true;stalls.fetch_add(1);lastDrop.store("slow");return false;
             }
-            if(!quick&&broadcast()&&received&&wait>=8000&&n>=0&&(!live||n>0))reserveMs(18000);
+            if(!piece&&!quick&&broadcast()&&received&&wait>=8000&&n>=0&&(!live||n>0))reserveMs(18000);
             if(n<=0){
                 waitMs.store(wait);
                 if(!n&&wait<waitLimit(wait))continue;
@@ -349,28 +372,21 @@ struct Player {
                 stalled=!n&&http.status==200&&(!http.sized||http.chunked);
                 if(stalled)stalls.fetch_add(1);
                 lastDrop.store(n<0?"disconnect":"timeout");
-                if(http.sized&&!http.chunked&&http.left)hardError="音频文件传输中断";
+                if(n<0&&http.stage==HTTP::Data&&!http.sized&&!http.chunked&&(piece||manifest))return true;
+                if(!piece&&!manifest&&http.sized&&!http.chunked&&http.left)hardError="音频文件传输中断";
                 return false;
             }
             if(!readCount.fetch_add(1)){first=now;firstByteMs.store(now-start);}
             waitMs.store(0);attemptBytes.fetch_add(unsigned(n));
             wireBytes.fetch_add(unsigned(n));
             bool ok=http.feed(packet,unsigned(n),[this,first](const uint8_t *p,unsigned k){
-                if(!live&&!received){
-                    quick=cdn&&broadcast();
-                    if(quick)targetMs.store(quickStartMs);
-                }
-                if(!live&&!quick&&broadcast()){
-                    if(shortPrefix)reserveMs(12000);
-                    if(millis()-first>10000&&inputMs.load()<5000)reserveMs(18000);
-                }
-                return push(p,k);
+                return ingest(p,k,first);
             });
             if(hz)inputMs.store(unsigned(uint64_t(received)*1000/hz));
             if(http.status){lastStatus.store(http.status);attemptStatus.store(http.status);}
             if(!ok){
                 // 同一直播 CDN 可能瞬时返回无流或上游错误。只给一次额外机会，避免循环重试。
-                if(cdn&&allowRetry&&(http.status==404||http.status==408||
+                if(((cdn&&allowRetry)||piece||reload)&&(http.status==404||http.status==408||
                    http.status==502||http.status==503||http.status==504)){
                     lastDrop.store("upstream");return false;
                 }
@@ -380,7 +396,7 @@ struct Player {
             // 环形缓冲满时的生产者等待不算网络抖动。
             last=millis();
             if(!live&&last-start>(broadcast()&&received?50000u:20000u)){
-                if(http.sized&&!http.chunked)hardError="音频文件传输过慢";
+                if(!piece&&!manifest&&http.sized&&!http.chunked)hardError="音频文件传输过慢";
                 else if(http.status==200){stalled=true;stalls.fetch_add(1);}
                 lastDrop.store("slow");return false;
             }
@@ -401,11 +417,12 @@ struct Player {
         hz=cursor=count=0;
         readAt.store(0);writeAt.store(0);readySamples.store(0);
     }
-    bool stream(bool tryTls){
-        beginAttempt();delivered=0;
-        if(!url.parse(source)){hardError="电台地址格式无效";return false;}
-        probeAllowed=url.tlsCandidate();
-        if(tryTls){url.tls=true;url.port=443;}
+    bool fetch(const char *link,bool upgrade=false){
+        strcpy(effective,link);
+        if(!url.parse(effective)){hardError="电台地址格式无效";return false;}
+        probeAllowed=!piece&&!lists&&url.tlsCandidate();
+        if(upgrade){url.tls=true;url.port=443;}
+        manifest=false;classified=false;prefixSize=0;
         for(unsigned redirect=0;redirect<=3&&!halted();++redirect){
             http.reset();
             esp_transport_handle_t net=url.tls?esp_transport_ssl_init():esp_transport_tcp_init();
@@ -425,18 +442,16 @@ struct Player {
 #endif
             esp_transport_destroy(net);
             if(!ok)return false;
-            if(!http.redirect){
-                if(!received){hardError="该地址没有可播放的 MP3 音频";return false;}
-                if(!live&&!begin())return false;
-                return true;
-            }
+            if(!http.redirect)return finishBody();
             probeAllowed=false;
-            if(!url.redirect(http.location))break;
+            bool secureOnly=url.tls;
+            if(!resolveUrl(effective,http.location,effective)||!url.parse(effective)||(secureOnly&&!url.tls))break;
         }
         hardError="跳转过多或地址无效，不允许 HTTPS 降级";
         return false;
     }
     void run(){
+        clearFormat();
         hardError=nullptr;hz=cursor=count=0;live=shortPrefix=cdn=false;
         handoffs.store(0);probes.store(0);standby.store(false);flow.reset();
         attempt.store(0);recoveries.store(0);clearAttempt();
@@ -505,7 +520,8 @@ struct Player {
         }
         transitMs.store(millis()-startedAt);
         readySamples.store(0);
-        if(badFrame.load())hardError="MP3 流中途损坏";
+        freeBuffers();
+        if(badFrame.load())hardError="音频帧解码失败，请检查编码格式";
         if(hardError&&!halted()){fault.store(hardError);phase.store(Failed);}
         else phase.store(Idle);
     }

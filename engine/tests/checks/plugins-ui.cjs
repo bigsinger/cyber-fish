@@ -359,12 +359,20 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   await upload(zip);await expectText(r+'.pluginSize','4.0.1');await wait();
   await click(r+'.pluginRun');await $('#radioBox').waitFor();
   await click('#radioAdd');await $('#radioName').fill('<b>晨间电台</b>');
-  for(const value of ['https://name:pass@radio.invalid/','https://radio.invalid/stream.m3u8','ftp://example.invalid/','https://radio.invalid/stream#abc']){
+  for(const value of ['https://name:pass@radio.invalid/','https://radio.invalid/station.pls','https://radio.invalid/show.htm','ftp://example.invalid/','https://radio.invalid/stream#abc']){
    await $('#radioUrl').fill(value);await click('#radioSave');await expectText('#radioNotice','MP3');
    assert.ok(!writes.includes('/radio'))
   }
   await $('#radioUrl').fill('https://radio.invalid/test.mp3');await click('#radioSave');await $('#station0').waitFor();
   assert.equal(await $('#station0 strong').textContent(),'<b>晨间电台</b>');assert.equal(await $('#station0 b').count(),0);
+  await expectText('#radioFormats','M3U8');
+  for(const suffix of ['list.m3u?station=71','index.M3U8?x=1&y=2','audio.aac','test.mp3']){
+   const address='https://radio.invalid/'+suffix;
+   await click('#station0 [aria-label^="编辑"]');
+   await $('#radioUrl').fill(address);await click('#radioSave');
+   await $('#radioEditor').waitFor({state:'hidden'});
+   assert.equal(stream.stations[0].url,address);assert.equal(stream.phase,'idle')
+  }
   await $('#radioMinutes').fill('1441');await click('#station0 button:last-child');await expectText('#radioNotice','1440');
   assert.equal(stream.phase,'idle');
   await $('#radioMinutes').fill('5');await click('#station0 button:last-child');await expectText('#radioState','收听中');
@@ -405,6 +413,14 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
    await expectText('#radioInfo','剩余 '+Math.floor(remaining/60)+' 分 '+remaining%60+' 秒');
    return $('#radioInfo').innerText()
   };
+  // 切片之间等清单刷新时没有数据到达，不能误报线路偏慢。换线路后清除历史分片状态。
+  const hls=await supply({format:'HLS',codec:'AAC',kbps:64,segments:11,skippedSegments:2,flowPct:0,bufferMs:1000});
+  assert.match(hls,/HLS · AAC · 64 kbps.*已收 11 段 · 跳过 2 段/);assert.doesNotMatch(hls,/偏慢/);
+  const list=await supply({format:'M3U',codec:'MP3',kbps:128,flowPct:100});
+  assert.match(list,/M3U · MP3 · 128 kbps/);assert.doesNotMatch(list,/HLS|段/);
+  const direct=await supply({format:'direct',codec:'AAC',segments:0,skippedSegments:0});
+  assert.match(direct,/AAC · 128 kbps/);assert.doesNotMatch(direct,/HLS|M3U|段/);
+  stream.codec='MP3';
   for(const [flowPct,bufferMs] of [[-1,0],[85,2000],[999,1000],[45,4001]]){
    const normal=await supply({flowPct,bufferMs,standby:false,handoffs:0});
    assert.doesNotMatch(normal,/偏慢|%|备用|接续/);
@@ -498,6 +514,9 @@ const errors=[],writes=[],reads=[],zip=Buffer.alloc(603);zip.writeUInt32LE(0x040
   }));
   assert.deepEqual(presetInfo.kinds,['知识','英语','故事','新闻','音乐','其他','其他']);
   assert.equal(new Set(presetInfo.presets.map(v=>v[1])).size,presetInfo.presets.length);
+  const cnr='http://ngcdn001.cnr.cn/live/zgzs/index.m3u8';
+  assert.deepEqual(presetInfo.presets.filter(([,u])=>u===cnr),[['新闻·中国之声',cnr]]);
+  assert.ok(await $('#radioChoices [data-category="新闻"] button[data-url="'+cnr+'"]').isEnabled());
   for(const [n,url] of presetInfo.presets){
    assert.ok(Buffer.byteLength(n)<=48&&url.length<=320&&/^https?:\/\//.test(url));
    assert.ok(presetInfo.groups.includes(n.split('·')[0]));

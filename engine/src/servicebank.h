@@ -21,13 +21,23 @@
 namespace servicebank {
 // 保持原有目录长度。第四个槽按独立的 TTS1 ABI 验证，不能加载旧原生服务。
 constexpr unsigned slots=4;
+#if defined(SERVICEBANK_TEST) && !defined(CYBERBOX_RADIO_413)
 constexpr uint32_t address(unsigned id){ return id==0?0x630000u:id==3?0x700000u:id<slots?0x740000u+((id-1)<<16):0; }
 constexpr uint32_t capacity(unsigned id){ return id==0?0xd0000u:id==3?0x40000u:id<slots?0x10000u:0; }
+#else
+// 声音识别、网络电台和 TTS 按物理页连续排列。保留旧日历和用户数据的地址。
+constexpr uint32_t address(unsigned id){ return id==0?0x630000u:id==1?0x6c0000u:id==2?0x750000u:id==3?0x700000u:0; }
+constexpr uint32_t capacity(unsigned id){ return id==0?0x90000u:id==1||id==3?0x40000u:id==2?0x10000u:0; }
+static_assert(address(0)+capacity(0)==address(1)&&address(1)+capacity(1)==address(3),"XIP slots");
+#endif
 constexpr uint32_t zipOverhead=482;
 namespace detail {
 constexpr unsigned page=4096;
 constexpr uint32_t indexBase=0xAF0000, imageMagic=0x31505643, indexMagic=0x32445643;
 inline uint32_t backup(unsigned id,uint32_t offset){
+#if !defined(SERVICEBANK_TEST) || defined(CYBERBOX_RADIO_413)
+    if(id==1)return 0xA40000+offset;
+#endif
     if(id==3)return 0xA80000+offset;
     if(id>0)return 0xAC0000+((id-1)<<16)+offset;
     return offset<0x90000?0x770000+offset:0xA40000+(offset-0x90000);
@@ -132,6 +142,9 @@ struct Hash {
 namespace detail {
 inline bool authorized(const Record &r,unsigned id,const uint8_t *build){
     const Manifest &h=r.h;
+#if !defined(SERVICEBANK_TEST) || defined(CYBERBOX_RADIO_413)
+    if(id<2&&h.version<0x040d00u)return false;
+#endif
     if(h.magic!=imageMagic||h.abi!=1||h.id!=id||h.target!=0x33535A58||
        !h.version||h.version>0xFFFFFF||!h.size||h.size>capacity(id)||
        memcmp(h.build,id==3?(const uint8_t*)CB_TTS_BUILD:build,32)||!r.n||r.n>sizeof(r.signature))return false;
@@ -247,7 +260,7 @@ public:
         if(!build||!io::available())return false;
 #ifndef SERVICEBANK_TEST
         // 无目录的出厂镜像也能让 Tools 区分各代原生服务区。
-        static const char layout[]="CBXIP4T1";
+        static const char layout[]="CBXIP4T1:CBRAD413";
         asm volatile("" :: "r"(layout));
 #endif
         memcpy(buildId,build,32);

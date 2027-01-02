@@ -15,7 +15,7 @@ script = (sdk/"qio_opi/sections.ld").read_text("utf8")
 libs = ("multinet5","wakenet","esp_audio_processor","dl_lib","c_speech_features","hufzip")
 voice = ("boxVoice","voiceMic","voiceBarge","voicewake","voiceEcho","voicebadge","voicecommands",
          "asrWords","voiceintent","voicepercent","voicedelta","voiceHttp","voiceConfig","voiceRules","voiceDefaults")
-slots = (("asr",0x630000,0xD0000,voice),("radio",0x740000,0x10000,("boxRadio","stationMatch")),
+slots = (("asr",0x630000,0x90000,voice),("radio",0x6C0000,0x40000,("boxRadio","stationMatch","radioaac")),
          ("calendar",0x750000,0x10000,("boxCalendar",)))
 extra = ""
 for name,offset,capacity,symbols in slots:
@@ -25,6 +25,11 @@ for name,offset,capacity,symbols in slots:
         if name=="asr":fields+=" .text._ZN2mn* .literal._ZN2mn*"
         # GCC 会把同一翻译单元的字符串在不同命名空间之间合并。只将专有模型和显式标注的日期数据随指令移动。
         body = "    *main.cpp.o("+fields+")\n" if part=="text" else "    BYTE(0)\n"
+        if name=="radio":
+            # 文本和定点常量表都留在可卸载的电台镜像中。
+            if part=="data":body="    __aac_begin = .;\n"
+            body += "    *librecaac.a:*("+" ".join(s+" "+s+".*" for s in patterns)+")\n"
+            if part=="data":body+="    __aac_end = .;\n"
         if name=="calendar" and part=="data":
             # 只有明确放入专用段的年表、字模等可进入日期服务只读页。
             body = "    __cbcal_begin = .;\n    *main.cpp.o(.rodata.cbcalendar.*)\n    __cbcal_end = .;\n"
@@ -66,6 +71,7 @@ def split(source,target,env):
                 raise ValueError("XIP linker not active: "+name)
             pos=ro["sh_addr"]-0x3c000000-offset
             image=text.data().ljust(pos,b'\xff')+ro.data()
+            if name=="radio":image+=b"\n"+(root/"radioaac/LICENSE").read_bytes()
             assert text["sh_addr"]==0x42000000+offset and len(text.data())<=pos and len(image)<=capacity
             (out/(name+".bin")).write_bytes(image)
             print("XIP",name,"text",text.data_size,"const",ro.data_size,"total",len(image))

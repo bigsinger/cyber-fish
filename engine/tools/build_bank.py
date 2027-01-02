@@ -171,6 +171,7 @@ def prepare(work,variant,local):
             ('static constexpr char voiceDefaults[]=R"CBVR('+rules+')CBVR";\n').encode())
         import voicewake, radio_net
         radio_net.prepare(work)
+        shutil.copytree(ROOT/"third_party/radioaac",work/"radioaac",dirs_exist_ok=True,ignore=shutil.ignore_patterns("tests"))
         layout=work/"partitions.csv"
         original="factory, app, factory, 0x10000, 0x3f0000,"
         if original not in layout.read_text("utf8"):
@@ -191,7 +192,7 @@ def prepare(work,variant,local):
             if source.is_dir():
                 shutil.copytree(source,work/"src"/plugin,dirs_exist_ok=True,ignore=shutil.ignore_patterns("tests"))
         ini=work/"platformio.ini"
-        ini.write_bytes(ini.read_bytes().replace(b"[env:aquarium]",b"[env:aquarium]\nextra_scripts = post:linkservices.py"))
+        ini.write_bytes(ini.read_bytes().replace(b"build_flags =",b"build_flags =\n    -Iradioaac\n    -Lradioaac\n    -lrecaac").replace(b"[env:aquarium]",b"[env:aquarium]\nextra_scripts = post:linkservices.py"))
     return work
 
 

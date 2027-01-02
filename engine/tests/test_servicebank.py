@@ -32,11 +32,13 @@ PRESENCE = b'presence' * 2901
 BLANK = b'\xff' * 0x1000000
 
 
-def load_cpp(folder):
+def load_cpp(folder, *, wide=False):
     src = HERE / 'checks' / 'servicebank.cpp'
-    out = folder / ('bank.dll' if os.name == 'nt' else 'bank.so')
+    out = folder / (('bank413' if wide else 'bank') + ('.dll' if os.name == 'nt' else '.so'))
+    define = 'CYBERBOX_RADIO_413'
     if os.name == 'nt' and not shutil.which('g++'):
-        cmd = f'cl.exe /nologo /std:c++14 /utf-8 /EHsc /LD /W4 "{src}" /Fe:bank.dll'
+        flag = f'/D{define}' if wide else ''
+        cmd = f'cl.exe /nologo /std:c++14 /utf-8 /EHsc /LD /W4 {flag} "{src}" /Fe:{out.name}'
         if not shutil.which('cl.exe'):
             where = Path(os.environ.get('ProgramFiles(x86)', '')) / 'Microsoft Visual Studio/Installer/vswhere.exe'
             if not where.is_file():
@@ -50,7 +52,8 @@ def load_cpp(folder):
             cmd = f'call "{vs}" -no_logo -arch=x64 && {cmd}'
         subprocess.run('cmd.exe /d /c ' + cmd, check=True, cwd=folder)
     elif shutil.which('g++'):
-        subprocess.run(['g++', '-std=c++14', '-fPIC', '-shared', '-Wall', '-Wextra', '-o', str(out), str(src)],
+        flags = [f'-D{define}'] if wide else []
+        subprocess.run(['g++', *flags, '-std=c++14', '-fPIC', '-shared', '-Wall', '-Wextra', '-o', str(out), str(src)],
                        check=True, cwd=folder)
     else:
         return None
@@ -69,6 +72,9 @@ class Services(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.folder = Path(cls.tmp.name)
         cls.cpp = load_cpp(cls.folder)
+        wide = cls.folder/'wide'
+        wide.mkdir()
+        cls.cpp413 = load_cpp(wide, wide=True)
         cls.key = cls.folder / 'temporary.pem'
         key = ec.generate_private_key(ec.SECP256R1())
         cls.key.write_bytes(key.private_bytes(ser.Encoding.PEM, ser.PrivateFormat.PKCS8, ser.NoEncryption()))
@@ -107,6 +113,8 @@ class Services(unittest.TestCase):
         if os.name == 'nt' and cls.cpp:
             import _ctypes
             _ctypes.FreeLibrary(cls.cpp._handle)
+            if cls.cpp413:
+                _ctypes.FreeLibrary(cls.cpp413._handle)
         cls.tmp.cleanup()
 
     def setUp(self):
@@ -413,6 +421,113 @@ class Services(unittest.TestCase):
             self.assertTrue(self.upload(1, sb.make_zip(1, RADIO, NEW, self.key)))
             self.assertTrue(self.cpp.applySlot(1))
             self.assertEqual(set(sb.snapshot(self.raw, NEW)), {1})
+
+    def test_413_layout_and_downgrade_guards(self):
+        import struct
+        origin = sb.API_MARKER + BUILD + sb.TTS_MARKER + b'/asr-model'
+        release = origin + sb.RADIO_MARKER
+        old_voice = sb.make_zip(0, b'v'*0xd0000, BUILD, self.key, 0x040c01)
+        old_radio = sb.make_zip(1, RADIO, BUILD, self.key, 0x040c01)
+        voice = sb.make_zip(0, b'a'*0x90000, BUILD, self.key, sb.RADIO_VERSION)
+        radio = sb.make_zip(1, b'r'*0x40000, BUILD, self.key, sb.RADIO_VERSION)
+        small = sb.make_zip(1, RADIO, BUILD, self.key, sb.RADIO_VERSION)
+        provider = struct.pack('<5I', 0x31535454, 12000, 15000, 240000, 0x42700040) + b'p'*90000
+        tts = sb.make_zip(3, provider, sb.TTS_ABI, self.key, 0x040e00)
+        # 即使独立 TTS 先升级，4.12 的电台仍在旧插槽。
+        old = sb.factory_segments({0: old_voice, 1: old_radio, 3: tts}, BUILD, 4)
+        self.assertEqual(old[0x740000], RADIO)
+        self.assertEqual(sb.snapshot(apply(self.raw, old), BUILD)[1]['image'], RADIO)
+        with self.assertRaisesRegex(ValueError, '降级'):
+            sb.upgrade_segments(BLANK, release, origin, None)
+        with self.assertRaises(ValueError):
+            sb.migration_segments(self.raw, release)
+        for slot, size in ((0, 0x90001), (1, 0x40001)):
+            with self.assertRaises(ValueError):
+                sb.make_zip(slot, bytes(size), BUILD, self.key, sb.RADIO_VERSION)
+        for pair in ((voice, old_radio), (old_voice, radio)):
+            with self.assertRaises(ValueError):
+                sb.factory_segments(dict(enumerate(pair)), BUILD, 4)
+        with self.assertRaises(ValueError):
+            sb.factory_segments({1: small}, BUILD, 2)
+        # 同一构建标识也不得误装两种布局中碰巧都能放下的电台。
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            for target, invalid in ((origin, small), (release, old_radio)):
+                (folder/'radio.zip').write_bytes(invalid)
+                with self.assertRaisesRegex(ValueError, '布局'):
+                    sb.preinstall_segments(target, folder, (1,))
+            (folder/'radio.zip').write_bytes(radio)
+            (folder/'tts.zip').write_bytes(tts)
+            parts = sb.preinstall_segments(release, folder, (1, 3))
+            self.assertEqual(parts[0x6c0000], b'r'*0x40000)
+            self.assertEqual(parts[0x700000], provider)
+            self.assertNotIn(0x740000, parts)
+        all_parts = sb.factory_segments({0: voice, 1: radio, 2: self.calendar, 3: tts}, BUILD, 4)
+        self.assertEqual(set(all_parts), {0x630000, 0x6c0000, 0x700000, 0x750000, *sb.DIRECTORIES})
+        src = apply(bytearray(BLANK), all_parts)
+        self.assertEqual(sb.migration_segments(src, release), all_parts)
+        self.assertEqual(sb.upgrade_segments(src, release, release, None), {})
+        with self.assertRaises(ValueError):
+            sb.migration_segments(src, origin)
+
+    def test_413_relayout_preserves_voice_radio_tts_and_schedule(self):
+        import struct
+        source = sb.API_MARKER + BUILD + sb.TTS_MARKER + b'/asr-model'
+        target = sb.API_MARKER + NEW + sb.TTS_MARKER + sb.RADIO_MARKER + b'/asr-model'
+        provider = struct.pack('<5I', 0x31535454, 12000, 15000, 240000, 0x42700040) + b't'*80000
+        old = {0: self.voice, 1: self.radio, 2: self.calendar,
+               3: sb.make_zip(3, provider, sb.TTS_ABI, self.key, 0x040b00)}
+        apply(self.raw, sb.factory_segments(old, BUILD, 4))
+        records = sb._read_index(self.raw)[-1]
+        apply(self.raw, {sb.DIRECTORIES[0]: sb._directory(records, 3, 0b1101)})
+        self.raw[0xa80000:0xac0000] = b'Z'*0x40000
+        self.raw[0xaf2000:0xb00000] = b'C'*0xe000
+        previous = bytes(self.raw)
+        payload = (b'A'*0x90000, b'R'*0x40000, CAL)
+        with tempfile.TemporaryDirectory() as tmp:
+            for i, data in enumerate(payload):
+                blob = sb.make_zip(i, data, NEW, self.key, sb.RADIO_VERSION)
+                (Path(tmp)/sb.LOCAL_NAMES[i]).write_bytes(blob)
+            patch = sb.upgrade_segments(self.raw, source, target, Path(tmp))
+        self.assertEqual(set(patch), {0x770000, 0xa40000, 0xad0000, 0xaf1000})
+        apply(self.raw, patch)
+        self.assertEqual(self.raw[:0x770000], previous[:0x770000])
+        self.assertEqual(self.raw[0x800000:0xa40000], previous[0x800000:0xa40000])
+        self.assertEqual(self.raw[0xa80000:0xad0000], previous[0xa80000:0xad0000])
+        self.assertEqual(self.raw[0xaf2000:], previous[0xaf2000:])
+        pending = sb.snapshot(self.raw, NEW)
+        self.assertEqual([pending[i]['image'] for i in range(4)], [*payload, provider])
+        self.assertEqual([pending[i]['pending'] for i in range(4)], [True, True, True, False])
+        self.assertFalse(pending[1]['autostart'])
+        migrated = apply(bytearray(BLANK), sb.migration_segments(self.raw, target))
+        self.assertFalse(any(v['pending'] for v in sb.snapshot(migrated, NEW).values()))
+        self.assertEqual(migrated[0x6c0000:0x700000], payload[1])
+        self.assertEqual(migrated[0xa40000:0xaf0000], BLANK[0xa40000:0xaf0000])
+        # 用新固件的真实 C++ 事务逻辑演练首次启动、网络更新、掉电重试和卸载。
+        bank = self.cpp413
+        if bank is None:
+            self.skipTest('缺少主机 C++ 编译器')
+        def mount():
+            self.assertTrue(bank.start((ct.c_ubyte * len(self.raw)).from_buffer(self.raw), self.handler, NEW))
+        mount()
+        self.assertEqual([bank.reads(i) for i in range(4)], [3, 1, 3, 3])
+        self.assertEqual(self.raw[0x6c0000:0x700000], payload[1])
+        self.assertEqual(self.raw[0x700000:0x700000+len(provider)], provider)
+        update = sb.make_zip(1, b'U'*0x40000, NEW, self.key, sb.RADIO_VERSION+1)
+        self.assertTrue(bank.upload(1, update, len(update), len(update)))
+        self.assertEqual(self.raw[0xa40000:0xa80000], b'U'*0x40000)
+        bank.failAfter(3)
+        self.assertFalse(bank.applySlot(1))
+        self.assertTrue(sb.snapshot(self.raw, NEW)[1]['pending'])
+        mount()
+        self.assertEqual(sb.snapshot(self.raw, NEW)[1]['image'], b'U'*0x40000)
+        self.assertTrue(bank.removeSlot(1, 0))
+        self.assertEqual(self.raw[0x6c0000:0x700000], BLANK[0x6c0000:0x700000])
+        self.assertEqual(self.raw[0xa40000:0xa80000], BLANK[0xa40000:0xa80000])
+        self.assertEqual(self.raw[0x630000:0x6c0000], payload[0])
+        self.assertEqual(self.raw[0x700000:0x700000+len(provider)], provider)
+        self.assertEqual(self.raw[0xa80000:0xac0000], previous[0xa80000:0xac0000])
+        self.assertEqual(self.raw[0xaf2000:], previous[0xaf2000:])
 
     def test_calendar_redundancy_and_migration(self):
         payload = b'{"year":2028,"days":[]}'

@@ -66,15 +66,15 @@ int main(){
         out.clear();
         assert(decode("HTTP/1.0 302 Found\r\nLocation: /radio\r\nContent-Type: text/html\r\n\r\n",step,out,true));
     }
-    for(auto item:{"Content-Type: audio/aac","Content-Type: audio/mpegurl","Content-Type: audio/mpeg-extra",
-                   "Content-Type: audio/x-mpegurl","Content-Encoding: gzip","Transfer-Encoding: bad","icy-metaint: 33x",
+    for(auto item:{"Content-Type: audio/ogg","Content-Type: video/mp4","Content-Type: audio/mpeg-extra",
+                   "Content-Type: text/html","Content-Encoding: gzip","Transfer-Encoding: bad","icy-metaint: 33x",
                    "Content-Length: 4294967296","Content-Length: 0\r\nContent-Length: 0"}){
         assert(rejected(string("HTTP/1.1 200 OK\r\n")+item+"\r\n\r\n"));
     }
     for(auto item:{"G\r\n","80000000\r\n","1\r\nQ\rX0\r\n","1\r\nQ\r\n0x00\r\n"}){
         assert(rejected(string(header)+"\r\n"+item));
     }
-    for(auto type:{"audio/mpeg","audio/mpeg3","audio/x-mpeg","audio/mp3","audio/x-mp3","application/octet-stream"}){
+    for(auto type:{"application/vnd.apple.mpegurl","audio/aac","audio/mpegurl","audio/x-mpegurl","video/mp2t","audio/mpeg","audio/mpeg3","audio/x-mpeg","audio/mp3","audio/x-mp3","application/octet-stream"}){
         string out;
         assert(decode(string("HTTP/1.1 200 OK\r\nContent-Type: ")+type+"; charset=UTF-8\r\nContent-Length: 3\r\n\r\nMP3",1,out)&&out=="MP3");
     }

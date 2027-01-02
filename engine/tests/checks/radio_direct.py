@@ -8,7 +8,7 @@ import time
 
 
 class Window:
-    """只认可同一条连接上持续解码的时间段。轮询中断也要重新计时。"""
+    """以同一条直连播放会话持续解码为准，HLS 正常换段不算重连。轮询中断也要重新计时。"""
     def __init__(self, seconds):
         self.length = seconds
         self.first = self.last = None
@@ -19,9 +19,12 @@ class Window:
             return ""
         a, b = self.first[1], self.last[1]
         kbps = 0.008 * (b["wireBytes"] - a["wireBytes"]) / self.elapsed
+        details = ""
+        if b.get("format") == "HLS":
+            details = f" HLS {b.get('codec', '')}，新增 {b['segments'] - a['segments']} 段，期间无跳段。"
         return (f"直连 {self.elapsed:.1f} 秒，解码 {self.decoded:.1f} 秒，"
                 f"接收均速 {kbps:.1f} kbps，最低缓存 {self.low} 毫秒，"
-                f"新增解码 {b['frames'] - a['frames']} 帧。")
+                f"新增解码 {b['frames'] - a['frames']} 帧。" + details)
 
     def sample(self, now, data):
         if data["phase"] != "playing" or not data["frames"]:
@@ -31,6 +34,8 @@ class Window:
             t, old = self.last
             if (not 0 < now - t <= 4 or data["frames"] <= old["frames"]
                     or data["audioMs"] <= old["audioMs"] or data["wireBytes"] < old["wireBytes"]
+                    or any(old.get(k) != data.get(k) for k in ("format", "codec", "skippedSegments"))
+                    or data.get("segments", 0) < old.get("segments", 0)
                     or any(old[k] != data[k] for k in
                            ("station", "attempt", "retries", "underruns", "stalls", "rate"))):
                 self.first = None
@@ -44,7 +49,8 @@ class Window:
         self.decoded = (data["audioMs"] - self.first[1]["audioMs"]) / 1000
         return (self.elapsed >= self.length and self.decoded >= self.length
                 and self.decoded >= self.elapsed * 0.99
-                and data["wireBytes"] > self.first[1]["wireBytes"])
+                and data["wireBytes"] > self.first[1]["wireBytes"]
+                and (data.get("format") != "HLS" or data["segments"] > self.first[1]["segments"]))
 
 
 def read(host, headers):
@@ -89,6 +95,8 @@ def main():
         now = time.monotonic()
         if data["phase"] not in ("idle", "error") and slot is None:
             slot = data["station"]
+        if data["phase"] == "error" and slot is not None:
+            print("电台错误", data.get("error", ""), "HTTP", data.get("httpStatus", 0))
         if slot is not None and (slot != data["station"] or data["phase"] in ("idle", "error")):
             break
         passed = w.sample(now, data)
@@ -98,6 +106,8 @@ def main():
                   "累计接收字节", data["wireBytes"], "缓存毫秒", data["bufferMs"],
                   "本次连接收到的音频秒数", round(data["inputMs"]/1000, 1),
                   "本次收包用时秒数", round(data["inputSpanMs"]/1000, 1),
+                  "格式", data.get("format", "direct"), data.get("codec", ""),
+                  "分段", data.get("segments", 0), "跳段", data.get("skippedSegments", 0),
                   "重连", data["retries"], "欠载", data["underruns"], flush=True)
             prev = status
         if passed:

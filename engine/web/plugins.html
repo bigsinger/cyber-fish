@@ -129,15 +129,15 @@
 <input id="radioName" type="text" maxlength="48" autocomplete="off" placeholder="英语·晨间播客">
 <label id="stationClassLabel" for="stationClass" hidden>电台分类</label>
 <select id="stationClass" hidden></select>
-<label for="radioUrl">MP3 直播直链</label>
-<input id="radioUrl" type="url" inputmode="url" maxlength="320" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="https://…">
-<small>使用有权收听的 HTTP 或 HTTPS 音频流，最多 320 字节。请勿填写网页、播放列表或含凭据的地址。</small>
+<label for="radioUrl">直播或播放列表地址</label>
+<input id="radioUrl" aria-describedby="radioFormats" type="url" inputmode="url" maxlength="320" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="https://…">
+<small id="radioFormats">支持 MP3、AAC-LC 直链和 M3U、未加密的 M3U8（HLS）。请用有权收听的 HTTP 或 HTTPS 地址，最多 320 字节。请勿填写网页或账号密码。</small>
 <div class="row"><button type="button" id="radioRemove">删除</button><button type="button" id="radioCancel">取消</button><button type="button" id="radioSave" class="primary">保存电台</button></div>
 </div>
 <small id="radioNotice" role="status"></small>
 <div id="radioFilters" role="group" aria-label="按电台分类筛选"></div>
 <small id="radioSortHint" hidden>在「全部」中拖动左侧手柄排序，置顶电台排在前面。</small>
-<small id="radioEmpty" hidden>还没有电台。可从预设添加，也可自定义 MP3 直播地址。</small>
+<small id="radioEmpty" hidden>还没有电台。可从预设添加，也可填写直播或播放列表地址。</small>
 <div id="radioList" role="group" aria-label="已保存的电台"></div>
 <div id="radioPresets" role="group" aria-label="预设电台" hidden>
 <small>添加后从「我的电台」播放。直播内容和可用性可能变化，儿童收听前建议家长先试听。</small>

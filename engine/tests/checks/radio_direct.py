@@ -102,10 +102,14 @@ def main():
         passed = w.sample(now, data)
         status = data["phase"], data["attempt"], data["underruns"], int((now-start)/15)
         if status != prev:
+            # 分段直播会为各片建立短连接，单次收包时间不能代表整条直播。
+            timing = (("已解码秒数", round(data["audioMs"]/1000, 1))
+                      if data.get("format") in ("HLS", "M3U") else
+                      ("本次连接收到的音频秒数", round(data["inputMs"]/1000, 1),
+                       "本次收包用时秒数", round(data["inputSpanMs"]/1000, 1)))
             print(time.strftime("%H:%M:%S"), data["phase"], "连接", data["attempt"],
                   "累计接收字节", data["wireBytes"], "缓存毫秒", data["bufferMs"],
-                  "本次连接收到的音频秒数", round(data["inputMs"]/1000, 1),
-                  "本次收包用时秒数", round(data["inputSpanMs"]/1000, 1),
+                  *timing,
                   "格式", data.get("format", "direct"), data.get("codec", ""),
                   "分段", data.get("segments", 0), "跳段", data.get("skippedSegments", 0),
                   "重连", data["retries"], "欠载", data["underruns"], flush=True)

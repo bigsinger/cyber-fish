@@ -6,6 +6,8 @@ import subprocess
 from elftools.elf.elffile import ELFFile
 
 Import("env")
+# qio_opi 的应用启动时由 IDF 设置数据缓存，S3 只增大行宽，不改变 SRAM 分区。
+env.Append(LINKFLAGS=["-Wl,--wrap=rom_config_data_cache_mode"])
 root = Path(env["PROJECT_DIR"])
 sdk = Path(env.PioPlatform().get_package_dir("framework-arduinoespressif32"))/"tools/sdk/esp32s3"
 script = (sdk/"qio_opi/sections.ld").read_text("utf8")

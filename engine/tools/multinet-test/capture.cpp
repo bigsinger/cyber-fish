@@ -45,12 +45,43 @@ namespace voiceMic {
         return true;
     }
 }
+#include "../../plugins/asr/front.h"
+static std::atomic<unsigned> skipMs{0};
 #include "capture-under-test.h"
 static void finished(){
     if(producer.joinable())producer.join();
     assert(!voiceMic::active && services::meter::ram==0 && services::tasks[0]==0);
 }
+static void testLead(){
+    // 20 ms 的低电平片段在模型启动期间积压，首字需保留足够的前导样本。
+    Capture q;
+    int16_t *buf=(int16_t*)calloc(Capture::capacity,sizeof(int16_t));
+    assert(buf);
+    q.ring=buf;
+    services::meter::psram(0,Capture::capacity*2);
+    for(unsigned first:{0u,1u,17u,50u,241u}){
+        std::fill_n(buf,Capture::capacity,int16_t(11));
+        std::fill_n(buf+first*320,320,int16_t(-800));
+        q.published=(first+1)*320;
+        q.taken=0;
+        assert(q.seek(512));
+        unsigned at=q.taken;
+        assert(at%512==0&&at<=first*320&&at+asrFront::history+512>first*320);
+        assert(!at||at+asrFront::history<=first*320);
+        assert(!first||first<20||at>0);
+    }
+    q.taken=0;
+    std::fill_n(buf,Capture::capacity,int16_t(9));
+    assert(!q.seek(512));
+    // 紧跟在低噪声之后的轻声，不能只看固定的大音量阈值。
+    q.taken=0;
+    for(unsigned i=0;i<320;i+=2)buf[100*320+i]=-190;
+    assert(q.seek(512)&&q.taken<=100*320);
+    q.close();
+    finished();
+}
 int main(){
+    testLead();
     for(unsigned chunk:{512u,160u,1024u}){
         stop=false;limit=713;
         Capture stream;

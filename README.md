@@ -1,4 +1,4 @@
-# 赛博盒子 4.12.0
+# 赛博盒子 4.12.1
 
 **[在线试玩][demo]** · **[在线使用说明][guide]** · **[下载固件](packages/firmware/)** · **[十四个玩法 ZIP](packages/themes/)** · **[四个原生插件](packages/plugins/)** · [开发指南](docs/development/)
 

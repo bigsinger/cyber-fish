@@ -8,6 +8,7 @@
 #include "voicebarge.h"
 #include "asr/mn.h"
 #include "asr/words.h"
+#include "asr/front.h"
 
 // 单任务独占收音与识别，命令只在渲染线程执行。无网络和录音存储。
 namespace boxVoice {
@@ -196,22 +197,46 @@ struct Sample {
         return int16_t((pcm[i]*int(16000-f)+pcm[i+1]*int(f))/16000);
     }
 };
+static std::atomic<unsigned> readyMs{0},skipMs{0},endWaitMs{0},lastFeedMs{0},selfTailMs{0},selfSpeechMs{0},selfWorkMs{0};
 static void selfTest(){
     Sample sample;
     if(!sample.generate()){fail("自检需先启动空闲的 TTS 服务并留足内存");return;}
     Recognizer rec;
+    unsigned prepare=millis();
     if(interrupted()||!rec.ready())return;
+    readyMs.store(millis()-prepare);
     alignas(16) int16_t frame[1024];
-    const unsigned start=millis(),n=mn::samples(),length=6400+uint64_t(sample.count)*16000/sample.rate+19200;
-    int id=0;
-    unsigned score=0;
-    for(unsigned pos=0;!id&&pos<length&&!interrupted();pos+=n){
-        for(unsigned k=0;k<n;k++)frame[k]=sample.at(pos+k);
-        id=mn::feed(frame,n,score);
-        vTaskDelay(1);
+    const unsigned n=mn::samples(),length=6400+uint64_t(sample.count)*16000/sample.rate+19200;
+    // 扫描仅用于确定合成音的尾点和测量。识别器按真实时间逐帧取数，不能提前看未来帧。
+    unsigned end=0,first=0,seek=0;
+    asrFront::Lead lead;
+    bool spoken=false;
+    for(unsigned pos=0;pos<length&&!interrupted();pos+=asrFront::unit){
+        for(unsigned k=0;k<asrFront::unit;k++)frame[k]=sample.at(pos+k);
+        asrFront::Power p(frame);
+        if(p.audible())end=pos+asrFront::unit;
+        if(!spoken&&lead.open(p)){
+            first=pos;spoken=true;seek=asrFront::Lead::skip(pos,n);
+        }
+        if((pos/320)%32==31)vTaskDelay(1);
     }
+    int id=0;unsigned score=0,work=0;
+    const unsigned start=millis();
+    for(unsigned pos=seek;!id&&pos<length&&!interrupted();pos+=n){
+        const unsigned available=max(first+asrFront::unit,pos+n)/16;
+        while(!interrupted()&&millis()-start<available)vTaskDelay(1);
+        if(interrupted())break;
+        for(unsigned k=0;k<n;k++)frame[k]=sample.at(pos+k);
+        unsigned t=micros();
+        id=mn::feed(frame,n,score);
+        work+=unsigned(micros()-t);
+        if(!id)vTaskDelay(1);
+    }
+    const unsigned elapsed=millis()-start;
     Lock lock;
-    selfMs.store(millis()-start);selfConfidence.store(score);
+    selfMs.store(elapsed);selfConfidence.store(score);selfWorkMs.store(work/1000);
+    selfSpeechMs.store(end>first?(end-first)/16:0);
+    selfTailMs.store(elapsed>end/16?elapsed-end/16:0);
     if(const char *text=rec.result(id))strcpy(selfText,text);
     else fail(id== -2?"识别模型自检异常":"合成样本未匹配，请改用词表里的短句");
 }
@@ -264,6 +289,29 @@ struct Capture {
         }
         return true;
     }
+    // 采集任务保持原有数据发布顺序。查找起声时只放弃确认过的前导，始终给轻声保留回看窗口。
+    bool seek(unsigned frame){
+        asrFront::Lead lead;
+        unsigned pos=0;
+        while(!interrupted()){
+            const bool finished=done.load();
+            if(published.load()-pos<unit){
+                if(finished)return false;
+                vTaskDelay(1);continue;
+            }
+            asrFront::Power block(ring+pos%capacity);
+            if(lead.open(block)){
+                const unsigned cut=asrFront::Lead::skip(pos,frame);
+                taken.store(cut);skipMs.store(cut/16);
+                return true;
+            }
+            pos+=unit;
+            // 极轻声的兜底窗口。连续无声时只扫描电平，不持续调用模型。
+            if(pos>16000) taken.store(pos-16000);
+            if((pos/unit)%32==0)vTaskDelay(1);
+        }
+        return false;
+    }
     unsigned read(int16_t *out,unsigned need){
         const unsigned pos=taken.load();
         while(!done.load()&&published.load()-pos<need&&!interrupted())vTaskDelay(1);
@@ -295,11 +343,14 @@ static void session(unsigned op,const Config &c){
     bool held=op==Talk;
     while(seconds&&!interrupted()){
         state.store(Loading);
+        const unsigned prepare=millis();
         Capture input;
         if(!input.begin(held)||interrupted()||!rec.ready()||interrupted())break;
         const unsigned n=mn::samples(),deadline=millis()+1000*seconds;
         input.until.store(deadline);
+        readyMs.store(millis()-prepare);skipMs.store(0);endWaitMs.store(0);
         listenUntil.store(held?0:deadline);state.store(Listening);
+        if(!input.seek(n)){if(input.failed.load())fail("收音中断，请重试");listenUntil.store(0);break;}
         unsigned score=0,tail=0,audio=0;
         uint64_t work=0;
         int id=0;
@@ -316,11 +367,14 @@ static void session(unsigned op,const Config &c){
             const unsigned start=micros();
             id=mn::feed(buf,n,score);
             work+=unsigned(micros()-start);audio+=n;
+            lastFeedMs.store((millis()-prepare));
             mnAudioMs.store(audio/16);mnRunMs.store(unsigned(work/1000));
             if(id== -1){mn::reset();id=0;}
             if(id)break;
             vTaskDelay(1);
         }
+        const unsigned elapsed=millis()-prepare,through=80+skipMs.load()+audio/16;
+        endWaitMs.store(elapsed>through?elapsed-through:0);
         input.close();listenUntil.store(0);
         if(interrupted())break;
         const char *text=rec.result(id);

@@ -155,8 +155,11 @@ static __attribute__((noinline,noclone)) esp_err_t voiceHttp(httpd_req_t *r){
         j.append(",\"selfMs\":%u,\"selfDone\":%u,\"selfConfidence\":%u,\"selfText\":",
             v::selfMs.load(),v::selfDone.load(),v::selfConfidence.load());
         j.string(v::selfText);
-        j.append(",\"fifoPeak\":%u,\"overruns\":%u,\"mnAudioMs\":%u,\"mnRunMs\":%u}",
+        j.append(",\"fifoPeak\":%u,\"overruns\":%u,\"mnAudioMs\":%u,\"mnRunMs\":%u",
             v::fifoPeak.load(),v::overruns.load(),v::mnAudioMs.load(),v::mnRunMs.load());
+        j.append(",\"readyMs\":%u,\"skipMs\":%u,\"endWaitMs\":%u,\"feedMs\":%u,\"selfTailMs\":%u,\"selfSpeechMs\":%u,\"selfWorkMs\":%u}",
+            v::readyMs.load(),v::skipMs.load(),v::endWaitMs.load(),v::lastFeedMs.load(),
+            v::selfTailMs.load(),v::selfSpeechMs.load(),v::selfWorkMs.load());
     }
     httpd_resp_set_type(r,"application/json");
     httpd_resp_set_hdr(r,"Cache-Control","no-store");

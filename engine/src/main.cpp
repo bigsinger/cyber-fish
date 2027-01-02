@@ -1,4 +1,12 @@
 #include <Arduino.h>
+#if defined(CYBERBOX_SPEAKER) && defined(CYBERBOX_VOICE) && defined(CONFIG_IDF_TARGET_ESP32S3)
+// IDF 4.4.7 在初始化 PSRAM 前设置缓存。多次流式读取权重，采用 S3 支持的 64 B 数据行。
+// 原样保留容量、路数和内存布局。只在启动时配置，运行时不切换，DMA 仍使用片内块。
+extern "C" void __real_rom_config_data_cache_mode(uint32_t,uint8_t,uint8_t);
+extern "C" void IRAM_ATTR __wrap_rom_config_data_cache_mode(uint32_t size,uint8_t ways,uint8_t line){
+    __real_rom_config_data_cache_mode(size,ways,(size==32768&&ways==8&&line==32)?64:line);
+}
+#endif
 #ifdef CYBER_S3_BANK
 #include "resource_map.h"
 #endif
@@ -720,7 +728,11 @@ void setup() {
 #ifdef CYBERBOX_S3
     // 等待送屏的帧也只使用外部 RAM。遇到复杂互动时屏幕仍可发送前一张完整帧。
     // 一次分配并按缓存行对齐。送屏时只有片内的分行传输块交给 DMA。
+#ifdef CYBERBOX_VOICE
+    constexpr size_t line=64;
+#else
     constexpr size_t line=CONFIG_ESP32S3_DATA_CACHE_LINE_SIZE;
+#endif
     static_assert(bytes%line==0,"unaligned frame size");
     size_t space=buffers*bytes+line-1;
     void *frames=ps_malloc(space);

@@ -19,7 +19,7 @@ const asrUI=(()=>{
   if(selfWait!==null&&((v?.selfDone||0)!==selfWait||Date.now()>selfUntil))selfWait=null;
   check.disabled=!v?.enabled||!v?.modelReady||!service||!valid||busy||!!task||dirty||active()||selfWait!==null||v.powerOff;
   verification.textContent=!service?'请先启动 TTS 语音合成。':selfWait!==null?'正在合成并识别…':text&&!valid?'请用 2 至 10 个汉字或数字。':
-   v?.selfDone?v.selfText?'上次自检识别为「'+v.selfText+'」 · '+v.selfConfidence+'% · '+v.selfMs+' 毫秒':'上次自检未识别出指令。':'可点上方短句填入。'
+   v?.selfDone?v.selfText?'上次自检识别为「'+v.selfText+'」 · '+v.selfConfidence+'% · '+(v.selfTailMs==null?v.selfMs+' 毫秒':'句尾等待 '+v.selfTailMs+' 毫秒 · 推理 '+v.selfWorkMs+' 毫秒'):'上次自检未识别出指令。':'可点上方短句填入。'
  }
  check.onclick=()=>{
   if(check.disabled)return;

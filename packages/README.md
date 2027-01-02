@@ -2,7 +2,7 @@
 
 自制扩展服务 ZIP 可在「插件 → 扩展插件」上传，不占用玩法槽位。见 [打包说明](../docs/development/通用插件宿主评估.md)。
 
-有声引擎 4.10.0 在「插件」页安装 [voice.zip](plugins/voice.zip) 后支持[离线唤醒、联网对话和唤醒词打断](../docs/development/3.6智能语音.md)，语音切换玩法时只在屏幕上确认。[Lua 文字播报](../docs/development/3.4Lua接口.md#玩法文字播报)需配置支持文字转语音的自定义服务。无声引擎沿用 3.4.1。原有数据区和主题格式不变。
+小智 S3 有声引擎 4.12.1 在本机完成唤醒和普通话指令识别。用 Tools 预装 [ASR](plugins/asr.zip) 或在「插件」中安装，搭配 [MultiNet 5 Q8 中文模型](models/mn5q8-cn.zip)。需要持续监听请打开「开机自启」。朗读文字请另装 [TTS](plugins/tts.zip)。[安装与速度实测](../docs/development/4.12离线语音.md)。
 
 [返回首页](../README.md) · [十四个玩法 ZIP](themes/) · [在线使用说明](https://bigsinger.github.io/cyber-fish/guide/#bundles) · [小智 S3 出厂镜像](firmware/)
 
